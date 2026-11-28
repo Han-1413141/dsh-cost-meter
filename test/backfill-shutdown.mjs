@@ -108,7 +108,7 @@ try {
     }
     const originalTimeout = globalThis.setTimeout
     globalThis.setTimeout = (fn, ms, ...args) => {
-      if (ms === 3000) { startup = () => fn(...args); return originalTimeout(() => {}, 60000).unref() }
+      if (ms === 30_000) { startup = () => fn(...args); return originalTimeout(() => {}, 60000).unref() }
       return originalTimeout(fn, ms, ...args)
     }
     try {

@@ -375,8 +375,12 @@ jobs:
 
   dsh-023-compatibility:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3]
     env:
-      DSH_TEST_HOST_VERSION: 0.2.3-alpha.2
+      DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -394,6 +398,11 @@ jobs:
           node test/dsh-023-session-history.mjs
           archive=$(npm pack --silent --pack-destination .tmp-dsh-023)
           node test/next-host-install.mjs ".tmp-dsh-023/$archive"
+      - name: Verify alpha.3 document styles and script realms in Chromium
+        if: matrix.host == '0.2.3-alpha.3'
+        run: |
+          npm install --prefix .tmp-dsh-023 --no-audit --no-fund playwright-core@1.56.1
+          DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-023/node_modules" CM_TEST_BROWSER=/usr/bin/google-chrome node test/dsh-023-renderer.mjs
 
   next-host-compatibility:
     runs-on: ubuntu-latest

@@ -7114,6 +7114,7 @@ await import('./settings-pages.mjs')
 await import('./review-fx-consistency.mjs')
 await import('./billion-context-storage.mjs')
 await import('./billion-context-inventory.mjs')
+await import('./billion-context-startup-load.mjs')
 await import('./review-io-lifecycle.mjs')
 
 await import('./sidebar-text-only.mjs')

@@ -515,6 +515,7 @@
         pricesRev: typeof v.pricesRev === 'string' ? v.pricesRev : undefined,
         modelLabels: Object.fromEntries(Object.entries(v.modelLabels ?? {}).filter(([, label]) => typeof label === 'string')),
         commandCodeSettingsNs: v.commandCodeSettingsNs,
+        commandCodeKeyConfigured: typeof v.commandCodeKeyConfigured === 'boolean' ? v.commandCodeKeyConfigured : undefined,
         modelDirectory: v.modelDirectory,
         reconcile: v.reconcile == null ? undefined : { ok: v.reconcile.ok === true, message: typeof v.reconcile.message === 'string' ? v.reconcile.message : '',
           ...(typeof v.reconcile.searchMessage === 'string' ? { searchMessage: v.reconcile.searchMessage, balanceMessage: String(v.reconcile.balanceMessage ?? '') } : {}) },
@@ -2686,6 +2687,7 @@
       useEffect(() => {
         const card = cardRef.current
         if (!card) return
+        const view = card.ownerDocument?.defaultView ?? window
         try {
           if (typeof card.showPopover === 'function') card.showPopover()
           else card.removeAttribute('popover')
@@ -2708,15 +2710,17 @@
           if (button && !button.disabled) actionsRef.current[button.dataset.cmAction]?.()
         }
         const listeners = [['pointerdown', down], ['pointerup', up], ['pointercancel', up], ['touchstart', down], ['click', click]]
-        for (const [type, handler] of listeners) window.addEventListener?.(type, handler, { capture: true, passive: true })
+        for (const [type, handler] of listeners) view.addEventListener?.(type, handler, { capture: true, passive: true })
         return () => {
-          for (const [type, handler] of listeners) window.removeEventListener?.(type, handler, true)
+          for (const [type, handler] of listeners) view.removeEventListener?.(type, handler, true)
           try { card.hidePopover() } catch (_) {}
         }
       }, [])
-      const { actions, children, ...attributes } = props
+      const { actions, children, useDocumentPortal, ...attributes } = props
+      const Portal = useDocumentPortal?.()
       const card = el('div', { ...attributes, ref: cardRef, popover: 'manual' }, children)
       let portal; try { portal = require('react-dom')?.createPortal } catch {}
+      if (Portal) return el(Portal, null, card)
       return typeof portal === 'function' ? portal(card, document.body) : card
     }
 
@@ -3852,33 +3856,6 @@
       return target
     }
 
-    function isMobileSidebarLayout() {
-      const pocket = typeof document !== 'undefined' ? document.body?.getAttribute?.('data-dsh-pocket-layout') : null
-      if (pocket === 'desktop') return false
-      if (pocket === 'mobile') return true
-      return typeof window !== 'undefined' && window.matchMedia?.('(max-width:1023px), (pointer:coarse)')?.matches === true
-    }
-
-    function useMobileSidebarLayout() {
-      const [mobile, setMobile] = useState(isMobileSidebarLayout)
-      useEffect(() => {
-        const media = typeof window !== 'undefined' ? window.matchMedia?.('(max-width:1023px), (pointer:coarse)') : null
-        const update = () => setMobile(isMobileSidebarLayout())
-        if (media?.addEventListener) media.addEventListener('change', update)
-        else media?.addListener?.(update)
-        const MO = typeof MutationObserver === 'function' ? MutationObserver : null
-        const observer = MO && typeof document !== 'undefined' && document.body ? new MO(update) : null
-        observer?.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-pocket-layout'] })
-        update()
-        return () => {
-          if (media?.removeEventListener) media.removeEventListener('change', update)
-          else media?.removeListener?.(update)
-          observer?.disconnect()
-        }
-      }, [])
-      return mobile
-    }
-
     let footerChipPage
     const loadFooterChip = () => footerChipPage ??= require.async('./client.footer-chip.js').then(module => module.mount({ WalletIcon, gatewayLabels: GATEWAY_PROVIDER_LABELS })).catch(error => { footerChipPage = null; throw error })
 
@@ -3887,8 +3864,15 @@
       : Object.values(list.byId ?? {}).find(row => row?.retainedBy?.mainView > 0)?.id ?? list.current
 
     function SidebarFooter(props) {
+      return el(props.useMediaQuery ? ResponsiveSidebarFooter : SidebarFooterContent, props)
+    }
+    function ResponsiveSidebarFooter(props) {
+      const matches = props.useMediaQuery('(max-width:1023px), (pointer:coarse)')
+      return el(SidebarFooterContent, { ...props, matches })
+    }
+    function SidebarFooterContent(props) {
       const botTarget = useBotFooterTarget()
-      const mobile = useMobileSidebarLayout()
+      const mobile = useMobileSidebarLayout(props.matches)
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       useCodexQuota(costStore?.state?.config?.codexQuotaEnabled === true && costStore?.state?.config?.codexQuotaSidebar !== false, costStore?.state?.config?.codexQuotaSource)
       // 侧边栏页脚非会话作用域插槽:useProjection 在部分宿主/页面可能不可用或
@@ -3912,23 +3896,24 @@
       if (botTarget) {
         let portal
         try { portal = require('react-dom')?.createPortal } catch {}
-        if (portal) return portal(renderSidebarFooter(state, true, props.api, false, sp, false, false, session), botTarget)
+        if (portal) return portal(renderSidebarFooter(state, true, props.api, false, sp, false, false, session, undefined, mobile), botTarget)
       }
       const simple = state.config?.sidebarSimple === true
       const entryMode = !simple && state.config?.sidebarStyle === 'entry'
       const explicitIcons = !simple && state.config?.sidebarStyle === 'icons'
-      const fallback = renderSidebarFooter(state, !!props.wide, props.api, false, sp, false, entryMode, session)
+      const fallback = renderSidebarFooter(state, !!props.wide, props.api, false, sp, false, entryMode, session, undefined, mobile)
       if (fallback && (entryMode || (mobile && !explicitIcons))) {
         return el(BillingStatistics, {
           load: loadFooterChip,
           quiet: true,
           entryMode,
+          useDocumentPortal: props.useDocumentPortal,
           mobile,
           wide: !!props.wide,
           label: makeT(resolveLocale(state.config))('sidebarChip'),
           locale: resolveLocale(state.config),
           magpieOverview: state.config.sidebarMagpieOverview,
-          renderCard: (cardWide, filterGateways) => renderSidebarFooter(state, cardWide, props.api, false, sp, false, true, session, filterGateways),
+          renderCard: (cardWide, filterGateways) => renderSidebarFooter(state, cardWide, props.api, false, sp, false, true, session, filterGateways, mobile),
           fallback,
         })
       }
@@ -3936,7 +3921,7 @@
     }
 
     // Shared presentation only: no store, projection or quota subscription.
-    function renderSidebarFooter(state, wide, api, preview = false, provider, examples = preview, bare = false, session, filterGateways) {
+    function renderSidebarFooter(state, wide, api, preview = false, provider, examples = preview, bare = false, session, filterGateways, mobileLayout) {
       const config = peakConfigForState(state)
       const t = makeT(resolveLocale(config))
       const showBalance = (config.balance?.display === 'sidebar' || config.balance?.display === 'both')
@@ -4007,6 +3992,6 @@
         const rank = node => { const index = order.indexOf(node.key); return index < 0 ? 999 : index }
         nodes.sort((a, b) => rank(a) - rank(b))
       }
-      const showIcons = !simple && config.sidebarStyle === 'icons' && (wide || (!preview && isMobileSidebarLayout()))
-      return el('div', { ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config }, preview, nodes, fallback: nodes })] : nodes))
+      const showIcons = !simple && config.sidebarStyle === 'icons' && (wide || (!preview && (mobileLayout ?? isMobileSidebarLayout())))
+      return el('div', { 'data-cm-follow-skin': config.followSkinTransparency ? '' : undefined, ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config }, preview, nodes, fallback: nodes })] : nodes))
     }

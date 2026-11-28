@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
           if (Object.hasOwn(config.balance ?? {}, 'clickHintSeen')) patch.balance = { clickHintSeen: true }
           if (Object.keys(patch).length) Promise.resolve().then(() => props.api?.updateConfig(patch)).catch(() => {})
         }
-        return el(FloatingCard, { actions: { dismiss }, className: 'cm-qguide', role: 'dialog', 'data-cm-onboarding': '',
+        return el(FloatingCard, { useDocumentPortal: props.useDocumentPortal, actions: { dismiss }, className: 'cm-qguide', role: 'dialog', 'data-cm-onboarding': '',
           'aria-label': text('按需设置费用显示', 'Set up your cost display'),
           onKeyDown: event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss() } } },
           el('div', { className: 'cm-bbox-head' }, el('h4', null, text('按需设置费用显示', 'Set up your cost display')),

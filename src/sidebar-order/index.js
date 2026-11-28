@@ -1,19 +1,9 @@
 // Ordering belongs to the Display preview only. The live sidebar is presentation-only.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.sidebar-order.js',
-  factory: () => {
-    const validKey = key => typeof key === 'string' && /^(balance|customBalance|today|peak|models|go|budget|codex|(plan|gateway):[A-Za-z0-9_-]{1,100})$/.test(key)
-    function move(order, visible, source, target, after) {
-      const next = [...new Set([...order, ...visible])].filter(key => validKey(key) && key !== source)
-      const index = next.indexOf(target)
-      if (!validKey(source) || source === target || index < 0 || !visible.includes(source)) return null
-      next.splice(index + Number(after), 0, source)
-      return next.slice(0, 64)
-    }
-    function mount(ctx, store) {
-      let drag = null
-      const style = document.createElement('style')
-      style.textContent = `
+  factory: (require, defineStyles) => {
+    function stylesheetText() {
+      let text = `
         .cm-footer-stack{--cm-sidebar-inset:11px}.cm-footer-stack.simple{--cm-sidebar-inset:8px}.cm-footer-stack.summary{--cm-sidebar-inset:0px}
         body .cm-footer-stack:not(.rail)>.cm-foot,body .cm-footer-stack:not(.rail)>.cm-peak-progress{padding-left:var(--cm-sidebar-inset);padding-right:var(--cm-sidebar-inset)}
         body .cm-footer-stack:not(.rail)>:is(.cm-peak-strip,.cm-peak-classic){margin-left:var(--cm-sidebar-inset);margin-right:var(--cm-sidebar-inset);padding-left:0;padding-right:0}
@@ -37,12 +27,30 @@ window.__ModuleLoader__.load({
         [data-cm-order-drop=before]{box-shadow:0 -2px var(--dsw-alias-state-business-primary,#4d6bfe)!important}
         [data-cm-order-drop=after]{box-shadow:0 2px var(--dsw-alias-state-business-primary,#4d6bfe)!important}
       `
-      style.textContent += `        body .cm-footer-stack.cm-inline-ready:not(.rail){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;align-items:start}.cm-inline-ready>[data-cm-display]{grid-column:1/-1;min-width:0}.cm-inline-ready>.cm-inline-today{grid-column:1;grid-row:var(--cm-inline-row)}.cm-inline-ready>.cm-inline-balance{grid-column:2;grid-row:var(--cm-inline-row)}
+      text += `        body .cm-footer-stack.cm-inline-ready:not(.rail){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;align-items:start}.cm-inline-ready>[data-cm-display]{grid-column:1/-1;min-width:0}.cm-inline-ready>.cm-inline-today{grid-column:1;grid-row:var(--cm-inline-row)}.cm-inline-ready>.cm-inline-balance{grid-column:2;grid-row:var(--cm-inline-row)}
         body .cm-footer-stack.cm-inline-ready>:is(.cm-inline-today,.cm-inline-balance){padding:4px 0;min-height:22px;font-size:12px;border:0;background:transparent;box-shadow:none;gap:4px;align-self:start}.cm-inline-ready :is(.cm-inline-today,.cm-inline-balance) :is(.cm-num,.cm-bbox-pct,.cm-bbox-label){font-size:12px}.cm-inline-ready :is(.cm-inline-today,.cm-inline-balance) .cm-bbox-head{gap:4px;margin:0 0 4px;min-height:19px}.cm-inline-ready .cm-inline-balance .cm-balance-name a{display:none}.cm-inline-ready :is(.cm-inline-today,.cm-inline-balance) :is(.cm-bal-label,.cm-balance-name){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-inline-ready :is(.cm-inline-today,.cm-inline-balance) .cm-num{min-width:0;overflow:hidden;text-overflow:ellipsis}.cm-inline-ready .cm-today-values{gap:4px;flex-wrap:wrap}.cm-inline-ready .cm-inline-today>.cm-num{flex:1;text-align:right}
         body .cm-footer-stack.cm-inline-ready>.cm-inline-today{padding-left:var(--cm-sidebar-inset)}body .cm-footer-stack.cm-inline-ready>.cm-inline-balance{padding-right:var(--cm-sidebar-inset)}
         body .cm-footer-stack.cm-inline-ready>:is(.cm-inline-today,.cm-inline-balance){height:auto;align-items:flex-start;line-height:19px}.cm-inline-ready .cm-inline-balance .cm-bbox-head{line-height:19px}.cm-inline-ready .cm-inline-today .cm-today-values{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:0;line-height:19px}.cm-inline-ready .cm-today-values>[data-cm-today]{max-width:100%;overflow:hidden;text-overflow:ellipsis}.cm-inline-ready .cm-today-values>[data-cm-today=cost]{order:0}.cm-inline-ready .cm-today-values>[data-cm-today=tokens]{order:1}
 `
-      document.head.appendChild(style)
+      return text
+    }
+    const sheet = defineStyles?.(stylesheetText)
+    const validKey = key => typeof key === 'string' && /^(balance|customBalance|today|peak|models|go|budget|codex|(plan|gateway):[A-Za-z0-9_-]{1,100})$/.test(key)
+    function move(order, visible, source, target, after) {
+      const next = [...new Set([...order, ...visible])].filter(key => validKey(key) && key !== source)
+      const index = next.indexOf(target)
+      if (!validKey(source) || source === target || index < 0 || !visible.includes(source)) return null
+      next.splice(index + Number(after), 0, source)
+      return next.slice(0, 64)
+    }
+    function mount(ctx, store) {
+      let drag = null
+      const style = document.createElement('style')
+      if (!sheet?.managed) {
+        style.textContent = stylesheetText()
+        document.head.appendChild(style)
+        sheet?.track(style)
+      }
       const alignTodayBalance = root => {
         const cards = [...root.children].filter(node => node.dataset.cmDisplay)
         const today = cards.find(node => node.dataset.cmDisplay === 'today')

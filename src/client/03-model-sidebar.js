@@ -1,3 +1,30 @@
+    function isMobileSidebarLayout(matches) {
+      const pocket = typeof document !== 'undefined' ? document.body?.getAttribute?.('data-dsh-pocket-layout') : null
+      if (pocket === 'desktop') return false
+      if (pocket === 'mobile') return true
+      return matches ?? (typeof window !== 'undefined' && window.matchMedia?.('(max-width:1023px), (pointer:coarse)')?.matches === true)
+    }
+
+    function useMobileSidebarLayout(matches) {
+      const [mobile, setMobile] = useState(() => isMobileSidebarLayout(matches))
+      useEffect(() => {
+        const media = matches === undefined && typeof window !== 'undefined' ? window.matchMedia?.('(max-width:1023px), (pointer:coarse)') : null
+        const update = () => setMobile(isMobileSidebarLayout(matches))
+        if (media?.addEventListener) media.addEventListener('change', update)
+        else media?.addListener?.(update)
+        const MO = typeof MutationObserver === 'function' ? MutationObserver : null
+        const observer = MO && typeof document !== 'undefined' && document.body ? new MO(update) : null
+        observer?.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-pocket-layout'] })
+        update()
+        return () => {
+          if (media?.removeEventListener) media.removeEventListener('change', update)
+          else media?.removeListener?.(update)
+          observer?.disconnect()
+        }
+      }, [matches])
+      return mobile
+    }
+
     let savingsPage
     const loadLocalSavings = () => savingsPage ??= require.async('./client.local-savings.js')
       .then(module => module.mount({ formatMoneyUsd, formatTokens, resolveLocale, Tooltip }))

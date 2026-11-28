@@ -138,7 +138,7 @@ try {
     'http://api-docs.deepseek.com/pricing',
     'https://api-docs.deepseek.com:4444/pricing',
   ]) await assert.rejects(globalThis.fetch(url), /unexpected test request/, 'reject a spoofed official pricing URL')
-  for (const [set, clear, delay] of [['setTimeout', 'clearTimeout', 3000], ['setInterval', 'clearInterval', 3600_000]]) {
+  for (const [set, clear, delay] of [['setTimeout', 'clearTimeout', 30_000], ['setInterval', 'clearInterval', 3600_000]]) {
     globalThis[set] = (fn, ms, ...args) => {
       if (set === 'setTimeout' && ms > 3500_000 && ms <= 3600_000) {
         const handle = { fn, ms, unref() {}, cleared: false }; retryTimers.push(handle); return handle
@@ -212,7 +212,7 @@ try {
   }
   directoryOk = true
   let beforeTimer = directoryCalls
-  await lifecycleTimers.get(3000).fn()
+  await lifecycleTimers.get(30_000).fn()
   assert.equal(directoryCalls, beforeTimer, 'startup reuses the fresh snapshot from manual sync')
   const retry = retryTimers.at(-1)
   assert.ok(retry?.ms > 3500_000, 'fresh startup schedules the remaining cooldown')

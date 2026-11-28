@@ -1,7 +1,8 @@
 /** Optional icon presentation of the existing sidebar nodes, not a second quota/billing implementation. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.sidebar-icons.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => css)
     const React = require('react')
     const { createElement: el, Fragment, useState, useEffect, useRef, useId } = React
     const css = 'SIDEBAR_ICONS_STYLE_SOURCE'
@@ -133,7 +134,7 @@ window.__ModuleLoader__.load({
             kind === 'today' ? el('span', { className: 'cm-icons-amount' }, sidebarTodayValue(state.today, config, t)) : null,
             balanceAmount ? el('span', { className: 'cm-icons-amount' }, balanceAmount) : null)
         }
-        return el(Fragment, null, el('style', null, css),
+        return el(Fragment, null, !sheet?.managed && el('style', null, css),
           el('div', { className: 'cm-icons', 'data-cm-mobile': native ? 'true' : undefined, ref: root, onKeyDownCapture: event => { if (event.key === 'Escape' && open !== null) { event.stopPropagation(); close() } } },
             el('div', { className: 'cm-icons-row', role: 'group', 'aria-label': text('费用图标，点击展开', 'Cost icons; click for details') },
               el('div', { className: 'cm-icons-list' }, ...sidebarIconOrder(slots).map(button))),

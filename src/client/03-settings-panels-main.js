@@ -1125,9 +1125,12 @@
       const [pricingView, setPricingView] = useState('models')
       // 设置页当前标签(issue #29):概览/额度/用量/价格/显示;仅切可见分区,不拆配置与保存逻辑。
       const [activeTab, setTab] = useState('overview')
+      const commandPlan = state?.config?.codingPlans?.commandcode
+      const showCommandCode = commandPlan?.enabled === true || (state?.commandCodeKeyConfigured ?? commandPlan?.keyConfigured) === true
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
-      const tab = activeTab === 'export' ? 'statistics' : activeTab === 'codex' && !codexInstalled ? 'overview' : activeTab
-      useEffect(() => { if (!codexInstalled) setTab(current => current === 'codex' ? 'overview' : current) }, [codexInstalled])
+      const hiddenTab = activeTab === 'codex' && !codexInstalled || activeTab === 'commandcode' && !showCommandCode
+      const tab = hiddenTab ? 'overview' : activeTab === 'export' ? 'statistics' : activeTab
+      useEffect(() => { if (hiddenTab) setTab('overview') }, [hiddenTab])
       const [quotaTarget, setQuotaTarget] = useState(null)
       useEffect(() => {
         if (tab !== 'overview' && quotaTarget === 'balance') { setQuotaTarget(null); return }
@@ -1224,7 +1227,7 @@
       const t = makeT(locale)
 
       if (costStore === undefined || state === null) {
-        return el('div', { className: 'cm-section' },
+        return el('div', { className: 'cm-section', 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
           costStore?.error && el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: costStore.error })),
           el('button', { className: 'cm-btn', disabled: costStore?.status === 'loading' || !api?.reload, onClick: api?.reload }, t('refresh')))
@@ -1288,7 +1291,7 @@
         ['overview', t('tabOverview')],
         ['statistics', locale === 'en' ? 'Cost statistics' : '计费统计'],
         ['quotas', t('tabQuotas')],
-        ['commandcode', 'CommandCode'],
+        ...(showCommandCode ? [['commandcode', 'CommandCode']] : []),
         ['usage', t('tabUsage')],
         ['pricing', t('tabPricing')],
         // Codex 订阅兼容只在宿主确认插件已安装且启用时显示。
@@ -1302,7 +1305,7 @@
         : saveState.status === 'error'
           ? el('span', { className: 'cm-msg err' }, t('autoSaveFailed', { message: saveState.error ?? '' }))
           : el('span', { className: 'cm-hint' }, saveState.status === 'saved' ? t('autoSavedAt', { time: new Date(saveState.at).toLocaleTimeString() }) : t('autoSaveHint'))
-      return el('div', { className: 'cm-section' },
+      return el('div', { className: 'cm-section', 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
         // 标签栏:概览/额度/用量/价格/显示;右侧为全局自动保存状态。
         el('div', { className: 'cm-tabs-row' },
           el('div', { className: 'cm-tabs', role: 'tablist' },

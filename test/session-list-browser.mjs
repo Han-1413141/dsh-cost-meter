@@ -21,7 +21,7 @@ getLocalState:async()=>({ok:true,value:state}),getState:async()=>({ok:true,value
 updateConfig:async patch=>{state={...state,config:{...state.config,...patch}};return{ok:true,value:state}},
 getSessionListCosts:async query=>{window.requests.push(query);return{ok:true,value:query.sessionIds.map(id=>({id,found:id!=='missing',input:1000,output:200,cacheRead:500,cacheWrite:0,calls:1,cost:query.period==='today'?1:2,apiCost:query.period==='today'?1:2,costCny:query.period==='today'?7:14,apiCostCny:query.period==='today'?7:14}))}}}};
 const context={remote:services.remote,fiber:{uid:1},get:name=>services[name],on:()=>()=>{},inject:(names,fn)=>{if(names.every(name=>services[name]))fn(context)},effect:fn=>{const cleanup=fn();if(typeof cleanup==='function')cleanups.push(cleanup)}};
-services.slots={entries:()=>[],inject:(_,fn)=>fn(),register:(options,component)=>{entries.set(options.name+':'+options.id,{options,component});if(root)render();return()=>entries.delete(options.name+':'+options.id)}};
+services.slots={entries:()=>[],inject:(slot,fn)=>slot==='sidebar.session.row.trailing'?undefined:fn(),register:(options,component)=>{entries.set(options.name+':'+options.id,{options,component});if(root)render();return()=>entries.delete(options.name+':'+options.id)}};
 await modules['client.js'].apply(context);await new Promise(r=>setTimeout(r,0));
 const injected=entries.get('sidebar.footer.action:cost-meter').options.inject();source=injected.hooks.cost;
 window.configure=patch=>injected.api.updateConfig(patch);window.rail=()=>{wide=false;render()};

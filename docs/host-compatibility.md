@@ -1,5 +1,13 @@
 # 宿主兼容验证
 
+## DSH 0.2.3-alpha.3
+
+- 客户端继续使用宿主提供的 React 与 React DOM。侧栏支持列表项新增的 `data-slot-item` 包装，会话金额使用常态和悬停插槽，共用一份按会话缓存。旧宿主仍可通过原行操作插槽读取金额。
+- 浏览器用宿主的媒体查询判断侧栏宽度。脚本与样式隔离开启时，主模块和按需模块通过 `meta().stylesheets` 向实际渲染文档提供 CSS；费用弹层使用宿主文档或触发控件所属的文档。
+- SQLite 后台计费直接读取宿主的持久化会话。列出会话不会解冻归档，读取完整事件会由宿主解冻。归档损坏后，插件不会把迁移标记为完成，下次可以重试；恢复归档后按完整事件计费。
+
+测试覆盖已发布包的 Web 安装、合成模型调用、JSONL 和 SQLite 历史、归档损坏后重试，以及 Chromium 中脚本和样式隔离的四种组合。[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3) · [上游迁移指南](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.3-alpha.3/docs/upgrade-guide/v0.2.3-alpha.2)
+
 > **当前声明范围**：`engines.dsh` = `>=0.2.0-rc.1 <0.3.0-0`，`dsh.compatibility.dsh` 与 `dshhub.compatibility.dsh` 同值；当前适配目标为 `0.2.2-alpha.3`，见 [0.2.2 验证与修复记录](dsh-0.2.2-compatibility.md)；旧版本记录保留在下方。**DSH 0.1.x 已不在支持范围内**：下文「历史验证：DSH 0.1」与 [1.7.14 兼容记录](host-compatibility-v1.7.14.md)中的 0.1.x 条目只作历史留存，不代表当前支持。声明理由及当前 peer 范围见[兼容性说明](dsh-0.2.2-compatibility.md)。
 
 ## 2026-11-01：模块加载兼容（#452）

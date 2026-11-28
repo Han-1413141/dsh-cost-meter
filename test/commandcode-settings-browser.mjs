@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
-import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
+import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 
 const require = createRequire(join(resolve(process.env.DSH_TEST_UI_MODULES || '.tmp-context-host/node_modules'), 'fixture.cjs'))
@@ -47,7 +47,32 @@ const props={state,api,store,remote,notifyAuth:()=>subscriptions.forEach(fn=>fn(
 window.hasKey=()=>captured
 const root=createRoot(document.getElementById('root'))
 render=()=>root.render(React.createElement(module.Panel,props))
-render()`
+render()
+window.startSettingsTabs = async () => {
+  const registry = new Map(), slots = {
+    inject: (_, fn) => fn(),
+    register(options, component) { registry.set(options.name + ':' + options.id, { options, component }); return () => {} }
+  }
+  let main
+  window.__ModuleLoader__ = { load: record => { main = record.factory(id => id === 'react' ? React : {Tooltip: ({children}) => children}) } }
+  ${readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')}
+  await main.apply({get: id => id === 'slots' ? slots : id === 'remote.costMeter' ? {getLocalState: () => new Promise(() => {})} : undefined,
+    remote: {$mount: async () => () => {}}, effect: fn => fn(), inject() {}, on: () => () => {} })
+  const section = registry.get('settings.section:cost-meter')
+  const day = ${literal(zeroDay())}, defaults = ${literal(sanitizeConfig({locale:'en', hideOfficialBalance:true}))}
+  const host = document.createElement('div'); document.body.append(host)
+  const tabs = createRoot(host)
+  window.tabLoads = 0
+  const api = { ...section.options.inject().api, loadCommandCode: async () => {
+    window.tabLoads++; return () => React.createElement('div', {id:'account-editor'}, 'Account editor')
+  } }
+  window.setConnection = (plan, key, selectedLegacy = false) => {
+    const config = {...defaults, codingPlans:{...defaults.codingPlans,commandcode:{...defaults.codingPlans.commandcode,enabled:plan,keyConfigured:selectedLegacy}}}
+    const data = { config, today:day, month:day, total:day, history:[], recentSessions:[], codingPlans:{}, balance:{}, goQuota:{}, commandCodeKeyConfigured:key }
+    tabs.render(React.createElement(section.component, {api, useCost: select => select({state:data,locale:'en'})}))
+  }
+  window.setConnection(false,false,true)
+}`
 const bundle = await build({ stdin: { contents: code, resolveDir: process.cwd() }, bundle: true, write: false })
 const browser = await chromium.launch({ executablePath: process.env.CM_TEST_BROWSER || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(existsSync), headless: true })
@@ -112,6 +137,22 @@ try {
   assert.deepEqual(config.queryAccounts['codingPlans.commandcode'].accounts, [])
   assert.deepEqual(config.commandCodeProvider.modelAccounts, {})
   assert.equal(config.commandCodeProvider.preferredAccount, '')
+  await page.evaluate(() => window.startSettingsTabs())
+  const tabs = page.getByRole('tablist'), command = tabs.getByRole('tab', {name:'CommandCode', exact:true})
+  await tabs.waitFor()
+  assert.equal(await command.count(), 0, 'an authoritative false takes precedence over the selected-account hint')
+  assert.equal(await page.evaluate(() => window.tabLoads), 0)
+  await page.evaluate(() => window.setConnection(true, false))
+  await command.click()
+  await page.locator('#account-editor').waitFor()
+  await page.evaluate(() => window.setConnection(false, true))
+  assert.equal(await command.getAttribute('aria-selected'), 'true', 'a key keeps the open tab available after disabling the plan')
+  await page.evaluate(() => window.setConnection(false, false))
+  await command.waitFor({state:'detached'})
+  assert.equal(await tabs.getByRole('tab', {name:'Overview', exact:true}).getAttribute('aria-selected'), 'true')
+  await page.evaluate(() => window.setConnection(false, undefined, true))
+  await command.waitFor()
+  assert.equal(await command.getAttribute('aria-selected'), 'false', 'an older host snapshot remains usable')
   assert.deepEqual(errors, [])
   console.log('[ok] CommandCode Web account, write-only credentials, login/cancel, models, ZDR, usage and account removal')
 } finally { await browser.close() }

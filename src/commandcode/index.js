@@ -157,7 +157,7 @@ window.__ModuleLoader__.load({
         return () => { active = false; clearInterval(timer) }
       }, [remote])
       useEffect(() => {
-        let active = true, timer
+        let active = true, timer, pendingLogin = false
         setAuth(null)
         const refresh = async () => {
           const version = ++revision.current
@@ -166,7 +166,13 @@ window.__ModuleLoader__.load({
             const value = await rpc('commandCodeAuth', { action: 'status', accountId: id })
             if (!active || version !== revision.current) return
             setAuth(value)
-            if (['waiting', 'validating'].includes(value.status)) timer = setTimeout(refresh, 1200)
+            if (['waiting', 'validating'].includes(value.status)) {
+              pendingLogin = true
+              timer = setTimeout(refresh, 1200)
+            } else if (pendingLogin) {
+              pendingLogin = false
+              if (value.status === 'ok') await api.reload?.()
+            }
           } catch (e) { if (active) setError(e.message) }
         }
         void refresh()

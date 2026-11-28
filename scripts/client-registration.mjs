@@ -11,8 +11,36 @@ export function registerCostMeterClient(registration) {
   return load.call(loader, registration)
 }
 
+function withStylesheets(registration) {
+  // The renderer asks for metadata after the factory has materialized. Older
+  // renderers use the legacy node. Retire it as soon as a renderer owns the CSS.
+  const stylesheets = {}
+  const defineStyles = read => {
+    const nodes = new Set()
+    const sheet = {
+      managed: false,
+      track(node) { if (node) nodes.add(node) },
+    }
+    const path = (registration.chunk ?? 'client.js').replace(/\.js$/, '.css')
+    stylesheets[path] = { text() {
+      sheet.managed = true
+      for (const node of nodes) node.remove()
+      nodes.clear()
+      return read()
+    } }
+    return sheet
+  }
+  return {
+    ...registration,
+    meta: () => ({ stylesheets }),
+    factory: require => registration.factory(require, defineStyles),
+  }
+}
+
 export function withClientRegistration(source) {
   const marker = 'window.__ModuleLoader__.load('
   if (source.split(marker).length !== 2) throw Error('Expected one cost-meter client registration')
-  return source.replace(marker, () => '(' + registerCostMeterClient.toString() + ')(')
+  const register = '(' + registerCostMeterClient.toString() + ')'
+  const wrapper = source.includes('defineStyles') ? '(value => ' + register + '((' + withStylesheets.toString() + ')(value)))' : register
+  return source.replace(marker, () => wrapper + '(')
 }

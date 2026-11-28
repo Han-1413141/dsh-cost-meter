@@ -1,7 +1,8 @@
 /** Interactive display settings. Only local presentation components are mounted. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.display.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => css + '\n' + skinCss.replace(/\bbody\b/g, 'body:has([data-cm-follow-skin])'))
     const React = require('react')
     const { createElement: el, useState } = React
     const Fragment = React.Fragment
@@ -505,6 +506,7 @@ window.__ModuleLoader__.load({
     }
 
     function mount(ctx, store) {
+      if (sheet?.managed) return DisplayBoundary
       const style = document.createElement('style')
       style.textContent = css
       document.head.appendChild(style)
@@ -514,6 +516,8 @@ window.__ModuleLoader__.load({
         if (skin.textContent !== next) skin.textContent = next
       }
       document.head.appendChild(skin)
+      sheet?.track(style)
+      sheet?.track(skin)
       syncSkin()
       const stop = store?.subscribe(syncSkin)
       ctx.effect(() => () => { stop?.(); skin.remove(); style.remove() }, 'cost-meter: display settings styles')
