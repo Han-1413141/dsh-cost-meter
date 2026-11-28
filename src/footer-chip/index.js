@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
           const card = panelRef.current
           const button = triggerRef.current
           if (!card || !button) return
-          const document = button.ownerDocument
+          const document = button.ownerDocument ?? globalThis.document
           if (!usePortal) {
             if (typeof card.showPopover === 'function') {
               try {

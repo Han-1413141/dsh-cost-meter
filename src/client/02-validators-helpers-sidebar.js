@@ -3863,14 +3863,14 @@
     const visibleSessionId = list => list.byId?.[list.current]?.retainedBy?.mainView > 0 ? list.current
       : Object.values(list.byId ?? {}).find(row => row?.retainedBy?.mainView > 0)?.id ?? list.current
 
-    function SidebarFooter(props) {
-      return el(props.useMediaQuery ? ResponsiveSidebarFooter : SidebarFooterContent, props)
+    function SidebarFooterSlot(props) {
+      return el(props.useMediaQuery ? ResponsiveSidebarFooter : SidebarFooter, props)
     }
     function ResponsiveSidebarFooter(props) {
       const matches = props.useMediaQuery('(max-width:1023px), (pointer:coarse)')
-      return el(SidebarFooterContent, { ...props, matches })
+      return el(SidebarFooter, { ...props, matches })
     }
-    function SidebarFooterContent(props) {
+    function SidebarFooter(props) {
       const botTarget = useBotFooterTarget()
       const mobile = useMobileSidebarLayout(props.matches)
       const costStore = props.useCost ? props.useCost(s => s) : undefined

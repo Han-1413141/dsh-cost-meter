@@ -1856,7 +1856,7 @@
       }
       const footerActive = slotActive()
       const registerFooter = enabled => {
-        registerSlot(footerActive, 'sidebar.footer.action', { name: 'sidebar.footer.action', id: 'cost-meter', order: 0, inject: injected }, SidebarFooter, enabled)
+        registerSlot(footerActive, 'sidebar.footer.action', { name: 'sidebar.footer.action', id: 'cost-meter', order: 0, inject: injected }, SidebarFooterSlot, enabled)
       }
       const cornerActive = slotActive()
       const registerCorner = enabled => {
