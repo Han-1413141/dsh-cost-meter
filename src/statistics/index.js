@@ -1,7 +1,8 @@
 /** Billing history and read-only context cost composition, loaded on demand. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.statistics.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => [css, contextCostsCss, introCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
     const React = require('react')
     const { createElement: el, useState, useEffect, useRef, Fragment } = React
     let modelLabels = () => ({})
@@ -130,6 +131,20 @@ window.__ModuleLoader__.load({
         id: 'dsh-cost-meter#costMeter/getContextIntegration', service: 'costMeter', namespace: 'costMeter', method: 'getContextIntegration', invocation: { kind: 'direct' }, parameters: [], result: codec('ContextIntegration', parseIntegration),
       }) }
 
+    const callDetailCss = `
+        .cm-call-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;margin-top:12px;align-items:start}
+        .cm-call-bill{min-width:0;container-type:inline-size}.cm-call-bill .cm-stat-value{font-size:22px}.cm-call-bill .cm-cost-chart{margin:10px 0 0}.cm-call-bill .cm-stat-table{font-size:11px}.cm-call-bill .cm-stat-table td,.cm-call-bill .cm-stat-table th{padding:8px 6px}.cm-call-bill .cm-stat-table td{font-variant-numeric:tabular-nums;white-space:nowrap}
+        .cm-call-content{min-width:0;padding:12px;margin:0}.cm-call-content .cm-session-tabs{margin-bottom:10px}.cm-call-content .cm-stat-pre{max-height:220px;font-size:12px;margin-bottom:8px}.cm-call-content .cm-stat-tool{padding:8px 0}.cm-call-content .cm-stat-tool>summary{color:var(--dsw-alias-label-primary)}.cm-call-tool-parts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px;margin-top:10px}.cm-call-tool-parts>div{min-width:0}
+        @container(max-width:850px){.cm-call-detail-grid{grid-template-columns:1fr}.cm-call-tool-parts{grid-template-columns:1fr}}
+        .cm-call-compact{grid-template-columns:1fr;gap:12px;margin-top:0}.cm-call-compact .cm-call-bill{padding:0;border:0}.cm-call-compact .cm-call-bill .cm-stat-value{font-size:20px}.cm-call-compact .cm-call-bill .cm-stat-panel-head{margin:0}.cm-call-compact .cm-call-bill .cm-stat-sub{font-size:11px;margin:3px 0 8px}.cm-call-compact .cm-call-content{padding:0;border:0}.cm-call-compact .cm-call-content .cm-stat-pre{max-height:320px}.cm-call-compact .cm-call-bill .cm-stat-table td,.cm-call-compact .cm-call-bill .cm-stat-table th{padding:5px 6px}
+      `
+    const sessionDetailCss = `
+          dialog.cm-fee-dialog{padding:0;border:1px solid var(--cm-border);border-radius:14px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--cm-bg)) r g b / 1);color:var(--cm-label);width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 96px);margin:auto;box-shadow:0 18px 70px #0003;overflow:hidden;font:13px/1.5 var(--ds-font-family-sans,system-ui);container-type:inline-size}
+          dialog.cm-fee-dialog[open]{display:flex;flex-direction:column}dialog.cm-fee-dialog.cm-export-dialog{width:min(540px,calc(100vw - 24px))}dialog.cm-fee-dialog::backdrop{background:#0005}
+          .cm-fee-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid var(--cm-border);flex:none}.cm-fee-dialog-head h3{font-size:15px;font-weight:600;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog-head .cm-stat-btn{padding:0;width:30px;height:30px;border:0;font-size:23px;line-height:1;background:transparent;color:var(--cm-muted);flex:none}.cm-fee-dialog-head .cm-stat-btn:hover{background:var(--cm-surface);color:var(--cm-label)}
+          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
+          @container(max-width:700px){.cm-fee-popup-columns{grid-template-columns:1fr;gap:14px}.cm-fee-popup-list{max-height:160px;border-right:0;border-bottom:1px solid var(--cm-border);padding:0 0 8px}.cm-fee-dialog-body{padding:12px}.cm-fee-dialog-head{padding:12px}.cm-fee-dialog .cm-call-tool-parts{grid-template-columns:1fr}}
+        `
     const css = `
       .cm-stat{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);--cm-label:var(--dsw-alias-label-primary,#25262b);--cm-bg:var(--dsw-alias-bg-base,#fff);--cm-accent:var(--dsw-alias-state-business-primary,#4d6bfe);--cm-plan:var(--dsw-alias-label-tertiary,#8b9099);--cm-muted:var(--dsw-alias-label-tertiary,#858a94);--cm-border:var(--dsw-alias-border-l3,#e9eaed);--cm-surface:var(--dsw-alias-bg-layer-1,#f7f8fa);color:var(--dsw-alias-label-primary,#25262b);font-family:var(--ds-font-family-sans,inherit);font-size:13px;line-height:1.55;container-type:inline-size}
       .cm-stat *{box-sizing:border-box}.cm-stat h2,.cm-stat h3,.cm-stat p{margin:0}.cm-stat h2{font-size:18px;font-weight:600;letter-spacing:0}.cm-stat h3{font-size:14px;font-weight:500}
@@ -364,7 +379,7 @@ window.__ModuleLoader__.load({
       const header = el('div', { className: 'cm-plan-head' }, el('h3', null, text('上下文费用构成', 'Context cost breakdown')), el('div', null,
         integrated && api.disableIntegration ? el('button', { type: 'button', onClick: api.disableIntegration }, text('关闭联动', 'Turn off integration')) : null,
         el('button', { type: 'button', onClick: () => refresh.current(true), disabled: result.busy }, text('刷新', 'Refresh'))))
-      const wrap = content => el('section', { className: 'cm-plan' + (compact ? ' cm-context-compact' : ''), ref: root, 'aria-label': text('当前上下文费用构成', 'Current context cost breakdown'), 'data-cm-plan-session': sessionId }, el('style', null, contextCostsCss), header,
+      const wrap = content => el('section', { className: 'cm-plan' + (compact ? ' cm-context-compact' : ''), ref: root, 'aria-label': text('当前上下文费用构成', 'Current context cost breakdown'), 'data-cm-plan-session': sessionId }, !sheet?.managed && el('style', null, contextCostsCss), header,
         integrated ? el('p', { className: 'cm-plan-sub' }, 'dsh-context × dsh-cost-meter · ' + currency) : null,
         result.error ? el('p', { role: 'alert', className: 'cm-plan-error' }, result.error) : null, content)
       if (!data || data.status !== 'ready') return wrap(el('p', { className: 'cm-plan-note' }, !data
@@ -614,7 +629,7 @@ window.__ModuleLoader__.load({
         },
         onCancel: event => { event.preventDefault(); void manager.dismiss() }, onClose: () => { if (manager.getSnapshot().prompt) void manager.dismiss() },
         onClick: event => { if (event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) void manager.dismiss() } } },
-        el('style', null, contextCostsCss + introCss),
+        !sheet?.managed && el('style', null, contextCostsCss + introCss),
         el('header', { className: 'cm-context-intro-head' }, el('div', null, el('h2', { id: 'cm-context-intro-title' }, text('让上下文占用与费用一起可见', 'See context usage and costs together')), el('p', { className: 'cm-context-muted' }, 'dsh-context × dsh-cost-meter')),
           el('button', { type: 'button', className: 'cm-context-close', 'aria-label': text('关闭预览', 'Close preview'), autoFocus: true, onClick: () => void manager.dismiss() }, '×')),
         el('div', { className: 'cm-context-intro-body' }, el('p', { id: 'cm-context-intro-description' }, state.available
@@ -627,7 +642,7 @@ window.__ModuleLoader__.load({
     }
     function ContextIntegrationSettings({ manager, getLocale }) {
       const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), text = (zh, en) => getLocale() === 'en' ? en : zh
-      return el('details', { className: 'cm-plan cm-context-setting', 'aria-label': text('dsh-context 联动设置', 'dsh-context integration settings') }, el('style', null, contextCostsCss + introCss),
+      return el('details', { className: 'cm-plan cm-context-setting', 'aria-label': text('dsh-context 联动设置', 'dsh-context integration settings') }, !sheet?.managed && el('style', null, contextCostsCss + introCss),
         el('summary', null, 'dsh-context ' + text('联动', 'integration') + ' · ' + (state.enabled ? text('已启用', 'On') : text('未启用', 'Off'))), el('div', null,
         el('label', null, el('input', { type: 'checkbox', role: 'switch', checked: state.enabled, disabled: state.saving || !state.available, onChange: event => void manager.choose(event.target.checked) }), text('在 dsh-context 面板中显示上下文费用', 'Show context costs in dsh-context')),
         el('p', { className: 'cm-plan-sub' }, state.available ? 'dsh-context ' + state.peer.version
@@ -735,13 +750,7 @@ window.__ModuleLoader__.load({
       const rows = call.rows.filter(row => row.tokens > 0 || row.requests > 0)
       const chartRows = rows.filter(row => row.bucket !== 'reasoning' || row.cost > 0 || !row.priced).map(row => ({ key: row.bucket, label: names[row.bucket] ?? requestNames(text)[row.bucket], tokens: row.tokens, ...(row.requests ? { meta: row.requests + text(' 次请求', ' requests') } : {}),
         value: row.cost, unpriced: !row.priced, amount: row.priced ? money(row.cost) : text('未定价', 'Unpriced'), color: contextColors[bucketColors[row.bucket] ?? 7] }))
-      return el('div', { className: 'cm-call-detail-grid' + (compact ? ' cm-call-compact' : '') }, el('style', null, `
-        .cm-call-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;margin-top:12px;align-items:start}
-        .cm-call-bill{min-width:0;container-type:inline-size}.cm-call-bill .cm-stat-value{font-size:22px}.cm-call-bill .cm-cost-chart{margin:10px 0 0}.cm-call-bill .cm-stat-table{font-size:11px}.cm-call-bill .cm-stat-table td,.cm-call-bill .cm-stat-table th{padding:8px 6px}.cm-call-bill .cm-stat-table td{font-variant-numeric:tabular-nums;white-space:nowrap}
-        .cm-call-content{min-width:0;padding:12px;margin:0}.cm-call-content .cm-session-tabs{margin-bottom:10px}.cm-call-content .cm-stat-pre{max-height:220px;font-size:12px;margin-bottom:8px}.cm-call-content .cm-stat-tool{padding:8px 0}.cm-call-content .cm-stat-tool>summary{color:var(--dsw-alias-label-primary)}.cm-call-tool-parts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px;margin-top:10px}.cm-call-tool-parts>div{min-width:0}
-        @container(max-width:850px){.cm-call-detail-grid{grid-template-columns:1fr}.cm-call-tool-parts{grid-template-columns:1fr}}
-        .cm-call-compact{grid-template-columns:1fr;gap:12px;margin-top:0}.cm-call-compact .cm-call-bill{padding:0;border:0}.cm-call-compact .cm-call-bill .cm-stat-value{font-size:20px}.cm-call-compact .cm-call-bill .cm-stat-panel-head{margin:0}.cm-call-compact .cm-call-bill .cm-stat-sub{font-size:11px;margin:3px 0 8px}.cm-call-compact .cm-call-content{padding:0;border:0}.cm-call-compact .cm-call-content .cm-stat-pre{max-height:320px}.cm-call-compact .cm-call-bill .cm-stat-table td,.cm-call-compact .cm-call-bill .cm-stat-table th{padding:5px 6px}
-      `),
+      return el('div', { className: 'cm-call-detail-grid' + (compact ? ' cm-call-compact' : '') }, !sheet?.managed && el('style', null, callDetailCss),
         el('section', { className: 'cm-plan cm-call-bill', 'aria-label': text('本次计费明细', 'Call billing breakdown') },
           el('div', { className: 'cm-stat-panel-head' }, el('h3', null, call.plan ? text('Plan 等值费用', 'Plan equivalent') : text('API 费用', 'API cost')), el('strong', { className: 'cm-stat-value' }, call.priced ? money(call.cost) : '?')),
           el('p', { className: 'cm-stat-sub' }, (webSourceName(call, text) ? webSourceName(call, text) + ' · ' : '') + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleString()),
@@ -896,13 +905,7 @@ window.__ModuleLoader__.load({
       return el('dialog', { ref: dialog, className: 'cm-fee-dialog' + (compact ? ' cm-export-dialog' : ''), 'aria-label': compact ? title : text('费用详细信息', 'Fee details'),
         onCancel: event => { event.preventDefault(); event.stopPropagation(); onClose() },
         onClick: event => { event.stopPropagation(); if (event.target !== event.currentTarget) return; const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) onClose() } },
-        el('style', null, `
-          dialog.cm-fee-dialog{padding:0;border:1px solid var(--cm-border);border-radius:14px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--cm-bg)) r g b / 1);color:var(--cm-label);width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 96px);margin:auto;box-shadow:0 18px 70px #0003;overflow:hidden;font:13px/1.5 var(--ds-font-family-sans,system-ui);container-type:inline-size}
-          dialog.cm-fee-dialog[open]{display:flex;flex-direction:column}dialog.cm-fee-dialog.cm-export-dialog{width:min(540px,calc(100vw - 24px))}dialog.cm-fee-dialog::backdrop{background:#0005}
-          .cm-fee-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid var(--cm-border);flex:none}.cm-fee-dialog-head h3{font-size:15px;font-weight:600;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog-head .cm-stat-btn{padding:0;width:30px;height:30px;border:0;font-size:23px;line-height:1;background:transparent;color:var(--cm-muted);flex:none}.cm-fee-dialog-head .cm-stat-btn:hover{background:var(--cm-surface);color:var(--cm-label)}
-          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
-          @container(max-width:700px){.cm-fee-popup-columns{grid-template-columns:1fr;gap:14px}.cm-fee-popup-list{max-height:160px;border-right:0;border-bottom:1px solid var(--cm-border);padding:0 0 8px}.cm-fee-dialog-body{padding:12px}.cm-fee-dialog-head{padding:12px}.cm-fee-dialog .cm-call-tool-parts{grid-template-columns:1fr}}
-        `),
+        !sheet?.managed && el('style', null, sessionDetailCss),
         el('header', { className: 'cm-fee-dialog-head' }, el('h3', { title }, title), button('×', onClose, { 'aria-label': text('关闭详细信息', 'Close fee details') })),
         el('div', { className: 'cm-fee-dialog-body' }, children))
     }
@@ -1056,7 +1059,7 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (result.value?.offset === offset) setPages(previous => ({ key: rankKey, rows: offset === 0 ? result.value.steps : [...new Map([...(previous.key === rankKey ? previous.rows : []), ...result.value.steps].map(row => [row.key, row])).values()] })) }, [result.value, offset, rankKey])
       const value = result.value ?? (snapshot?.sessionId === sessionId && snapshot.basis === basis && snapshot.revision === revision ? snapshot.value : null), money = n => compactFee(formatMoney(n))
       const names = { input: text('输入', 'Input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }, kinds = feeKinds(text)
-      if (!value) return result.error ? el('p', { className: 'cm-stat-sub' }, result.error, button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : el('div', { className: 'cm-fee-placeholder', role: 'status', 'aria-label': text('费用分类正在后台更新', 'Cost categories updating in background') }, el('style', null, feeViewCss), el('i'), el('i'), el('i'))
+      if (!value) return result.error ? el('p', { className: 'cm-stat-sub' }, result.error, button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : el('div', { className: 'cm-fee-placeholder', role: 'status', 'aria-label': text('费用分类正在后台更新', 'Cost categories updating in background') }, !sheet?.managed && el('style', null, feeViewCss), el('i'), el('i'), el('i'))
       const total = amount(value, basis), hierarchy = value.hierarchy ?? [], colors = feeColors({ ...value, hierarchy })
       const agents = [...new Set([...hierarchy.map(row => row.id), ...value.groups.filter(row => row.kind === 'subagent').map(row => row.sessionId)])].filter(id => id !== sessionId).sort()
       const actorName = id => {
@@ -1100,7 +1103,7 @@ window.__ModuleLoader__.load({
           el('td', { className: 'cm-rank-calls' }, row.calls), el('td', { className: 'cm-step-amount' }, money(rowAmount) + (row.unpriced ? ' + ?' : '')),
           el('td', null, feeShare(rowAmount, total)))
       })
-      return el('section', { className: (detailed ? 'cm-step-cards' : 'cm-step-costs') + ' cm-plan', 'aria-label': text('归类计费明细', 'Categorized billing details') }, el('style', null, contextCostsCss + feeViewCss),
+      return el('section', { className: (detailed ? 'cm-step-cards' : 'cm-step-costs') + ' cm-plan', 'aria-label': text('归类计费明细', 'Categorized billing details') }, !sheet?.managed && el('style', null, contextCostsCss + feeViewCss),
         result.error ? el('p', { className: 'cm-stat-error' }, result.error) : null,
         compositionView, composition ? el('details', { className: 'cm-fee-components' }, el('summary', null, text('输入与输出费用构成', 'Input and output costs')), composition) : null, detailed ? distribution : null,
         popup ? el(FeeDialog, { title: popup.label, text, onClose: () => setPopup(null) }, popup.row ? el(StepFeeInspector, { key: popup.row.key, api, sessionId, basis, revision, row: popup.row, money, text }) : el(FeeGroupDetails, { key: JSON.stringify(popup.selection), api, sessionId, basis, revision, selection: popup.selection, actorName, money, text })) : null,
@@ -1202,7 +1205,7 @@ window.__ModuleLoader__.load({
         el('thead', null, el('tr', null, ...[label, text('调用次数', 'Calls'), text('输入 / 缓存 / 输出 Tokens', 'Input / cache / output tokens'), 'API', text('Plan 等值', 'Plan equivalent')].map(v => el('th', { key: v }, v)))),
         el('tbody', null, rows.map((row, i) => el('tr', { key: i }, el('td', null, name(row)), el('td', null, row.calls),
           el('td', null, [row.input, row.cacheRead + row.cacheWrite, row.output].map(formatTokens).join(' / ')), el('td', null, money(row.apiCost) + (row.unpriced ? ' + ?' : '')), el('td', null, money(Math.max(0, row.cost - row.apiCost)) + (row.unpriced ? ' + ?' : '')))))))
-      return el('section', { className: 'cm-stat-panel' }, el('style', null, contextCostsCss + spendCss),
+      return el('section', { className: 'cm-stat-panel' }, !sheet?.managed && el('style', null, contextCostsCss + spendCss),
         callPopup != null ? el(CallPopup, { key: [query.sessionId, basis, callPopup.index].join(':'), api, sessionId: query.sessionId, revision, row: callPopup, money, text, names, onClose: () => setCallPopup(null) }) : null,
         toolbar,
         overview ? el('div', { className: 'cm-stat-metrics' }, ...[
@@ -1369,7 +1372,7 @@ window.__ModuleLoader__.load({
       const refreshKey = refreshKeyOf(state, revision)
       const money = n => formatMoneyUsd(n, { ...state.config, decimals: Math.max(n !== 0 && Math.abs(n) < .01 ? 8 : 4, state.config.decimals ?? 2) })
       const query = { sessionId, from: '', to: '', provider: '', model: '', basis, offset: 0 }
-      return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, el('style', null, css),
+      return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, !sheet?.managed && el('style', null, css),
         compressionBillingNotice(text, state.billionContext),
         el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, formatTokens, text, overview: true,
           actions: el(Fragment, null, el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
@@ -1405,7 +1408,7 @@ window.__ModuleLoader__.load({
       const panel = (title, content) => el('section', { className: 'cm-stat-panel' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, title)), content)
       const top = data?.totals
       const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
-      return el('div', { className: 'cm-stat' }, el('style', null, css),
+      return el('div', { className: 'cm-stat' }, !sheet?.managed && el('style', null, css),
         el('header', { className: 'cm-stat-head' }, el('div', null, el('h2', null, text('计费统计', 'Cost statistics')), el('p', { className: 'cm-stat-sub' }, scope.id ? text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title) : text('全部对话 · 从总额查看每一笔调用', 'All conversations · from totals to individual calls'))),
           el('div', { className: 'cm-stat-controls' }, el(ExportEntry, { api, query, text, autoOpen: autoExport }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1)))),
         (contextIntegration || window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },

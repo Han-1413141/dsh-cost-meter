@@ -1,6 +1,11 @@
 /** Session row amounts, loaded only when enabled. */
 window.__ModuleLoader__.load({
-  id: 'dsh-cost-meter', chunk: 'client.session-list.js', factory: require => {
+  id: 'dsh-cost-meter', chunk: 'client.session-list.js', factory: (require, defineStyles) => {
+    function stylesheetText() {
+      let text = '.cm-session-list-price{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;order:-1}.cm-session-list-detail{font-size:12px;white-space:pre-line;color:var(--dsw-alias-label-secondary)}span:has(>.cm-session-list-price){display:inline-flex}:not(:hover):not(:focus-within)>span:has(>.cm-session-list-price)>:not(.cm-session-list-price){display:none}'
+      return text
+    }
+    const sheet = defineStyles?.(stylesheetText)
     const React = require('react'), { createElement: el, useEffect, useRef, useSyncExternalStore } = React
     const number = value => { if (typeof value !== 'number' || !Number.isFinite(value)) throw Error('Invalid session amount'); return value }
     const string = value => { if (typeof value !== 'string') throw Error('Invalid session identity'); return value }
@@ -61,8 +66,11 @@ window.__ModuleLoader__.load({
         return result.value
       }, current)
       const style = document.createElement('style')
-      style.textContent = '.cm-session-list-price{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;order:-1}.cm-session-list-detail{font-size:12px;white-space:pre-line;color:var(--dsw-alias-label-secondary)}span:has(>.cm-session-list-price){display:inline-flex}:not(:hover):not(:focus-within)>span:has(>.cm-session-list-price)>:not(.cm-session-list-price){display:none}'
-      document.head.append(style)
+      if (!sheet?.managed) {
+        style.textContent = stylesheetText()
+        document.head.appendChild(style)
+        sheet?.track(style)
+      }
       function Row({ sessionId, detail = false }) {
         const snapshot = useSyncExternalStore(source.subscribe, source.getSnapshot), state = snapshot.state, config = state?.config ?? {}, node = useRef(null)
         useSyncExternalStore(reader.subscribe, reader.snapshot)
@@ -86,10 +94,14 @@ window.__ModuleLoader__.load({
         return el(detail ? 'div' : 'span', { ref: node, className: detail ? 'cm-session-list-detail' : 'cm-session-list-price', title, 'aria-label': title }, detail ? title : money)
       }
       const slots = ctx.get('slots'), disposers = []
-      for (const [name, detail] of [['sidebar.workspaces.session.row.action', false], ['sidebar.session.row.hover', true]]) {
-        const register = () => slots.register({ name, id: 'cost-meter-session-list', order: 10 }, props => el(Row, { ...props, detail }))
-        disposers.push(slots.inject(name, register))
+      const trailing = 'sidebar.session.row.trailing', action = 'sidebar.workspaces.session.row.action'
+      const register = (name, detail) => slots.register({ name, id: 'cost-meter-session-list', order: 10 }, props => el(Row, { ...props, detail }))
+      // The host switches from the resting trailing area to row actions on hover.
+      // Both presentations subscribe to the same per-session cache and batch.
+      for (const name of [trailing, action]) {
+        disposers.push(slots.inject(name, () => register(name, false)))
       }
+      disposers.push(slots.inject('sidebar.session.row.hover', () => register('sidebar.session.row.hover', true)))
       let key
       const sync = () => {
         const state = current(), next = JSON.stringify([state?.config?.sessionListCosts, state?.config?.sessionListCostPeriod, state?.config?.includeSubagentCost, state?.meta?.dayKey, state?.total?.calls, state?.total?.cost])

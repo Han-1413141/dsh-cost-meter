@@ -3,7 +3,8 @@
  *  desktop default cards never load this chunk or incur any layout/CSS mutation. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.footer-chip.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => css)
     const React = require('react')
     const { createElement: el, Fragment, useState, useEffect, useLayoutEffect, useRef, useId } = React
     let ReactDOM = null
@@ -122,6 +123,9 @@ window.__ModuleLoader__.load({
         const triggerRef = useRef(null)
         const panelRef = useRef(null)
         const popId = useId()
+        const Portal = props.useDocumentPortal?.()
+        const view = hostNode?.ownerDocument?.defaultView ?? globalThis
+        useEffect(() => { props.observeSidebarDocument?.(hostNode) }, [hostNode, props.observeSidebarDocument])
 
         useEffect(() => {
           if (entryMode) { setChip(true); return }
@@ -134,23 +138,23 @@ window.__ModuleLoader__.load({
             setChip(prev => (prev === next ? prev : next))
           }
           measure()
-          const MO = globalThis.MutationObserver
+          const MO = view.MutationObserver
           const mo = typeof MO === 'function' ? new MO(changes => {
             if (changes.some(change => !hostNode.contains(change.target))) measure()
           }) : null
           const observeTarget = flexHost && flexHost !== slot ? flexHost : slot
           mo?.observe(observeTarget, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] })
-          const RO = globalThis.ResizeObserver
+          const RO = view.ResizeObserver
           const ro = typeof RO === 'function' ? new RO(measure) : null
           if (ro) {
             ro.observe(hostNode)
             if (flexHost && flexHost !== hostNode) ro.observe(flexHost)
           }
-          globalThis.addEventListener?.('resize', measure)
+          view.addEventListener?.('resize', measure)
           return () => {
             mo?.disconnect()
             ro?.disconnect()
-            globalThis.removeEventListener?.('resize', measure)
+            view.removeEventListener?.('resize', measure)
           }
         }, [entryMode, mobile, wide, hostNode])
 
@@ -161,6 +165,7 @@ window.__ModuleLoader__.load({
           const card = panelRef.current
           const button = triggerRef.current
           if (!card || !button) return
+          const document = button.ownerDocument ?? globalThis.document
           if (!usePortal) {
             if (typeof card.showPopover === 'function') {
               try {
@@ -182,20 +187,20 @@ window.__ModuleLoader__.load({
           }
           const position = () => {
             const box = button.getBoundingClientRect()
-            const vv = globalThis.visualViewport
+            const vv = view.visualViewport
             const vLeft = vv?.offsetLeft ?? 0
             const vTop = vv?.offsetTop ?? 0
             const docW = typeof document !== 'undefined' ? (document.documentElement?.clientWidth || 0) : 0
             const docH = typeof document !== 'undefined' ? (document.documentElement?.clientHeight || 0) : 0
-            const rawW = vv?.width ?? globalThis.innerWidth ?? 390
-            const rawH = vv?.height ?? globalThis.innerHeight ?? 844
+            const rawW = vv?.width ?? view.innerWidth ?? 390
+            const rawH = vv?.height ?? view.innerHeight ?? 844
             const vW = docW > 0 ? Math.min(rawW, docW) : rawW
             const vH = docH > 0 ? Math.min(rawH, docH) : rawH
             const w = card.offsetWidth || Math.min(264, Math.max(160, vW - 16))
             const slot = findFooterSlot(button.parentElement)
             const flexHost = flexContainerOf(slot)
             let isColumn = false
-            try { isColumn = !!flexHost && globalThis.getComputedStyle(flexHost).flexDirection === 'column' } catch {}
+            try { isColumn = !!flexHost && view.getComputedStyle(flexHost).flexDirection === 'column' } catch {}
             const preferredLeft = isColumn ? (box.left + box.width / 2 - w / 2) : box.left
             const left = Math.max(vLeft + 8, Math.min(preferredLeft, vLeft + vW - w - 8))
             const spaceAbove = Math.max(0, box.top - vTop - 14)
@@ -222,23 +227,23 @@ window.__ModuleLoader__.load({
             }
           }
           position()
-          const RO = globalThis.ResizeObserver
+          const RO = view.ResizeObserver
           const ro = typeof RO === 'function' ? new RO(position) : null
           ro?.observe(card)
           document.addEventListener('pointerdown', onPointer, true)
-          globalThis.addEventListener?.('keydown', onKey, true)
-          globalThis.addEventListener?.('resize', position)
-          globalThis.addEventListener?.('scroll', position, true)
-          globalThis.visualViewport?.addEventListener?.('resize', position)
-          globalThis.visualViewport?.addEventListener?.('scroll', position)
+          view.addEventListener?.('keydown', onKey, true)
+          view.addEventListener?.('resize', position)
+          view.addEventListener?.('scroll', position, true)
+          view.visualViewport?.addEventListener?.('resize', position)
+          view.visualViewport?.addEventListener?.('scroll', position)
           return () => {
             ro?.disconnect()
             document.removeEventListener('pointerdown', onPointer, true)
-            globalThis.removeEventListener?.('keydown', onKey, true)
-            globalThis.removeEventListener?.('resize', position)
-            globalThis.removeEventListener?.('scroll', position, true)
-            globalThis.visualViewport?.removeEventListener?.('resize', position)
-            globalThis.visualViewport?.removeEventListener?.('scroll', position)
+            view.removeEventListener?.('keydown', onKey, true)
+            view.removeEventListener?.('resize', position)
+            view.removeEventListener?.('scroll', position, true)
+            view.visualViewport?.removeEventListener?.('resize', position)
+            view.visualViewport?.removeEventListener?.('scroll', position)
             try { if (typeof card.hidePopover === 'function' && card.matches?.(':popover-open')) card.hidePopover() } catch {}
           }
         }, [open, usePortal])
@@ -277,7 +282,7 @@ window.__ModuleLoader__.load({
           : null
 
         return el(Fragment, null,
-          el('style', null, css),
+          !sheet?.managed && el('style', null, css),
           el('div', { ref: setHostNode, className: 'cm-footer-chip-wrap', 'data-cm-occupancy': 'chip' },
             el('button', {
               ref: triggerRef,
@@ -289,8 +294,8 @@ window.__ModuleLoader__.load({
               'aria-controls': open ? popId : undefined,
               onClick: () => setOpen(value => !value),
             }, el(WalletIcon, { size: 18 })),
-            popoverNode && usePortal && typeof ReactDOM?.createPortal === 'function' && typeof document !== 'undefined' && document.body
-              ? ReactDOM.createPortal(popoverNode, document.body)
+            popoverNode && usePortal && Portal ? el(Portal, null, popoverNode) : popoverNode && usePortal && typeof ReactDOM?.createPortal === 'function' && typeof document !== 'undefined' && document.body
+              ? ReactDOM.createPortal(popoverNode, hostNode?.ownerDocument?.body ?? document.body)
               : popoverNode))
       }
     }

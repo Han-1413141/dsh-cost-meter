@@ -1,7 +1,19 @@
 /** On-demand subscription settings, including WorkBuddy account statistics. */
-window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-accounts.js', factory: require => {
+window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-accounts.js', factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => accountEditorCss)
   const { createElement: el, useState, useEffect, useRef, Fragment } = require('react')
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
+    const accountEditorCss = `
+      .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
+      .cm-account-editor{gap:14px}
+      .cm-account-select{gap:4px}
+      .cm-account-select select.cm-input{box-sizing:border-box;width:100%;max-width:100%}
+      .cm-account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+      .cm-account-actions input.cm-input{box-sizing:border-box;flex:1 1 13rem;min-width:0;max-width:100%}
+      .cm-account-actions button{flex:none}
+      .cm-account-visible{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0;margin:0;padding:7px 10px 10px}
+      .cm-account-visible label{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+    `
   return { mount(helpers) {
     const { GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
     const gatewayVarOf = (source, status) => {
@@ -148,17 +160,6 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     /* CUSTOM_BALANCE_EDITOR_SOURCE */
 
     /* QUOTA_SECTION_SOURCE */
-    const accountEditorCss = `
-      .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
-      .cm-account-editor{gap:14px}
-      .cm-account-select{gap:4px}
-      .cm-account-select select.cm-input{box-sizing:border-box;width:100%;max-width:100%}
-      .cm-account-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
-      .cm-account-actions input.cm-input{box-sizing:border-box;flex:1 1 13rem;min-width:0;max-width:100%}
-      .cm-account-actions button{flex:none}
-      .cm-account-visible{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0;margin:0;padding:7px 10px 10px}
-      .cm-account-visible label{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
-    `
     function AccountCredentialField(props) {
       const { state, draft, setDraft, target, api } = props
       const text = (zh, en) => resolveLocale(state.config) === 'en' ? en : zh
@@ -209,7 +210,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         finally { setBusy(false) }
       }
       return el('div', { className: 'cm-account-editor', 'data-query-account': target },
-        el('style', null, accountEditorCss),
+        !sheet?.managed && el('style', null, accountEditorCss),
         !target.endsWith('.sk') ? el('div', { className: 'cm-account-fields' },
           el('label', { className: 'cm-account-select' }, selectionLabel,
             el('select', { className: 'cm-input', 'aria-label': selectionLabel, value: group.selected, disabled: busy || draft === null, onChange: e => change({ ...group, selected: e.target.value }) },
@@ -584,6 +585,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             : planId === 'workbuddy' ? el(Fragment, null, el('p', { className: 'cm-note' }, t('wbH')), el(WorkBuddyAccounts, { live, config: cfgEntry, setPlan, state }))
             : planId === 'trae' ? el(Fragment, null, el('p', { className: 'cm-note' }, t('traeH')), el(TraeAccounts, { live, config: cfgEntry, setPlan, state }))
             : el(Fragment, null,
+              planId === 'commandcode' && el('p', { className: 'cm-note' }, resolveLocale(state.config) === 'en'
+                ? 'Enable this plan or save an account key to show the CommandCode tab in Cost settings.'
+                : '启用此计划或为任一账号保存密钥后，「设置 → 费用」会显示 CommandCode 标签。'),
               el('div', { className: 'cm-field' },
                 el('label', null, planId === 'baidu-coding' ? 'Cookie (console.bce.baidu.com)' : planId === 'mimo' ? 'Cookie (platform.xiaomimimo.com)' : planId === 'factory' ? 'Factory Token' : planId === 'opendesign' ? 'OpenDesign Cookie / Control Key' : t(planId === 'zai' ? 'zaiPlanKeyLabel' : 'codingPlanKeyLabel'))),
               el(AccountCredentialField, { state, draft, setDraft,

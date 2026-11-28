@@ -175,9 +175,62 @@ async function checkInterruptedAppend(compression) {
   } finally { await reader.fiber.dispose() }
 }
 
+async function checkColdSqlite() {
+  const home = join(work, 'cold-sqlite'), root = join(home, 'sessions')
+  process.env.DSH_HOME = home
+  await mkdir(root, { recursive: true })
+  const dbPath = join(root, '.segments', 'sessions.sqlite'), id = '61000000-0000-4000-8000-000000000001'
+  const { DatabaseSync } = await import('node:sqlite')
+  const { setTimeout: pause } = await import('node:timers/promises')
+  const ledger = new Ledger(structuredClone(config), {}, join(home, 'ledger.json'))
+  let ctx, db
+  const start = async (provider, options = {}) => {
+    if (ctx) await ctx.fiber.dispose()
+    ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(await host('dsh-session-persistence-' + provider), { root, compression: 'none', ...options })
+    return ctx.get('sessionPersistence')
+  }
+  try {
+    let persistence = await start('jsonl')
+    let handle = await persistence.create({ id, version: 4, createdAt: at, cwd: home, delegationDepth: 0, isSeeded: false })
+    try { await handle.append(parent); await handle.flush() } finally { await handle.close() }
+    persistence = await start('sqlite', { coldAfterDays: 0, recovery: 'report' })
+    handle = await persistence.open(id, 'write')
+    try { await handle.append(turnLog(2, 6, 20)); await handle.flush() } finally { await handle.close() }
+    await ctx.fiber.dispose(); ctx = null
+    db = new DatabaseSync(dbPath)
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='cold_segments'").get()) return
+    db.prepare('UPDATE sessions SET last_opened_at=1').run()
+    persistence = await start('sqlite', { coldAfterDays: 1, recovery: 'report' })
+    await persistence.start()
+    const archived = db.prepare('SELECT archive FROM cold_segments')
+    const deadline = Date.now() + 10000
+    while (!archived.get() && Date.now() < deadline) await pause(30)
+    const file = join(dbPath + '.cold', archived.get().archive + '.jsonl.zst')
+    const source = createSessionRecordSource(ctx, root), intact = await readFile(file)
+    assert.deepEqual(await source.listSessionIds(), [id])
+    assert.ok(archived.get(), 'listing keeps the session cold')
+    await writeFile(file, intact.subarray(0, -1))
+    await assert.rejects(source.readRecords(id), { code: 'CM_SQLITE_HISTORY_READ' })
+    await assert.rejects(runStartupImports(ledger, root, source), { code: 'CM_SQLITE_HISTORY_READ' })
+    assert.ok(!ledger.migrations.includes('dsh-023-sqlite-history-v1'))
+    assert.equal(inputFor(ledger, id), undefined)
+    await writeFile(file, intact)
+    await runStartupImports(ledger, root, source)
+    assert.equal(inputFor(ledger, id), 120, 'retry reads both turns from the restored canonical archive')
+    assert.ok(ledger.migrations.includes('dsh-023-sqlite-history-v1'))
+  } finally {
+    await ledger.close()
+    if (ctx) await ctx.fiber.dispose()
+    db?.close()
+  }
+}
+
 try {
   await checkBackend('jsonl')
   await checkBackend('sqlite')
+  if (req('@deepseek-ai/dsh/package.json').version !== '0.2.3-alpha.2') await checkColdSqlite()
   await checkInterruptedAppend('none')
   await checkInterruptedAppend('zstd')
   const header = { type: 'session', id: 'nested', isSeeded: true, createdAt: at }

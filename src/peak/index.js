@@ -1,7 +1,8 @@
 /** Local-only peak-period progress and scheduled pricing alerts. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.peak.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    const sheet = defineStyles?.(() => css)
     const React = require('react')
     const { createElement: el, useState, useEffect, Fragment } = React
     const css = 'PEAK_STYLE_SOURCE'
@@ -10,9 +11,12 @@ window.__ModuleLoader__.load({
 
     function mount(helpers) {
       const { peakView, peakPhaseAt, peakPhaseForConfig = (config, now) => peakPhaseAt(now, config.peakWindows, config.peakHolidays), peakConfigForState = state => state?.config, peakPeriodProgress, usePeakClock, phaseLabelKeys, countdownText, resolveLocale, makeT, Tooltip, FloatingCard } = helpers
-      let style = document.getElementById('dsh-cost-meter-peak-style')
-      if (!style) { style = document.createElement('style'); style.id = 'dsh-cost-meter-peak-style'; document.head.appendChild(style) }
-      style.textContent = css
+      if (!sheet?.managed) {
+        let style = document.getElementById('dsh-cost-meter-peak-style')
+        if (!style) { style = document.createElement('style'); style.id = 'dsh-cost-meter-peak-style'; document.head.appendChild(style) }
+        style.textContent = css
+        sheet?.track(style)
+      }
       /* PEAK_COMPONENT_SOURCE */
       /* PEAK_ALERT_SOURCE */
 

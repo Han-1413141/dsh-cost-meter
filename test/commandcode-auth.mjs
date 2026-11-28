@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createCommandCodeAuth, commandCodeSlots, resolveCommandCodeRef, saveCommandCodeCredential } from '../lib/commandcode-auth.js'
+import { createCommandCodeAuth, hasConfiguredCommandCodeAccount, commandCodeSlots, resolveCommandCodeRef, saveCommandCodeCredential } from '../lib/commandcode-auth.js'
 
 const source = 'codingPlans.commandcode'
 const extra = 'extra-12345'
@@ -28,6 +28,34 @@ const setup = (options = {}) => createCommandCodeAuth({
     return new Response(null, { status: fetches.at(-1) ? 200 : 401 })
   }, ...options,
 })
+// Visibility includes unselected accounts and every credential source available to inference.
+{
+  const refs = slots.map(slot => slot.ref)
+  const previous = refs.map(ref => process.env[ref])
+  try {
+    for (const ref of refs) delete process.env[ref]
+    const hidden = { queryAccounts: { [source]: { selected: 'default', accounts: [{ id: extra, hidden: true }] } } }
+    assert.equal(await hasConfiguredCommandCodeAccount(ctx, hidden), false)
+    for (const value of ['', '  ', 'bad key']) {
+      values.set(slots[1].ref, value)
+      assert.equal(await hasConfiguredCommandCodeAccount(ctx, hidden), false)
+    }
+    values.set(slots[1].ref, secret)
+    assert.equal(await hasConfiguredCommandCodeAccount(ctx, hidden), true)
+    assert.equal(await hasConfiguredCommandCodeAccount(ctx, {}), false, 'removed accounts cannot reveal the tab')
+    values.clear()
+    for (const ref of refs) {
+      process.env[ref] = secret
+      assert.equal(await hasConfiguredCommandCodeAccount(ctx, hidden), true)
+      delete process.env[ref]
+    }
+    assert.equal(await hasConfiguredCommandCodeAccount(ctx, { codingPlans: { commandcode: { apiKey: secret } } }), true)
+    assert.equal(await hasConfiguredCommandCodeAccount(ctx, hidden), false)
+  } finally {
+    values.clear()
+    refs.forEach((ref, index) => { if (previous[index] === undefined) delete process.env[ref]; else process.env[ref] = previous[index] })
+  }
+}
 const auth = setup()
 const rpc = (action, id = extra) => auth.rpc({ action, accountId: id })
 assert.equal(await resolveCommandCodeRef(ctx, config, 'NOT_A_COMMANDCODE_REF'), undefined)

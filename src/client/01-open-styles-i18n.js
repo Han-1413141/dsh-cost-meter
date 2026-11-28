@@ -22,7 +22,7 @@
 
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter',
-  factory: (require) => {
+  factory: (require, defineStyles) => {
     var module = { exports: {} }
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
@@ -345,14 +345,14 @@ window.__ModuleLoader__.load({
       '.cm-bal-line.warn{color:var(--dsw-alias-state-warn-primary,#b45309)}',
       '.cm-balance-heading,.cm-search-note{display:inline-flex;align-items:center}.cm-search-note{position:relative;margin-inline-start:3px}.cm-search-note button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:24px;height:24px;color:var(--dsw-alias-label-tertiary);cursor:pointer;border-radius:5px}.cm-search-note button:hover{color:var(--dsw-alias-label-primary)}.cm-search-note button span{display:grid;place-items:center;width:12px;height:12px;border:1px solid currentColor;border-radius:50%;font:600 10px/1 sans-serif}.cm-search-note-text:not([hidden]){position:absolute;z-index:3;inset-block-start:100%;inset-inline-start:0;width:max-content;max-width:min(225px,53vw);padding:6px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5;white-space:normal}',
       // Give the cost card a row inside SlotOutlet, or inside the action row on older hosts.
-      '[data-slot="sidebar.footer.action"]:has(>[data-cm-sidebar-card]){display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:wrap;align-content:flex-start}',
+      '[data-slot="sidebar.footer.action"]:has(>[data-cm-sidebar-card],>[data-slot-item]>[data-cm-sidebar-card]){display:flex!important;flex:1 1 auto;min-width:0;flex-wrap:wrap;align-content:flex-start}',
       ':not([data-slot]):has(>[data-cm-sidebar-card]){flex-wrap:wrap;align-content:flex-start}',
       // Leave enough space between actions to wrap even a peer with a zero flex basis.
-      ':has(>[data-cm-sidebar-card]:not(.rail)){column-gap:1px}',
-      ':has(>[data-cm-sidebar-card].rail){flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px}',
+      ':has(>[data-cm-sidebar-card]:not(.rail)),[data-slot="sidebar.footer.action"]:has(>[data-slot-item]>[data-cm-sidebar-card]:not(.rail)){column-gap:1px}',
+      ':has(>[data-cm-sidebar-card].rail),[data-slot="sidebar.footer.action"]:has(>[data-slot-item]>[data-cm-sidebar-card].rail){flex-direction:column;flex-wrap:nowrap;align-items:center;gap:6px}',
       // Some Desktop skins stretch both footer containers above the settings button.
-      ':has(>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]){height:auto;min-height:0}',
-      ':not([data-slot]):has(>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]){flex:0 0 auto}',
+      ':has(>[data-cm-sidebar-card]),:has(>[data-slot-item]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]){height:auto;min-height:0}',
+      ':not([data-slot]):has(>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-cm-sidebar-card]),:has(>div>[data-slot="sidebar.footer.action"]>[data-slot-item]>[data-cm-sidebar-card]){flex:0 0 auto}',
       '.cm-footer-stack{display:flex;flex:none;order:-1;flex-direction:column;gap:6px;width:100%;min-width:0;max-width:100%;align-items:stretch;box-sizing:border-box}',
       '.cm-footer-stack.rail{align-items:center;order:1}',
       '.cm-footer-stack .cm-bbox{width:100%;min-width:0}',
@@ -411,6 +411,7 @@ window.__ModuleLoader__.load({
     // 才第一次有了实际影响(此前几何写在内联样式里,陈旧样式表无害)。
     // 仍保留按 id 复用:内容一致时不重复插入,也不动宿主/皮肤可能挂上的同一节点。
     const cssTagId = 'dsh-cost-meter/client.css'
+    const mainStyle = defineStyles?.(() => css)
     if (typeof document !== 'undefined' && document.head !== undefined) {
       const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(cssTagId) + ']')
       if (existing?.textContent !== css) {
@@ -419,7 +420,8 @@ window.__ModuleLoader__.load({
         tag.dataset.pluginCss = cssTagId
         tag.textContent = css
         if (existing === null) document.head.appendChild(tag)
-      }
+        mainStyle?.track(tag)
+      } else mainStyle?.track(existing)
     }
 
     // ── 多语言(中/英) ──────────────────────────────────────────────────────

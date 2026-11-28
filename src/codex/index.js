@@ -4,7 +4,14 @@
  *  main bundle MESSAGES table (the main table would be billed against client.js). */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.codex.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
+    function stylesheetText() {
+      let text = '.cm-codex-compat-dialog{width:min(560px,94vw)}.cm-codex-compat{display:flex;flex-direction:column;gap:8px;font-size:13px}.cm-codex-compat :is(h3,p){margin:0}.cm-codex-compat h3{font-size:14px;font-weight:600}'
+      // dsh-pocket 手机端适配(task-10):弹窗铺满窄屏、安全区内边距;桌面端规则不变。
+      text += '@media (max-width:1023px){.cm-codex-compat-dialog{width:calc(100vw - 32px)}.cm-codex-compat{padding:0 2px}}body[data-dsh-pocket-layout="mobile"] .cm-codex-compat-dialog{width:calc(100vw - 32px)}'
+      return text
+    }
+    const sheet = defineStyles?.(stylesheetText)
     const React = require('react')
     const { createElement: el, useState, useEffect, useRef } = React
     /* SUBSCRIPTIONS_QUOTA_SOURCE */
@@ -57,10 +64,11 @@ window.__ModuleLoader__.load({
     const DIALOG_CLASS = 'cm-stat-dialog cm-codex-compat-dialog'
     if (typeof document !== 'undefined') {
       const style = document.createElement('style')
-      style.textContent = '.cm-codex-compat-dialog{width:min(560px,94vw)}.cm-codex-compat{display:flex;flex-direction:column;gap:8px;font-size:13px}.cm-codex-compat :is(h3,p){margin:0}.cm-codex-compat h3{font-size:14px;font-weight:600}'
-      // dsh-pocket 手机端适配(task-10):弹窗铺满窄屏、安全区内边距;桌面端规则不变。
-      style.textContent += '@media (max-width:1023px){.cm-codex-compat-dialog{width:calc(100vw - 32px)}.cm-codex-compat{padding:0 2px}}body[data-dsh-pocket-layout="mobile"] .cm-codex-compat-dialog{width:calc(100vw - 32px)}'
-      document.head.appendChild(style)
+      if (!sheet?.managed) {
+        style.textContent = stylesheetText()
+        document.head.appendChild(style)
+        sheet?.track(style)
+      }
     }
 
     // Keep dismissal independent of the host, including during a pending write.
