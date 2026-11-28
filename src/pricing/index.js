@@ -148,7 +148,7 @@ window.__ModuleLoader__.load({
       const clear = () => { if (open && query) { setQuery(''); setActive(0); return } if (value) onChange(''); closeList() }
       useLayoutEffect(() => {
         if (!open || typeof document === 'undefined') return
-        const node = inputRef.current, browser = node?.ownerDocument?.defaultView
+        const node = inputRef.current, browser = node?.ownerDocument?.defaultView ?? (typeof window === 'undefined' ? null : window)
         // 面板恒挂到 body:设置面板是宿主 overlay 里 role=dialog 的 div(不是 <dialog> 元素),
         // 它带 overflow 与自己的层叠上下文;portal 到 body 才既不被裁、也不被压在下层。
         // 贴着输入框展开;下方空间不足时翻到上方,并按可用空间限高,避免超出窗口。
@@ -201,7 +201,7 @@ window.__ModuleLoader__.load({
           : shown.length ? (en ? 'No matches · showing the current choice' : '没有匹配的模型 · 下面是当前选择')
             : (en ? 'No matches' : '没有匹配的模型')
       // 面板直接建在 portal 目标里,不做「先就地渲染再搬家」:否则首帧会白建一整份候选。
-      const panel = open ? el('div', { ref: panelRef, className: 'cm-combo-panel', style: box ?? { visibility: 'hidden' } },
+      const panel = open ? el('div', { ref: panelRef, className: 'cm-combo-panel', 'data-plugin': 'dsh-cost-meter', style: box ?? { visibility: 'hidden' } },
         shown.length ? el('div', { className: 'cm-combo-list', id: listId, role: 'listbox', 'aria-label': label },
           shown.map((option, i) => el('button', {
             key: option.value, id: optionId(i), type: 'button', role: 'option',
@@ -262,7 +262,7 @@ window.__ModuleLoader__.load({
             onMouseDown: event => event.preventDefault(),
             onClick: () => { if (open) closeList(); else { inputRef.current?.focus?.(); openList() } },
           }, '▾')),
-        panel && createPortal && rootRef.current ? createPortal(el('div', { 'data-plugin': 'dsh-cost-meter', style: { display: 'contents' } }, panel), rootRef.current.ownerDocument.body) : panel)
+        panel && createPortal ? createPortal(panel, (rootRef.current?.ownerDocument ?? document).body) : panel)
     }
 
     function RestorePrices({ state, draft, setDraft, locale, rpc }) {

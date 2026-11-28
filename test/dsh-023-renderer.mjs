@@ -15,9 +15,12 @@ const scripts = new Map([
   ['/iframe.js', readFileSync(join(base('dsh-client-script-realm-iframe'), 'lib/client.js'), 'utf8')],
   ['/client.js', readFileSync('lib/client.js', 'utf8')],
   ['/session-list.js', readFileSync('lib/client.session-list.js', 'utf8')],
+  ['/order.js', readFileSync('lib/client.sidebar-order.js', 'utf8')],
 ])
 const fixture = ['other', 'dsh-cost-meter'].map(owner =>
-  '<div data-plugin="' + owner + '"><div class="cm-footer-stack">card</div><span class="cm-session-list-price">$1</span></div>').join('')
+  '<div data-plugin="' + owner + '"><div class="cm-footer-stack">card</div><span class="cm-session-list-price">$1</span></div>').join('') +
+  '<section class="cm-sidebar-selection" data-cm-order=\'["today","balance"]\'><button data-cm-order-key="today">Today</button>' +
+  '<button data-cm-order-key="balance">Balance</button></section>'
 const browser = await chromium.launch({ executablePath: process.env.CM_TEST_BROWSER, headless: true })
 try {
   for (const script of [false, true]) for (const style of [false, true]) {
@@ -41,35 +44,52 @@ try {
         iframe.apply({ scriptRealms: { register: (_, value) => { provider = value } } })
         window.realm = await provider.create({ id: 'dsh-cost-meter', signal: new AbortController().signal })
         await realm.expose({ __ModuleLoader__: window.__ModuleLoader__ })
-        for (const url of ['/client.js', '/session-list.js']) await realm.execute({ url })
+        for (const url of ['/client.js', '/session-list.js', '/order.js']) await realm.execute({ url })
       })
     } else {
-      for (const url of ['/client.js', '/session-list.js']) await page.addScriptTag({ url })
+      for (const url of ['/client.js', '/session-list.js', '/order.js']) await page.addScriptTag({ url })
     }
-    const result = await page.evaluate(({ script, style }) => {
+    const result = await page.evaluate(async ({ script, style }) => {
       const records = [], listeners = new Set()
       const styles = new renderer.DocumentStyles(document.head, {
         activeRecords: () => records, resolveAsset: ref => ref,
         subscribeModules: fn => { listeners.add(fn); return () => listeners.delete(fn) },
       })
       styles.mount()
-      for (const key of ['dsh-cost-meter', 'client.session-list.js']) {
+      let orderModule
+      for (const key of ['dsh-cost-meter', 'client.session-list.js', 'client.sidebar-order.js']) {
         const registration = registrations.get(key)
         if (!registration) throw Error('Missing ' + key + ' in ' + [...registrations.keys()].join(', '))
-        registration.factory(() => ({}))
+        const module = registration.factory(() => ({}))
+        if (key === 'client.sidebar-order.js') orderModule = module
         records.push({ ...registration, id: key, ownerId: 'dsh-cost-meter', edges: new Set(), isolation: { script, style } })
         for (const notify of listeners) notify()
       }
       const selector = 'style[data-plugin="dsh-cost-meter"]'
+      const cards = [...document.querySelectorAll('.cm-footer-stack')]
+      const display = cards.map(node => getComputedStyle(node).display)
+      cards[1].classList.add('same-line')
+      cards[1].innerHTML = '<span data-cm-display="today">Today</span><span data-cm-display="balance">Balance</span>'
+      const store = { getSnapshot: () => ({ state: { config: { sidebarTodayBalanceInline: true } } }), subscribe: () => () => {} }
+      let dispose, reordered
+      const binding = orderModule.mount({ effect: fn => { dispose = fn() } }, store, null, { useRenderedDocuments: true })
+      binding.observeDocument(cards[1].ownerDocument)
+      const preview = document.querySelector('.cm-sidebar-selection')
+      preview.addEventListener('cost-meter:sidebar-reorder', event => { reordered = event.detail })
+      preview.firstElementChild.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }))
+      await new Promise(done => requestAnimationFrame(done))
+      const inline = cards[1].classList.contains('cm-inline-ready')
+      dispose()
       return {
         installed: document.querySelectorAll(selector).length,
         ownedSheets: document.querySelectorAll(selector + '[data-path]').length,
         iframeSheets: window.realm?.document.querySelectorAll(selector).length ?? 0,
-        display: [...document.querySelectorAll('.cm-footer-stack')].map(node => getComputedStyle(node).display),
+        display, reordered, inline,
         fontSize: getComputedStyle(document.querySelector('[data-plugin="dsh-cost-meter"] .cm-session-list-price')).fontSize,
       }
     }, { script, style })
-    assert.deepEqual(result, { installed: 2, ownedSheets: 2, iframeSheets: 0, display: [style ? 'block' : 'flex', 'flex'], fontSize: '11px' })
+    assert.deepEqual(result, { installed: 3, ownedSheets: 3, iframeSheets: 0, display: [style ? 'block' : 'flex', 'flex'],
+      reordered: ['balance', 'today'], inline: true, fontSize: '11px' })
     await page.close()
   }
   console.log('[ok] alpha.3 renderer applies main and lazy CSS in all four isolation modes')

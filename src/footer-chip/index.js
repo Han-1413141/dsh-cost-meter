@@ -125,6 +125,7 @@ window.__ModuleLoader__.load({
         const popId = useId()
         const Portal = props.useDocumentPortal?.()
         const view = hostNode?.ownerDocument?.defaultView ?? globalThis
+        useEffect(() => { props.observeSidebarDocument?.(hostNode) }, [hostNode, props.observeSidebarDocument])
 
         useEffect(() => {
           if (entryMode) { setChip(true); return }

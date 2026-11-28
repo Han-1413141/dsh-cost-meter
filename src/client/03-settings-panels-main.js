@@ -1227,7 +1227,7 @@
       const t = makeT(locale)
 
       if (costStore === undefined || state === null) {
-        return el('div', { className: 'cm-section', 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
+        return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
           costStore?.error && el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: costStore.error })),
           el('button', { className: 'cm-btn', disabled: costStore?.status === 'loading' || !api?.reload, onClick: api?.reload }, t('refresh')))
@@ -1305,7 +1305,7 @@
         : saveState.status === 'error'
           ? el('span', { className: 'cm-msg err' }, t('autoSaveFailed', { message: saveState.error ?? '' }))
           : el('span', { className: 'cm-hint' }, saveState.status === 'saved' ? t('autoSavedAt', { time: new Date(saveState.at).toLocaleTimeString() }) : t('autoSaveHint'))
-      return el('div', { className: 'cm-section', 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
+      return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
         // 标签栏:概览/额度/用量/价格/显示;右侧为全局自动保存状态。
         el('div', { className: 'cm-tabs-row' },
           el('div', { className: 'cm-tabs', role: 'tablist' },
@@ -1681,7 +1681,7 @@
       const loadPage = name => {
         if (!pages[name]) {
           const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
-            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, updateConfig: patch => api.updateConfig(patch) }))
+            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, useRenderedDocuments: true, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task
         }
@@ -1697,6 +1697,12 @@
         loadCommandCode: () => loadPage('commandcode'),
         loadCommunity: () => loadPage('community'),
         loadPricing: () => loadPage('pricing'),
+        observeSidebarDocument(node) {
+          if (node?.ownerDocument && require.async) {
+            const doc = node.ownerDocument
+            void loadPage('sidebar-order').then(page => page.observeDocument?.(doc)).catch(() => {})
+          }
+        },
         loadDisplay: () => Promise.all([loadPage('display'), loadPage('sidebar-order')]).then(([view]) => view),
         loadCodex: () => loadPage('codex'),
         reload,
