@@ -22,6 +22,17 @@ const baseline = process.argv.includes('--baseline')
 const baselineRef = '77637b5b53f78719462151c99531865aa2280df3'
 const readSource = path => baseline ? execFileSync('git', ['show', baselineRef + ':' + path], { cwd: root, encoding: 'utf8' }) : readFileSync(join(root, path), 'utf8')
 const wait = () => new Promise(resolve => setTimeout(resolve, 30))
+const readySessions = {
+  list: { getSnapshot: () => ({ phase: 'ready', byId: {} }), subscribe: () => () => {} },
+  binding: () => undefined,
+}
+async function waitForMeter(ready) {
+  for (let tick = 0; tick < 80; tick++) {
+    if (ready()) return
+    await wait()
+  }
+  assert.fail('cost meter did not mount after the session catalog became ready')
+}
 async function scenario({ initial = 'zh', explicit = 'auto', late = false, browser = 'en-US', noService = false, metaLocale, artifact = false, malformed = false }) {
   const ctx = new Context()
   const registrations = new Map(), timers = new Set(), documentListeners = new Map(), windowListeners = new Map(), localeListeners = new Set()
@@ -31,7 +42,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
   let forcedDraft, hookIndex = 0
   const browserData = { language: browser }
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [forcedDraft && hookIndex++ === 0 ? forcedDraft : typeof initial === 'function' ? initial() : initial, () => {}], useEffect() {}, useRef: value => ({ current: value }), Fragment: 'Fragment' }
-  const source = artifact ? readSource('lib/client.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: (name, fn) => { if (windowListeners.get(name) === fn) windowListeners.delete(name) } }, navigator: browserData,
@@ -65,10 +76,12 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
     subscribe(fn) { localeListeners.add(fn); return () => localeListeners.delete(fn) }
     set(value) { active = value; for (const fn of [...localeListeners]) fn(); this.ctx.emit('locale/change', { active }) }
   }
+  ctx.provide('sessions', readySessions)
   await ctx.plugin(Remote); await ctx.plugin(Slots)
   let localeFiber
   if (!noService && !late) { localeFiber = ctx.plugin(Locale); await localeFiber }
-  const fiber = ctx.plugin(main); await fiber; await wait()
+  const fiber = ctx.plugin(main); await fiber
+  await waitForMeter(() => registrations.has('conversation.chat.turnTail:cost-meter-turn'))
   const turnSlot = registrations.get('conversation.chat.turnTail:cost-meter-turn')
   assert.ok(turnSlot, 'turn cost registers against the chain slot contract (#413)')
   const turnProps = { sessionId: 'fixture', turn: 1 }
@@ -136,7 +149,7 @@ async function mixedClients(artifact) {
   let factory
   const timers = new Set(), contexts = []
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) }
-  const source = artifact ? readSource('lib/client.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } } }, navigator: { language: 'en-US' },
@@ -162,9 +175,10 @@ async function mixedClients(artifact) {
   try {
     for (const active of ['zh', 'en']) {
       const ctx = new Context(); contexts.push(ctx)
+      ctx.provide('sessions', readySessions)
       await ctx.plugin(Remote); await ctx.plugin(Slots); await ctx.plugin(Locale, { active }); await ctx.plugin(main)
     }
-    await wait()
+    await waitForMeter(() => contexts.every(ctx => ctx.slots.entries.get('cost-meter')?.options.inject().hooks.cost.getSnapshot().state))
     const [chinese, english] = contexts
     const snapshot = ctx => ctx.slots.entries.get('cost-meter').options.inject().hooks.cost.getSnapshot()
     assert.equal(snapshot(chinese).state.config.activeLocale, 'zh')

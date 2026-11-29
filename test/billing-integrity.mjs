@@ -37,8 +37,14 @@ for (const providers of [['deepseek-official', 'modlens-siliconflow'], ['modlens
   const replay = replaySessionRecords(records, config, null, true)
   assert.equal(replay.samples.length, 2, 'History keeps different upstream requests')
   const projection = __testProjection.makeCostUsageProjection({ config })
+  const initial = projection.init()
+  const started = projection.apply(initial, { type: 'step/start', time: at, data: { turn: 1, step: 0 } })
+  assert.notEqual(started, initial)
+  assert.equal(projection.wire.summary, false)
+  assert.equal(projection.wire.view(started), projection.wire.view(initial), 'step timing does not publish a new cost view')
   const state = records.reduce((state, event) => projection.apply(state, event), projection.init())
   assert.equal(state.totals.input, 200, 'Conversation projection matches the ledger')
+  assert.equal(projection.wire.view(state).input, 200, 'billed usage is published')
 }
 for (const providers of [['siliconflow', 'modlens-siliconflow'], ['modlens-siliconflow', 'siliconflow']]) {
   const dedup = createUsageDeduper()

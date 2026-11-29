@@ -9,7 +9,7 @@ const artifact = process.argv.includes('--artifact')
 const read = name => baseline
   ? execFileSync('git', ['show', 'origin/master:' + name], { encoding: 'utf8' })
   : readFileSync(new URL('../' + name, import.meta.url), 'utf8')
-const source = artifact ? read('lib/client.js') : readdirSync(new URL('../src/client/', import.meta.url))
+const source = artifact ? read('lib/client.ui.js') : readdirSync(new URL('../src/client/', import.meta.url))
   .filter(name => name.endsWith('.js')).sort().map(name => read('src/client/' + name)).join('')
 const deferred = () => {
   let resolve, reject

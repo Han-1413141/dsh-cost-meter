@@ -21,7 +21,7 @@ const code = `
 import React from ${JSON.stringify(req.resolve('react'))};import{createRoot}from ${JSON.stringify(req.resolve('react-dom/client'))};import * as ReactDOM from ${JSON.stringify(req.resolve('react-dom'))};
 const mainRequire=n=>n==='react'?React:n==='react-dom'?ReactDOM:{Tooltip:({children})=>children};mainRequire.async=async()=>window.noticeUI;
 window.__ModuleLoader__={load:m=>window.costUI=m.factory(mainRequire)};
-${readFileSync('lib/client.js', 'utf8')}
+${readFileSync('lib/client.ui.js', 'utf8')}
 window.__ModuleLoader__={load:m=>{if(m.id!=='dsh-cost-meter'||m.chunk!=='client.notices.js')throw Error('wrong notice module registration');window.noticeUI=m.factory(n=>n==='react'?React:{})}};
 ${readFileSync('lib/client.notices.js', 'utf8')}
 let state=${JSON.stringify(initial)};const params=new URL(location).searchParams,entries=new Map(),disposers=[],services={};

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort()
   .map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
-const runtime = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const runtime = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
 const dictionary = runtime.match(/([A-Za-z_$][\w$]*)=Object\.fromEntries\(\[\["zh",/)
 assert.ok(dictionary, 'locate generated dictionaries')
 function readMessages(code) {

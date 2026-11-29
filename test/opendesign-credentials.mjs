@@ -203,6 +203,28 @@ try {
   await service.getState()
   assert.equal(requests.length, count)
 
+  const realNow = Date.now
+  try {
+    preflightStatus = walletStatus = 503
+    await service.updateConfig({ codingPlans: { opendesign: { enabled: true } } })
+    const failed = publicState(await service.getOpenDesignState())
+    assert.equal(failed.status, 'error')
+    assert.equal(failed.retryAt - failed.fetchedAt, 3000)
+    count = requests.length
+    await service.getOpenDesignState()
+    assert.equal(requests.length, count, 'a status read during the retry delay reuses the failure')
+    Date.now = () => failed.retryAt + 1
+    const repeated = publicState(await service.getOpenDesignState())
+    assert.equal(requests.length, count + 2)
+    assert.equal(repeated.retryAt, undefined, 'a persistent failure gets one early attempt')
+    await service.getOpenDesignState()
+    assert.equal(requests.length, count + 2)
+  } finally {
+    Date.now = realNow
+    preflightStatus = walletStatus = 200
+    await service.updateConfig({ codingPlans: { opendesign: { enabled: false } } })
+  }
+
   if (process.env.DSH_TEST_NODE_MODULES) {
     const req = createRequire(join(process.env.DSH_TEST_NODE_MODULES, '__opendesign_credential_test.cjs'))
     const load = name => import(pathToFileURL(req.resolve(name)).href)

@@ -1,22 +1,30 @@
-/** Keep startup in one module so parallel plugin imports cannot delay the hook behind UI dependencies. */
+/** Observe a matching proxy launch while Cordis discovers the package. */
+import { createRequire } from 'node:module'
 import { installBillionAuto } from '../lib/billion-context-auto.js'
+import { applyGui } from '../lib/gui-startup.js'
 
-// Hold the launch observer while dependencies load. The real plugin owns the
-// applied lifetime, including tools that reload lib/index.js directly.
 const releaseLoading = installBillionAuto()
-let plugin
-try { plugin = await import(new URL('./index.js' + new URL(import.meta.url).search, import.meta.url).href) }
-catch (error) { releaseLoading(); throw error }
+const require = createRequire(import.meta.url)
+export const name = 'cost-meter'
+const [settings, { TYPERT }] = await Promise.all([
+  import(new URL('./commandcode-settings-namespace.js', import.meta.url).href),
+  import(new URL('./typert-registration.js', import.meta.url).href),
+])
+export const Config = settings.Config ?? await settings.prepareCommandCodeConfig()
+const entry = require.resolve('./index.js')
+const core = new URL('./index.js', import.meta.url)
+core.search = new URL(import.meta.url).search
+// Hot reloads use the loader's revision. Older Node versions use an ESM import.
+const loaded = !process.features.require_module || require.cache[entry] ? await import(core.href) : undefined
+const loadCore = () => loaded ?? require(entry)
 const loadingTimer = setTimeout(releaseLoading, 0)
 loadingTimer.unref?.()
 
-export const name = 'cost-meter'
-// SettingsForms lists only plugin entries with a volatile schema. This empty
-// object gives the Models page a visible provider row. All editable settings
-// and credentials continue to use the same Cost Meter service as the Cost page.
-export const Config = plugin.Config
 export function apply(ctx) {
   clearTimeout(loadingTimer)
-  try { return plugin.apply(ctx) }
-  finally { releaseLoading() }
+  try {
+    const profile = ctx.get?.('profileContext')?.name
+    if (profile === 'web' || profile === 'desktop') return applyGui(ctx, loadCore, TYPERT)
+    return loadCore().apply(ctx)
+  } finally { releaseLoading() }
 }

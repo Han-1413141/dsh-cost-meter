@@ -64,13 +64,19 @@ const chunks = new Map([
 let loadCalls = 0, failLoad = false
 const requireMain = id => id === 'react' ? React : {}
 requireMain.async = async id => {
+  if (!baseline && id === './client.ui.js') return ui
   assert.ok(chunks.has(id), 'unexpected chunk ' + id)
   loadCalls++
   if (failLoad) { failLoad = false; throw new Error('synthetic chunk load failure') }
   return chunks.get(id)
 }
+const ui = baseline ? null : moduleFrom(pluginSource('client.ui.js'), requireMain)
 const main = moduleFrom(pluginSource('client.js'), requireMain)
 const client = new Context()
+client.provide('sessions', {
+  list: { getSnapshot: () => ({ phase: 'ready', byId: {} }), subscribe: () => () => {} },
+  binding: () => undefined,
+})
 class Connection extends Service {
   constructor(ctx) {
     super(ctx, 'connection')
@@ -127,6 +133,9 @@ try {
   await client.plugin(Slots)
   const activate = async () => {
     const fiber = client.plugin(main); await fiber
+    for (let tick = 0; tick < 80 && !registrations.has('settings.section:cost-meter'); tick++) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
     const entry = registrations.get('settings.section:cost-meter')
     assert.ok(entry, 'the real main apply installed its settings entry')
     await new Promise(resolve => setImmediate(resolve))

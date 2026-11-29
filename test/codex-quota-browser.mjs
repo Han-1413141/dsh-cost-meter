@@ -32,7 +32,7 @@ costRequire.async=async path=>{if(path!=='./client.codex.js')throw Error('Unexpe
 window.__ModuleLoader__={load:mod=>window.codexUI=mod.factory(costRequire)};
 ${readFileSync('lib/client.codex.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.costUI=mod.factory(costRequire)};
-${readFileSync('lib/client.js', 'utf8')}
+${readFileSync('lib/client.ui.js', 'utf8')}
 let state=${JSON.stringify(state)};const entries=new Map(),disposers=[];const services={};
 let nativeQuota={status:'off',windows:{},message:''};window.nativeReads=0;
 window.setNativeQuota=value=>nativeQuota=value;

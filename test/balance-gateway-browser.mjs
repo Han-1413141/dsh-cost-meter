@@ -90,7 +90,7 @@ try {
     import React from ${JSON.stringify(req.resolve('react'))};import{createRoot}from ${JSON.stringify(req.resolve('react-dom/client'))};
     const chunks={};const require=name=>name==='react'?React:{Tooltip:({children})=>children};require.async=async name=>chunks[name];
     window.__ModuleLoader__={load:mod=>window.mainUI=mod.factory(require)};
-    ${readFileSync('lib/client.js', 'utf8')}
+    ${readFileSync('lib/client.ui.js', 'utf8')}
     ${['display', 'peak', 'sidebar-order', 'plan-accounts'].map(name => `window.__ModuleLoader__={load:mod=>chunks['./client.${name}.js']=mod.factory(()=>React)};\n${readFileSync('lib/client.' + name + '.js', 'utf8')}`).join('\n')}
     const entries=new Map(),disposers=[],services={};
     services['remote.costMeter']=new Proxy({},{get:(_,method)=>(...args)=>fetch('/rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method,args})}).then(r=>r.json())});

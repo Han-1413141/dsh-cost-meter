@@ -36,14 +36,15 @@ window.chunks['client.sidebar-order.js'].mount({effect:fn=>skinDisposers.push(fn
 window.setSkin=enabled=>{skinState={config:{...skinState.config,followSkinTransparency:enabled}};for(const fn of skinListeners)fn()};
 window.disposeSkin=()=>{for(const dispose of skinDisposers)dispose()};
 const ui=window.chunks['client.statistics.js'];
+const skinPreview=(window.chunks['client.ui.js']??window.chunks.main).skinPreview;
 const style=document.createElement('style');style.textContent=ui.css+ui.introCss;document.head.append(style);
 window.chunks['client.pricing.js'].mount({get:name=>name==='remote'?{$mount:async()=>()=>{}}:{},effect:fn=>fn()});
 const root=createRoot(document.getElementById('root'));
 window.renderFooter=options=>{
   const day={input:29700000,output:0,cacheRead:0,cacheWrite:0,reasoning:0,calls:2,cost:28.5951,apiCost:28.5951,byProviderModel:{'deepseek:deepseek-v4.1-flash':{input:29700000,output:0,cost:28.5951,apiCost:28.5951}}};
-  const base=${literal(footerConfig)},config=window.chunks.main.skinPreview.parseConfig({...base,...options,balance:{...base.balance,showProgressBar:options.progress}},'config');
+  const base=${literal(footerConfig)},config=skinPreview.parseConfig({...base,...options,balance:{...base.balance,showProgressBar:options.progress}},'config');
   skinState={config:{...skinState.config,sidebarTodayBalanceInline:config.sidebarTodayBalanceInline}};for(const fn of skinListeners)fn();
-  root.render(window.chunks.main.skinPreview.renderSidebarFooter({config,today:day,total:day,month:day,history:[],balance:{status:'ok',totalBalance:187.92,grantedBalance:0,toppedUpBalance:187.92,currency:'CNY'},customBalances:[{status:'ok',remaining:88,spend:12,maxBudget:100,unit:'CNY'}],codingPlans:{zai:{status:'ok',windows:{'5h':{percent:7},weekly:{percent:35}}}},goQuota:{status:'ok',rolling:{percent:7},weekly:{percent:35},monthly:{percent:14}},budgetUsed:28.5951},true,undefined,true));
+  root.render(skinPreview.renderSidebarFooter({config,today:day,total:day,month:day,history:[],balance:{status:'ok',totalBalance:187.92,grantedBalance:0,toppedUpBalance:187.92,currency:'CNY'},customBalances:[{status:'ok',remaining:88,spend:12,maxBudget:100,unit:'CNY'}],codingPlans:{zai:{status:'ok',windows:{'5h':{percent:7},weekly:{percent:35}}}},goQuota:{status:'ok',rolling:{percent:7},weekly:{percent:35},monthly:{percent:14}},budgetUsed:28.5951},true,undefined,true));
 };
 window.renderSpecial=()=>{root.render(React.createElement(ui.FeeDialog,{title:'费用明细',text:(zh,en)=>zh,onClose:()=>{}},React.createElement('div',{className:'cm-stat'},'合成测试数据')))};
 window.clear=()=>root.render(null);window.ready=true;

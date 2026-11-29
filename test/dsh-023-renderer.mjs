@@ -14,6 +14,7 @@ const scripts = new Map([
   ['/realm.js', readFileSync(join(base('dsh-client-script-realm'), 'lib/client.js'), 'utf8')],
   ['/iframe.js', readFileSync(join(base('dsh-client-script-realm-iframe'), 'lib/client.js'), 'utf8')],
   ['/client.js', readFileSync('lib/client.js', 'utf8')],
+  ['/client.ui.js', readFileSync('lib/client.ui.js', 'utf8')],
   ['/session-list.js', readFileSync('lib/client.session-list.js', 'utf8')],
   ['/order.js', readFileSync('lib/client.sidebar-order.js', 'utf8')],
 ])
@@ -44,10 +45,10 @@ try {
         iframe.apply({ scriptRealms: { register: (_, value) => { provider = value } } })
         window.realm = await provider.create({ id: 'dsh-cost-meter', signal: new AbortController().signal })
         await realm.expose({ __ModuleLoader__: window.__ModuleLoader__ })
-        for (const url of ['/client.js', '/session-list.js', '/order.js']) await realm.execute({ url })
+        for (const url of ['/client.js', '/client.ui.js', '/session-list.js', '/order.js']) await realm.execute({ url })
       })
     } else {
-      for (const url of ['/client.js', '/session-list.js', '/order.js']) await page.addScriptTag({ url })
+      for (const url of ['/client.js', '/client.ui.js', '/session-list.js', '/order.js']) await page.addScriptTag({ url })
     }
     const result = await page.evaluate(async ({ script, style }) => {
       const records = [], listeners = new Set()
@@ -57,7 +58,7 @@ try {
       })
       styles.mount()
       let orderModule
-      for (const key of ['dsh-cost-meter', 'client.session-list.js', 'client.sidebar-order.js']) {
+      for (const key of ['dsh-cost-meter', 'client.ui.js', 'client.session-list.js', 'client.sidebar-order.js']) {
         const registration = registrations.get(key)
         if (!registration) throw Error('Missing ' + key + ' in ' + [...registrations.keys()].join(', '))
         const module = registration.factory(() => ({}))
