@@ -14,7 +14,7 @@ assert.ok(process.env.DSH_TEST_NODE_MODULES, 'set DSH_TEST_NODE_MODULES to the r
 const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__sidebar_recovery.cjs'))
 const hostPackage = req.resolve('@deepseek-ai/dsh-client-ui-workspace/package.json')
 const hostVersion = JSON.parse(readFileSync(hostPackage, 'utf8')).version
-const source = readFileSync(join(dirname(hostPackage), 'lib/client.ui.js'), 'utf8')
+const source = readFileSync(join(dirname(hostPackage), 'lib/client.js'), 'utf8')
 assert.ok(source.includes('exports.apply = apply;'), 'host bundle exposes the expected module factory')
 
 const timers = new Map()

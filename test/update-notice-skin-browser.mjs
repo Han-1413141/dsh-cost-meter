@@ -23,7 +23,7 @@ const entry = baseline => `
 import * as ReactDOMPortal from ${literal(req.resolve('react-dom'))};import React from ${literal(req.resolve('react'))};import * as ReactDOM from ${literal(req.resolve('react-dom/client'))};
 const require=name=>name==='react'?React:name==='react-dom/client'?ReactDOM:name==='react-dom'?ReactDOMPortal:{Tooltip:({children})=>children};
 window.__ModuleLoader__={load:mod=>window.skinUI=mod.factory(require)};
-${readFileSync(join(skin, 'lib/client.ui.js'), 'utf8')}
+${readFileSync(join(skin, 'lib/client.js'), 'utf8')}
 window.skinErrors=[];const disposers=[];
 const ctx={get:()=>undefined,inject:()=>{},on:()=>()=>{},effect:fn=>{const d=fn();if(typeof d==='function')disposers.push(d)},logger:{warn:()=>{},error:()=>{}}};
 window.skinUI.apply(ctx);

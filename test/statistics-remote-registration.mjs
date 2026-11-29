@@ -64,11 +64,13 @@ const chunks = new Map([
 let loadCalls = 0, failLoad = false
 const requireMain = id => id === 'react' ? React : {}
 requireMain.async = async id => {
+  if (!baseline && id === './client.ui.js') return ui
   assert.ok(chunks.has(id), 'unexpected chunk ' + id)
   loadCalls++
   if (failLoad) { failLoad = false; throw new Error('synthetic chunk load failure') }
   return chunks.get(id)
 }
+const ui = baseline ? null : moduleFrom(pluginSource('client.ui.js'), requireMain)
 const main = moduleFrom(pluginSource('client.js'), requireMain)
 const client = new Context()
 client.provide('sessions', {

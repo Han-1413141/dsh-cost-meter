@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
       && typeof sessions.list.subscribe === 'function' && typeof sessions.binding === 'function'
     function afterInitialHistory(sessions, start) {
       if (!canWatchHistory(sessions)) { start(); return }
-      let observed, stopSession, stopList, timer, done = false
+      let observedId, session, stopSession, timer, settled = false, done = false
       const stop = () => {
         if (done) return
         done = true
@@ -18,32 +18,36 @@ window.__ModuleLoader__.load({
         stopSession?.()
         stopList?.()
       }
-      const ready = () => {
-        const list = sessions.list.getSnapshot()
-        const id = visibleSessionId(list)
-        const session = id && sessions.binding(id)?.session
-        if (session !== observed) {
-          stopSession?.()
-          observed = session
-          stopSession = session?.subscribe(check)
-        }
-        if (list.phase === 'pending') return false
-        if (!id || list.byId?.[id]?.blank) return true
-        const phase = session?.getSnapshot().openState
-        return phase === 'open' || phase === 'error'
+      function schedule() {
+        if (done || timer !== undefined) return
+        timer = setTimeout(check, 120)
       }
       function check() {
+        timer = undefined
         if (done) return
-        if (!ready()) { clearTimeout(timer); timer = undefined; return }
-        // Give the renderer a turn to select and paint the restored conversation.
-        // Recheck because DSH can publish the catalog before retaining the main view.
-        if (timer === undefined) timer = setTimeout(() => {
-          timer = undefined
-          if (ready()) { stop(); start() }
-        }, 120)
+        const list = sessions.list.getSnapshot()
+        if (list.phase === 'pending') { settled = false; return }
+        const id = visibleSessionId(list)
+        if (id !== observedId || (id && !session)) {
+          stopSession?.()
+          observedId = id
+          session = id ? sessions.binding(id)?.session : undefined
+          stopSession = session?.subscribe(schedule)
+          settled = false
+        }
+        const phase = session?.getSnapshot().openState
+        if (id && !list.byId?.[id]?.blank && phase !== 'open' && phase !== 'error') {
+          settled = false
+          return
+        }
+        // A catalog update may precede the main view. Recheck on a later turn;
+        // hundreds of restoration events share one pending read of the snapshot.
+        if (!settled) { settled = true; schedule(); return }
+        stop()
+        start()
       }
-      stopList = sessions.list.subscribe(check)
-      check()
+      const stopList = sessions.list.subscribe(schedule)
+      schedule()
       return stop
     }
 

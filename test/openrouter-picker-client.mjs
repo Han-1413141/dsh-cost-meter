@@ -41,7 +41,7 @@ const primitives = new Proxy({
   rankByName: (models, query) => models.filter(model => model.name.toLowerCase().includes(query.toLowerCase())),
   observeStickyMenuGroups: () => () => {},
 }, { get: (target, key) => target[key] ?? (() => null) })
-const hostPath = join(dirname(host.resolve('@deepseek-ai/dsh-client-ui-model-selection/package.json')), 'lib/client.ui.js')
+const hostPath = join(dirname(host.resolve('@deepseek-ai/dsh-client-ui-model-selection/package.json')), 'lib/client.js')
 const modelPlugin = moduleOf(readFileSync(hostPath, 'utf8'), name => name === '@deepseek-ai/dsh-client-ui-primitives' ? primitives : name === '@deepseek-ai/cordis' ? { Service: class {} } : name === '@deepseek-ai/dsh-client-store' ? {} : req(name))
 let Selector
 const t = key => ({ 'menu.model': 'Model', 'trigger.selectAria': 'Select model', 'trigger.fallback': 'Select model', 'search.placeholder': 'Search models...' }[key] ?? key)
