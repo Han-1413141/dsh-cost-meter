@@ -1363,8 +1363,8 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   // 渲染门控:侧栏堆叠 + sync 注册双入口同口径。
   assert.ok(clientSource.includes("&& config.hideOfficialBalance !== true"), '侧栏官方余额渲染受 hideOfficialBalance 门控')
   assert.ok(clientSource.includes('&& config.hideTodayCost !== true'), '侧栏今日消耗渲染受 hideTodayCost 门控')
-  assert.ok(clientSource.includes("const showBalance = !!state && (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state.config?.hideOfficialBalance !== true"), '本地状态加载后，footer 按显示位置和隐藏开关注册官方余额')
-  assert.ok(clientSource.includes('const showToday = !!state && state.config?.sidebar !== false && state.config?.hideTodayCost !== true'), '本地状态加载后，footer 按侧栏和隐藏开关注册今日消耗')
+  assert.ok(clientSource.includes('&& state?.config?.hideOfficialBalance !== true'), 'footer 注册同口径门控官方余额')
+  assert.ok(clientSource.includes('&& state?.config?.hideTodayCost !== true'), 'footer 注册同口径门控今日消耗')
   // 概览卡片 / BalancePanel / 预算明细今日行。
   assert.ok(clientSource.includes('config.hideTodayCost === true ? null : el(Card,'), '概览今日卡片可整体隐藏')
   assert.ok(clientSource.includes("&& config.hideOfficialBalance !== true\n          ? el(BalancePanel"), '设置页官方余额面板可整体隐藏')

@@ -2004,11 +2004,11 @@
       const sync = () => {
         const state = store.getSnapshot().state
         if (state?.config?.sessionListCosts) void loadPage('session-list').catch(() => {})
-        const position = state ? state.config?.position ?? 'dock' : 'off'
+        const position = state?.config?.position ?? 'dock'
         const showTurn = !!state && state.config?.hideTurnCost !== true
-        const showToday = !!state && state.config?.sidebar !== false && state.config?.hideTodayCost !== true
+        const showToday = state?.config?.sidebar !== false && state?.config?.hideTodayCost !== true
         const balanceDisplay = state?.config?.balance?.display ?? 'both'
-        const showBalance = !!state && (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state.config?.hideOfficialBalance !== true
+        const showBalance = (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state?.config?.hideOfficialBalance !== true
         const side = entry => entry?.enabled === true && ['sidebar', 'both'].includes(entry.display)
         const footer = showToday || showBalance || state?.config?.localSavings?.enabled === true || state?.config?.codexQuotaEnabled === true || state?.config?.sidebarModels?.enabled === true
           || (state?.config?.budget?.enabled === true && state?.config?.hideBudget !== true)
