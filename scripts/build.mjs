@@ -22,12 +22,23 @@ import { javascriptLiteral } from './javascript-literal.mjs'
 import { withClientRegistration } from './client-registration.mjs'
 import { SUBSCRIPTION_CATALOG } from '../lib/subscription-catalog.js'
 import { sidebarLogoGeometry } from './sidebar-logo-geometry.mjs'
-import { TYPERT } from '../lib/typert.host.js'
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
+// Archive updates can leave only the profile's Zod 3 installed. Both host entry
+// points use this pinned copy for RPC validation and session projections.
+const zodLicense = readFileSync(resolve(projectRoot, 'node_modules/zod/LICENSE'), 'utf8').trim().replace(/\r\n/g, '\n')
+await build({
+  entryPoints: [resolve(projectRoot, 'src/host-zod.js')],
+  outfile: resolve(projectRoot, 'lib/host-zod.js'),
+  bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
+  banner: { js: '// Generated from src/host-zod.js by scripts/build.mjs.\n/*!\n' + zodLicense + '\n*/' },
+})
+assert.ok(readFileSync(resolve(projectRoot, 'lib/host-zod.js')).length <= 262144, 'host Zod bundle exceeds DSH STORE bound')
+
 // Only routing metadata is needed before the first RPC. Keep wire types in
 // typert.host.js as the single source for validation and the public schema API.
+const { TYPERT } = await import('../lib/typert.host.js')
 const dispatchTable = JSON.stringify(TYPERT, (key, value) =>
   value?.mode === 'strict' && typeof value.create === 'function' ? value.typeSymbol : value, 2)
 writeFileSync(resolve(projectRoot, 'lib/typert-dispatch.json'), dispatchTable + '\n')

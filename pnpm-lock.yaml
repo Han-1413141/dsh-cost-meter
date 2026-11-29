@@ -11,9 +11,6 @@ importers:
       acorn:
         specifier: 8.15.0
         version: 8.15.0
-      zod:
-        specifier: 4.6.6
-        version: 4.6.6
     devDependencies:
       '@deepseek-ai/dsh-credentials':
         specifier: 0.2.1-rc.4
@@ -24,6 +21,9 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
 
 packages:
 
