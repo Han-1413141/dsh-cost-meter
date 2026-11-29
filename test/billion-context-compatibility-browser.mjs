@@ -42,7 +42,7 @@ loadDisplay:async()=>window.parts['client.display.js'].mount({effect:()=>{}},sto
 updateConfig:async()=>{window.writes++;throw Error('Unexpected config write')}};
 const useCost=()=>React.useSyncExternalStore(store.subscribe,store.getSnapshot);
 const root=createRoot(document.getElementById('root'));let generation=0;
-window.show=mode=>root.render(React.createElement(window.parts.main.preview[mode==='settings'?'CostSection':mode==='overview'?'CostOverview':'SidebarFooter'],{key:++generation,useCost,api,wide:true}));
+window.show=mode=>root.render(React.createElement(window.parts['client.ui.js'].preview[mode==='settings'?'CostSection':mode==='overview'?'CostOverview':'SidebarFooter'],{key:++generation,useCost,api,wide:true}));
 window.show('chat');window.ready=true;
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'browser' })

@@ -56,7 +56,7 @@ return {retentionDays:options.retentionDays,applied:options.apply,streams:metric
 const StoragePage=modules['client.billing-storage.js'].mount();
 function StorageFixture(){const {state}=useCost();return el(StoragePage,{state,api,locale:state.config.locale,draft:state.config,setDraft:config=>api.updateConfig(config)})}
 const root=createRoot(document.getElementById('root'));let generation=0;
-const render=mode=>{document.getElementById('heading').textContent=mode==='storage'?'费用 / 用量 / 计费历史存储':mode==='plugin'?'插件 / 费用计量':mode==='future'?'设置 / 费用（待启用展示页）':'设置 / 费用';root.render(el(mode==='storage'?StorageFixture:mode==='future'?modules.main.fixture.CostOverview:modules.main.fixture.CostSection,{key:++generation,useCost,api}))};
+const render=mode=>{document.getElementById('heading').textContent=mode==='storage'?'费用 / 用量 / 计费历史存储':mode==='plugin'?'插件 / 费用计量':mode==='future'?'设置 / 费用（待启用展示页）':'设置 / 费用';root.render(el(mode==='storage'?StorageFixture:mode==='future'?modules['client.ui.js'].fixture.CostOverview:modules['client.ui.js'].fixture.CostSection,{key:++generation,useCost,api}))};
 document.getElementById('settings').onclick=()=>render('settings');document.getElementById('plugin').onclick=()=>render('plugin');document.getElementById('future').onclick=()=>render('future');
 document.getElementById('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'};
 document.getElementById('language').onclick=()=>{state={...state,config:{...state.config,locale:state.config.locale==='en'?'zh':'en'}};emit()};
