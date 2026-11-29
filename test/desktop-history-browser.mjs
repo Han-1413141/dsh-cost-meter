@@ -19,13 +19,25 @@ ${readFileSync('lib/client.js', 'utf8')}
 const state = { config: ${JSON.stringify(config)}, codingPlans: { opendesign: { status: 'loading' }, minimax: { status: 'loading' } } }
 window.reads = []
 let phase = 'loading'
+const sessionListeners = new Set()
+const session = { getSnapshot: () => ({ openState: phase }), subscribe: fn => {
+  sessionListeners.add(fn); return () => sessionListeners.delete(fn)
+} }
+const sessions = { list: { getSnapshot: () => ({ phase: 'ready', byId: { history: { id: 'history', retainedBy: { mainView: 1 } } } }), subscribe: () => () => {} },
+  binding: () => ({ session }) }
+let quotaReads = 0
 const remote = {
   getLocalState: () => new Promise(resolve => { window.finishLocal = () => resolve({ ok: true, value: state }) }),
   getState: () => { window.waitingForMinimax = true; return new Promise(() => {}) },
-  getOpenDesignState: () => new Promise(resolve => { window.finishPlan = () => {
-    resolve({ ok: true, value: { ...state, codingPlans: { ...state.codingPlans,
-      opendesign: { status: 'ok', windows: { weekly: { percent: 20 } } } } } })
-  } }),
+  getOpenDesignState: () => new Promise(resolve => {
+    if (quotaReads++ === 0) {
+      window.finishPlan = () => resolve({ ok: true, value: { ...state, codingPlans: { ...state.codingPlans,
+        opendesign: { status: 'error', retryAt: Date.now() + 100 } } } })
+    } else {
+      resolve({ ok: true, value: { ...state, codingPlans: { ...state.codingPlans,
+        opendesign: { status: 'ok', windows: { weekly: { percent: 20 } } } } } })
+    }
+  }),
   getTurnCost: async (id, start) => {
     window.reads.push(start)
     return { ok: true, value: { found: true, cost: 1, apiCost: 1, rows: [], calls: [] } }
@@ -35,22 +47,30 @@ const slots = { inject: (_, fn) => fn(), register: (option, component) => {
   entries.set(option.id, { option, component })
   return () => entries.delete(option.id)
 } }
-await plugin.apply({
-  remote: { $mount: async () => () => {} }, get: n => n === 'slots' ? slots : n === 'remote.costMeter' ? remote : undefined,
-  effect: fn => fn(), inject() {}, on: () => () => {},
-})
-const { component, option } = entries.get('cost-meter-turn')
-const props = option.inject()
-window.planPercent = () => props.hooks.cost.getSnapshot().state?.codingPlans?.opendesign?.windows?.weekly?.percent
+let sessionService
+const ctx = {
+  remote: { $mount: async () => () => {} }, get: n => n === 'slots' ? slots : n === 'sessions' ? sessionService : n === 'remote.costMeter' ? remote : undefined,
+  effect: fn => fn(), inject(names, attach) {
+    if (names.includes('sessions')) window.attachSessions = () => { sessionService = sessions; attach(ctx) }
+    return {}
+  }, on: () => () => {},
+}
+await plugin.apply(ctx)
+const props = () => entries.get('cost-meter-statistics')?.option.inject()
+window.hasTurnSlot = () => entries.has('cost-meter-turn')
+window.planPercent = () => props()?.hooks.cost.getSnapshot().state?.codingPlans?.opendesign?.windows?.weekly?.percent
 function useCost(pick) {
-  return pick(React.useSyncExternalStore(props.hooks.cost.subscribe, props.hooks.cost.getSnapshot))
+  const { cost } = props().hooks
+  return pick(React.useSyncExternalStore(cost.subscribe, cost.getSnapshot))
 }
 const root = createRoot(document.getElementById('history'))
 window.show = next => {
   phase = next
+  for (const listener of sessionListeners) listener()
+  const component = entries.get('cost-meter-turn')?.component
   root.render(React.createElement(React.Fragment, null, Array.from({ length: 120 }, (_, i) =>
-    React.createElement('article', { key: i, style: { height: 200 } }, React.createElement(component, {
-      ...props, sessionId: 'history', useCost, useSession: pick => pick({ openState: phase }),
+    React.createElement('article', { key: i, style: { height: 200 } }, component && React.createElement(component, {
+      ...props(), sessionId: 'history', useCost, useSession: pick => pick({ openState: phase }),
       turn: { start: { seq: i * 2 }, end: { seq: i * 2 + 1 } },
     })))))
 }
@@ -65,7 +85,14 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('article').length === 120)
   const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   await settle()
-  assert.equal(await page.evaluate(() => window.reads.length), 0, 'no configuration yet')
+  assert.deepEqual(await page.evaluate(() => [window.reads.length, !!window.finishLocal, window.hasTurnSlot()]), [0, false, false])
+  await page.evaluate(() => window.attachSessions())
+  await page.evaluate(() => window.show('loading'))
+  await settle()
+  assert.equal(await page.evaluate(() => !!window.finishLocal), false)
+  await page.evaluate(() => window.show('open'))
+  await page.waitForFunction(() => !!window.finishLocal)
+  await page.evaluate(() => window.show('cold'))
   await page.evaluate(() => window.finishLocal())
   await page.waitForFunction(() => !!window.finishPlan)
   await page.evaluate(() => window.finishPlan())
@@ -86,7 +113,7 @@ try {
   const after = await page.evaluate(() => window.reads)
   assert.equal(new Set(after).size, after.length, 'each visible turn is read only once')
   assert.ok(after.length <= 6)
-  console.log('[ok] 120 history rows, 0 fee reads during restore, 3 at first paint, last turn loads on scroll')
+  console.log('[ok] History restoration precedes quota and fee reads. OpenDesign recovers while another provider is pending. Only visible turns load.')
 } finally {
   await browser.close()
 }

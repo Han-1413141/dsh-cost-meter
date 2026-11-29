@@ -33,11 +33,10 @@ await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')]
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 
 // A single import installs the local proxy observer before loading price/UI
-// dependencies. Bundle its parser too, avoiding asynchronous dependency loading
-// while the host starts other plugins in parallel.
+// dependencies. Only a matching proxy launch loads the parser.
 await build({ entryPoints: [resolve(projectRoot, 'src/bootstrap.js')], outfile: resolve(projectRoot, 'lib/bootstrap.js'),
   bundle: true, platform: 'node', format: 'esm', external: ['./index.js'], minify: true, target: 'node20', legalComments: 'inline',
-  banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.\n/*! Bundles Acorn.\n' + readFileSync(resolve(projectRoot, 'node_modules/acorn/LICENSE'), 'utf8').replaceAll('\r\n', '\n') + '\n*/' } })
+  banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/bootstrap.js'))) <= 262144, 'bootstrap exceeds DSH STORE bound')
 
 const ORDERED_FRAGMENT = /^\d{2}-[a-z0-9-]*\.js$/

@@ -1,5 +1,12 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.98（2026-11-29）—— Linux 历史会话启动与 OpenDesign 首次查询
+
+- Desktop 和 Web 恢复历史会话后再加载费用和额度。会话列表不再传送每个会话的完整分模型用量，打开的会话和可选的列表费用仍按原设置显示。
+- OpenDesign 首次自动查询遇到网络故障或服务端临时错误时，3 秒后可自动重试一次。手动刷新与同一工作区正在进行的查询共用请求。
+
+感谢 @playgithub 提供 CachyOS 上的安装与卸载对照、两个入口的复现步骤，以及首次查询失败后手动刷新成功的观察。[#608](https://github.com/Han-1413141/dsh-cost-meter/issues/608) · [#612](https://github.com/Han-1413141/dsh-cost-meter/issues/612)
+
 ## v1.9.97（2026-11-28）—— Windows 启动、CommandCode 设置与 DSH 0.2.3-alpha.3
 
 - **Windows 启动。** 首次显示费用从本地账本读取。billion-context 的历史恢复在启动 30 秒后开始，普通模型请求跳过代理目录和会话快照。已有入账凭据的调用不再逐条回读流记录，同一会话的旧记录共用一次日志扫描。感谢 @C505949084 提供 Windows 11 上的启停对照、单核占用时间、账本大小和文件数量。[#610](https://github.com/Han-1413141/dsh-cost-meter/issues/610)

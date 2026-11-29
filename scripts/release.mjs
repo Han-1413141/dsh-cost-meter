@@ -75,7 +75,7 @@ if (failures) { console.error('× 版本或 CHANGELOG 检查失败，未写入�
 // ── 3. UPDATE-HISTORY 小节(缺失时 --regen-notes 自动补)────────────────
 const histPath = join(repoRoot, 'docs/UPDATE-HISTORY.md')
 let history = readFileSync(histPath, 'utf8')
-const hasHistory = history.includes(`## v${V}(`)
+const hasHistory = history.includes(`## v${V}(`) || history.includes(`## v${V}（`)
 if (!hasHistory) {
   if (REGEN) {
     const titleM = changes.match(/\*\*(.+?)\*\*/)

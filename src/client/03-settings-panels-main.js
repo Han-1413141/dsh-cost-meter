@@ -1525,7 +1525,66 @@
 
     const inject = ['remote']
 
-    async function apply(ctx) {
+    function afterInitialHistory(sessions, start) {
+      if (!sessions?.list?.subscribe || !sessions.binding) { start(); return }
+      let observed, stopSession, stopList, timer, done = false
+      const stop = () => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        stopSession?.()
+        stopList?.()
+      }
+      const ready = () => {
+        const list = sessions.list.getSnapshot()
+        const id = visibleSessionId(list)
+        const session = id && sessions.binding(id)?.session
+        if (session !== observed) {
+          stopSession?.()
+          observed = session
+          stopSession = session?.subscribe(check)
+        }
+        if (list.phase === 'pending') return false
+        if (!id || list.byId?.[id]?.blank) return true
+        const phase = session?.getSnapshot().openState
+        return phase === 'open' || phase === 'error'
+      }
+      function check() {
+        if (done) return
+        if (!ready()) { clearTimeout(timer); timer = undefined; return }
+        // Give the renderer a turn to select and paint the restored conversation.
+        // Recheck because DSH can publish the catalog before retaining the main view.
+        if (timer === undefined) timer = setTimeout(() => {
+          timer = undefined
+          if (ready()) { stop(); start() }
+        }, 120)
+      }
+      stopList = sessions.list.subscribe(check)
+      check()
+      return stop
+    }
+
+    function apply(ctx) {
+      if (typeof ctx.get !== 'function' || typeof ctx.inject !== 'function') return activate(ctx)
+      let started = false
+      const start = () => {
+        if (started) return
+        started = true
+        // Cordis owns the deferred plugin's RPC registration and cleanup.
+        return ctx.plugin ? ctx.plugin(activate) : activate(ctx)
+      }
+      const watchHistory = scope => scope.effect(() => afterInitialHistory(scope.get('sessions'), start), 'cost-meter: initial conversation')
+      if (ctx.get('sessions')) { watchHistory(ctx); return }
+      // Desktop and Web install the sessions service after discovering bundles.
+      const registration = ctx.inject(['sessions'], watchHistory)
+      if (!registration) return start()
+      ctx.effect(() => {
+        const timer = setTimeout(() => { if (!ctx.get('sessions')) start() }, 8000)
+        return () => clearTimeout(timer)
+      }, 'cost-meter: legacy client without sessions')
+    }
+
+    async function activate(ctx) {
       const remote = ctx.remote
       if (remote === undefined || typeof remote.$mount !== 'function') return
       const unmount = await remote.$mount(CONTRIBUTION)
@@ -1597,6 +1656,7 @@
       let lastPoll = Date.now()
       let reloading = false
       let active = true, retrySeconds = 1
+      let retriedOpenDesignAt
       let configRevision = 0, savingConfig = 0, configWrites = Promise.resolve()
       // 宿主在价格表版本未变时省略 config.prices(占轮询载荷 56%):此时沿用上一份,
       // 保证 config.prices 在客户端始终存在(渲染与改价逻辑都按它非空处理)。
@@ -1609,7 +1669,7 @@
         return { ...next, config: { ...next.config, prices: carried } }
       }
       const reload = async () => {
-        if (!active || reloading || savingConfig) return // 保存期间不启动会读到旧配置的轮询。
+        if (!active || reloading || savingConfig) return
         const revision = configRevision
         const current = () => active && revision === configRevision && savingConfig === 0
         reloading = true
@@ -1650,6 +1710,18 @@
       // 默认 60s 轮询,启用模型卡片时按其 10–60s 设置(页面隐藏时跳过) + visibilitychange 重新可见时立即刷新,避免冻结在加载时刻(#3)。
       const pollTimer = setInterval(() => {
         const state = store.getSnapshot().state, cfg = state?.config.sidebarModels
+        const retryAt = state?.codingPlans?.opendesign?.retryAt
+        if (!document.hidden && !savingConfig && retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
+          retriedOpenDesignAt = retryAt
+          const revision = configRevision
+          void call('getOpenDesignState').then(fresh => {
+            const latest = store.getSnapshot()
+            const plans = latest.state?.codingPlans
+            if (active && configRevision === revision && plans?.opendesign?.retryAt === retryAt && fresh.codingPlans?.opendesign) {
+              store.set({ ...latest, state: { ...latest.state, codingPlans: { ...plans, opendesign: fresh.codingPlans.opendesign } } })
+            }
+          }).catch(() => {})
+        }
         // 热安装首屏可早于 Host RPC 注册；失败后按 2/4/8/.../60 秒恢复，只重试读取。
         const seconds = !state ? retrySeconds : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
         if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
@@ -1830,7 +1902,6 @@
       }, CostSection))
       // 标题栏费用明细入口;输入区下方入口由会话费用行(DockLine)自身承载,整行可点击,不重复注册。
       slots.inject('conversation.session.header.actions', () => slots.register({ name: 'conversation.session.header.actions', id: 'cost-meter-statistics', order: 1, inject: injected }, SessionStatisticsButton))
-      slots.inject('conversation.chat.turnTail', () => slots.register({ name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost))
       // 通用插槽注册去重:共享「失效旧注册→bump gen→注入→生成期护栏→记录 dispose→卸载清理」逻辑。
       const slotActive = () => ({ gen: 0, dispose: null })
       const registerSlot = (active, slotName, options, component, enabled = true) => {
@@ -1849,6 +1920,7 @@
 
       // Keep saved dock/header/off choices while sharing the clickable cost entry.
       const sessionActive = slotActive()
+      const turnActive = slotActive()
       const registerSession = position => {
         const name = position === 'header' ? 'conversation.session.header.actions' : 'conversation.composer.dock'
         registerSlot(sessionActive, name, { name, id: 'cost-meter', order: position === 'header' ? -5 : 5,
@@ -1916,6 +1988,7 @@
       const commandCodeCard = slotActive()
       let lastCommandCodeNs
       let lastPosition = null
+      let lastTurn = false
       let lastFooter = null
       let lastCorner = null
       let lastSectionLocale = null
@@ -1924,10 +1997,11 @@
       const sync = () => {
         const state = store.getSnapshot().state
         if (state?.config?.sessionListCosts) void loadPage('session-list').catch(() => {})
-        const position = state?.config?.position ?? 'dock'
-        const showToday = state?.config?.sidebar !== false && state?.config?.hideTodayCost !== true
+        const position = state ? state.config?.position ?? 'dock' : 'off'
+        const showTurn = !!state && state.config?.hideTurnCost !== true
+        const showToday = !!state && state.config?.sidebar !== false && state.config?.hideTodayCost !== true
         const balanceDisplay = state?.config?.balance?.display ?? 'both'
-        const showBalance = (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state?.config?.hideOfficialBalance !== true
+        const showBalance = !!state && (balanceDisplay === 'sidebar' || balanceDisplay === 'both') && state.config?.hideOfficialBalance !== true
         const side = entry => entry?.enabled === true && ['sidebar', 'both'].includes(entry.display)
         const footer = showToday || showBalance || state?.config?.localSavings?.enabled === true || state?.config?.codexQuotaEnabled === true || state?.config?.sidebarModels?.enabled === true
           || (state?.config?.budget?.enabled === true && state?.config?.hideBudget !== true)
@@ -1949,6 +2023,10 @@
         if (position !== lastPosition) {
           registerSession(position)
           lastPosition = position
+        }
+        if (showTurn !== lastTurn) {
+          registerSlot(turnActive, 'conversation.chat.turnTail', { name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost, showTurn)
+          lastTurn = showTurn
         }
         if (footer !== lastFooter) {
           registerFooter(footer)
