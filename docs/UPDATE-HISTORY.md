@@ -1,5 +1,10 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.99（2026-11-29）—— 修复 Zod 3 环境下的会话失败
+
+- 修复 1.9.98 在使用 Zod 3 的 DSH 配置中发送消息失败的问题。费用插件随包提供校验会话和费用数据所需的 Zod 4，覆盖解压更新后也能使用。感谢 @ztan4706 提供复现步骤、版本对照并定位到对象字段的读取方式。[#616](https://github.com/Han-1413141/dsh-cost-meter/issues/616)
+- 已验证 `billion-context` 0.1.217、0.1.218 的计费与原版 CLI 接入，以及 `dsh-codex-subscription` 3.2.36 的额度读取、刷新、账号切换与授权失效处理。[#614](https://github.com/Han-1413141/dsh-cost-meter/issues/614) · [#615](https://github.com/Han-1413141/dsh-cost-meter/issues/615)
+
 ## v1.9.98（2026-11-29）—— Linux 历史会话启动与 OpenDesign 首次查询
 
 - Desktop 和 Web 恢复历史会话后再加载费用和额度。会话列表不再传送每个会话的完整分模型用量，打开的会话和可选的列表费用仍按原设置显示。

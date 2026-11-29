@@ -4718,14 +4718,14 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
 
 // ===== 生产依赖精确锁版门禁(issue #72:浮动区间会漂到新发布版,触发 pnpm
 // minimumReleaseAge 供应链策略,全新安装报 ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION)。
-// 断言只锁「精确版本格式」与「zod 大版本 4」——具体小版本由 Dependabot PR 升级,
-// 升级须同步 pnpm-workspace.yaml 的 minimumReleaseAgeExclude(见下方一致性断言)。=====
+// 校验运行依赖和随包构建的 Zod 版本，并核对开发环境中的宿主依赖与安装配置。=====
 {
   const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
   const offenders = Object.entries(pkg.dependencies ?? {})
     .filter(([, spec]) => !/^[0-9A-Za-z]/.test(String(spec)) || /^[\^~><=]/.test(String(spec)))
   assert.deepEqual(offenders, [], `生产依赖必须精确锁版(不得使用 ^~/区间),违规:${offenders.map(([n, s]) => `${n}@${s}`).join(', ')}`)
-  assert.ok(/^4\.\d+\.\d+$/.test(pkg.dependencies.zod ?? ''), 'zod 锁定 4.x 精确版本')
+  assert.equal(pkg.dependencies.zod, undefined, '解压安装使用包内 Zod，无需额外安装运行时副本 (#616)')
+  assert.match(pkg.devDependencies.zod, /^4\.\d+\.\d+$/, '构建使用精确锁定的 Zod 4')
   // workspace 排除表与 package.json 锁版一致(升级漏改排除表会让 CI 本仓安装踩年龄策略)。
   const wsYaml = readFileSync(join(import.meta.dirname, '..', 'pnpm-workspace.yaml'), 'utf8')
   for (const name of ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-home-paths']) {

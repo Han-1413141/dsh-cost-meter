@@ -1,8 +1,8 @@
 {
-  "recordedAt": "2026-11-28T05:32:58.298Z",
+  "recordedAt": "2026-11-29T15:38:02.055Z",
   "plugins": {
     "billion-context": {
-      "version": "0.1.216",
+      "version": "0.1.218",
       "signature": {
         "main": "dist/index.js",
         "exports": {
@@ -27,18 +27,18 @@
           }
         },
         "functions": {
-          "fetchWithTimeout": "164c1a4f001b22999a6f7f0271ecc7a606141945ac0aba9a13d0db6fac9bfe50",
+          "fetchWithTimeout": "4e5c2b2e8def5243378a19e469c3084fc9ac027c0aa928924317482e472ad2cc",
           "handle": "7950d3ea35b98f5bca6a25f15cc926a1749336d207db0598299b2f826f9c96f2",
-          "requestSummaryBody": "bb8e2a37bab3bdb27af670e8817be92d42e2b2f84b74f9c58b8c4c4c2d208f00",
-          "fetchWithRetry": "c4c2ee386b5489dc1bfe52c9ea1629d3ae57c0d5c0854b0efaa76b02d7487af0",
-          "installNativeFetchIntercept": "87be43453f3b4039b6707e1dbb21ab1e21cb122145c917ddb61fb1063c0f364c"
+          "requestSummaryBody": "d392a2cb53969a3f53897dbdb211ec3d8b7b62c8359ea43f014712c17c1a88ed",
+          "fetchWithRetry": "66d3b87d5eeb1c523b892b6694cfbb1a785d49b1369dd0840bc3cf034ded2547",
+          "installNativeFetchIntercept": "25b185f9a6029302ea4eee0ecdcd35901a528eb4107b1f3bc6978b609aef5d73"
         }
       },
-      "interfaceHash": "1a0aff3f2aab1d8c0d6793f207728a428c890499bcafbfb7fbdea3df551337f5",
-      "integrity": "sha512-98Q5eSqk0LyemCJ45OrYmZvEd0qpzBjLokthZlQ4yA7yvgUlzuM7fp6iq9dPAJ4N4vaplnvZeld0JxM4S7Ti1A=="
+      "interfaceHash": "c16bcbafa26a036a8b705cba3d79117fa0ca2ddb187f232ebe2034dc44ad3c33",
+      "integrity": "sha512-oqXCJhK7e/9359dtZQMQd8XVeNGa6bNa61U7zrjGCTosqOUPS6Fp10/OsdKe4CRjFEHtwzwDhuIwFAH7Bmb8Pg=="
     },
     "dsh-codex-subscription": {
-      "version": "3.2.35",
+      "version": "3.2.36",
       "signature": {
         "main": "./lib/index.js",
         "exports": {
@@ -76,13 +76,13 @@
         },
         "functions": {
           "registerSubscriptionTransport": "bc8cd28620c0c117e12eaf0e6e82bf2454951091a3a6beaa560acf0e363160d4",
-          "createSubscriptionRpcHandler": "efd619bf237e5e342e70d132130e0f22036fc0137538881d9681bd91e305458e",
+          "createSubscriptionRpcHandler": "1a59ced7b6b1e240c4889dd9f55aaed50a65d858cf244b393bbfc12a355fbd3f",
           "parseCodexUsage": "5c72a7a920ed4edb5f9e5610e93bfd84a4ad76f4d72e33283370c8800781df0e",
           "createCodexUsageReader": "cf4c227e1670f5da9e1606e1795bb38d0654c00a2e644cd41c5af61494d7739d"
         }
       },
-      "interfaceHash": "71e9553d08f157d50da08d25e456d64af941defe3de3c29f525bd82606f27804",
-      "integrity": "sha512-jxNHiZsSuRcY5gC3nWqcqPMt2JLRh4LSjtm/DuRV+1vWisWYoMylhslXNGNubsbbC4HK0jgH3tgrb7NNkkOshQ=="
+      "interfaceHash": "edae7e5450ef900cb04d8244ae48e3ead81205dbb9c385757f5023c432711a60",
+      "integrity": "sha512-Tc9t04pL6cVPgWQI+pgVSCdZdbDxdbUyQvAczsJmkt7n/RM+bENF8hOaQbg0ar5oH1jw7JKeAxLxOD68DSnZlg=="
     },
     "dsh-codex-connect": {
       "version": "0.2.0-alpha.16",
