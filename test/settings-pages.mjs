@@ -5,7 +5,7 @@ import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
 
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
-const artifact = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const artifact = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
 for (const [mode, code] of [['source', source], ['artifact', artifact], ['future', source.replace('const SETTINGS_DISPLAY_ONLY = false', 'const SETTINGS_DISPLAY_ONLY = true')]]) {
   let factory, config = sanitizeConfig({ locale: 'auto', hideOfficialBalance: true }), locale = 'zh', writes = 0, providerNs = 'cost-meter'
   const snapshot = () => ({ config, commandCodeSettingsNs: providerNs, today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })

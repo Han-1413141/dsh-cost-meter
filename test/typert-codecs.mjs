@@ -9,7 +9,7 @@ import { TYPERT } from '../lib/typert.host.js'
 // Capture what the shipped (minified) client actually mounts, before UI activation.
 // No source rewriting: this also catches a forgotten client rebuild.
 let factory, contribution
-vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
+vm.runInNewContext(readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8'), {
   window: { __ModuleLoader__: { load: module => { factory = module.factory } } },
   navigator: { language: 'en' },
 })

@@ -1,22 +1,31 @@
-/** Keep startup in one module so parallel plugin imports cannot delay the hook behind UI dependencies. */
+/** Observe a matching proxy launch while Cordis discovers the package. */
+import { createRequire } from 'node:module'
 import { installBillionAuto } from '../lib/billion-context-auto.js'
 
-// Hold the launch observer while dependencies load. The real plugin owns the
-// applied lifetime, including tools that reload lib/index.js directly.
 const releaseLoading = installBillionAuto()
-let plugin
-try { plugin = await import(new URL('./index.js' + new URL(import.meta.url).search, import.meta.url).href) }
-catch (error) { releaseLoading(); throw error }
+const require = createRequire(import.meta.url)
+export const name = 'cost-meter'
+const settings = await import(new URL('./commandcode-settings-namespace.js', import.meta.url).href)
+export const Config = await settings.prepareCommandCodeConfig()
 const loadingTimer = setTimeout(releaseLoading, 0)
 loadingTimer.unref?.()
 
-export const name = 'cost-meter'
-// SettingsForms lists only plugin entries with a volatile schema. This empty
-// object gives the Models page a visible provider row. All editable settings
-// and credentials continue to use the same Cost Meter service as the Cost page.
-export const Config = plugin.Config
-export function apply(ctx) {
+export async function apply(ctx) {
   clearTimeout(loadingTimer)
-  try { return plugin.apply(ctx) }
-  finally { releaseLoading() }
+  try {
+    const profile = ctx.get?.('profileContext')?.name
+    const core = new URL('./index.js', import.meta.url)
+    core.search = new URL(import.meta.url).search
+    if (profile === 'web' || profile === 'desktop') {
+      const { applyGui } = await import(new URL('./gui-startup.js', import.meta.url).href)
+      const entry = require.resolve('./index.js')
+      if (process.features.require_module && !require.cache[entry]) return applyGui(ctx, () => require(entry))
+      // Older Node versions and hot reloads use an ESM import. Accounting and
+      // history recovery still wait for a live request or an opened conversation.
+      const loaded = await import(core.href)
+      return applyGui(ctx, () => loaded)
+    }
+    const plugin = await import(core.href)
+    return plugin.apply(ctx)
+  } finally { releaseLoading() }
 }

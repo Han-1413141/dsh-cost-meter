@@ -16,12 +16,13 @@
  * (01/02/03)。DSH STORE 固定 Commit 自动审核对仓库内每个源码文件设 256 KiB
  * (262,144 字节)单文件上限,而浏览器端是单个 factory 闭包、无法按 ES 模块拆分,
  * 故按区段切片;片段不是独立模块,不要单独 import,也不要在片段间插入 import。
- * scripts/build.mjs 拼接全文后经 esbuild 压缩生成 lib/client.js(产物同样受
+ * scripts/build.mjs 拼接全文后经 esbuild 压缩生成 lib/client.ui.js(产物同样受
  * 262,144 字节上限约束);test/verify.mjs 的源码断言与字节门禁与该口径一致。
  */
 
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter',
+  chunk: 'client.ui.js',
   factory: (require, defineStyles) => {
     var module = { exports: {} }
     var exports = module.exports

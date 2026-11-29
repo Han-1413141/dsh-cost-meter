@@ -55,7 +55,7 @@ window.startSettingsTabs = async () => {
   }
   let main
   window.__ModuleLoader__ = { load: record => { main = record.factory(id => id === 'react' ? React : {Tooltip: ({children}) => children}) } }
-  ${readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')}
+  ${readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')}
   await main.apply({get: id => id === 'slots' ? slots : id === 'remote.costMeter' ? {getLocalState: () => new Promise(() => {})} : undefined,
     remote: {$mount: async () => () => {}}, effect: fn => fn(), inject() {}, on: () => () => {} })
   const section = registry.get('settings.section:cost-meter')

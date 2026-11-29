@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const bundles = [
-  '../lib/client.js',
+  '../lib/client.ui.js',
   '../lib/client.codex.js',
   '../lib/client.statistics.js',
   '../lib/client.openrouter.js',
@@ -23,7 +23,7 @@ for (const bundle of bundles) {
   const bytes = Buffer.byteLength(text, 'utf8')
   const matched = markers.filter(marker => text.includes(marker))
   assert.ok(matched.length > 0, `${bundle} 缺少 dsh-pocket 手机端适配标记(1023px / data-dsh-pocket-layout)`)
-  if (bundle === '../lib/client.js') {
+  if (bundle === '../lib/client.ui.js') {
     assert.ok(bytes < 262144, `lib/client.js ${bytes} bytes 必须 < 262144 (DSH STORE per-file bound)`)
   }
   console.log(`[ok] dsh-pocket 手机端静态断言: ${bundle} (${bytes} bytes, 命中 ${matched.join(' + ')})`)

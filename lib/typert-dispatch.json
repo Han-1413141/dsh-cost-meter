@@ -1,0 +1,939 @@
+{
+  "package": "dsh-cost-meter",
+  "face": "host",
+  "schemas": [],
+  "invocations": [
+    {
+      "id": "dsh-cost-meter#costMeter/commandCodeRuntime",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "commandCodeRuntime",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "options",
+          "wire": "options",
+          "source": "json",
+          "codec": "dsh-cost-meter#CommandCodeRuntimeRequest"
+        }
+      ],
+      "result": "dsh-cost-meter#CommandCodeRuntimeResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getQuotaSourceRecovery",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getQuotaSourceRecovery",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#QuotaSourceRecovery"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/billingStorage",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "billingStorage",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "options",
+          "wire": "options",
+          "source": "json",
+          "codec": "dsh-cost-meter#BillingStorageOptions"
+        }
+      ],
+      "result": "dsh-cost-meter#BillingStorage"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getContextIntegration",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getContextIntegration",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#ContextIntegration"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getOpenRouterCatalog",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getOpenRouterCatalog",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#OpenRouterCatalog"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getState",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getState",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getStateSince",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getStateSince",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "pricesRev",
+          "wire": "pricesRev",
+          "source": "json",
+          "codec": "dsh-cost-meter#PricesRev"
+        }
+      ],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getLocalState",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getLocalState",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getOpenDesignState",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getOpenDesignState",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getRepricingHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getRepricingHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#RepricingHistory"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getPriceCatalog",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getPriceCatalog",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#PriceCatalog"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/repriceHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "repriceHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "confirmed",
+          "wire": "confirmed",
+          "source": "json",
+          "codec": "dsh-cost-meter#RepricingConfirmation"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/repriceModelHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "repriceModelHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "confirmed",
+          "wire": "confirmed",
+          "source": "json",
+          "codec": "dsh-cost-meter#RepricingConfirmation"
+        },
+        {
+          "name": "model",
+          "wire": "model",
+          "source": "json",
+          "codec": "dsh-cost-meter#RepricingModel"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/updateConfig",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "updateConfig",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "patch",
+          "wire": "patch",
+          "source": "json",
+          "codec": "dsh-cost-meter#ConfigPatch"
+        }
+      ],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/applyCodexCompatHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "applyCodexCompatHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/dismissCodexCompat",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "dismissCodexCompat",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/fetchPrices",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "fetchPrices",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/releasePriceLock",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "releasePriceLock",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "wire": "id",
+          "source": "json",
+          "codec": "dsh-cost-meter#PriceLockId"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/refreshBalance",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "refreshBalance",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/refreshGoQuota",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "refreshGoQuota",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/refreshCustomBalance",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "refreshCustomBalance",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "index",
+          "wire": "index",
+          "source": "json",
+          "acceptsUndefined": true,
+          "codec": "dsh-cost-meter#CustomBalanceIndex"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getPiAiCodexQuota",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getPiAiCodexQuota",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#PiAiCodexQuota"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getChatgptSubQuota",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getChatgptSubQuota",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#PiAiCodexQuota"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/refreshCodingPlan",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "refreshCodingPlan",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "provider",
+          "wire": "provider",
+          "source": "json",
+          "codec": "dsh-cost-meter#CodingPlanProvider"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/loginCodingPlan",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "loginCodingPlan",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "provider",
+          "wire": "provider",
+          "source": "json",
+          "codec": "dsh-cost-meter#CodingPlanProvider"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/loginOpenDesign",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "loginOpenDesign",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/refreshGatewayQuota",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "refreshGatewayQuota",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "sourceId",
+          "wire": "sourceId",
+          "source": "json",
+          "acceptsUndefined": true,
+          "codec": "dsh-cost-meter#GatewayQuotaSourceId"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/resetHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "resetHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#CostState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/importLegacyHistory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "importLegacyHistory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getDaySessions",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getDaySessions",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "date",
+          "wire": "date",
+          "source": "json",
+          "codec": "dsh-cost-meter#DayKey"
+        }
+      ],
+      "result": "dsh-cost-meter#DayRecord"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getTopSessions",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getTopSessions",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "limit",
+          "wire": "limit",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionLimit"
+        },
+        {
+          "name": "sort",
+          "wire": "sort",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionSort",
+          "acceptsUndefined": true
+        },
+        {
+          "name": "dir",
+          "wire": "dir",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionSortDir",
+          "acceptsUndefined": true
+        }
+      ],
+      "result": "dsh-cost-meter#TopSessions"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getSessionCost",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getSessionCost",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "sessionId",
+          "wire": "sessionId",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionId"
+        }
+      ],
+      "result": "dsh-cost-meter#SessionCost"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getTurnCost",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getTurnCost",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "sessionId",
+          "wire": "sessionId",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionId"
+        },
+        {
+          "name": "startSeq",
+          "wire": "startSeq",
+          "source": "json",
+          "codec": "dsh-cost-meter#TurnSeq"
+        },
+        {
+          "name": "endSeq",
+          "wire": "endSeq",
+          "source": "json",
+          "codec": "dsh-cost-meter#TurnSeq"
+        },
+        {
+          "name": "displayCurrency",
+          "wire": "displayCurrency",
+          "source": "json",
+          "acceptsUndefined": true,
+          "codec": "dsh-cost-meter#DisplayCurrency"
+        }
+      ],
+      "result": "dsh-cost-meter#TurnCost"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getSessionListCosts",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getSessionListCosts",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionListQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#SessionListCosts"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getBillingExport",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getBillingExport",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#BillingExportQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#BillingExport"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getBillingStatistics",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getBillingStatistics",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#StatisticsQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#BillingStatistics"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getSessionBilling",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getSessionBilling",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#StatisticsQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#SessionBilling"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getTurnInspection",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getTurnInspection",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#TurnInspectionQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#TurnInspection"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getCallInspection",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getCallInspection",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#CallInspectionQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#CallInspection"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getSessionTrajectory",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getSessionTrajectory",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#TrajectoryQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#Trajectory"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getContextCosts",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getContextCosts",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "query",
+          "wire": "query",
+          "source": "json",
+          "codec": "dsh-cost-meter#ContextCostsQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#ContextCosts"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/commandCodeAuth",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "commandCodeAuth",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "request",
+          "wire": "request",
+          "source": "json",
+          "codec": "dsh-cost-meter#CommandCodeAuthQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#CommandCodeAuthState"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/setCredential",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "setCredential",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "wire": "target",
+          "source": "json",
+          "codec": "dsh-cost-meter#CredentialTarget"
+        },
+        {
+          "name": "value",
+          "wire": "value",
+          "source": "json",
+          "codec": "dsh-cost-meter#CredentialValue"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/clearCredential",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "clearCredential",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "wire": "target",
+          "source": "json",
+          "codec": "dsh-cost-meter#CredentialTarget"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    }
+  ],
+  "model": {
+    "services": [
+      {
+        "description": "dsh-cost-meter 账本与配置服务(ctx.costMeter),聚合每日模型用量与费用。Ledger and config service (ctx.costMeter) aggregating daily model usage and cost.",
+        "summary": "dsh-cost-meter 账本与配置服务 (dsh-cost-meter ledger & config service)。",
+        "tags": [],
+        "jsDoc": "/** dsh-cost-meter 账本与配置服务(ctx.costMeter)。dsh-cost-meter ledger & config service (ctx.costMeter). */",
+        "key": "costMeter",
+        "exportName": "CostMeterService",
+        "members": [
+          {
+            "kind": "method",
+            "name": "commandCodeRuntime",
+            "signature": "commandCodeRuntime(options: CommandCodeRuntimeRequest): Promise<CommandCodeRuntimeResult>",
+            "summary": "Read the native CommandCode provider status, models and serving-account quota."
+          },
+          {
+            "kind": "method",
+            "name": "getQuotaSourceRecovery",
+            "signature": "getQuotaSourceRecovery(): QuotaSourceRecovery",
+            "summary": "读取最近移除的额度来源配置。Read recently removed quota source settings."
+          },
+          {
+            "kind": "method",
+            "name": "billingStorage",
+            "signature": "billingStorage(options: BillingStorageOptions): Promise<BillingStorage>",
+            "summary": "预览或确认清理计费辅助文件，保留费用明细。Preview or confirm auxiliary-file cleanup, retaining billing history."
+          },
+          {
+            "kind": "method",
+            "name": "getStateSince",
+            "signature": "getStateSince(pricesRev: string): Promise<CostState>",
+            "summary": "按已知价格版本读取状态。Read state with a known price revision."
+          },
+          {
+            "kind": "method",
+            "name": "getOpenDesignState",
+            "signature": "getOpenDesignState(): Promise<CostState>",
+            "summary": "读取当前 OpenDesign 工作区额度及本地快照。Read the current OpenDesign quota and local state."
+          },
+          {
+            "kind": "method",
+            "name": "getState",
+            "signature": "getState(): CostState",
+            "summary": "读取今日/本月/累计聚合、历史记录与当前配置。Read today/month/total aggregates, history, and current config.",
+            "jsDoc": "/**\n * 读取今日/本月/累计聚合、历史记录与当前配置。\n * @returns 完整账本快照。\n * Read today/month/total aggregates, history, and current config.\n * @returns The full ledger snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "updateConfig",
+            "signature": "updateConfig(patch: ConfigPatch): CostState",
+            "summary": "深合并一份配置补丁并持久化。Deep-merge a config patch and persist it.",
+            "jsDoc": "/**\n * 深合并一份配置补丁并持久化。\n * @param patch - 配置补丁。\n * @returns 更新后的完整快照。\n * Deep-merge a config patch and persist it.\n * @param patch - The config patch.\n * @returns The updated full snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "fetchPrices",
+            "signature": "fetchPrices(): Promise<FetchPricesResult>",
+            "summary": "抓取官方定价页并应用解析出的价格。Fetch the official pricing page and apply the parsed prices.",
+            "jsDoc": "/**\n * 抓取官方定价页并应用解析出的价格。\n * @returns 抓取与应用结果。\n * Fetch the official pricing page and apply the parsed prices.\n * @returns The fetch-and-apply result.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "getRepricingHistory",
+            "signature": "getRepricingHistory(): Promise<RepricingHistory>",
+            "summary": "读取历史重算前后的金额。Read original and recalculated amounts."
+          },
+          {
+            "kind": "method",
+            "name": "getPriceCatalog",
+            "signature": "getPriceCatalog(): Promise<PriceCatalog>",
+            "summary": "按需读取可恢复的内置价格。Read bundled prices on demand."
+          },
+          {
+            "kind": "method",
+            "name": "repriceHistory",
+            "signature": "repriceHistory(confirmed: boolean): Promise<FetchPricesResult>",
+            "summary": "确认并备份后按当前价格重算历史。Recalculate history after explicit confirmation and backup."
+          },
+          {
+            "kind": "method",
+            "name": "repriceModelHistory",
+            "signature": "repriceModelHistory(confirmed: boolean, model: string): Promise<FetchPricesResult>",
+            "summary": "确认并备份后只重算指定渠道模型，保留同期汇率。Recalculate one channel/model with original exchange rates."
+          },
+          {
+            "kind": "method",
+            "name": "getOpenRouterCatalog",
+            "signature": "getOpenRouterCatalog(): Promise<OpenRouterCatalog>",
+            "summary": "只读查询公开模型价格，无需密钥。Read public model prices without credentials or config changes."
+          },
+          {
+            "kind": "method",
+            "name": "releasePriceLock",
+            "signature": "releasePriceLock(id: string): Promise<FetchPricesResult>",
+            "summary": "把手改过的 OpenRouter 价格交回自动同步。Hand a manually edited OpenRouter price back to auto-sync.",
+            "jsDoc": "/**\n * 把手改过的 OpenRouter 价格交回自动同步。\n * @param id - OpenRouter 模型 id。\n * @returns 结果与最新快照。\n * Hand a manually edited OpenRouter price back to auto-sync.\n * @param id - The OpenRouter model id.\n * @returns The result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "refreshBalance",
+            "signature": "refreshBalance(): Promise<FetchPricesResult>",
+            "summary": "立即查询官方开放平台账户余额。Query the official open-platform account balance immediately.",
+            "jsDoc": "/**\n * 立即查询官方开放平台账户余额。\n * @returns 查询结果与最新快照。\n * Query the official open-platform account balance immediately.\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "refreshGoQuota",
+            "signature": "refreshGoQuota(): Promise<FetchPricesResult>",
+            "summary": "立即查询 OpenCode Go 订阅额度。Query the OpenCode Go subscription quota immediately.",
+            "jsDoc": "/**\n * 立即查询 OpenCode Go 订阅额度(滚动5小时/本周/本月用量百分比)。\n * @returns 查询结果与最新快照。\n * Query the OpenCode Go subscription quota immediately (rolling-5h/weekly/monthly usage percent).\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "refreshGatewayQuota",
+            "signature": "refreshGatewayQuota(sourceId?: string): Promise<FetchPricesResult>",
+            "summary": "立即刷新网关额度来源。Refresh gateway quota sources immediately.",
+            "jsDoc": "/**\n * 立即刷新网关额度来源。\n * @param sourceId - 可选来源 ID;缺省刷新全部启用来源。\n * @returns 查询结果与最新快照。\n */"
+          },
+          {
+            "kind": "method",
+            "name": "refreshCustomBalance",
+            "signature": "refreshCustomBalance(index?: number): Promise<FetchPricesResult>",
+            "summary": "立即查询自定义 Provider 余额(可指定条目)。Query custom provider balances immediately (optionally one entry).",
+            "jsDoc": "/**\n * 立即查询自定义 Provider 余额(可配置 HTTP 请求 + extract 规则)。\n * @param index - 可选:多配置形态下要刷新的条目下标(0-7);缺省刷新全部条目。\n * @returns 查询结果与最新快照。\n * Query custom provider balances immediately (configurable HTTP request + extract rules).\n * @param index - Optional: entry index (0-7) to refresh in the multi-entry form; omit to refresh all.\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "getPiAiCodexQuota",
+            "signature": "getPiAiCodexQuota(): Promise<PiAiCodexQuota>",
+            "summary": "读取 DSH pi-ai 登录的 Codex 额度。Read Codex quota using the DSH pi-ai login."
+          },
+          {
+            "kind": "method",
+            "name": "getChatgptSubQuota",
+            "signature": "getChatgptSubQuota(): Promise<PiAiCodexQuota>",
+            "summary": "读取 dsh-chatgpt-sub 当前绑定账号的额度。Read quota using the dsh-chatgpt-sub credential."
+          },
+          {
+            "kind": "method",
+            "name": "refreshCodingPlan",
+            "signature": "refreshCodingPlan(provider: string): Promise<FetchPricesResult>",
+            "summary": "立即查询指定厂商的 coding plan 额度。Query a vendor coding plan quota immediately.",
+            "jsDoc": "/**\n * 立即查询指定厂商(anthropic | zai | minimax | kimi | openrouter | siliconflow)的 coding plan 额度。\n * @param provider - 提供商标识。\n * @returns 查询结果与最新快照。\n * Query a vendor (anthropic | zai | minimax | kimi | openrouter | siliconflow) coding plan quota immediately.\n * @param provider - The provider id.\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "loginOpenDesign",
+            "signature": "loginOpenDesign(): Promise<FetchPricesResult>",
+            "summary": "设备码授权获取 OpenDesign 额度凭据并立即刷新。Get OpenDesign quota credentials through device authorization, then refresh immediately.",
+            "jsDoc": "/**\n * 设备码授权获取 OpenDesign 额度凭据并立即刷新。\n * 授权链接与验证码只写入宿主日志;批准后控制面密钥存入凭据库,工作区 ID 回填配置。\n * @returns 查询结果与最新快照。\n * Get OpenDesign quota credentials through device authorization, then refresh immediately.\n * The approval link and code are only written to the host log; after approval the control key is stored in the credential store and the workspace ID is filled in.\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "resetHistory",
+            "signature": "resetHistory(): CostState",
+            "summary": "清空全部历史记录。Clear all history records.",
+            "jsDoc": "/**\n * 清空全部历史记录。\n * @returns 清空后的完整快照。\n * Clear all history records.\n * @returns The full snapshot after clearing.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "getDaySessions",
+            "signature": "getDaySessions(date: string): DayRecord",
+            "summary": "按需读取某一天的完整记录(含会话明细)。Read a day's full record on demand (with session details).",
+            "jsDoc": "/**\n * 按需读取某一天的完整记录(含会话明细;历史记录列表为轻量副本不含会话)。\n * @param date - 本地日期键 YYYY-MM-DD。\n * @returns 该日完整记录;不存在时返回零值记录。\n * Read a day's full record on demand (with session details; the history list is a light copy without sessions).\n * @param date - Local day key YYYY-MM-DD.\n * @returns The full day record; a zero record when absent.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "getTopSessions",
+            "signature": "getTopSessions(limit: number, sort?: string, dir?: string): TopSessions",
+            "summary": "跨全部日期按指定排序返回前 N 个会话(不分日期视角)。Return the top N sessions across all days with the given sort.",
+            "jsDoc": "/**\n * 跨全部日期返回前 N 个会话(每条带所属日期/标题/创建时刻)。\n * @param limit - 返回条数上限(服务端限制 1-500)。\n * @param sort - cost(费用) | time(创建时间) | recent(实时顺序)。\n * @param dir - asc | desc(默认 desc)。\n * @returns 会话列表(含 date/title/at 字段)。\n * Return the top N sessions across all days (each tagged with date/title/createdAt).\n * @param limit - Max rows to return (server clamps to 1-500).\n * @param sort - cost | time | recent (ledger/sidebar order).\n * @param dir - asc | desc (defaults to desc).\n * @returns Session list with date/title/at fields.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "getSessionListCosts",
+            "signature": "getSessionListCosts(query: { sessionIds: string[]; period: \"total\" | \"today\" }): unknown",
+            "summary": "批量读取可见会话的账本金额与 Token 汇总。Read recorded amounts for visible sessions in one batch."
+          },
+          {
+            "kind": "method",
+            "name": "getTurnCost",
+            "signature": "getTurnCost(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency): TurnCost",
+            "summary": "读取已完成轮次的分项用量与估算费用。Read recorded usage and estimated costs for a completed turn."
+          },
+          {
+            "kind": "method",
+            "name": "getSessionCost",
+            "signature": "getSessionCost(sessionId: string): SessionCost",
+            "summary": "读取本会话跨日期账本及可选的子代理费用汇总。Read a session ledger and optional descendant costs.",
+            "jsDoc": "/** 只读会话费用;后代合计不改变每日账本。Read-only cost summary; descendant costs never rewrite daily totals. */"
+          },
+          {
+            "kind": "method",
+            "name": "commandCodeAuth",
+            "signature": "commandCodeAuth(request: CommandCodeAuthQuery): Promise<CommandCodeAuthState>",
+            "summary": "管理 CommandCode 浏览器登录和凭据验证。Manage CommandCode sign-in and validation."
+          },
+          {
+            "kind": "method",
+            "name": "setCredential",
+            "signature": "setCredential(target: CredentialTarget, value: CredentialValue): Promise<FetchPricesResult>",
+            "summary": "把一枚密钥写入 DSH 凭据库。Store a credential in the DSH credential store.",
+            "jsDoc": "/**\n * 把一枚密钥写入 DSH 凭据库(v1.6.8)。密钥不再经 updateConfig 传递:\n * config 中的密钥字段只留空占位(且不落盘),值一律存进宿主凭据库。\n * v1.7.6 新增 customVar:<NAME> 目标:自定义余额请求头 {{VAR}} 占位符的同名密钥\n * 也走这一入口写入,与模型页共享变量名即共用同一把密钥。\n * @param target - balance | goQuota | codingPlans.<id> | codingPlans.volcengine.ak | codingPlans.volcengine.sk | customVar:VAR_NAME\n * @param value - 密钥明文(非空)\n * @returns 写入结果与最新快照\n * Store a credential in the DSH credential store (v1.6.8). Credentials no longer travel\n * through updateConfig: config keeps blank placeholders only (and never persists them).\n * v1.7.6 adds the customVar:<NAME> target: keys for custom-balance header {{VAR}}\n * placeholders are stored through this same entry; sharing a variable name with the\n * Models page shares the same key.\n * @param target - balance | goQuota | codingPlans.<id> | codingPlans.volcengine.ak | codingPlans.volcengine.sk | customVar:VAR_NAME\n * @param value - The plaintext credential (non-empty)\n * @returns The write result and the latest snapshot\n */"
+          },
+          {
+            "kind": "method",
+            "name": "clearCredential",
+            "signature": "clearCredential(target: CredentialTarget): Promise<FetchPricesResult>",
+            "summary": "从 DSH 凭据库移除一枚密钥。Remove a credential from the DSH credential store.",
+            "jsDoc": "/**\n * 从 DSH 凭据库移除一枚密钥(v1.6.8),并清掉 config 中可能残留的旧明文。\n * @param target - 同 setCredential\n * @returns 移除结果与最新快照\n * Remove a credential from the DSH credential store (v1.6.8), also clearing any\n * leftover plaintext in config.\n * @param target - Same as setCredential\n * @returns The removal result and the latest snapshot\n */"
+          }
+        ],
+        "types": []
+      }
+    ],
+    "events": [],
+    "objects": []
+  }
+}

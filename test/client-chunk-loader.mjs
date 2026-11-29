@@ -78,7 +78,7 @@ for (const mode of ['native', 'shim-before-main', 'shim-after-main']) for (const
   for (const file of files.slice(1)) {
     const [a, b] = await Promise.all([load(file), load(file)])
     assert.equal(a, b, file + ' concurrent imports share exports')
-    assert.equal(typeof a.mount, 'function', file + ' remains usable')
+    assert.equal(typeof (file === 'client.ui.js' ? a.apply : a.mount), 'function', file + ' remains usable')
     assert.equal(await load(file), a, file + ' repeated import uses cache')
   }
   const legacySettings = await load('client.plan-settings.js')

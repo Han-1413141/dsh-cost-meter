@@ -42,7 +42,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
   let forcedDraft, hookIndex = 0
   const browserData = { language: browser }
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [forcedDraft && hookIndex++ === 0 ? forcedDraft : typeof initial === 'function' ? initial() : initial, () => {}], useEffect() {}, useRef: value => ({ current: value }), Fragment: 'Fragment' }
-  const source = artifact ? readSource('lib/client.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: (name, fn) => { if (windowListeners.get(name) === fn) windowListeners.delete(name) } }, navigator: browserData,
@@ -149,7 +149,7 @@ async function mixedClients(artifact) {
   let factory
   const timers = new Set(), contexts = []
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) }
-  const source = artifact ? readSource('lib/client.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } } }, navigator: { language: 'en-US' },

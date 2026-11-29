@@ -168,14 +168,14 @@ const displaySource = readFileSync(new URL('../src/display/index.js', import.met
 // classic script 语法错误不触发 error 事件、宿主只报「loaded without registering」,
 // 而本套件此前只做字符串断言、从不解析该文件——语法错误一路溜到线上。
 // 这里用 vm.Script 整份编译(只编译不执行,window 引用无碍),任何语法错误当场失败。
-for (const browserBundle of ['../lib/client.js', '../lib/client.settings-overview.js', '../lib/client.codex.js', '../lib/client.statistics.js', '../lib/client.openrouter.js', '../lib/client.community.js', '../lib/client.pricing.js', '../lib/client.display.js']) {
+for (const browserBundle of ['../lib/client.ui.js', '../lib/client.settings-overview.js', '../lib/client.codex.js', '../lib/client.statistics.js', '../lib/client.openrouter.js', '../lib/client.community.js', '../lib/client.pricing.js', '../lib/client.display.js']) {
   const src = readFileSync(new URL(browserBundle, import.meta.url), 'utf8')
   new vm.Script(src, { filename: browserBundle })
 }
 console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
 // DSH STORE runtime byte bound: lib/client.js (bounded artifact) must stay < 262144
 {
-  const st = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const st = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
   assert.ok(Buffer.byteLength(st, 'utf8') < 262144, 'lib/client.js < 262144 bytes (DSH STORE per-file bound, src -> lib via esbuild)')
   console.log('[ok] lib/client.js runtime byte bound (<262144) 通过 (' + Buffer.byteLength(st, 'utf8') + ' bytes)')
 }
@@ -201,7 +201,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
 // 此门禁在良性 DOM 桩里真正执行 bundle 顶层并全程求值 factory,任何初始化期
 // 引用错误(自引用 const / 顶层 use-before-init)当场失败。
 {
-  const src = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
   const benign = () => new Proxy(function () { return benign() }, { get: () => benign(), apply: () => benign() })
   const ctx = {
     console, Date, JSON, Math, Object, Array, String, Number, Boolean, Set, Map, Promise,
@@ -223,7 +223,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   ctx.localStorage = benign()
   ctx.location = benign()
   vm.createContext(ctx)
-  new vm.Script(src, { filename: '../lib/client.js' }).runInContext(ctx)
+  new vm.Script(src, { filename: '../lib/client.ui.js' }).runInContext(ctx)
   assert.ok(typeof factory === 'function', 'client.js 经 __ModuleLoader__ 注册了 factory')
   factory(name => name === 'react'
     ? {
@@ -274,7 +274,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   // utf-8 输出契约:宿主模块路由按 text/javascript; charset=utf-8 下发,中文按原文输出。
   const buildSrc = readFileSync(new URL('../scripts/build.mjs', import.meta.url), 'utf8')
   assert.ok(buildSrc.includes("charset: 'utf8'"), 'build 固定 charset:utf8(ascii 转义会让 bundle 虚涨 ~15KB)')
-  assert.ok(!/\\u[0-9A-Fa-f]{4}/.test(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8').slice(0, 4000)), 'lib/client.js 产物不再含 \\uXXXX 转义(utf-8 原文输出)')
+  assert.ok(!/\\u[0-9A-Fa-f]{4}/.test(readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8').slice(0, 4000)), 'lib/client.js 产物不再含 \\uXXXX 转义(utf-8 原文输出)')
   console.log('[ok] 网关额度侧边栏接线(issue #96:display 门控 + 卡片挂载 + 行渲染复用)通过')
 }
 
@@ -1668,7 +1668,7 @@ assert.equal(gtsInvocation.result.mode, 'strict', 'getTopSessions 返回 strict 
 const clientSrc = readClientSource()
 let descriptorFactory
 vm.runInNewContext(clientSrc.replace('exports.apply = apply', 'exports.descriptors = CONTRIBUTION.descriptors; exports.apply = apply'), {
-  window: { __ModuleLoader__: { load: value => { if (!value.chunk) descriptorFactory = value.factory } } }, navigator: { language: 'en' },
+  window: { __ModuleLoader__: { load: value => { if (value.chunk === 'client.ui.js') descriptorFactory = value.factory } } }, navigator: { language: 'en' },
 })
 const descriptors = descriptorFactory(() => ({})).descriptors
 let statisticsFactory
@@ -7084,6 +7084,7 @@ await import('./chatgpt-subscription-compat.mjs')
 await import('./chatgpt-subscription-quota.mjs')
 await import('./opendesign-quota-degradation.mjs')
 await import('./session-storage-compat.mjs')
+await import('./gui-startup.mjs')
 await import('./backfill-shutdown.mjs')
 await import('./imported-session-days.mjs')
 await import('./session-readpaths-rdb.mjs')

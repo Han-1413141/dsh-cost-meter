@@ -14,7 +14,14 @@ import React from ${JSON.stringify(req.resolve('react'))}
 import { createRoot } from ${JSON.stringify(req.resolve('react-dom/client'))}
 const entries = new Map()
 const hooks = { get: name => name === 'react' ? React : {} }
-window.__ModuleLoader__ = { load: mod => { window.plugin = mod.factory(hooks.get) } }
+let uiFactory
+hooks.get.async = async name => {
+  if (name !== './client.ui.js') throw Error('unexpected chunk ' + name)
+  window.uiLoads = (window.uiLoads ?? 0) + 1
+  return uiFactory(hooks.get)
+}
+window.__ModuleLoader__ = { load: mod => { if (mod.chunk === 'client.ui.js') uiFactory = mod.factory; else window.plugin = mod.factory(hooks.get) } }
+${readFileSync('lib/client.ui.js', 'utf8')}
 ${readFileSync('lib/client.js', 'utf8')}
 const state = { config: ${JSON.stringify(config)}, codingPlans: { opendesign: { status: 'loading' }, minimax: { status: 'loading' } } }
 window.reads = []
@@ -90,6 +97,7 @@ try {
   await page.evaluate(() => window.show('loading'))
   await settle()
   assert.equal(await page.evaluate(() => !!window.finishLocal), false)
+  assert.equal(await page.evaluate(() => window.uiLoads ?? 0), 0, 'the billing UI has not loaded during history restoration')
   await page.evaluate(() => window.show('open'))
   await page.waitForFunction(() => !!window.finishLocal)
   await page.evaluate(() => window.show('cold'))

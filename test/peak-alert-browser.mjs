@@ -19,7 +19,7 @@ today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] }
 const code = `
 import * as ReactDOMPortal from ${JSON.stringify(req.resolve('react-dom'))};import React from ${JSON.stringify(req.resolve('react'))};import{createRoot}from ${JSON.stringify(req.resolve('react-dom/client'))};
 const disposers=[];const mainRequire=n=>n==='react'?React:{Tooltip:({children})=>children};mainRequire.async=async()=>window.peakUI;window.__ModuleLoader__={load:m=>window.costUI=m.factory(mainRequire)};
-${readFileSync('lib/client.js', 'utf8')}
+${readFileSync('lib/client.ui.js', 'utf8')}
 window.__ModuleLoader__={load:m=>window.peakUI=m.factory(name=>name==='react-dom'?ReactDOMPortal:React)};
 ${readFileSync('lib/client.peak.js', 'utf8')}
 let state=${JSON.stringify(state)};const entries=new Map(),services={};window.saves=0;

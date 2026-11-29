@@ -16,7 +16,9 @@
       "default": "./lib/client.js"
     },
     "./typert": {
-      "default": "./lib/typert.host.js"
+      "import": "./lib/typert.host.js",
+      "require": "./lib/typert.host.js",
+      "default": "./lib/typert-registration.js"
     },
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"

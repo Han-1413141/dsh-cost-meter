@@ -13,7 +13,7 @@ const code = `
 import React from ${JSON.stringify(req.resolve('react'))};import{createRoot}from ${JSON.stringify(req.resolve('react-dom/client'))};
 const modules={};const req=name=>name==='react'?React:{Tooltip:({children})=>children};req.async=async name=>modules[name.slice(2)];
 window.__ModuleLoader__={load:mod=>modules[mod.chunk??'client.js']=mod.factory(req)};
-${readFileSync('lib/client.js','utf8')}
+${readFileSync('lib/client.ui.js','utf8')}
 ${readFileSync('lib/client.session-list.js','utf8')}
 let state=${JSON.stringify(state)},source,root,wide=true;const entries=new Map(),cleanups=[];window.requests=[];
 const services={remote:{$mount:async()=>()=>{}},'remote.costMeter':{

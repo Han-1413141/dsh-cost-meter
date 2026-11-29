@@ -18,7 +18,7 @@ assert.equal(windows.five_hour.percent, 43)
 assert.equal(windows.seven_day.percent, 57)
 assert.equal(parseAnthropicUsage({ iguana_necktie: { utilization: 100 } }), null, '只剩 iguana 时视为无窗口')
 
-const client = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+const client = readFileSync(new URL('../lib/client.ui.js', import.meta.url), 'utf8')
 for (const key of ['quotaResetInHm', 'quotaResetInM', 'quotaResetAt', 'quotaForecastHit', 'cm-mm-sub']) {
   assert.ok(client.includes(key), `构建产物包含 ${key}`)
 }
