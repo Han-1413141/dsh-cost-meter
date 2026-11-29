@@ -1,7 +1,7 @@
 // Use the published DSH settings and LLM services with an isolated profile.
 // Only the credential store, profile entry, and upstream HTTP are fixtures.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -26,7 +26,8 @@ root.provide('credentials', {
   unset: async ref => { credentials.delete(ref) },
 })
 root.provide('configEditor', { configuration: () => entry.fiber ? [{ entry, inherited: {}, override: {} }] : [], entries: () => [entry] })
-root.provide('profileContext', { home })
+const profile = { home }
+root.provide('profileContext', profile)
 root.provide('loader', { await: async () => {} })
 
 const key = 'synthetic-commandcode-key'
@@ -55,13 +56,17 @@ globalThis.fetch = async (target, init) => {
   return new Response(null, { status: 503 })
 }
 const fibers = [root.plugin(LlmRuntime), root.plugin(SettingsForms)]
-try {
-  await Promise.all(fibers.map(fiber => fiber.await()))
-  fibers.push(root.plugin({ name: meter.name, Config: meter.Config, apply(ctx) {
+const mountMeter = () => root.plugin({
+  name: meter.name, Config: meter.Config,
+  apply(ctx) {
     entry.fiber = ctx.fiber
     ctx.fiber.entry = entry
     return meter.apply(ctx)
-  } }))
+  },
+})
+try {
+  await Promise.all(fibers.map(fiber => fiber.await()))
+  fibers.push(mountMeter())
   await fibers.at(-1).await()
   const service = root.get('costMeter')
   const saved = await service.setCredential('codingPlans.commandcode@default', key)
@@ -87,6 +92,27 @@ try {
   const session = after.today.sessions.find(row => row.id === 'offline')
   assert.deepEqual([session.calls, session.input, session.cacheRead, session.output], [1, 17, 3, 5])
   assert(!JSON.stringify([descriptor, state, after, runtime]).includes(key))
+  // On GUI restart an enabled adapter is discoverable from its config backup
+  // while the ledger is still closed. Hand it the live config on first use.
+  await fibers.pop().dispose()
+  profile.name = 'desktop'
+  const path = join(home, 'storages', 'cost-meter', 'ledger.json')
+  assert.ok(existsSync(path + '.config-bak'))
+  renameSync(path, path + '.saved')
+  fibers.push(mountMeter())
+  await fibers.at(-1).await()
+  const entries = () => root.llm.listConfigurableProviders().filter(row => row.provider === 'commandcode')
+  for (let i = 0; i < 200 && !entries().length; i++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(entries().length, 1)
+  assert.equal(existsSync(path), false)
+  renameSync(path + '.saved', path)
+  const reopened = root.get('costMeter')
+  await reopened.getLocalState()
+  assert.equal((await reopened.commandCodeRuntime({})).status, 'ready')
+  assert.equal(entries().length, 1)
+  await reopened.updateConfig({ commandCodeProvider: { enabled: false } })
+  assert.equal((await reopened.commandCodeRuntime({})).status, 'disabled')
+  assert.equal(entries().length, 0)
 } finally {
   for (const fiber of fibers.reverse()) await fiber.dispose()
   rmSync(home, { recursive: true, force: true })

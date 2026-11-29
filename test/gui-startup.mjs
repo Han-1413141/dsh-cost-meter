@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/bootstrap.js'
+import { applyGui } from '../lib/gui-startup.js'
 import { TYPERT as dispatch } from '../lib/typert-registration.js'
 import { TYPERT as contract } from '../lib/typert.host.js'
 
@@ -22,13 +23,14 @@ const effects = [], streams = []
 const path = join(dir, 'storages', 'cost-meter', 'ledger.json')
 try {
   process.env.DSH_HOME = dir
-  await apply({
+  const ctx = {
     get: name => services.get(name),
     provide: (name, value) => services.set(name, value),
     inject() {},
     effect(setup) { const dispose = setup(); if (typeof dispose === 'function') effects.push(dispose) },
     on(name, listener) { if (name === 'llm/stream') streams.push(listener); return () => {} },
-  })
+  }
+  await apply(ctx)
   assert.equal(existsSync(path), false, 'installing GUI hooks does not open or populate a ledger')
   assert.equal(streams.length, 1)
   const options = { sessionId: 'first-live-call', provider: 'deepseek', model: 'deepseek-v4-flash' }
@@ -44,6 +46,13 @@ try {
   for (const dispose of effects.splice(0).reverse()) await dispose()
   const saved = Object.values(JSON.parse(readFileSync(path, 'utf8')).days).flatMap(day => day.sessions)
   assert.equal(saved.find(row => row.id === options.sessionId).calls, 1)
+  for (const corruptBackup of [false, true]) {
+    if (corruptBackup) writeFileSync(path + '.config-bak', 'incomplete backup')
+    else rmSync(path + '.config-bak', { force: true })
+    applyGui(ctx, () => assert.fail('a legacy ledger must wait for the conversation'), dispatch)
+    assert.equal(typeof services.get('costMeter').getLocalState, 'function')
+    for (const dispose of effects.splice(0).reverse()) await dispose()
+  }
 } finally {
   for (const dispose of effects.reverse()) await dispose()
   if (previousHome === undefined) delete process.env.DSH_HOME
