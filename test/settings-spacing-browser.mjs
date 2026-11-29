@@ -50,6 +50,7 @@ const totals=${literal(day)},statistics={from:'2026-10-12',to:'2026-10-18',retai
 const integration={available:true,enabled:false,saving:false,error:'',peer:{version:'0.66.0',compatible:true}};
 const manager={subscribe:()=>()=>{},getSnapshot:()=>integration,preview:()=>{},refresh:()=>{},choose:()=>{}};
 const stats=chunks['client.statistics.js'],codex=chunks['client.codex.js'].mount();
+const fixture=(chunks['client.ui.js']??chunks.main).fixture;
 let codexLoads=0;
 const loadCodex=async()=>{codexLoads++;if(window.fixtureFailCodex&&failures++===0)throw Error('Synthetic chunk load failure');if(window.fixtureDelayCodex)await new Promise(r=>window.fixtureResolveCodex=r);return codex};
 const Display=chunks['client.display.js'].mount({effect:()=>{}});
@@ -62,8 +63,8 @@ getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtu
 applyCodexCompatHistory:async()=>{},dismissCodexCompat:async()=>{},getContextCosts:async()=>null};
 function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{listeners.add(setValue);return()=>listeners.delete(setValue)},[]);return{status:'ready',state:value}}
 const mount=createRoot(document.getElementById('root'));let generation=0;
-window.fixtureReset=(fail=false,delay=false)=>{window.fixtureFailCodex=fail;window.fixtureDelayCodex=delay;failures=0;api.loadCodex=()=>loadCodex();mount.render(el(chunks.main.fixture.CostSection,{key:++generation,useCost,api}))};window.fixtureReset();
-createRoot(document.getElementById('actual-sidebar')).render(el(chunks.main.fixture.SidebarFooter,{wide:true,useCost,api}));
+window.fixtureReset=(fail=false,delay=false)=>{window.fixtureFailCodex=fail;window.fixtureDelayCodex=delay;failures=0;api.loadCodex=()=>loadCodex();mount.render(el(fixture.CostSection,{key:++generation,useCost,api}))};window.fixtureReset();
+createRoot(document.getElementById('actual-sidebar')).render(el(fixture.SidebarFooter,{wide:true,useCost,api}));
 const settle=()=>new Promise(r=>setTimeout(r,60)),check=(v,message)=>{if(!v)throw Error(message)};
 const installedCodex=${literal(state.codexCompat)};
 const setCodex=compat=>{state={...state,codexCompat:compat};listeners.forEach(fn=>fn(state))};
