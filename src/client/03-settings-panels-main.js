@@ -1525,8 +1525,10 @@
 
     const inject = ['remote']
 
+    const canWatchHistory = sessions => typeof sessions?.list?.getSnapshot === 'function'
+      && typeof sessions.list.subscribe === 'function' && typeof sessions.binding === 'function'
     function afterInitialHistory(sessions, start) {
-      if (!sessions?.list?.subscribe || !sessions.binding) { start(); return }
+      if (!canWatchHistory(sessions)) { start(); return }
       let observed, stopSession, stopList, timer, done = false
       const stop = () => {
         if (done) return
@@ -1574,7 +1576,12 @@
         return ctx.plugin ? ctx.plugin(activate) : activate(ctx)
       }
       const watchHistory = scope => scope.effect(() => afterInitialHistory(scope.get('sessions'), start), 'cost-meter: initial conversation')
-      if (ctx.get('sessions')) { watchHistory(ctx); return }
+      const sessions = ctx.get('sessions')
+      if (sessions) {
+        if (!canWatchHistory(sessions)) return activate(ctx)
+        watchHistory(ctx)
+        return
+      }
       // Desktop and Web install the sessions service after discovering bundles.
       const registration = ctx.inject(['sessions'], watchHistory)
       if (!registration) return start()
