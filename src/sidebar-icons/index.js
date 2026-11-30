@@ -74,7 +74,7 @@ window.__ModuleLoader__.load({
     }
 
     function mount(helpers) {
-      const { makeT, resolveLocale, peakView, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot,
+      const { makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot,
         displayCostOf, formatMoneyUsd, formatBalanceMoney, balancePrivacy, isBalanceHidden, sidebarTodayValue, CODING_PLAN_ROWS } = helpers
       return function SidebarIcons({ state, nodes, preview = false }) {
         const config = state.config, locale = resolveLocale(config), t = makeT(locale)
@@ -83,7 +83,9 @@ window.__ModuleLoader__.load({
         const now = usePeakClock(config, preview || (native && config.sidebarStyle !== 'icons') ? Date.now() : undefined)
         const [open, setOpen] = useState(null), root = useRef(null), instance = useId()
         const entries = sidebarIconEntries(nodes, state, t, CODING_PLAN_ROWS, text)
-        const slots = sidebarIconSlots(entries, config.peakProvider)
+        const peakDisplay = peakViewWithSource(config, now)
+        const { phase, calendarSource } = peakDisplay ?? {}
+        const slots = sidebarIconSlots(entries, phase ? calendarSource : undefined)
         const accounts = state.balanceAccounts ?? []
         const multi = accounts.length > 1
         const balances = multi ? accounts : [state.balance?.status === 'off' && accounts.length ? accounts[0] : state.balance]
@@ -99,10 +101,10 @@ window.__ModuleLoader__.load({
         useEffect(() => { if (open !== null && !chosen) setOpen(null) }, [open, !!chosen])
         // Explicit 'icons' layout also works on mobile/touch/Pocket with §20 touch targets; implicit defaults keep native cards.
         if (native && config.sidebarStyle !== 'icons') return el(Fragment, null, ...nodes)
-        const phase = peakView(config, now)
         const tone = phaseTone(phase)
         const windowView = phase && countdownWindow(phase.nextAtMs, now)
-        const phaseTitle = phase ? [t(phaseLabelKeys(phase).notice), windowView?.countdown
+        const calendar = calendarSource === 'deepseek' ? text('DeepSeek 峰谷时段', 'DeepSeek calendar') : text('渠道峰谷时段', 'Channel calendar')
+        const phaseTitle = phase ? [calendar + ': ' + t(phaseLabelKeys(phase).chip), windowView?.countdown
           ? countdownText(phase, now, t) : text('距切换超过 8 小时', 'Switch in more than 8 hours')].join(' · ') : ''
         const claude = claudeShare(state.today, config, displayCostOf)
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
