@@ -1527,6 +1527,7 @@
       const route = routedPlanProviderLocal(provider, modelId)
       const subscriptionProvider = route?.id === planId ? route.provider : provider
       if (planId === 'go' && /^(?:llm-)?(?:dsh-opencode-go|opencode-go(?:-plus)?)$/i.test(String(subscriptionProvider).trim())) return 'plan'
+      if (planId === 'trae' && /^(?:llm-)?(?:trae(?:-cn|-global|-enterprise)?|dsh-connect-trae)$/i.test(String(subscriptionProvider).trim())) return 'plan'
       if (planId === 'kimi' && /^(?:llm-)?kimi-coding(?:-plan)?$/i.test(String(subscriptionProvider).trim())) return 'plan'
       if (planId === 'minimax' && /^(?:llm-)?minimax-(?:m-?plan|token-plan)$/i.test(String(subscriptionProvider).trim())) return 'plan'
       return enabledPlanSetOfLocal(config).has(planId) ? 'plan' : 'api'
