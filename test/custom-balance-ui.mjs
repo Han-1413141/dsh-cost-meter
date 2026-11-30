@@ -76,6 +76,12 @@ for (const locale of ['zh', 'en']) {
   const fields = nodes(card).filter(node => node.props.target?.startsWith('customVar:'))
   assert.equal(fields.length, 3)
   assert.ok(fields.some(node => node.props.target === 'customVar:ALIBABA_CLOUD_ACCESS_KEY_SECRET'))
+  // 凭据区每行先标用途(Cookie/账号/密码…)再附变量名,不必让人从 {{VAR}} 猜该填什么。
+  assert.ok(textOf(card).includes(t('customVarAccessKey')), 'AccessKey 变量标出用途')
+  assert.ok(textOf(card).includes(t('customVarSecret')), 'SECRET 变量标出用途')
+  for (const variable of ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'ALIBABA_CLOUD_ACCESS_KEY_SECRET']) {
+    assert.ok(nodes(card).some(node => node.type === 'code' && textOf(node) === variable), '用途标签旁保留变量名: ' + variable)
+  }
   assert.equal(ui.customBalanceUnitOf(config, { unit: 'CNY' }, { adapter: 'aliyun', unit: 'USD' }), 'CNY')
   assert.equal(ui.customBalanceUnitOf(config, { unit: 'USD' }, { adapter: 'aliyun', unit: 'CNY' }), 'USD')
   button(card, t('quotaRemove')).props.onClick()

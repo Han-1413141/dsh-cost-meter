@@ -103,6 +103,19 @@
         TOKENRHYTHM_ACCOUNT: 'you@example.com',
         TOKENRHYTHM_PASSWORD: '••••••••',
       }
+      // 变量名 → 用途标签:凭据区每行先写「Cookie / 账号 / 密码」再附变量名,
+      // 不必再让人从 {{VAR}} 猜该填什么。认不出来的变量名原样显示。
+      const varKindKey = name => {
+        const upper = String(name ?? '').toUpperCase()
+        if (/PASSWORD|PASSWD|(^|_)PWD($|_)/.test(upper)) return 'customVarPassword'
+        if (/COOKIE|SESSION/.test(upper)) return 'customVarCookie'
+        if (/ACCOUNT|EMAIL|PHONE|MOBILE|USER(NAME)?/.test(upper)) return 'customVarAccount'
+        if (/SECRET/.test(upper)) return 'customVarSecret'
+        if (/ACCESS_?KEY/.test(upper)) return 'customVarAccessKey'
+        if (/TOKEN/.test(upper)) return 'customVarToken'
+        if (/API_?KEY|(^|_)KEY($|_)/.test(upper)) return 'customVarApiKey'
+        return ''
+      }
       const applyJsonText = (field, text) => {
         setJsonText(prev => ({ ...prev, [field]: text }))
         try {
@@ -235,15 +248,20 @@
                 ? el(Fragment, null,
                   tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
                   !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, t('customBalanceCredentialsHint')),
-                  placeholderVars.map(varName => el(Fragment, { key: 'cb-var-' + varName },
-                    tokenrhythm ? el('span', { className: 'cm-hint' }, t(varLabelKeys[varName] ?? 'customBalanceCredentialsTitle')) : null,
-                    el(CredentialField, {
-                      target: 'customVar:' + varName,
-                      configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
-                      source: state.customVarStatus?.[varName]?.source ?? '',
-                      t, api,
-                      placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? (varPlaceholders[varName] ?? '{{' + varName + '}}') : '{{' + varName + '}}',
-                    }))))
+                  placeholderVars.map(varName => {
+                    const labelKey = tokenrhythm ? varLabelKeys[varName] : varKindKey(varName)
+                    return el('div', { key: 'cb-var-' + varName, className: 'cm-cred-row' },
+                      el('div', { className: 'cm-cred-head' },
+                        el('span', { className: 'cm-cred-name' }, t(labelKey || 'customBalanceCredentialsTitle')),
+                        el('code', { className: 'cm-cred-var' }, varName)),
+                      el(CredentialField, {
+                        target: 'customVar:' + varName,
+                        configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
+                        source: state.customVarStatus?.[varName]?.source ?? '',
+                        t, api, hideHint: true,
+                        placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? (varPlaceholders[varName] ?? '{{' + varName + '}}') : '{{' + varName + '}}',
+                      }))
+                  }))
                 : el('span', { className: 'cm-hint' }, t('customBalanceNoPlaceholders'))),
             // 凭据白名单(v1.7.6,issue #86):携带密钥(占位符或明文)的请求只放行列表内
             // 主机;逗号分隔文本 ↔ 字符串数组,同 headers 的草稿即时解析策略。

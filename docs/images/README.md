@@ -7,3 +7,7 @@ The conversation and feature images come from the project's 2026-10-25 screensho
 各侧栏布局截图来自 DeepSeek Harness Web，使用同一组示例数据。`sidebar-icons-deepseek-*.png` 取自维护者提供的合并后演示图。[PR #548](https://github.com/Han-1413141/dsh-cost-meter/pull/548)
 
 The sidebar layout screenshots show dsh-cost-meter running in DeepSeek Harness Web with the same example data. The `sidebar-icons-deepseek-*.png` images come from the maintainer’s post-merge comparison. [PR #548](https://github.com/Han-1413141/dsh-cost-meter/pull/548)
+
+`balance-card-*.png` 由设置面板组件配示例数据离线渲染，用于说明凭据行与自动重登区块的排版；不是真实账户截图。
+
+The `balance-card-*.png` images render the settings panel component offline with sample data to show the credential rows and the automatic sign-in block; they are not screenshots of a real account.

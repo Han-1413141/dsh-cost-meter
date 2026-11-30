@@ -1682,7 +1682,7 @@
      *
      * 注意:本组件在 return 之前无条件调用全部 Hook(项目有 Hook 顺序门禁扫描)。
      */
-    function CredentialField({ target, configured, source, t, api, placeholder, disabled }) {
+    function CredentialField({ target, configured, source, t, api, placeholder, disabled, hideHint }) {
       const [hasValue, setHasValue] = useState(false)
       const [editing, setEditing] = useState(false)
       const [busy, setBusy] = useState(false)
@@ -1768,7 +1768,7 @@
           configured === true
             ? t('credentialConfiguredOf', { source: typeof source === 'string' && source.length > 0 ? source : 'unknown' })
             : t('credentialNotConfigured')),
-        el('span', { className: 'cm-hint' }, t('credentialInputHint')),
+        hideHint === true ? null : el('span', { className: 'cm-hint' }, t('credentialInputHint')),
         cmMsg(msg))
     }
 
