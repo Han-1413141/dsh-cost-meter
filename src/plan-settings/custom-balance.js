@@ -19,6 +19,42 @@
       const [channelsText, setChannelsText] = useState(() => (entry.channels ?? []).join(', '))
       const [allowedHostsText, setAllowedHostsText] = useState(() => (entry.allowedHosts ?? []).join(', '))
       const [jsonErr, setJsonErr] = useState({})
+      // 声明式自动重登(v1.9.100):空对象表示未启用。请求体按 JSON 原文保存,
+      // 与余额请求体同口径(不重新编码,保留 {{VAR}} 与原始格式)。
+      const relogin = entry.relogin && typeof entry.relogin === 'object' ? entry.relogin : null
+      // 内置站点模板:余额接口命中已知站点时,用户只填账号密码、点一下登录;
+      // 登录地址、会话来源与写回变量由模板提供,账本里只留空 relogin({}) 当开关。
+      const loginSite = balanceLoginSite(typeof entry.request?.url === 'string' ? entry.request.url : '')
+      // 模板模式:命中内置站点且账本里没有手填登录地址(空对象)。手填过的仍按手填走,
+      // 高级字段不会因为站点后来被收录而消失。
+      const templateMode = relogin !== null && loginSite !== null
+        && (typeof relogin.url !== 'string' || relogin.url.trim() === '')
+      const [reloginBody, setReloginBody] = useState('')
+      const [reloginErr, setReloginErr] = useState('')
+      const [loginBusy, setLoginBusy] = useState(false)
+      const [loginMsg, setLoginMsg] = useState('')
+      const doLogin = async () => {
+        if (loginBusy) return
+        setLoginBusy(true)
+        setLoginMsg('')
+        try {
+          const result = await api.loginCustomBalance(index)
+          setLoginMsg(result?.message ?? '')
+        } catch (error) {
+          setLoginMsg(error instanceof Error ? error.message : String(error))
+        } finally {
+          setLoginBusy(false)
+        }
+      }
+      const setRelogin = (field, value) => onPatch({ relogin: { ...(relogin ?? {}), [field]: value } })
+      const toggleRelogin = on => {
+        if (!on) { onPatch({ relogin: undefined }); setReloginBody(''); setReloginErr(''); setLoginMsg(''); return }
+        // 命中模板时只写空对象:字段由代码提供,用户不需要也不应该填登录地址。
+        onPatch({ relogin: loginSite === null
+          ? { url: '', method: 'POST', body: '', sessionCookie: '', applyVar: '', applyPrefix: '' }
+          : {} })
+        setReloginBody('')
+      }
       const openRef = useRef(false)
       const config = state.config
       const snapshots = Array.isArray(state.customBalances) ? state.customBalances : []
@@ -30,7 +66,9 @@
           setChannelsText((entry.channels ?? []).join(', '))
           setJsonText(readJsonText())
           setAllowedHostsText((entry.allowedHosts ?? []).join(', '))
+          setReloginBody(typeof entry.relogin?.body === 'string' ? entry.relogin.body : '')
           setJsonErr({})
+          setReloginErr('')
         }
         openRef.current = open
       }, [open])
@@ -39,11 +77,32 @@
       // 请求头里出现的全部 {{VAR}} 占位符名(去重保序):驱动凭据输入区。
       const placeholderVars = (() => {
         if (aliyun) return ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'ALIBABA_CLOUD_ACCESS_KEY_SECRET', 'ALIBABA_CLOUD_SECURITY_TOKEN']
-        if (tokenrhythm) return ['TOKENRHYTHM_COOKIE']
+        // Token Rhythm 的 Cookie 会随官网登录轮换;账号密码用于余额查询返回 401 时自动换回新会话。
+        if (tokenrhythm) return ['TOKENRHYTHM_COOKIE', 'TOKENRHYTHM_ACCOUNT', 'TOKENRHYTHM_PASSWORD']
         if (openAi) return ['DSH_OPENAI_COST_ADMIN_KEY']
-        return [...new Set(Object.values(entry.request?.headers ?? {}).flatMap(value =>
-          typeof value === 'string' ? [...value.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]) : []))]
+        const fromHeaders = Object.values(entry.request?.headers ?? {}).flatMap(value =>
+          typeof value === 'string' ? [...value.matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]) : [])
+        // 自动重登的账号密码占位符同样要能填写:它们在登录请求体里,不在余额请求头里。
+        // 模板模式下 relogin 是空对象,占位符来自模板而非账本,否则这两行输入会消失。
+        const loginBody = templateMode ? loginSite.login.body : entry.relogin?.body
+        const applyVar = templateMode ? '' : entry.relogin?.applyVar
+        const fromRelogin = [
+          ...[...String(typeof loginBody === 'string' ? loginBody : '').matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]),
+          ...(typeof applyVar === 'string' && applyVar.trim() !== '' ? [applyVar.trim()] : []),
+        ]
+        return [...new Set([...fromHeaders, ...fromRelogin])]
       })()
+      // Token Rhythm 三行凭据的标题与输入提示(其余适配器沿用占位符名本身)。
+      const varLabelKeys = {
+        TOKENRHYTHM_COOKIE: 'tokenRhythmCredentialCookie',
+        TOKENRHYTHM_ACCOUNT: 'tokenRhythmCredentialAccount',
+        TOKENRHYTHM_PASSWORD: 'tokenRhythmCredentialPassword',
+      }
+      const varPlaceholders = {
+        TOKENRHYTHM_COOKIE: 'tr_session=…',
+        TOKENRHYTHM_ACCOUNT: 'you@example.com',
+        TOKENRHYTHM_PASSWORD: '••••••••',
+      }
       const applyJsonText = (field, text) => {
         setJsonText(prev => ({ ...prev, [field]: text }))
         try {
@@ -171,18 +230,20 @@
             // 与 goQuota/codingPlans 的 CredentialField 同款(值走 setCredential,永不回显);
             // 头里还没有占位符时给一行提示,引导改用占位符而非明文。
             el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, openAi ? 'OpenAI Admin API Key' : tokenrhythm ? 'Token Rhythm Cookie' : t('customBalanceCredentialsTitle')),
+              el('label', null, openAi ? 'OpenAI Admin API Key' : tokenrhythm ? t('tokenRhythmCredentialsTitle') : t('customBalanceCredentialsTitle')),
               placeholderVars.length > 0
                 ? el(Fragment, null,
-                  !fixedAdapter && el('span', { className: 'cm-hint' }, t('customBalanceCredentialsHint')),
-                  placeholderVars.map(varName => el(CredentialField, {
-                    key: 'cb-var-' + varName,
-                    target: 'customVar:' + varName,
-                    configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
-                    source: state.customVarStatus?.[varName]?.source ?? '',
-                    t, api,
-                    placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? 'tr_session=…' : '{{' + varName + '}}',
-                  })))
+                  tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
+                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, t('customBalanceCredentialsHint')),
+                  placeholderVars.map(varName => el(Fragment, { key: 'cb-var-' + varName },
+                    tokenrhythm ? el('span', { className: 'cm-hint' }, t(varLabelKeys[varName] ?? 'customBalanceCredentialsTitle')) : null,
+                    el(CredentialField, {
+                      target: 'customVar:' + varName,
+                      configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
+                      source: state.customVarStatus?.[varName]?.source ?? '',
+                      t, api,
+                      placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? (varPlaceholders[varName] ?? '{{' + varName + '}}') : '{{' + varName + '}}',
+                    }))))
                 : el('span', { className: 'cm-hint' }, t('customBalanceNoPlaceholders'))),
             // 凭据白名单(v1.7.6,issue #86):携带密钥(占位符或明文)的请求只放行列表内
             // 主机;逗号分隔文本 ↔ 字符串数组,同 headers 的草稿即时解析策略。
@@ -195,6 +256,60 @@
                 onChange: event => applyAllowedHostsText(event.target.value),
               }),
               el('span', { className: 'cm-hint' }, t('customBalanceAllowedHostsHint'))),
+            // 声明式自动重登(v1.9.100):凭据失效(401/403)时按此描述登录一次、换到新会话后
+            // 重放余额请求,并写回 applyVar 指向的凭据。地址必须与余额接口同主机且为 HTTPS,
+            // 请求体里的 {{VAR}} 是账号密码占位符(值走凭据库,永不回显)。
+            !fixedAdapter && !fireworks && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+              el('label', { className: 'cm-check' },
+                el('input', { type: 'checkbox', checked: relogin !== null, onChange: event => toggleRelogin(event.target.checked) }),
+                en ? 'Sign in again automatically when the credential expires' : '凭据失效时自动重登'),
+              el('span', { className: 'cm-hint' }, en
+                ? 'When the balance request returns 401/403, POST the saved account and password once, then replay the balance request with the new session. The sign-in URL must use the same host as the balance URL over HTTPS. At most one attempt every 30 seconds.'
+                : '余额接口返回 401/403 时,用已保存的账号密码登录一次,再用新会话重放余额请求。登录地址必须与余额接口同主机且为 HTTPS;30 秒内最多尝试一次。'),
+              // 模板模式:登录地址与会话来源由代码提供,这里只给一个按钮。
+              // 账号密码输入行在下方「凭据」区(占位符来自模板,不是账本)。
+              relogin !== null && templateMode && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+                el('span', { className: 'cm-hint' }, en
+                  ? `Signs in to ${loginSite.labelEn} with the account and password saved below, stores the new session and refreshes this card immediately.`
+                  : `用下方已保存的账号密码登录${loginSite.label}一次,拿到新会话后立即刷新这张卡。`),
+                el('div', { className: 'cm-account-actions' },
+                  el('button', { type: 'button', className: 'cm-btn small', disabled: loginBusy === true, onClick: doLogin },
+                    loginBusy === true ? (en ? 'Signing in…' : '登录中…') : (en ? 'Sign in now' : '立即登录')),
+                  el('a', { href: loginSite.console, target: '_blank', rel: 'noopener noreferrer' }, en ? 'Open console ↗' : '打开控制台 ↗')),
+                loginMsg ? el('span', { className: 'cm-hint' }, loginMsg) : null),
+              relogin !== null && !templateMode && el('div', { className: 'cm-grid' },
+                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, en ? 'Sign-in URL' : '登录地址',
+                  el('input', { className: 'cm-input', type: 'url', value: relogin.url ?? '', placeholder: 'https://api.example.com/api/user/login', onChange: event => setRelogin('url', event.target.value) })),
+                el('label', { className: 'cm-field' }, en ? 'Sign-in method' : '登录方法',
+                  el('select', { className: 'cm-input', value: (relogin.method ?? 'POST').toUpperCase(), onChange: event => setRelogin('method', event.target.value) },
+                    el('option', { value: 'POST' }, 'POST'), el('option', { value: 'GET' }, 'GET'))),
+                el('label', { className: 'cm-field' }, en ? 'Session cookie name' : '会话 Cookie 名',
+                  el('input', { className: 'cm-input', value: relogin.sessionCookie ?? '', placeholder: 'session', onChange: event => setRelogin('sessionCookie', event.target.value) })),
+                el('label', { className: 'cm-field' }, en ? 'Session field in the response (optional)' : '响应里的会话字段（可选）',
+                  el('input', { className: 'cm-input', value: relogin.sessionPath ?? '', placeholder: 'data.token', onChange: event => setRelogin('sessionPath', event.target.value) })),
+                el('label', { className: 'cm-field' }, en ? 'Credential to update' : '要更新的凭据变量',
+                  el('input', { className: 'cm-input', value: relogin.applyVar ?? '', placeholder: 'EXAMPLE_COOKIE_HEADER', onChange: event => setRelogin('applyVar', event.target.value) })),
+                el('label', { className: 'cm-field' }, en ? 'Value prefix' : '写回值前缀',
+                  el('input', { className: 'cm-input', value: relogin.applyPrefix ?? '', placeholder: 'session=', onChange: event => setRelogin('applyPrefix', event.target.value) })),
+                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, en ? 'Sign-in request body (JSON)' : '登录请求体（JSON）',
+                  el('textarea', { className: 'cm-input', rows: 4, value: reloginBody,
+                    placeholder: '{"identifier":"{{EXAMPLE_ACCOUNT}}","password":"{{EXAMPLE_PASSWORD}}"}',
+                    onChange: event => {
+                      const text = event.target.value
+                      setReloginBody(text)
+                      // 只接受合法 JSON 对象或空:否则服务端会拒整份配置,不如就地提示。
+                      if (text.trim() === '') { setReloginErr(''); setRelogin('body', '') ; return }
+                      try {
+                        const parsed = JSON.parse(text)
+                        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid')
+                        setReloginErr('')
+                        setRelogin('body', text)
+                      } catch { setReloginErr(t('customBalanceInvalidJson')) }
+                    } }),
+                  reloginErr ? el('span', { className: 'cm-hint err' }, reloginErr) : null,
+                  el('span', { className: 'cm-hint' }, en
+                    ? 'Use {{NAME}} placeholders for the account and password; their values live in the DSH credential store and are never shown again.'
+                    : '账号密码用 {{变量名}} 占位符,值保存在 DSH 凭据库,保存后不再回显。')))),
             !fixedAdapter && !fireworks && el('label', { className: 'cm-check', style: { gridColumn: '1 / -1' } },
               el('input', { type: 'checkbox', checked: entry.allowInsecureHttp === true, onChange: event => setField('allowInsecureHttp', event.target.checked) }),
               t('customBalanceHttp')),

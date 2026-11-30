@@ -45,6 +45,16 @@ trademarks remain with their owners and no affiliation or endorsement is implied
 OpenAI identifies the Codex provider, not a claim that it is a distinct Codex product logo.
 OpenDesign, SCNet, Factory and unknown/custom gateway sources keep the existing neutral/initial fallback rather than an unrelated brand.
 
+## Token Rhythm mark (not Lobe Icons content)
+
+The Token Rhythm symbol is **not** part of `@lobehub/icons-static-svg` and is not covered by
+the MIT licence below. It was supplied by the plugin author as a 404×404 raster and traced
+offline into straight-line polygons, then normalised into the same 24-unit box as the Lobe
+Icons symbols. `src/sidebar-icons/logos.json` records the source raster digest and the digest
+of the traced geometry (`custom.tokenrhythm`); the geometry check rejects any edit that does
+not update that digest. It identifies the Token Rhythm product only, and the mark is shown
+just when the sidebar column represents that single source.
+
 MIT License
 
 Copyright (c) 2023 LobeHub

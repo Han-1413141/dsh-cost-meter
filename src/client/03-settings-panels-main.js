@@ -1793,6 +1793,8 @@
           return results.find(r => r && !r.ok) ?? results[0]
         },
         refreshCustomBalance: async (index = null) => receive(index == null ? costMeter.refreshCustomBalance() : costMeter.refreshCustomBalance(index)),
+        // 「立即登录」:用已保存的账号密码登录一次内置站点,写回会话后强刷该条目。
+        loginCustomBalance: async (index = null) => receive(index == null ? costMeter.loginCustomBalance() : costMeter.loginCustomBalance(index)),
         refreshCodingPlan: async provider => {
           const trae = provider.split('@')[0] === 'trae'
           if (trae) {

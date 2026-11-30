@@ -298,6 +298,25 @@
       "result": "dsh-cost-meter#FetchPricesResult"
     },
     {
+      "id": "dsh-cost-meter#costMeter/loginCustomBalance",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "loginCustomBalance",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "index",
+          "wire": "index",
+          "source": "json",
+          "acceptsUndefined": true,
+          "codec": "dsh-cost-meter#CustomBalanceIndex"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
       "id": "dsh-cost-meter#costMeter/getPiAiCodexQuota",
       "service": "costMeter",
       "namespace": "costMeter",
@@ -842,6 +861,13 @@
             "signature": "refreshCustomBalance(index?: number): Promise<FetchPricesResult>",
             "summary": "立即查询自定义 Provider 余额(可指定条目)。Query custom provider balances immediately (optionally one entry).",
             "jsDoc": "/**\n * 立即查询自定义 Provider 余额(可配置 HTTP 请求 + extract 规则)。\n * @param index - 可选:多配置形态下要刷新的条目下标(0-7);缺省刷新全部条目。\n * @returns 查询结果与最新快照。\n * Query custom provider balances immediately (configurable HTTP request + extract rules).\n * @param index - Optional: entry index (0-7) to refresh in the multi-entry form; omit to refresh all.\n * @returns The query result and the latest snapshot.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "loginCustomBalance",
+            "signature": "loginCustomBalance(index?: number): Promise<FetchPricesResult>",
+            "summary": "用已保存的账号密码登录自定义余额站点并立即刷新。Sign in to a custom balance site with the saved account and refresh it.",
+            "jsDoc": "/**\n * 用已保存的账号密码登录一次自定义余额站点,把新会话写回凭据库后立即刷新该条目。\n * 跳过自动重登的 30 秒冷却(用户显式点击),但仍只允许一次并发登录。\n * @param index - 条目下标(0-7);缺省取第一个启用条目。\n * @returns 查询结果与最新快照。\n * Sign in once with the saved account and password, persist the new session, then refresh.\n * @param index - Entry index (0-7); defaults to the first enabled entry.\n * @returns The query result and the latest snapshot.\n */"
           },
           {
             "kind": "method",

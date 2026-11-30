@@ -3,6 +3,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     const sheet = defineStyles?.(() => accountEditorCss)
   const { createElement: el, useState, useEffect, useRef, Fragment } = require('react')
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
+  // 内置余额站点登录模板(与宿主 lib/balance-login-sites.js 同源,构建期注入):
+  // 设置页据此判断这条余额卡能不能「填账号密码点一下就登录」,避免前后端各写一份站点表。
+  /* BALANCE_LOGIN_SITES_SOURCE */
     const accountEditorCss = `
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
       .cm-account-editor{gap:14px}

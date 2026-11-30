@@ -19,6 +19,9 @@
 .cm-icons-logo{width:18px;height:18px;display:block;flex:none}
 /* Kimi's corner dot needs a smaller optical box to stay inside the ring's 11px inner radius. */
 .cm-icons-logo[data-cm-logo=kimi]{width:16px;height:16px}
+/* Token Rhythm's mark is a wide, shallow lockup (about 24x14 of its square box), so it needs a
+   slightly larger box than a round badge to carry the same visual weight next to the others. */
+.cm-icons-logo[data-cm-logo=tokenrhythm]{width:20px;height:20px}
 .cm-icons-mark{font-size:10px;line-height:1;font-weight:700;letter-spacing:-.3px}
 .cm-icons-today{width:auto;min-width:0;padding-right:4px}
 /* The balance icon keeps its amount visible; it must not collapse to the 32px icon-only box. */

@@ -250,6 +250,7 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'comm
     source = source.replace('/* SECRET_HEADER_FILTER */', () => headerFilter)
     source = source.replace('/* QUOTA_SECTION_SOURCE */', () => readFileSync(resolve(projectRoot, 'src/plan-settings/quota-section.js'), 'utf8'))
     source = source.replace('/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8'))
+    source = source.replace('/* BALANCE_LOGIN_SITES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/balance-login-sites.js'), 'utf8').replace(/^export /gm, ''))
   }
   if (chunk === 'display') {
     source = source.replace('/* DISPLAY_NATIVE_SOURCE */', readFileSync(resolve(projectRoot, 'src/display/native.js'), 'utf8'))
