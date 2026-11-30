@@ -77,6 +77,13 @@ function assertBilling(provider, model, cfg, expected) {
   assert.equal(ui.billingClassOfLocal(provider, model, cfg), expected, 'client: ' + provider)
 }
 
+for (const route of ['trae', 'trae-enterprise', 'llm-trae-global', 'trae-cn', 'dsh-connect-trae']) {
+  assertBilling(route, 'Kimi-K3', sanitizeConfig({ planBilling: { autoProviders: ['go'] } }), 'plan')
+  assertBilling(route, 'Kimi-K3', sanitizeConfig({ planBilling: { providers: { trae: 'api' } } }), 'api')
+}
+assertBilling('trae', 'Kimi-K3', sanitizeConfig({ planBilling: { models: { 'trae:Kimi-K3': 'api' } } }), 'api')
+assertBilling('custom-api', 'Kimi-K3', sanitizeConfig({}), 'api')
+
 // Explicit plan routes retain their family through gateways and Magpie accounts.
 const routedPlansConfig = sanitizeConfig({ planBilling: { autoProviders: PLAN_PROVIDER_IDS } })
 for (const [id, aliases] of Object.entries(PLAN_PROVIDER_ALIASES)) {
