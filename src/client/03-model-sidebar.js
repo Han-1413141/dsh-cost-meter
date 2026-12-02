@@ -1,3 +1,19 @@
+    function peakViewWithSource(config, now) {
+      if (!config || config.peakNotice === false || config.peakEnabled !== true) return null
+      const effectiveAtMs = Date.parse(config.peakEffectiveAt || '')
+      if (Number.isFinite(effectiveAtMs) && now < effectiveAtMs) return null
+      return resolvePeakDisplay(config, now)
+    }
+
+    function iconsPeakConfig(config) {
+      const provider = peakDisplayProvider(config)
+      const providers = config.prices?.providers, entry = providers?.[provider]
+      if (!['ollama', 'volcengine'].includes(entry?.peakSchedule) || entry.peakWindows !== undefined || entry.peakHolidays !== undefined) return config
+      // Explicit built-in calendars need no extra inputs in Icons. They already default to no
+      // holidays; materialize that default for the display solver without changing saved rules.
+      return { ...config, prices: { ...config.prices, providers: { ...providers, [provider]: { ...entry, peakHolidays: null } } } }
+    }
+
     function isMobileSidebarLayout(matches) {
       const pocket = typeof document !== 'undefined' ? document.body?.getAttribute?.('data-dsh-pocket-layout') : null
       if (pocket === 'desktop') return false
