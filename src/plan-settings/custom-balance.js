@@ -66,7 +66,7 @@
           setChannelsText((entry.channels ?? []).join(', '))
           setJsonText(readJsonText())
           setAllowedHostsText((entry.allowedHosts ?? []).join(', '))
-          setReloginBody(typeof entry.relogin?.body === 'string' ? entry.relogin.body : '')
+          setReloginBody(typeof entry.relogin?.body === 'string' ? entry.relogin.body : entry.relogin?.body ? JSON.stringify(entry.relogin.body, null, 2) : '')
           setJsonErr({})
           setReloginErr('')
         }
@@ -87,7 +87,7 @@
         const loginBody = templateMode ? loginSite.login.body : entry.relogin?.body
         const applyVar = templateMode ? '' : entry.relogin?.applyVar
         const fromRelogin = [
-          ...[...String(typeof loginBody === 'string' ? loginBody : '').matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]),
+          ...[...String(typeof loginBody === 'string' ? loginBody : JSON.stringify(loginBody ?? {})).matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)].map(match => match[1]),
           ...(typeof applyVar === 'string' && applyVar.trim() !== '' ? [applyVar.trim()] : []),
         ]
         return [...new Set([...fromHeaders, ...fromRelogin])]
@@ -281,9 +281,7 @@
               el('label', { className: 'cm-check' },
                 el('input', { type: 'checkbox', checked: relogin !== null, onChange: event => toggleRelogin(event.target.checked) }),
                 en ? 'Sign in again automatically when the credential expires' : '凭据失效时自动重登'),
-              el('span', { className: 'cm-hint' }, en
-                ? 'When the balance request returns 401/403, POST the saved account and password once, then replay the balance request with the new session. The sign-in URL must use the same host as the balance URL over HTTPS. At most one attempt every 30 seconds.'
-                : '余额接口返回 401/403 时,用已保存的账号密码登录一次,再用新会话重放余额请求。登录地址必须与余额接口同主机且为 HTTPS;30 秒内最多尝试一次。'),
+              el('span', { className: 'cm-hint' }, t('customBalanceReloginHint')),
               // 模板模式:登录地址与会话来源由代码提供,这里只给一个按钮。
               // 账号密码输入行在下方「凭据」区(占位符来自模板,不是账本)。
               relogin !== null && templateMode && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
@@ -298,9 +296,6 @@
               relogin !== null && !templateMode && el('div', { className: 'cm-grid' },
                 el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, en ? 'Sign-in URL' : '登录地址',
                   el('input', { className: 'cm-input', type: 'url', value: relogin.url ?? '', placeholder: 'https://api.example.com/api/user/login', onChange: event => setRelogin('url', event.target.value) })),
-                el('label', { className: 'cm-field' }, en ? 'Sign-in method' : '登录方法',
-                  el('select', { className: 'cm-input', value: (relogin.method ?? 'POST').toUpperCase(), onChange: event => setRelogin('method', event.target.value) },
-                    el('option', { value: 'POST' }, 'POST'), el('option', { value: 'GET' }, 'GET'))),
                 el('label', { className: 'cm-field' }, en ? 'Session cookie name' : '会话 Cookie 名',
                   el('input', { className: 'cm-input', value: relogin.sessionCookie ?? '', placeholder: 'session', onChange: event => setRelogin('sessionCookie', event.target.value) })),
                 el('label', { className: 'cm-field' }, en ? 'Session field in the response (optional)' : '响应里的会话字段（可选）',

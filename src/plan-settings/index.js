@@ -7,6 +7,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
   // 设置页据此判断这条余额卡能不能「填账号密码点一下就登录」,避免前后端各写一份站点表。
   /* BALANCE_LOGIN_SITES_SOURCE */
     const accountEditorCss = `
+      .cm-cred-row{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);align-items:baseline;gap:2px 16px;padding:8px 0;border-top:1px solid var(--dsw-alias-border-l1);min-width:0}
+      .cm-cred-row:first-of-type{border-top:0;padding-top:2px}
+      .cm-cred-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+      .cm-cred-name{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .cm-cred-var{font-size:11px;font-family:ui-monospace,Consolas,monospace;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}
+      .cm-cred-row>.cm-field{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:0}
+      @media (max-width:560px){.cm-cred-row{grid-template-columns:minmax(0,1fr)}.cm-cred-row>.cm-field{margin-top:2px}}
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
       .cm-account-editor{gap:14px}
       .cm-account-select{gap:4px}

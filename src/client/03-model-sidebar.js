@@ -1,3 +1,37 @@
+    function peakDisplayProvider(config) {
+      return String(config?.peakProvider ?? '').trim().toLowerCase().replace(/^llm-/, '')
+    }
+
+    // Report the calendar used, not the session provider.
+    function resolvePeakDisplay(config, now) {
+      const provider = peakDisplayProvider(config)
+      const alias = ['', 'deepseek-official', 'deepseek-account'].includes(provider)
+      const volcengine = ['volcengine', 'ark'].includes(provider)
+      const table = config?.prices?.providers?.[provider] ?? (alias ? config?.prices?.providers?.deepseek : undefined)
+      const entry = table && { peakSchedule: provider === 'ollama-cloud' && config.prices.ollamaPeak !== false ? 'ollama' : volcengine && config.prices.volcenginePeak !== false ? 'volcengine' : undefined, ...table }
+      const peak = { enabled: config?.peakEnabled === true, effectiveAtMs: Date.parse(config?.peakEffectiveAt), windows: config?.peakWindows, holidays: config?.peakHolidays }
+      if (entry && configuredPeakAt(entry, now, peak) !== null) {
+        return { phase: configuredPeakPhase(entry, now, peak), calendarSource: alias || provider === 'deepseek' ? 'deepseek' : 'channel' }
+      }
+      return { phase: peakPhaseAt(now, peak.windows ?? [], peak.holidays, volcengine ? 'volcengine' : undefined), calendarSource: volcengine ? 'channel' : 'deepseek' }
+    }
+
+    function peakViewWithSource(config, now) {
+      if (!config || config.peakNotice === false || config.peakEnabled !== true) return null
+      const effectiveAtMs = Date.parse(config.peakEffectiveAt || '')
+      if (Number.isFinite(effectiveAtMs) && now < effectiveAtMs) return null
+      return resolvePeakDisplay(config, now)
+    }
+
+    function iconsPeakConfig(config) {
+      const provider = peakDisplayProvider(config)
+      const providers = config.prices?.providers, entry = providers?.[provider]
+      if (!['ollama', 'volcengine'].includes(entry?.peakSchedule) || entry.peakWindows !== undefined || entry.peakHolidays !== undefined) return config
+      // Explicit built-in calendars need no extra inputs in Icons. They already default to no
+      // holidays; materialize that default for the display solver without changing saved rules.
+      return { ...config, prices: { ...config.prices, providers: { ...providers, [provider]: { ...entry, peakHolidays: null } } } }
+    }
+
     function isMobileSidebarLayout(matches) {
       const pocket = typeof document !== 'undefined' ? document.body?.getAttribute?.('data-dsh-pocket-layout') : null
       if (pocket === 'desktop') return false

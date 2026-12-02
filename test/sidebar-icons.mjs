@@ -43,7 +43,7 @@ const context = vm.createContext({ Date: Clock, URL, navigator: { language: 'en'
 })
 const source = readdirSync(new URL('../src/client/', import.meta.url)).filter(name => name.endsWith('.js')).sort()
   .map(name => readFileSync(new URL('../src/client/' + name, import.meta.url), 'utf8')).join('')
-vm.runInContext(source.replace('exports.apply = apply', 'exports.test = { parseConfig, renderSidebarFooter, BillingStatistics, loadSidebarIcons, rechargeLinkEl, useBalancePrivacy, CODING_PLAN_ROWS }; exports.apply = apply'), context)
+vm.runInContext(source.replace('exports.apply = apply', 'exports.test = { parseConfig, renderSidebarFooter, BillingStatistics, loadSidebarIcons, rechargeLinkEl, useBalancePrivacy, peakConfigForState, peakView, CODING_PLAN_ROWS }; exports.apply = apply'), context)
 const require = name => name === 'react' ? React : { Tooltip: 'tooltip' }
 let chunk
 require.async = async path => {
@@ -258,14 +258,14 @@ console.log('[ok] opt-in icons: 8-hour boundaries, unchanged nodes/settings, loa
 const sampleEntries = sidebarIconEntries([
   { key: 'balance', type: 'x' }, { key: 'peak', type: 'x' }, { key: 'today', type: 'x' }, { key: 'plan:qwen', type: 'x' },
 ], state, key => key, [{ id: 'qwen', labelKey: 'Qwen' }], (zh, en) => en)
-const slots = sidebarIconSlots(sampleEntries)
+const slots = sidebarIconSlots(sampleEntries, 'deepseek')
 assert.deepEqual(slots.map(slot => slot.key), ['balance', 'today', 'plan:qwen'], 'peak no longer owns an icon slot')
 assert.deepEqual(slots[0].entries.map(entry => entry.kind), ['balance', 'peak'], 'balance slot discloses both original nodes')
 assert.equal(slots[0].host.kind, 'balance')
 const reversed = [sampleEntries[1], sampleEntries[2], sampleEntries[0]]
-assert.deepEqual(sidebarIconSlots(reversed).map(slot => slot.key), ['balance', 'today'])
-assert.deepEqual(sidebarIconSlots(reversed, 'ollama-cloud').map(slot => slot.key), ['peak', 'today', 'balance'])
-assert.deepEqual(sidebarIconSlots([{ kind: 'customBalance', key: 'customBalance' }, sampleEntries[1]]).map(slot => slot.key), ['customBalance', 'peak'])
+assert.deepEqual(sidebarIconSlots(reversed, 'deepseek').map(slot => slot.key), ['balance', 'today'])
+for (const source of ['channel', undefined]) assert.deepEqual(sidebarIconSlots(reversed, source).map(slot => slot.key), ['peak', 'today', 'balance'])
+assert.deepEqual(sidebarIconSlots([{ kind: 'customBalance', key: 'customBalance' }, sampleEntries[1]], 'deepseek').map(slot => slot.key), ['customBalance', 'peak'])
 // Global metrics are never absorbed into a provider.
 for (const key of ['today', 'plan:qwen']) assert.equal(slots.find(slot => slot.key === key).members.length, 0)
 // Without a balance icon the peak entry keeps its own slot rather than disappearing.
@@ -285,7 +285,7 @@ const peakState = { ...state, config: peakConfig }
 const peakLoader = core.renderSidebarFooter(peakState, true)?.children?.[0]
 const peakHasPeakNode = Boolean(peakLoader) && peakLoader.props.nodes.some(node => String(node.key) === 'peak')
 assert.ok(peakHasPeakNode, 'fixture actually produces a peak node so the merge is exercised')
-const peakSlots = sidebarIconSlots(sidebarIconEntries(peakLoader.props.nodes, peakState, key => key, core.CODING_PLAN_ROWS, (zh, en) => zh))
+const peakSlots = sidebarIconSlots(sidebarIconEntries(peakLoader.props.nodes, peakState, key => key, core.CODING_PLAN_ROWS, (zh, en) => zh), 'deepseek')
 const mergedSlot = peakSlots.find(slot => slot.members.some(member => member.kind === 'peak'))
 assert.ok(mergedSlot, 'the real peak node is folded into the balance slot')
 assert.equal(mergedSlot.key, 'balance')
@@ -301,6 +301,52 @@ assert.match(balanceTrigger.props['aria-label'], /[Bb]alance|余额/)
 const balanceAmountNode = balanceTrigger.children.find(node => node?.props?.className === 'cm-icons-amount')
 assert.ok(balanceAmountNode, 'balance icon renders its amount inline')
 assert.match(String(balanceAmountNode.children.join('')), /\$20/)
+// A selected channel without its own calendar must not split the DeepSeek balance/calendar.
+function iconsForProvider(provider, config = peakConfig, defaultProvider) {
+  const selected = core.peakConfigForState({ ...peakState, config, meta: { defaultProvider } }, provider)
+  const props = core.renderSidebarFooter({ ...peakState, config: selected }, true, undefined, false, provider).children[0].props
+  const triggers = walk(Component({ ...props, preview: true })).filter(node => ['balance', 'peak'].includes(node.props['data-cm-icon-key']))
+  return { keys: triggers.map(node => node.props['data-cm-icon-key']), phase: core.peakView(props.state.config, now), triggers, props }
+}
+const deepSeekIcons = iconsForProvider('llm-deepseek-account')
+assert.deepEqual(deepSeekIcons.keys, ['balance'])
+assert.ok(deepSeekIcons.triggers[0].children[0].props.tone, 'a single icon actually carries the peak ring')
+const providers = { ...peakConfig.prices.providers, openai: { models: {} },
+  relay: { models: {}, peakSchedule: 'daily', peakWindows: [{ start: 1, end: 3 }] },
+  'ollama-cloud': { models: {}, peakSchedule: 'ollama' },
+  'always-off': { models: {}, peakWindows: [] } }
+const channelConfig = { ...peakConfig, prices: { ...peakConfig.prices, providers } }
+const codexIcons = iconsForProvider('openai-codex')
+for (const inherited of [codexIcons, iconsForProvider('openai', channelConfig), iconsForProvider(undefined, channelConfig, 'openai')]) {
+  assert.deepEqual(inherited.phase, deepSeekIcons.phase, 'ordinary channels display the same calendar as DeepSeek')
+  assert.deepEqual(inherited.keys, ['balance'], 'channels without their own calendar keep a single icon')
+  assert.equal(inherited.triggers[0].children[0].props.tone, deepSeekIcons.triggers[0].children[0].props.tone)
+}
+for (const prop of ['title', 'aria-label']) {
+  assert.match(codexIcons.triggers[0].props[prop], /DeepSeek calendar: Off-peak|DeepSeek 峰谷时段: 平价/)
+  assert.doesNotMatch(codexIcons.triggers[0].props[prop], /current calls|当前.*计费/)
+}
+override = [false, now, 'balance']
+const codexDisclosure = walk(Component(codexIcons.props))
+for (const key of ['balance', 'peak']) assert.ok(codexDisclosure.includes(codexIcons.props.nodes.find(node => node.key === key)), 'merged button exposes ' + key)
+for (const provider of ['relay', 'llm-ark', 'ollama-cloud']) {
+  const own = iconsForProvider(provider, channelConfig)
+  assert.deepEqual(own.keys, ['balance', 'peak'], provider + ' keeps its own calendar separate')
+  assert.equal(own.triggers[0].children[0].props.tone, null)
+  assert.ok(own.triggers[1].children[0].props.tone)
+  assert.match(own.triggers[1].props.title, /Channel calendar:|渠道峰谷时段:/)
+  assert.doesNotMatch(own.triggers[1].props.title, /DeepSeek|current calls|当前.*计费/)
+}
+const ollamaIcons = iconsForProvider('llm-ollama-cloud', channelConfig)
+assert.equal(ollamaIcons.phase.inPeak, false)
+assert.equal(ollamaIcons.phase.nextAtMs, Date.parse('2026-11-16T12:00:00Z'), 'explicit Ollama calendar supplies its own default window')
+assert.equal(channelConfig.prices.providers['ollama-cloud'].peakHolidays, undefined, 'no saved override is rewritten')
+assert.deepEqual(core.peakView(core.peakConfigForState({ config: channelConfig }, 'ollama-cloud'), now), deepSeekIcons.phase, 'existing resolver inputs for non-Icons layouts and alerts remain unchanged')
+const alwaysOff = iconsForProvider('always-off', channelConfig)
+assert.equal(alwaysOff.phase, null, 'an explicit calendar without a transition does not fall back')
+assert.deepEqual(alwaysOff.keys, ['balance'])
+assert.equal(alwaysOff.triggers[0].children[0].props.tone, null)
+assert.deepEqual(iconsForProvider('openai', { ...channelConfig, hideOfficialBalance: true }).keys, ['peak'])
 // A failed balance snapshot contributes no number rather than a misleading zero.
 const offState = { ...state, balance: { status: 'error' } }
 const offLoader = core.renderSidebarFooter(offState, true).children[0]

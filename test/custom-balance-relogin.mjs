@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { queryCustomBalance } from '../lib/custom-balance.js'
-import { RELOGIN_COOLDOWN_MS, normalizeRelogin, reloginCredentialVars, resetReloginState, resolveRelogin } from '../lib/balance-relogin.js'
+import { RELOGIN_COOLDOWN_MS, acquireReloginSession, normalizeRelogin, reloginCredentialVars, resetReloginState, resolveRelogin } from '../lib/balance-relogin.js'
 import { balanceLoginSite } from '../lib/balance-login-sites.js'
 import { sanitizeConfig } from '../lib/store.js'
 
@@ -39,7 +39,7 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const credentials = new Map([['EXAMPLE_COOKIE_HEADER', 'session=stale'], ['EXAMPLE_ACCOUNT', 'me@example.com'], ['EXAMPLE_PASSWORD', 'secret']])
+const credentials = new Map([['EXAMPLE_COOKIE_HEADER', 'session=stale'], ['EXAMPLE_ACCOUNT', 'me@example.com'], ['EXAMPLE_PASSWORD', 'quotes" and \\slashes']])
 const written = []
 const ctx = {
   get: name => name === 'credentials'
@@ -76,7 +76,7 @@ assert.equal(requests.filter(r => r.url === '/api/user/login').length, 1, 'exact
 const login = requests.find(r => r.url === '/api/user/login')
 assert.equal(login.method, 'POST')
 assert.equal(login.headers.origin, origin, 'sign-in carries the same origin')
-assert.deepEqual(JSON.parse(login.body), { identifier: 'me@example.com', password: 'secret' }, 'account and password come from the credential store')
+assert.deepEqual(JSON.parse(login.body), { identifier: 'me@example.com', password: 'quotes" and \\slashes' }, 'account and password come from the credential store')
 assert.equal(requests.at(-1).headers.cookie, 'session=fresh-session', 'the replay uses the renewed session')
 assert.deepEqual(written, [{ key: 'EXAMPLE_COOKIE_HEADER', value: 'session=fresh-session' }], 'the renewed session is persisted with its prefix')
 console.log('[ok] 401 → sign in once → replay with the new session → persist')
@@ -151,12 +151,27 @@ assert.equal(templated.spec.applyVar, 'TIERFLOW_COOKIE_HEADER', 'writes the sess
 assert.equal(templated.spec.applyPrefix, 'session=')
 assert.equal(templated.site.id, 'tierflow')
 assert.deepEqual(reloginCredentialVars(templateEntry).sort(), ['TIERFLOW_ACCOUNT', 'TIERFLOW_PASSWORD'])
-const handWritten = { ...templateEntry, relogin: { url: 'https://tierflow.cn/api/user/login', sessionCookie: 'session', applyVar: 'TIERFLOW_COOKIE_HEADER', applyPrefix: 'session=' } }
+const handWritten = { ...templateEntry, relogin: { body: entry.relogin.body, url: 'https://tierflow.cn/api/user/login', sessionCookie: 'session', applyVar: 'TIERFLOW_COOKIE_HEADER', applyPrefix: 'session=' } }
 assert.equal(resolveRelogin(handWritten, new URL(handWritten.request.url), 'en').site, null, 'a hand-written URL is never overridden by a template')
 assert.equal(resolveRelogin({ ...templateEntry, request: { url: 'https://unknown.example.com/x', headers: {} } }, new URL('https://unknown.example.com/x'), 'en'), null)
 assert.equal(resolveRelogin({ ...templateEntry, relogin: undefined }, new URL(templateEntry.request.url), 'en'), null, 'templates only apply once the user opts in')
 assert.deepEqual(sanitizeConfig({ customBalances: [templateEntry] }).customBalances[0].relogin, {}, 'the empty marker survives sanitizeConfig')
 console.log('[ok] built-in site templates: empty marker resolves to the site, hand-written wins, opt-in required')
+
+// Concurrent cards share only an identical account's login.
+resetReloginState(ctx)
+credentials.set('SECOND_ACCOUNT', 'second@example.com')
+const other = { ...entry, relogin: { ...entry.relogin, body: entry.relogin.body.replace('EXAMPLE_ACCOUNT', 'SECOND_ACCOUNT') } }
+let loginCalls = 0
+const byAccount = async (_url, { body }) => {
+  loginCalls++
+  const { identifier } = JSON.parse(body)
+  await new Promise(resolve => setTimeout(resolve, 5))
+  return new Response('{}', { headers: { 'Set-Cookie': 'session=' + identifier } })
+}
+const renew = card => acquireReloginSession(ctx, card, new URL(card.request.url), { fetchImpl: byAccount })
+assert.deepEqual(await Promise.all([renew(entry), renew(other), renew(entry)]), ['me@example.com', 'second@example.com', 'me@example.com'])
+assert.equal(loginCalls, 2)
 
 server.close()
 await once(server, 'close')

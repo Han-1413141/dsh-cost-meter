@@ -57,14 +57,12 @@ export function sidebarIconUnavailable(kind, id, state, codex) {
 
 /**
  * Merge per-component icon entries into per-account icons.
- * Only the peak indicator is folded into the DeepSeek balance icon: both describe the same
- * official DeepSeek account, so they must not occupy two separate buttons. Every other entry
- * keeps its own icon; global metrics (today/budget/models/localSavings) are never merged into a
- * provider. Entries keep their upstream node and order; merged members are exposed via `members`.
+ * Only a displayed DeepSeek peak calendar folds into the official DeepSeek balance button.
+ * Every other entry keeps its own icon; global metrics (today/budget/models/localSavings)
+ * are never merged into a provider. Entries keep their upstream node and order.
  */
-export function sidebarIconSlots(entries, provider = '') {
-  const deepSeek = ['', 'deepseek', 'deepseek-official', 'deepseek-account'].includes(String(provider).trim().toLowerCase().replace(/^llm-/, ''))
-  const balance = deepSeek && entries.find(entry => entry.kind === 'balance')
+export function sidebarIconSlots(entries, calendarSource) {
+  const balance = calendarSource === 'deepseek' && entries.find(entry => entry.kind === 'balance')
   const peak = balance && entries.find(entry => entry.kind === 'peak')
   // Use the earlier position of the two icons in the user's sidebar order.
   const first = peak && entries.find(entry => entry === balance || entry === peak)
