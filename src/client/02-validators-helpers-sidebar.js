@@ -129,6 +129,7 @@
       extract: e.extract && typeof e.extract === 'object' ? e.extract : {},
       ...(Array.isArray(e?.channels) ? { channels: e.channels.filter(id => typeof id === 'string') } : {}),
       allowedHosts: Array.isArray(e?.allowedHosts) ? e.allowedHosts.filter(h => typeof h === 'string') : [],
+      ...(e?.relogin ? { relogin: e.relogin } : {}),
     })
       needObject(v, path)
       const models = {}
@@ -667,6 +668,7 @@
           // 不带参数(等价全量刷新);codec 与 providerCodec 同为本地 parse 形态。
           parameters: [rpcParam('index', 'CustomBalanceIndex', indexCodec, true)],
           },
+        { method: 'loginCustomBalance', parameters: [rpcParam('index', 'CustomBalanceIndex', indexCodec, true)] },
         {
           method: 'refreshCodingPlan',
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
@@ -1680,7 +1682,7 @@
      *
      * 注意:本组件在 return 之前无条件调用全部 Hook(项目有 Hook 顺序门禁扫描)。
      */
-    function CredentialField({ target, configured, source, t, api, placeholder, disabled }) {
+    function CredentialField({ target, configured, source, t, api, placeholder, disabled, hideHint }) {
       const [hasValue, setHasValue] = useState(false)
       const [editing, setEditing] = useState(false)
       const [busy, setBusy] = useState(false)
@@ -1766,7 +1768,7 @@
           configured === true
             ? t('credentialConfiguredOf', { source: typeof source === 'string' && source.length > 0 ? source : 'unknown' })
             : t('credentialNotConfigured')),
-        el('span', { className: 'cm-hint' }, t('credentialInputHint')),
+        hideHint === true ? null : el('span', { className: 'cm-hint' }, t('credentialInputHint')),
         cmMsg(msg))
     }
 
@@ -2409,7 +2411,7 @@
     // 多配置形态(v1.7.0,issue #79):Box/Row 逐条渲染。可见条目 = 配置数组中
     // enabled 且 display 允许侧边栏的条目;快照缺失(未查询/查询失败)按各自状态
     // 渲染。旧宿主快照(无 customBalances)由 parseConfig 回落单条包装,行为不变。
-    function visibleCustomEntries(state, config) {
+    function visibleCustomEntries(state, config, only) {
       if (config?.hideCustomBalance === true) return []
       const entries = config?.customBalances ?? []
       const snapshots = Array.isArray(state?.customBalances) ? state.customBalances : []
@@ -2427,14 +2429,14 @@
         && state?.customBalance?.status && state.customBalance.status !== 'off') {
         out.push({ index: null, entry: config.customBalance, snapshot: state.customBalance })
       }
-      return out
+      return only === undefined ? out : out.filter(row => row.index === only)
     }
 
     function CustomBalanceBox(props) {
-      const { state, wide, api } = props
+      const { state, wide, api, only } = props
       const config = state.config
       const t = makeT(resolveLocale(config))
-      const visible = visibleCustomEntries(state, config)
+      const visible = visibleCustomEntries(state, config, only)
       if (visible.length === 0) return null
       return el(Fragment, null, visible.map(({ index, entry, snapshot }) =>
         el(['tokenrhythm', 'openai-credits'].includes(entry.adapter) ? CustomBalanceEntryRow : CustomBalanceEntryBox, { key: 'cb-' + index, state, wide, api, t, index, entry, snapshot })))
@@ -2455,10 +2457,10 @@
     }
 
     function CustomBalanceRowContent(props) {
-      const { state, wide, api } = props
+      const { state, wide, api, only } = props
       const config = state.config
       const t = makeT(resolveLocale(config))
-      const visible = visibleCustomEntries(state, config)
+      const visible = visibleCustomEntries(state, config, only)
       if (visible.length === 0) return null
       return el(Fragment, null, visible.map(({ index, entry, snapshot }) =>
         el(CustomBalanceEntryRow, { key: 'cbr-' + index, state, wide, api, t, index, entry, snapshot })))
@@ -2609,24 +2611,6 @@
 
     function peakPhaseForConfig(config, now) {
       return resolvePeakDisplay(config, now).phase
-    }
-
-    function peakDisplayProvider(config) {
-      return String(config?.peakProvider ?? '').trim().toLowerCase().replace(/^llm-/, '')
-    }
-
-    // Report the calendar used, not the session provider.
-    function resolvePeakDisplay(config, now) {
-      const provider = peakDisplayProvider(config)
-      const alias = ['', 'deepseek-official', 'deepseek-account'].includes(provider)
-      const volcengine = ['volcengine', 'ark'].includes(provider)
-      const table = config?.prices?.providers?.[provider] ?? (alias ? config?.prices?.providers?.deepseek : undefined)
-      const entry = table && { peakSchedule: provider === 'ollama-cloud' && config.prices.ollamaPeak !== false ? 'ollama' : volcengine && config.prices.volcenginePeak !== false ? 'volcengine' : undefined, ...table }
-      const peak = { enabled: config?.peakEnabled === true, effectiveAtMs: Date.parse(config?.peakEffectiveAt), windows: config?.peakWindows, holidays: config?.peakHolidays }
-      if (entry && configuredPeakAt(entry, now, peak) !== null) {
-        return { phase: configuredPeakPhase(entry, now, peak), calendarSource: alias || provider === 'deepseek' ? 'deepseek' : 'channel' }
-      }
-      return { phase: peakPhaseAt(now, peak.windows ?? [], peak.holidays, volcengine ? 'volcengine' : undefined), calendarSource: volcengine ? 'channel' : 'deepseek' }
     }
 
     function peakConfigForState(state, provider) {
@@ -3980,8 +3964,9 @@
       else if (showBalance && state.balance?.status === 'off' && state.balanceAccounts?.length === 1) nodes.push(el(BalanceRowContent, { key: 'balance', state: { ...state, balance: state.balanceAccounts[0], reconcile: undefined }, wide, api }))
       else if (showBalanceBar) nodes.push(el(BalanceBox, { key: 'balance', state, wide, api: api }))
       else if (showBalance) nodes.push(el(BalanceRowContent, { key: 'balance', state, wide, api: api }))
-      if (showCustomBalanceBar) nodes.push(el(CustomBalanceBox, { key: 'customBalance', state, wide, api: api }))
-      else if (showCustomBalance) nodes.push(el(CustomBalanceRowContent, { key: 'customBalance', state, wide, api: api }))
+      // 每条可见余额一个节点;首条 customBalance,其余带下标回查 adapter
+      if (showCustomBalanceBar || showCustomBalance) nodes.push(...visibleCustom.map(({ index }) => el(showCustomBalanceBar ? CustomBalanceBox : CustomBalanceRowContent,
+        { key: index === null || index === 0 ? 'customBalance' : 'customBalance:' + index, state, wide, api: api, only: index })))
       const afterBalance = nodes.length
       if (plansOn) nodes.push(...sidebarPlanIds.map(id => state.codingPlans?.[id]?.accountQuotas?.length
         ? el(Fragment, { key: 'plan:' + id }, ...[state.codingPlans[id], ...state.codingPlans[id].accountQuotas]

@@ -215,6 +215,30 @@
           "d": "M12.139 18.2a1.203 1.203 0 011.642.44l1.296 2.243a1.204 1.204 0 01-2.083 1.203l-1.296-2.243a1.203 1.203 0 01.44-1.644zM18.629 14.452a1.203 1.203 0 011.642.44l1.295 2.244a1.203 1.203 0 11-2.083 1.203l-1.295-2.243a1.203 1.203 0 01.44-1.644z"
         }
       ]
+    },
+    "tokenrhythm": {
+      "origin": "custom",
+      "viewBox": "0 0 24 24",
+      "fillRule": "nonzero",
+      "paths": [
+        {
+          "d": "M22.23 5.09 16.49 10.49 16.51 10.57 18.88 12.98 22.25 9.66Z"
+        },
+        {
+          "d": "M6.99 4.72 7 19.31 10.43 16.08 10.45 10.54 19.11 19.16 24 19.24 12.99 8.18 17.83 8.12 21.65 4.7Z"
+        },
+        {
+          "d": "M6.21 4.7 3.82 4.69 0 8.07 6.2 8.07Z"
+        }
+      ]
+    }
+  },
+  "custom": {
+    "tokenrhythm": {
+      "subject": "Token Rhythm (基元律动)",
+      "note": "Brand mark supplied by the plugin author as a 404x404 raster; traced offline to straight-line polygons and normalised into the 24-unit box. Not part of @lobehub/icons-static-svg and not covered by its MIT licence.",
+      "rasterSha256": "5ef95b176aff500cf7a3412208516feeed4cdc433c6ac8d9edc985b4e7314589",
+      "geometrySha256": "9399af0f6ebd7f4dbb690325dc4e8b41dedbfc655ab1edcc2b6ec7ac6aa2e93b"
     }
   }
 }

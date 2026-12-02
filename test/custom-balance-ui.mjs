@@ -76,6 +76,12 @@ for (const locale of ['zh', 'en']) {
   const fields = nodes(card).filter(node => node.props.target?.startsWith('customVar:'))
   assert.equal(fields.length, 3)
   assert.ok(fields.some(node => node.props.target === 'customVar:ALIBABA_CLOUD_ACCESS_KEY_SECRET'))
+  // 凭据区每行先标用途(Cookie/账号/密码…)再附变量名,不必让人从 {{VAR}} 猜该填什么。
+  assert.ok(textOf(card).includes(t('customVarAccessKey')), 'AccessKey 变量标出用途')
+  assert.ok(textOf(card).includes(t('customVarSecret')), 'SECRET 变量标出用途')
+  for (const variable of ['ALIBABA_CLOUD_ACCESS_KEY_ID', 'ALIBABA_CLOUD_ACCESS_KEY_SECRET']) {
+    assert.ok(nodes(card).some(node => node.type === 'code' && textOf(node) === variable), '用途标签旁保留变量名: ' + variable)
+  }
   assert.equal(ui.customBalanceUnitOf(config, { unit: 'CNY' }, { adapter: 'aliyun', unit: 'USD' }), 'CNY')
   assert.equal(ui.customBalanceUnitOf(config, { unit: 'USD' }, { adapter: 'aliyun', unit: 'CNY' }), 'USD')
   button(card, t('quotaRemove')).props.onClick()
@@ -139,9 +145,9 @@ for (const locale of ['zh', 'en']) {
   assert.ok(textOf(card).includes(t('tokenRhythmBalanceNote')))
   for (const key of ['customBalanceUrl', 'customBalanceHeaders', 'customBalanceExtract', 'customBalanceUnitLabel']) assert.ok(!textOf(card).includes(t(key)))
   const fields = nodes(card).filter(node => node.props.target?.startsWith('customVar:'))
-  assert.equal(fields.length, 1)
-  assert.equal(fields[0].props.target, 'customVar:TOKENRHYTHM_COOKIE')
-  assert.equal(fields[0].props.placeholder, 'tr_session=…')
+  assert.deepEqual(fields.map(field => field.props.target), ['customVar:TOKENRHYTHM_COOKIE', 'customVar:TOKENRHYTHM_ACCOUNT', 'customVar:TOKENRHYTHM_PASSWORD'])
+  assert.deepEqual(fields.map(field => field.props.placeholder), ['tr_session=…', 'you@example.com', '••••••••'])
+  for (const key of ['tokenRhythmCredentialCookie', 'tokenRhythmCredentialAccount', 'tokenRhythmCredentialPassword']) assert.ok(textOf(card).includes(t(key)))
   assert.equal(ui.formatCustomBalanceMoney(68.125, config, { unit: 'CNY' }, saved.config.customBalances[0]), '¥68.125')
   const budgetConfig = { ...config, balance: { ...config.balance, budgetCap: 200, showProgressBar: true } }
   const live = { status: 'ok', remaining: 68.125, unit: 'CNY', spend: null, maxBudget: null }
@@ -292,5 +298,35 @@ for (const locale of ['zh', 'en']) {
 // Shared fixed-decimal formatter retains integer zeros, trims only fractional zeros.
 for (const [value, digits, expected] of [[100, 0, '100'], [100, 2, '100'], [1.2, 4, '1.2'], [-1.25, 3, '-1.25'], [1e21, 2, '1e+21'], [0.00001, 6, '0.00001']]) {
   assert.equal(ui.fixedAmount(value, digits), expected)
+}
+// 命中内置站点模板时，面板只给账号密码和一个「立即登录」按钮，
+// 手填的登录地址、请求体、会话来源一律不再出现；点按钮直接走 RPC。
+{
+  slots = []
+  const config = sanitizeConfig({ locale: 'zh', customBalances: [{
+    label: 'TierFlow', enabled: true, unit: 'CNY',
+    request: { url: 'https://tierflow.cn/api/user/self', headers: { cookie: '{{TIERFLOW_COOKIE_HEADER}}' } },
+    relogin: {},
+  }] })
+  const entry = ui.parseConfig(config, 'config').customBalances[0]
+  assert.deepEqual(entry.relogin, {}, '空对象是模板启用标记，要能原样回读')
+  const calls = []
+  const t = ui.makeT('zh')
+  const props = { state: { config, customBalances: [], customVarStatus: {} }, entry, index: 0, t,
+    onPatch: () => {}, api: { loginCustomBalance: async index => { calls.push(index); return { ok: true, message: '已登录' } } } }
+  let card = render(ui.CustomBalanceEntryPanel, props)
+  nodes(card).find(node => node.props.className === 'cm-collapse-h').props.onClick()
+  card = render(ui.CustomBalanceEntryPanel, props)
+  const targets = nodes(card).filter(node => typeof node.props.target === 'string' && node.props.target.startsWith('customVar:')).map(node => node.props.target)
+  // Cookie 行仍保留：不想存密码的用户可以直接粘一个会话，登录只是省掉手工复制。
+  assert.deepEqual(targets, ['customVar:TIERFLOW_COOKIE_HEADER', 'customVar:TIERFLOW_ACCOUNT', 'customVar:TIERFLOW_PASSWORD'], '模板模式只问凭据，不再问登录地址与会话来源')
+  assert.ok(button(card, '立即登录'), '模板模式给出立即登录按钮')
+  // 手填模式那六个字段(登录地址/方法/会话来源/写回变量)在模板模式下不再出现,
+  // 只剩请求头那块本来就有的 JSON 文本域。
+  assert.equal(nodes(card).some(node => node.props?.placeholder === 'https://api.example.com/api/user/login'), false, '模板模式不再暴露登录地址输入')
+  await button(card, '立即登录').props.onClick()
+  assert.deepEqual(calls, [0])
+  card = render(ui.CustomBalanceEntryPanel, props)
+  assert.ok(textOf(card).includes('已登录'), '登录结果回显在卡片里')
 }
 console.log('[ok] 自定义余额界面：双语新增/展开/凭据行/删除/币种与配置往返通过')

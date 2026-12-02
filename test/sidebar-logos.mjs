@@ -1,12 +1,31 @@
 // Offline provenance/geometry/mapping checks; not a renderer or visual acceptance test.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { sidebarLogoGeometry } from '../scripts/sidebar-logo-geometry.mjs'
-import { PLAN_ICON_LOGOS, PLAN_ICON_MARKS, sidebarIconLogo } from '../src/sidebar-icons/presentation.js'
+import { CUSTOM_BALANCE_ICON_LOGOS, PLAN_ICON_LOGOS, PLAN_ICON_MARKS, customBalanceLogo, sidebarIconLogo } from '../src/sidebar-icons/presentation.js'
 const data = JSON.parse(readFileSync(new URL('../src/sidebar-icons/logos.json', import.meta.url), 'utf8'))
 const logos = sidebarLogoGeometry(data)
-assert.equal(Object.keys(logos).length, 16)
+assert.equal(Object.keys(logos).length, 17)
 assert.equal(Object.keys(PLAN_ICON_LOGOS).length, 13)
+assert.equal(Object.keys(CUSTOM_BALANCE_ICON_LOGOS).length, 1)
+// The one locally traced mark is not LobeHub content: it must carry its own provenance record and
+// no `file`/`sha256` (there is no upstream SVG to point at or hash).
+assert.equal(data.logos.tokenrhythm.origin, 'custom')
+assert.equal(data.logos.tokenrhythm.file, undefined)
+assert.equal(data.logos.tokenrhythm.sha256, undefined)
+assert.equal(data.custom.tokenrhythm.rasterSha256.length, 64)
+assert.equal(createHash('sha256').update(JSON.stringify(logos.tokenrhythm.paths)).digest('hex'), data.custom.tokenrhythm.geometrySha256, 'traced geometry matches its pinned digest')
+// A swapped path with a stale digest must fail, otherwise the geometry is not actually pinned.
+const retraced = structuredClone(data)
+retraced.logos.tokenrhythm.paths[0].d = 'M0 0 24 0 24 24 0 24Z'
+assert.throws(() => sidebarLogoGeometry(retraced), /geometry/i)
+// Only a built-in adapter owns a brand; a user-defined HTTP card keeps the neutral wallet glyph.
+assert.equal(customBalanceLogo('tokenrhythm'), 'tokenrhythm')
+assert.equal(customBalanceLogo('custom'), null)
+assert.equal(customBalanceLogo(undefined), null)
+assert.equal(customBalanceLogo('constructor'), null)
+assert.equal(sidebarIconLogo('customBalance'), null, 'the bare key carries no adapter, so no brand')
 for (const [id, key] of Object.entries(PLAN_ICON_LOGOS)) {
   assert.ok(Object.hasOwn(PLAN_ICON_MARKS, id))
   assert.ok(Object.hasOwn(logos, key))
@@ -32,4 +51,4 @@ assert.match(style, /\.cm-icons-logo\[data-cm-logo=kimi\]\{width:16px;height:16p
 assert.match(data.logos.kimi.paths[0].d, /^M21\.846 0a1\.923 1\.923/)
 const kimiDotExtent = (Math.hypot(21.846 - 12, 1.923 - 12) + 1.923) * 16 / 24
 assert.ok(kimiDotExtent < 11, 'Kimi corner dot remains inside the 12px ring minus its 1px half-stroke')
-console.log('[ok] sidebar logos: 16 pinned monochrome assets, 13 plan identities, unchanged fallbacks, theme sizing and safe geometry (not visual acceptance)')
+console.log('[ok] sidebar logos: 17 pinned monochrome assets (16 LobeHub + 1 locally traced), 13 plan identities, unchanged fallbacks, theme sizing and safe geometry (not visual acceptance)')

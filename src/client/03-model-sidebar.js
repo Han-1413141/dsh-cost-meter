@@ -1,3 +1,21 @@
+    function peakDisplayProvider(config) {
+      return String(config?.peakProvider ?? '').trim().toLowerCase().replace(/^llm-/, '')
+    }
+
+    // Report the calendar used, not the session provider.
+    function resolvePeakDisplay(config, now) {
+      const provider = peakDisplayProvider(config)
+      const alias = ['', 'deepseek-official', 'deepseek-account'].includes(provider)
+      const volcengine = ['volcengine', 'ark'].includes(provider)
+      const table = config?.prices?.providers?.[provider] ?? (alias ? config?.prices?.providers?.deepseek : undefined)
+      const entry = table && { peakSchedule: provider === 'ollama-cloud' && config.prices.ollamaPeak !== false ? 'ollama' : volcengine && config.prices.volcenginePeak !== false ? 'volcengine' : undefined, ...table }
+      const peak = { enabled: config?.peakEnabled === true, effectiveAtMs: Date.parse(config?.peakEffectiveAt), windows: config?.peakWindows, holidays: config?.peakHolidays }
+      if (entry && configuredPeakAt(entry, now, peak) !== null) {
+        return { phase: configuredPeakPhase(entry, now, peak), calendarSource: alias || provider === 'deepseek' ? 'deepseek' : 'channel' }
+      }
+      return { phase: peakPhaseAt(now, peak.windows ?? [], peak.holidays, volcengine ? 'volcengine' : undefined), calendarSource: volcengine ? 'channel' : 'deepseek' }
+    }
+
     function peakViewWithSource(config, now) {
       if (!config || config.peakNotice === false || config.peakEnabled !== true) return null
       const effectiveAtMs = Date.parse(config.peakEffectiveAt || '')

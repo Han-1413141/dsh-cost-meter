@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
       return text
     }
     const sheet = defineStyles?.(stylesheetText)
-    const validKey = key => typeof key === 'string' && /^(balance|customBalance|today|peak|models|go|budget|codex|(plan|gateway):[A-Za-z0-9_-]{1,100})$/.test(key)
+    const validKey = key => typeof key === 'string' && /^(balance|customBalance(?::\d{1,2})?|today|peak|models|go|budget|codex|(plan|gateway):[A-Za-z0-9_-]{1,100})$/.test(key)
     function move(order, visible, source, target, after) {
       const next = [...new Set([...order, ...visible])].filter(key => validKey(key) && key !== source)
       const index = next.indexOf(target)

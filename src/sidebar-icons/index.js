@@ -117,6 +117,8 @@ window.__ModuleLoader__.load({
         const button = slot => {
           const { key, kind, host } = slot
           const { id, title } = host
+          // A built-in custom balance adapter owns a brand mark; user-defined HTTP cards never do.
+          const logo = kind === 'customBalance' ? customBalanceLogo(host.adapter) : sidebarIconLogo(kind === 'today' && claude ? 'claude' : kind, id)
           // The balance slot also carries the peak period: colour = current phase, arc = remaining time.
           const peakMember = slot.entries.some(entry => entry.kind === 'peak')
           const percent = peakMember ? windowView?.percent : kind === 'codex' && Number.isFinite(weekly?.percent)
@@ -132,7 +134,7 @@ window.__ModuleLoader__.load({
             'data-cm-icon-key': key, 'data-cm-display': kind, 'data-unavailable': unavailable || undefined, ...(kind === 'plan' ? { 'data-cm-plan': id } : kind === 'gateway' ? { 'data-cm-source': id } : {}),
             'aria-label': label, title: label, 'aria-expanded': expanded, 'aria-controls': instance + '-detail',
             onClick: preview ? undefined : () => setOpen(expanded ? null : key) },
-            el(Glyph, { kind: kind === 'today' && claude ? 'claude' : kind, logo: sidebarIconLogo(kind === 'today' && claude ? 'claude' : kind, id), mark: iconMark(kind, id, title), percent: config.sidebarTextOnly ? null : percent, tone: peakMember ? tone : null }),
+            el(Glyph, { kind: kind === 'today' && claude ? 'claude' : kind, logo, mark: iconMark(kind, id, title), percent: config.sidebarTextOnly ? null : percent, tone: peakMember ? tone : null }),
             kind === 'today' ? el('span', { className: 'cm-icons-amount' }, sidebarTodayValue(state.today, config, t)) : null,
             balanceAmount ? el('span', { className: 'cm-icons-amount' }, balanceAmount) : null)
         }
