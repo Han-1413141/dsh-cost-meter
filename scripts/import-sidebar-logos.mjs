@@ -50,6 +50,13 @@ for (const name of names) {
 const data = { source: { package: pkg.name, version: pkg.version, license: pkg.license,
   commit: '989535d6c13da2dec5a2937fe2789d4af4fdd8e0',
   integrity: 'sha512-3Na6S2kdslmsfnBjuL0PQWQClrmuWe/pWThRN/3J2VzPg5MhVghy8knVu7kd1/lqA9ydZBvwmnKLzuBo0Wm6Qw==' }, logos }
+// Project-supplied marks have separate provenance and survive an upstream re-import.
+const project = JSON.parse(readFileSync(new URL('../src/sidebar-icons/custom-logos.json', import.meta.url), 'utf8'))
+for (const [name, mark] of Object.entries(project.logos)) {
+  assert.ok(!Object.hasOwn(logos, name) && mark.origin === 'custom' && project.custom[name])
+  logos[name] = mark
+}
+data.custom = project.custom
 const output = fileURLToPath(new URL('../src/sidebar-icons/logos.json', import.meta.url))
 const json = JSON.stringify(data, null, 2) + '\n'
 if (process.argv.includes('--check')) assert.equal(readFileSync(output, 'utf8'), json)
