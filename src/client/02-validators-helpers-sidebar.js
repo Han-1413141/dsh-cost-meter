@@ -114,6 +114,7 @@
     function parseConfig(v, path) {
     const parseCustomEntry = e => (e == null ? undefined : {
       ...(['aliyun', 'tokenrhythm', 'openai-credits', 'fireworks', 'manual-quota'].includes(e.adapter) ? { adapter: e.adapter } : {}),
+      ...(e.settingsHidden === true ? { settingsHidden: true } : {}),
       ...(e.quotaReading ? { quotaReading: e.quotaReading } : {}),
       ...(e.adapter === 'openai-credits' ? { grantAmount: num0(e.grantAmount), grantStart: e.grantStart ?? '', grantExpiry: e.grantExpiry ?? '' } : {}),
       enabled: e.enabled === true,
@@ -148,6 +149,7 @@
         hideOfficialBalance: v.hideOfficialBalance === true,
         translateGatewayQuotaLabels: v.translateGatewayQuotaLabels !== false,
         hideCustomBalance: v.hideCustomBalance === true,
+        turnCostPlacement: v.turnCostPlacement === 'actions' ? 'actions' : 'turnTail',
         hideTodayCost: v.hideTodayCost === true,
         sessionListCostPeriod: v.sessionListCostPeriod === 'today' ? 'today' : 'total',
         modelStatistics: v.modelStatistics ?? {},
@@ -219,6 +221,7 @@
                 enabled: e.enabled === true, localAccounts: e.localAccounts, showAccountQuotas: e.showAccountQuotas,
                 display: e.display === 'sidebar' || e.display === 'both' || e.display === 'off' ? e.display : 'settings',
                 ...(typeof e.sidebarAfterSuccess === 'boolean' ? { sidebarAfterSuccess: e.sidebarAfterSuccess } : {}),
+                ...(e.settingsHidden === true ? { settingsHidden: true } : {}),
                 ...(typeof e.showInComposer === 'boolean' ? { showInComposer: e.showInComposer } : {}),
                 refreshMinutes: typeof e.refreshMinutes === 'number' && Number.isFinite(e.refreshMinutes) ? e.refreshMinutes : 15,
                 apiKey: typeof e.apiKey === 'string' ? e.apiKey : '',
@@ -276,6 +279,7 @@
         },
         goQuota: {
           enabled: v.goQuota?.enabled !== false,
+          ...(v.goQuota?.settingsHidden === true ? { settingsHidden: true } : {}),
           ...(typeof v.goQuota?.showInComposer === 'boolean' ? { showInComposer: v.goQuota.showInComposer } : {}),
           display: oneOf(v.goQuota?.display, ['sidebar', 'settings', 'off'], 'both'),
           refreshMinutes: typeof v.goQuota?.refreshMinutes === 'number' && Number.isFinite(v.goQuota.refreshMinutes) ? v.goQuota.refreshMinutes : 15,
@@ -293,6 +297,7 @@
             type: oneOf(x.type, ['agy-link', 'subscriptions', 'antigravity-manager', 'magpie'], 'cliproxyapi'),
             label: typeof x.label === 'string' ? x.label.slice(0, 80) : '',
             baseURL: typeof x.baseURL === 'string' ? x.baseURL : '',
+            ...(x.settingsHidden === true ? { settingsHidden: true } : {}),
             enabled: x.enabled !== false,
             display: oneOf(x.display, ['sidebar', 'settings', 'off'], 'both'),
             refreshMinutes: typeof x.refreshMinutes === 'number' && Number.isFinite(x.refreshMinutes) ? Math.min(1440, Math.max(1, Math.floor(x.refreshMinutes))) : 15,
@@ -1393,7 +1398,7 @@
       mimo: ['mimo', 'xiaomimimo', 'mimo-token-plan', 'xiaomi-token-plan', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
       factory: ['factory', 'droid', 'factory-a', 'factory-g', 'factory-o'],
     }
-    const PLAN_PROVIDER_IDS_LOCAL = ['opendesign', 'anthropic', 'zai', 'minimax', 'kimi', 'openrouter', 'siliconflow', 'commandcode', 'clinepass', 'scnet', 'volcengine', 'qwen', 'mimo', 'factory', 'go', 'codex', 'volcengine-agent', 'tencent-coding', 'tencent-token', 'baidu-coding', 'workbuddy', 'trae', 'antigravity', 'stepfun']
+    const PLAN_PROVIDER_IDS_LOCAL = ['opendesign', 'anthropic', 'zai', 'minimax', 'kimi', 'openrouter', 'siliconflow', 'commandcode', 'ollama-cloud', 'clinepass', 'scnet', 'volcengine', 'qwen', 'mimo', 'factory', 'go', 'codex', 'volcengine-agent', 'tencent-coding', 'tencent-token', 'baidu-coding', 'workbuddy', 'trae', 'antigravity', 'stepfun']
     const PLAN_NAME_HINTS_LOCAL = {
       opendesign: 'opendesign|open[._-]?design',
       codex: 'codex|chatgpt', 'baidu-coding': 'baidu|qianfan|百度|千帆',
@@ -1914,62 +1919,6 @@
         .map(([id, row]) => prettyProviderKey(id) + ' ' + formatMoneyUsd(displayCostOf(row, { ...config, showTotalWithPlan: true }), config)).join('; ')
     }
 
-    function TurnCost(props) {
-      const config = props.useCost?.(s => s)?.state?.config
-      const [value, setValue] = useState(null)
-      const [error, setError] = useState('')
-      const details = useRef(null)
-      const start = props.turn?.start?.seq, end = props.turn?.end?.seq
-      const sessionId = props.sessionId
-      const ready = useSessionReady(props)
-      const pricingKey = ready ? turnPricingKey(config) : null
-      useEffect(() => {
-        let active = true
-        setValue(null); setError('')
-        if (pricingKey === null || !sessionId || start == null || end == null) return
-        const read = () => props.api.getTurnCost(sessionId, start, end).then(v => {
-          if (active) setValue(v)
-        }, e => { if (active) setError(String(e.message ?? e)) })
-        // Desktop restores many turn slots together. Only read history for a visible summary.
-        let observer
-        if (typeof IntersectionObserver === 'function' && details.current) {
-          observer = new IntersectionObserver(entries => {
-            if (!active || !observer || !entries.some(entry => entry.isIntersecting)) return
-            observer.disconnect()
-            observer = null
-            void read()
-          })
-          observer.observe(details.current)
-        } else void read()
-        return () => { active = false; observer?.disconnect() }
-      }, [sessionId, start, end, pricingKey])
-      if (pricingKey === null || start == null || end == null) return null
-      const en = resolveLocale(config) === 'en'
-      const names = en ? { input: 'Input', output: 'Output', cacheRead: 'Cache read', cacheWrite: 'Cache write', reasoning: 'Reasoning' } : { input: '输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入', reasoning: '推理' }
-      const money = n => {
-        const rate = Number(config.exchangeRate), value = n * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-        const decimals = config.decimals ?? 2
-        // Preserve the existing tiny-charge visibility without forcing ordinary
-        // amounts to eight decimals. The shared formatter already adds two places.
-        return formatMoneyUsd(n, value > 0 && value < 10 ** -(decimals + 2) ? { ...config, decimals: Math.max(8, decimals) } : config)
-      }
-      const unitPrice = n => formatMoneyUsd(n, { ...config, decimals: Math.max(8, config.decimals ?? 2) })
-      const kinds = en ? { model: 'Model call', compaction: 'Context compaction', search: 'Native search', fetch: 'Web fetch' } : { model: '模型调用', compaction: '上下文压缩', search: '原生搜索', fetch: '网页抓取' }
-      const rowView = (row, i) => el('div', { key: i, style: { marginBottom: 4, overflowWrap: 'anywhere' } },
-        prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (en ? 'Fetch requests' : '抓取请求') : (en ? 'Search requests' : '搜索请求'))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (en ? ' requests' : ' 次') : row.tokens.toLocaleString()) + ' × ' + (row.priced ? unitPrice(row.rate) : '?') + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + (row.priced ? money(row.cost) : '?'),
-        !row.priced ? (en ? ' (price unavailable)' : '（未配置价格）') : row.bucket === 'reasoning' && row.rate === 0 ? (en ? ' (no separate charge)' : '（不单独收费）') : '')
-      return el('details', { ref: details, className: 'cm-note', style: { fontSize: 12, marginTop: 6 } },
-        el('summary', { style: { cursor: 'pointer' }, title: en ? 'Calls in this session and turn. Find team and subagent totals in session billing details.' : '本轮费用按当前会话的调用估算。团队和子代理费用见会话账单明细。' }, en ? 'Turn cost' : '本轮费用', value?.found ? ' ≈ ' + money(displayCostOf(value, config)) + (value.rows.some(r => !r.priced) ? (en ? ' + unpriced usage' : ' + 未定价用量') : '') : value?.inherited ? (en ? ' · inherited history' : ' · 继承历史') : error ? ' ⚠' : ''),
-        error ? el('div', { role: 'alert' }, error) : !value ? (en ? 'Loading…' : '加载中…') : !value.found ? value.inherited ? (en ? 'Inherited usage is not billed again in this conversation.' : '继承的历史用量不在本会话重复计费。') : (en ? 'Complete usage records unavailable' : '没有完整用量记录') :
-          el(Fragment, null, el('p', null, en ? 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.' : '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。'),
-            el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (en ? ' (equivalent)' : '（等值）')),
-            value.rows.map(rowView),
-            el('details', null, el('summary', { style: { cursor: 'pointer' } }, (en ? 'Individual calls' : '逐次调用明细') + ' (' + value.calls.length + ')'),
-              value.calls.map((call, i) => el('details', { key: i, style: { margin: '6px 0' } },
-                el('summary', { title: call.provider + ':' + call.model, style: { cursor: 'pointer', overflowWrap: 'anywhere' } }, '#' + (i + 1) + ' ' + kinds[call.kind] + ' · ' + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleTimeString() + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? '≈ ' + money(call.cost) : (en ? 'price unavailable' : '未配置价格')) + (call.longContext ? (en ? ' · long context' : ' · 长上下文价格') : '')),
-                call.metering ? el('p', null, 'billion-context · ' + call.metering.upstream + (call.metering.attempt > 1 ? (en ? ' · Retry ' : ' · 重试 ') + call.metering.attempt : '') + (!call.metering.complete ? (en ? ' · partial usage' : ' · 用量回执不完整') : '')) : null,
-                call.rows.map(rowView))))))
-    }
 
     /**
      * 输入区下方的会话费用入口:沿用官方 StatsPills 的按钮样式,货币符号紧随金额标签、位于数值前。
@@ -3263,12 +3212,14 @@
       if (name === 'plan') return t('mimoWindowPlan')
       if (name === 'compensation') return t('mimoWindowCompensation')
       if (name === 'usage') return t('quotaUsedTotal')
+      if (['session', 'purchased_balance', 'included_balance'].includes(name)) return t(name)
       if (name === 'balance') return t('codingPlanWindowBalance')
       return String(name).replace(/_/g, ' ')
     }
 
     function codingPlanWindowText(provider, name, win, t) {
       if (typeof win?.text !== 'string') return '—'
+      if (provider === 'ollama-cloud') return codingPlanWindowLabel(name, t) + ' ' + win.text
       return provider === 'kimi' && name === 'balance' ? t('codingPlanWindowBalance') + ' ' + win.text : win.text
     }
 
@@ -3529,6 +3480,7 @@
       openrouter: 'OR',
       siliconflow: 'SF',
       commandcode: 'CC',
+      'ollama-cloud': 'OL',
       clinepass: 'CP',
       scnet: 'SCNet',
       volcengine: 'Ark',
@@ -3824,12 +3776,13 @@
       const [target, setTarget] = useState(null)
       useEffect(() => {
         if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
-        let mount
+        let mount, frame = null
         const selector = '.bt-leftcol .bt-leftcol-foot'
         const sync = () => {
+          frame = null
           const foot = document.querySelector(selector)
           if (foot && mount?.nextSibling === foot) return
-          if (mount) mount.remove()
+          mount?.remove()
           mount = null
           if (foot && !foot.previousElementSibling?.classList.contains('cm-bot-cost-mount')) {
             mount = document.createElement('div')
@@ -3838,14 +3791,25 @@
           }
           setTarget(mount)
         }
-        sync()
-        const observer = new MutationObserver(records => {
-          if (mount && !mount.isConnected || records.some(record =>
-            [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 &&
-              (node.matches('.bt-leftcol, .bt-leftcol-foot, .cm-bot-cost-mount') || node.querySelector('.bt-leftcol, .bt-leftcol-foot'))))) sync()
+        // A desktop resume can restore an entire history in one DOM mutation batch.
+        // Read the footer once in the next frame, without walking each restored subtree.
+        const observer = new MutationObserver(() => {
+          if (frame === null && (!mount || !mount.isConnected || !mount.nextSibling?.matches?.(selector)))
+            frame = window.requestAnimationFrame(sync)
         })
-        observer.observe(document.body, { childList: true, subtree: true })
-        return () => { observer.disconnect(); mount?.remove() }
+        const visibility = () => {
+          observer.disconnect()
+          if (frame !== null) window.cancelAnimationFrame(frame)
+          frame = null
+          if (!document.hidden) { sync(); observer.observe(document.body, { childList: true, subtree: true }) }
+        }
+        visibility()
+        document.addEventListener('visibilitychange', visibility)
+        return () => {
+          observer.disconnect(); document.removeEventListener('visibilitychange', visibility)
+          if (frame !== null) window.cancelAnimationFrame(frame)
+          mount?.remove()
+        }
       }, [])
       return target
     }

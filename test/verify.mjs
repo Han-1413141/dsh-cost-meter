@@ -9,6 +9,7 @@ import './ledger-lock-recovery.mjs'
 // This service fixture owns startup timers and must not overlap slow static imports.
 import './context-costs.mjs'
 import './clinepass-quota.mjs'
+import './ollama-cloud-quota.mjs'
 import './anthropic-quota-display.mjs'
 import './opendesign-cookie.mjs'
 import './statistics-timeout.mjs'
@@ -1132,6 +1133,7 @@ const officialHosts = {
   openrouter: ['openrouter.ai'],
   siliconflow: ['api.siliconflow.cn'],
   commandcode: ['api.commandcode.ai'],
+  'ollama-cloud': ['ollama.com'],
   clinepass: ['api.cline.bot'],
   scnet: [],
   volcengine: ['open.volcengineapi.com'],

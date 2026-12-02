@@ -135,6 +135,23 @@ try {
 
   const replacement = await environment()
   await replacement.manager.choose(true); await settle(); assertOn(replacement)
+  const activeBridges = bridgeEntries(replacement).map(entry => entry.component)
+  const beforeResume = replacement.manager.getSnapshot()
+  for (let i = 0; i < 20; i++) for (const fn of documentListeners.get('visibilitychange') ?? []) fn()
+  await settle()
+  assert.deepEqual(bridgeEntries(replacement).map(entry => entry.component), activeBridges)
+  assert.equal(replacement.manager.getSnapshot(), beforeResume, 'unchanged peer retained across repeated resume events')
+  let publications = 0, stopListener
+  const resubscribe = () => {
+    publications++; stopListener()
+    if (publications < 10) stopListener = replacement.manager.subscribe(resubscribe)
+  }
+  stopListener = replacement.manager.subscribe(resubscribe)
+  replacement.store.set(replacement.store.getSnapshot())
+  assert.equal(publications, 0, 'unchanged configuration does not publish recursively')
+  replacement.manager.preview()
+  assert.equal(publications, 1, 'a listener can replace its own subscription during notification')
+  stopListener()
   replacement.uninstallPeer(); await settle()
   assert.equal(replacement.manager.getSnapshot().available, false)
   assert.equal(bridgeEntries(replacement).length, 0, 'peer removal tears down all owned contributions')

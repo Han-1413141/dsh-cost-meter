@@ -55,6 +55,9 @@ try {
   assert.equal(state.customBalances[0].remaining, 120)
   const cached = localReads
   await service.getState(); assert.equal(localReads, cached, 'same origin keeps the cached balance')
+  await service.updateConfig({ customBalances: [{ ...config.customBalances[0], settingsHidden: true }] })
+  assert.equal((await service.getState()).customBalances[0].remaining, 120)
+  assert.equal(localReads, cached, 'hiding a custom balance preserves the source cache')
   webServer.port = await start(75); ports.add(webServer.port)
   state = await service.getState()
   assert.equal(state.customBalances[0].remaining, 75, 'a different listening port invalidates the old origin cache')

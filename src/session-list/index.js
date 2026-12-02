@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
     function createBatchReader(read, current) {
       const visible = new Map(), cache = new Map(), listeners = new Set()
       let revision = 0, generation = 0, timer, pending = false, disposed = false
-      const publish = () => { revision++; for (const listener of listeners) listener() }
+      const publish = () => { revision++; for (const listener of [...listeners]) listener() }
       const schedule = () => { if (!disposed && !timer) timer = setTimeout(flush, 30) }
       async function flush() {
         timer = null

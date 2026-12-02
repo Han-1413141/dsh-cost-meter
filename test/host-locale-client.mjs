@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { readClientSource } from './client-source-at-revision.mjs'
 import { join } from 'node:path'
 import vm from 'node:vm'
 import { createRequire } from 'node:module'
@@ -42,7 +43,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
   let forcedDraft, hookIndex = 0
   const browserData = { language: browser }
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [forcedDraft && hookIndex++ === 0 ? forcedDraft : typeof initial === 'function' ? initial() : initial, () => {}], useEffect() {}, useRef: value => ({ current: value }), Fragment: 'Fragment' }
-  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource(baseline ? 'lib/client.js' : 'lib/client.ui.js') : readClientSource(root, baseline ? baselineRef : null)
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, addEventListener: (name, fn) => windowListeners.set(name, fn), removeEventListener: (name, fn) => { if (windowListeners.get(name) === fn) windowListeners.delete(name) } }, navigator: browserData,
@@ -66,7 +67,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
     constructor(owner) { super(owner, 'slots') }
     inject(name, fn) { return this.ctx.effect(fn) }
     register(options, component) {
-      if (options.name === 'conversation.chat.turnTail' && options.select === undefined) throw Error('chain slot "conversation.chat.turnTail" requires options.select')
+      if (!baseline && options.name === 'conversation.chat.turnTail' && options.select === undefined) throw Error('chain slot "conversation.chat.turnTail" requires options.select')
       const key = options.name + ':' + options.id; const value = { options, component }; registrations.set(key, value); return () => { if (registrations.get(key) === value) registrations.delete(key) }
     }
   }
@@ -85,7 +86,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
   const turnSlot = registrations.get('conversation.chat.turnTail:cost-meter-turn')
   assert.ok(turnSlot, 'turn cost registers against the chain slot contract (#413)')
   const turnProps = { sessionId: 'fixture', turn: 1 }
-  assert.equal(turnSlot.options.select(turnProps), turnProps, 'turn selector preserves host props')
+  if (!baseline) assert.equal(turnSlot.options.select(turnProps), turnProps, 'turn selector preserves host props')
   const entry = () => registrations.get('settings.section:cost-meter')
   const label = () => entry()?.options.label
   const expected = language => language === 'en' ? 'Cost' : '费用'
@@ -102,7 +103,8 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
     assert.equal(label(), expected(explicit === 'auto' ? face() : explicit), 'live English language')
     ctx.locale.set('zh'); await wait()
     assert.equal(label(), expected(explicit === 'auto' ? face() : explicit), 'live Chinese language')
-    if (explicit === 'auto') { assert.ok(notifications > 0, 'locale change notifies component store subscribers'); assert.notEqual(store.getSnapshot(), before, 'locale change publishes a new store snapshot') }
+    if (malformed) assert.equal(store.getSnapshot(), before, 'unchanged fallback locale keeps the existing snapshot')
+    else if (explicit === 'auto') { assert.ok(notifications > 0, 'locale change notifies component store subscribers'); assert.notEqual(store.getSnapshot(), before, 'locale change publishes a new store snapshot') }
     await localeFiber.dispose(); await wait()
     assert.equal(label(), expected(explicit === 'auto' ? fallback() : explicit), 'locale provider removal immediately adopts fallback')
     active = initial
@@ -149,7 +151,7 @@ async function mixedClients(artifact) {
   let factory
   const timers = new Set(), contexts = []
   const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) }
-  const source = artifact ? readSource('lib/client.ui.js') : readdirSync(join(root, 'src/client')).filter(name => name.endsWith('.js')).sort().map(name => readSource('src/client/' + name)).join('')
+  const source = artifact ? readSource(baseline ? 'lib/client.js' : 'lib/client.ui.js') : readClientSource(root, baseline ? baselineRef : null)
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } } }, navigator: { language: 'en-US' },
