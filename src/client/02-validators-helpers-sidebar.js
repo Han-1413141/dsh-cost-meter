@@ -3219,6 +3219,7 @@
 
     function codingPlanWindowText(provider, name, win, t) {
       if (typeof win?.text !== 'string') return '—'
+      if (provider === 'ollama-cloud') return codingPlanWindowLabel(name, t) + ' ' + win.text
       return provider === 'kimi' && name === 'balance' ? t('codingPlanWindowBalance') + ' ' + win.text : win.text
     }
 

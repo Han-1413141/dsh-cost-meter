@@ -109,6 +109,10 @@ try {
   await meter.updateConfig({ codingPlans: { factory: { enabled: true, display: 'both', orgId: 'org_123', factoryPool: 'both' } } })
   const refreshed = await meter.refreshCodingPlan('factory')
   assert.equal(refreshed.ok, true, refreshed.message)
+  const beforeHide = fetches.length
+  await meter.updateConfig({ codingPlans: { factory: { settingsHidden: true } } })
+  assert.equal((await meter.getState()).codingPlans.factory.status, 'ok')
+  assert.equal(fetches.length, beforeHide, 'hiding a quota preserves the source cache')
   const live = refreshed.state
   assert.equal(Object.keys(live.codingPlans.factory.windows).length, 6)
   assert.equal(live.config.codingPlans.factory.orgId, 'org_123')
