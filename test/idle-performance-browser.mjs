@@ -1,7 +1,7 @@
 // #284: real React with a fresh, semantically unchanged projection per render.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readClientSource } from './client-source-at-revision.mjs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { resolve, join } from 'node:path'
@@ -14,7 +14,7 @@ const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/M
 const sources = new Map()
 const state = { config: sanitizeConfig({locale:'zh', peakEnabled:false}), total: { ...zeroDay(), calls: 1 }, meta:{now:1} }
 for (const mode of ['baseline','fixed']) {
- const client = readdirSync('src/client').filter(n=>n.endsWith('.js')).sort().map(name=>mode==='baseline'?execFileSync('git',['show','v1.8.29:src/client/'+name],{encoding:'utf8'}):readFileSync('src/client/'+name,'utf8')).join('').replace('exports.apply = apply','exports.preview={useSessionUsage,SessionStatisticsButton};exports.apply = apply')
+ const client = readClientSource(process.cwd(), mode === 'baseline' ? 'v1.8.29' : null).replace('exports.apply = apply','exports.preview={useSessionUsage,SessionStatisticsButton};exports.apply = apply')
  const code = `import React from ${literal(req.resolve('react'))};import {createRoot} from ${literal(req.resolve('react-dom/client'))};
  window.__ModuleLoader__={load:mod=>window.ui=mod.factory(name=>name==='react'?React:{})};${client}
  const {useSessionUsage,SessionStatisticsButton}=window.ui.preview,h=React.createElement;

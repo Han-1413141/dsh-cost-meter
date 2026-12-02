@@ -1,8 +1,7 @@
 // Browser regression for #192 and #576. Start with:
 // node test/sidebar-footer-layout.mjs <directory containing react and react-dom> [--baseline v1.7.42]
 // Open the printed URL and click Run regression. No real host/account is contacted.
-import { readFileSync, readdirSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { readClientSource } from './client-source-at-revision.mjs'
 import { createServer } from 'node:http'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
@@ -13,10 +12,7 @@ const reactDir = process.argv[2]
 if (!reactDir) throw new Error('Pass a node_modules directory containing react and react-dom')
 const baselineIndex = process.argv.indexOf('--baseline')
 const baseline = baselineIndex < 0 ? null : process.argv[baselineIndex + 1] ?? 'v1.7.42'
-const fragments = readdirSync(resolve(root, 'src/client')).filter(n => n.endsWith('.js')).sort()
-const source = fragments.map(n => baseline
-  ? execFileSync('git', ['show', `${baseline}:src/client/${n}`], { cwd: root, encoding: 'utf8' })
-  : readFileSync(resolve(root, 'src/client', n), 'utf8')).join('')
+const source = readClientSource(root, baseline)
   .replace('exports.apply = apply', 'exports.preview = { SidebarFooter }; exports.apply = apply')
 const config = sanitizeConfig({ locale: 'zh', hideOfficialBalance: true, goQuota: { enabled: false },
   peakEnabled: true, peakNotice: true, sidebarModels: { enabled: true } })
