@@ -91,6 +91,7 @@
 | Z.ai / 智谱 GLM Coding Plan | `api.z.ai` 与 `open.bigmodel.cn` 双端点 | 各窗口用量% | 端点存活(401);兼容 plans 数组与扁平窗口两种响应 |
 | MiniMax Token Plan | `www.minimax.cn` 优先，可配置 HTTPS 域名 | Token 余量% | 端点存活(1004 需 Authorization);旧计数制端点兼容回退 |
 | Kimi / Moonshot | `api.moonshot.cn/v1/users/me/balance` | 人民币余额文本 | 端点存活(401);Kimi Code 订阅窗口存活(401),`api.kimi.com/coding/v1/usages` 经 `KIMI_CODING_API_KEY` 与 UA `KimiCLI/1.6` 可查本周/5h 配额(issue #53) |
+| Ollama Cloud | `ollama.com/api/balance` | 月度套餐及购买余额，旧套餐会话与周额度 | 官方响应示例回归，凭据为 `OLLAMA_API_KEY`。[接口说明](https://docs.ollama.com/api/balance) |
 | OpenRouter | `openrouter.ai/api/v1/credits` | 预付 credits 已用% | 端点存活(401) |
 | SiliconFlow 硅基流动 | `api.siliconflow.cn/v1/user/info` | 账户余额文本 | 端点存活(30014) |
 | CommandCode | `api.commandcode.ai/alpha/billing/credits` | 5 小时/周窗口用量% + 月度 Credits 余额文本 | 端点存活(401;issue #30);凭据 `COMMANDCODE_API_KEY`(`user_*`) |

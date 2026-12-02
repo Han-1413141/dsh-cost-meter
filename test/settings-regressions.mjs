@@ -95,6 +95,9 @@ const roundTrip = config => ui.parseConfig(sanitizeConfig(config), 'config')
   render(); await Promise.resolve()
   let tree = render()
   assert.ok(textOf(tree.children[0]).includes('$12.35'), '#374 turn summary respects two decimal places')
+  const toggle = { open: true }
+  nodes(tree).find(node => node.type === 'details').props.onToggle({ target: toggle, currentTarget: toggle })
+  tree = render()
   assert.ok(textOf(tree).includes('× $0.12345678'), 'unit prices retain calculation precision')
   assert.ok(!textOf(tree).includes('$12.345678'), 'amounts in rows and individual calls also follow the setting')
   config = { ...config, decimals: 4 }

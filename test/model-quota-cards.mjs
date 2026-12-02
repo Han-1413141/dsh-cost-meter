@@ -254,6 +254,31 @@ const cards = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
 const keys = () => cards().map(n => n.props.key)
 assert.deepEqual(keys(), ['gw-gw-0', 'gw-gw-1', 'go', ...e.ui.CODING_PLAN_ROWS.map(r => 'plan-' + r.id), 'cb-0', 'cb-1'])
 assert.equal(writes, 0, '显示和排序不写配置')
+const hiddenKeys = ['gw-gw-0', 'go', 'plan-ollama-cloud', 'cb-1']
+const visibleConfig = draft
+for (const key of hiddenKeys) {
+  cards().find(node => node.props.key === key).props.onHide()
+  quota.render(quotaProps())
+}
+assert.equal(keys().some(key => hiddenKeys.includes(key)), false)
+const savedHidden = applyConfigPatch(visibleConfig, draft)
+assert.deepEqual(savedHidden.errors ?? [], [])
+draft = plain(e.ui.parseConfig(savedHidden.config, 'config'))
+quota.render(quotaProps())
+const hiddenGroup = () => nodes(quota.tree).find(n => n.type === 'details' && n.props.className === 'cm-quota-hidden')
+assert.ok(hiddenGroup() && !hiddenGroup().props.open, 'hidden quotas start collapsed after reopening settings')
+assert.equal(nodes(hiddenGroup()).filter(n => n.type === 'button').length, 4)
+for (const key of hiddenKeys) {
+  nodes(hiddenGroup()).find(n => n.type === 'button').props.onClick()
+  quota.render(quotaProps())
+  assert.ok(keys().includes(key), 'restored quota ' + key)
+}
+assert.equal(hiddenGroup(), undefined)
+const restored = applyConfigPatch(savedHidden.config, draft).config
+for (const [row, before] of [[restored.goQuota, visibleConfig.goQuota], [restored.codingPlans['ollama-cloud'], visibleConfig.codingPlans['ollama-cloud']],
+  [restored.gatewayQuotas.sources[0], visibleConfig.gatewayQuotas.sources[0]], [restored.customBalances[1], visibleConfig.customBalances[1]]]) {
+  assert.ok(!row.settingsHidden); assert.equal(row.enabled, before.enabled); assert.equal(row.display, before.display)
+}
 const gateway = e.mount(e.ui.PlanQuotaCard, cards()[1].props)
 gateway.tree.props.onToggleOpen(); await e.flush()
 assert.equal(gateway.tree.props.open, true)

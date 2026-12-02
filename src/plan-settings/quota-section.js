@@ -106,19 +106,31 @@
           },
         })
       }
-      // 四类归一成同一种卡片形状,排序只认 enabled:已启用组在前,两组各自保持默认顺序。
+      const locale = resolveLocale(config)
       const items = [
-        ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + (source.id ?? index), index, enabled: source.enabled === true })),
-        { kind: 'go', key: 'go', enabled: base.goQuota?.enabled !== false },
-        ...CODING_PLAN_ROWS.map(row => ({ kind: 'plan', key: 'plan-' + row.id, planId: row.id, labelKey: row.labelKey, enabled: plans[row.id]?.enabled === true })),
-        ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, enabled: entry.enabled === true })),
-      ]
+        ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
+          name: source.label || source.id || t('gatewayQuotaTitle') })),
+        { kind: 'go', key: 'go', config: base.goQuota, name: t('goQuotaTitle') },
+        ...CODING_PLAN_ROWS.map(({ id, labelKey }) => ({ kind: 'plan', key: 'plan-' + id, planId: id, labelKey,
+          config: plans[id], name: t(labelKey) })),
+        ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, config: entry,
+          name: '#' + (index + 1) + ' · ' + (resolveCustomBalanceLabel(entry, locale) || t('customBalanceTitle')) })),
+      ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true }))
+      const setHidden = (item, settingsHidden) => {
+        if (!draft) return
+        const next = { ...item.config, settingsHidden }
+        if (item.kind === 'go') setDraft({ ...draft, goQuota: next })
+        else if (item.kind === 'plan') setDraft({ ...draft, codingPlans: { ...plans, [item.planId]: next } })
+        else if (item.kind === 'gateway') setSources(sources.map((source, i) => i === item.index ? next : source))
+        else setEntry(item.index, { settingsHidden })
+      }
+      const hidden = items.filter(item => item.config?.settingsHidden)
       const cardOf = item => {
-        if (item.kind === 'plan') return el(QuotaSettingsCard, { key: item.key, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan, state, api, t, draft, setDraft })
-        if (item.kind === 'go') return el(GoQuotaCard, { key: item.key, connection: el(GoConnection, { state }), state, api, t, draft, setDraft, accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
-        if (item.kind === 'gateway') return el(QuotaSettingsCard, { key: item.key, mode: 'gateway', index: item.index, state, api, t, draft, setDraft, onRemove: () => removeGateway(item.index) })
-        return el(CustomBalanceEntryPanel, {
-          key: item.key, state, api, t, entry: entries[item.index], index: item.index, canRemove: true,
+        const shared = { key: item.key, state, api, t, draft, setDraft, onHide: draft ? () => setHidden(item, true) : undefined }
+        if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
+        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state }), accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
+        if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })
+        return el(CustomBalanceEntryPanel, { ...shared, entry: entries[item.index], index: item.index, canRemove: true,
           sidebarHidden: base.hideCustomBalance, onPatch: (patch, showSidebar) => setEntry(item.index, patch, showSidebar),
           onRemove: () => removeEntry(item.index),
         })
@@ -131,7 +143,7 @@
             onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
           t('translateGatewayQuotaLabels')),
         el(QuotaSettingsCard, { mode: 'recovery', api, sources, entries, removed, restore, locale: resolveLocale(config) }),
-        el('div', { className: 'cm-quota-list' }, sortQuotaCards(items).map(cardOf)),
+        el('div', { className: 'cm-quota-list' }, sortQuotaCards(items.filter(item => !item.config?.settingsHidden)).map(cardOf)),
         el('div', { className: 'cm-buttons' },
           el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
@@ -147,5 +159,10 @@
           el('button', { className: 'cm-btn small', onClick: () => addEntry('openai-credits'), disabled: entries.length >= 8 || entries.some(entry => entry.adapter === 'openai-credits') }, t('openAiCreditAdd')),
           el(QuotaSettingsCard, { mode: 'add-fireworks', disabled: entries.length >= 8, onAdd: entry => setEntries([...entries, entry]) }),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('workbuddy2api'), disabled: entries.length >= 8 }, t('workBuddyBalanceAdd')),
-          el('p', { className: 'cm-note' }, t('workBuddyBalanceNote'))))
+          el('p', { className: 'cm-note' }, t('workBuddyBalanceNote'))),
+        hidden.length > 0 && el('details', { className: 'cm-quota-hidden' },
+          el('summary', null, t('quotaHiddenGroup') + ' (' + hidden.length + ')'),
+          hidden.map(item => el('div', { key: item.key, className: 'cm-budget-head' }, el('span', null, item.name),
+            el('button', { type: 'button', className: 'cm-btn small', disabled: !draft,
+              'aria-label': t('quotaShow') + ' · ' + item.name, onClick: () => setHidden(item, false) }, t('quotaShow'))))))
     }

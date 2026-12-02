@@ -510,7 +510,11 @@ window.__ModuleLoader__.load({
       let reconciling = false, reconcileAgain = false
       let state = { peer: { version: '', compatible: false, reason: 'unavailable' }, available: false, enabled: false, saving: false, error: '', prompt: false, manual: false }
       const supported = ['entries', 'entriesOfSlot', 'register', 'subscribe'].every(key => typeof slots?.[key] === 'function')
-      const emit = patch => { state = { ...state, ...patch }; for (const fn of listeners) fn() }
+      const emit = patch => {
+        if (Object.keys(patch).every(key => Object.is(state[key], patch[key]))) return
+        state = { ...state, ...patch }
+        for (const fn of [...listeners]) fn()
+      }
       const reconcile = () => {
         if (!active) return
         // Real SlotRegistry emits slots/changed inside register/dispose. A
@@ -534,18 +538,27 @@ window.__ModuleLoader__.load({
           } while (active && reconcileAgain)
         } finally { reconciling = false }
       }
+      let checking = false
       const check = async (force = false) => {
         if (!active || !supported) return
         const next = contextTargets.flatMap(([name, key, id]) => slots.entries(name).filter(entry => entry.locale === 'dsh-context' && entry.options[key] === id && entry.registrant !== 'dsh-cost-meter-context-bridge' && !entry.children && !entry.store && typeof entry.component === 'function'))
-        if (!force && checked && next.length === originals.length && next.every((entry, i) => entry === originals[i])) return
+        const unchanged = checked && next.length === originals.length && next.every((entry, i) => entry === originals[i])
+        if (unchanged && (!force || checking)) return
+        checking = true
         originals = next; checked = true
         const id = ++checkId
         // Stop an existing bridge until a changed peer has been checked again.
-        emit({ peer: { version: '', compatible: false, reason: next.length ? 'unavailable' : 'missing' } }); reconcile()
+        if (!unchanged) {
+          emit({ peer: { version: '', compatible: false, reason: next.length ? 'unavailable' : 'missing' } }); reconcile()
+        }
         try {
           const peer = await api.getContextIntegration()
-          if (active && id === checkId) { emit({ peer }); reconcile() }
+          if (active && id === checkId) {
+            if (['version', 'compatible', 'reason'].some(key => state.peer[key] !== peer[key])) emit({ peer })
+            reconcile()
+          }
         } catch { if (active && id === checkId) reconcile() }
+        finally { if (id === checkId) checking = false }
       }
       function opened() { shown = true; rememberIntro() }
       async function choose(enabled, dismissOnly = false) {

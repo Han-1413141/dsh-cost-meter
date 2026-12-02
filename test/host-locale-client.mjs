@@ -102,7 +102,8 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
     assert.equal(label(), expected(explicit === 'auto' ? face() : explicit), 'live English language')
     ctx.locale.set('zh'); await wait()
     assert.equal(label(), expected(explicit === 'auto' ? face() : explicit), 'live Chinese language')
-    if (explicit === 'auto') { assert.ok(notifications > 0, 'locale change notifies component store subscribers'); assert.notEqual(store.getSnapshot(), before, 'locale change publishes a new store snapshot') }
+    if (malformed) assert.equal(store.getSnapshot(), before, 'unchanged fallback locale keeps the existing snapshot')
+    else if (explicit === 'auto') { assert.ok(notifications > 0, 'locale change notifies component store subscribers'); assert.notEqual(store.getSnapshot(), before, 'locale change publishes a new store snapshot') }
     await localeFiber.dispose(); await wait()
     assert.equal(label(), expected(explicit === 'auto' ? fallback() : explicit), 'locale provider removal immediately adopts fallback')
     active = initial

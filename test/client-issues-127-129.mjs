@@ -121,6 +121,8 @@ for (const locale of ['en', 'zh']) {
   const card = e.mount(e.ui.TurnCost, { sessionId: 'fork', turn: { start: { seq: 1 }, end: { seq: 4 } },
     useCost: pick => pick({ state: { config: { ...config, locale } } }), api: { getTurnCost: async () => inheritedTurn } })
   await e.flush()
+  const details = nodes(card.tree).find(node => node.type === 'details')
+  const toggle = { open: true }; details.props.onToggle({ target: toggle, currentTarget: toggle }); await e.flush()
   assert.match(textOf(card.tree), locale === 'en' ? /Inherited usage is not billed again/ : /继承的历史用量不在本会话重复计费/)
   assert.doesNotMatch(textOf(card.tree), /≈/, 'inherited history is not shown as a newly charged turn')
   card.dispose()
@@ -180,6 +182,9 @@ for (const locale of ['en', 'zh']) {
     { kind: 'compaction', provider: 'test', model: 'plan', atMs: 1800000000002, cost: 0.0001, plan: true, priced: true, rows: [] },
   ] }); await e.flush()
   assert.match(textOf(card.tree), /Turn cost\s+≈ \$0\.0001/)
+  assert.doesNotMatch(textOf(card.tree), /Individual calls/, 'closed turn summaries skip per-call rows')
+  const toggle = { open: true }
+  nodes(card.tree).find(node => node.type === 'details').props.onToggle({ target: toggle, currentTarget: toggle }); await e.flush()
   assert.match(textOf(card.tree), /100 × \$1 \/ 1,000,000 ≈ \$0\.0001/)
   assert.match(textOf(card.tree), /Plan ≈ \$0\.0001/)
   assert.match(textOf(card.tree), /Individual calls \(3\)/)

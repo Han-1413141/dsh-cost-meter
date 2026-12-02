@@ -11,9 +11,10 @@ const config = sanitizeConfig({ locale: 'en', codingPlans: { opendesign: { enabl
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: `
 import React from ${JSON.stringify(req.resolve('react'))}
+import { createPortal } from ${JSON.stringify(req.resolve('react-dom'))}
 import { createRoot } from ${JSON.stringify(req.resolve('react-dom/client'))}
 const entries = new Map()
-const hooks = { get: name => name === 'react' ? React : {} }
+const hooks = { get: name => name === 'react' ? React : name === 'react-dom' ? { createPortal } : {} }
 let uiFactory
 hooks.get.async = async name => {
   if (name !== './client.ui.js') throw Error('unexpected chunk ' + name)
@@ -71,15 +72,21 @@ function useCost(pick) {
   return pick(React.useSyncExternalStore(cost.subscribe, cost.getSnapshot))
 }
 const root = createRoot(document.getElementById('history'))
+window.placement = (placement, hide = false) => {
+  const store = props().hooks.cost, snap = store.getSnapshot()
+  store.set({ ...snap, state: { ...snap.state, config: { ...snap.state.config, turnCostPlacement: placement, hideTurnCost: hide } } })
+  window.show(phase)
+}
 window.show = next => {
   phase = next
   for (const listener of sessionListeners) listener()
   const component = entries.get('cost-meter-turn')?.component
+  const action = entries.get('cost-meter-turn-action')?.component
   root.render(React.createElement(React.Fragment, null, Array.from({ length: 120 }, (_, i) =>
-    React.createElement('article', { key: i, style: { height: 200 } }, component && React.createElement(component, {
+    React.createElement('article', { key: i, 'data-turn-tail': i, style: { height: 200 } }, component && React.createElement(component, {
       ...props(), sessionId: 'history', useCost, useSession: pick => pick({ openState: phase }),
       turn: { start: { seq: i * 2 }, end: { seq: i * 2 + 1 } },
-    })))))
+    }), i > 0 && React.createElement('nav', null, action && React.createElement(action, { messageId: 'reply-' + i }))))))
 }
 show('cold')
 ` }, bundle: true, write: false, platform: 'browser', format: 'esm',
@@ -121,6 +128,27 @@ try {
   const after = await page.evaluate(() => window.reads)
   assert.equal(new Set(after).size, after.length, 'each visible turn is read only once')
   assert.ok(after.length <= 6)
+  await page.evaluate(() => window.placement('actions'))
+  const footer = page.locator('article').last(), compact = footer.locator('nav button')
+  await compact.waitFor()
+  await compact.scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => document.querySelector('article:last-child nav button')?.textContent.includes('≈'))
+  assert.equal(await footer.locator('summary').count(), 0, 'one cost entry in the native action bar')
+  assert.equal(await page.locator('article').first().locator('summary').count(), 1, 'turn without native actions falls back inline')
+  assert.equal(await footer.locator('svg').count(), 1)
+  const cdp = await page.context().newCDPSession(page)
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await cdp.send('Page.setWebLifecycleState', { state: 'frozen' })
+    await cdp.send('Page.setWebLifecycleState', { state: 'active' })
+  }
+  await page.evaluate(() => new Promise(done => setTimeout(done, 20)))
+  await compact.click()
+  assert.equal(await compact.getAttribute('aria-expanded'), 'true')
+  assert.match(await footer.innerText(), /Individual calls/)
+  await compact.press('Enter')
+  assert.equal(await compact.getAttribute('aria-expanded'), 'false')
+  await page.evaluate(() => window.placement('actions', true))
+  assert.equal(await page.locator('article summary, article nav button').count(), 0)
   console.log('[ok] History restoration precedes quota and fee reads. OpenDesign recovers while another provider is pending. Only visible turns load.')
 } finally {
   await browser.close()

@@ -163,7 +163,7 @@
           ? el('div', { className: 'cm-bal-line err' }, custom.message || t('unknownError'))
           : el('div', { className: 'cm-bal-line' }, custom?.message || t('balanceNotQueried'))
       const configFields = el(Fragment, null,
-          el('p', { className: 'cm-note' }, t(openAi ? 'openAiCreditNote' : tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
+          el('p', { className: 'cm-note' }, openAi ? (en ? 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.' : '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。') : t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
           fireworks && el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
             ? 'Fireworks documents usage costs. For remaining credit, enter your trusted HTTPS balance endpoint, its hostname and the JSON field containing the balance. You can also check your account in the billing console.'
             : 'Fireworks 公开接口提供账单用量。查询剩余余额请填写可信的 HTTPS 余额接口、对应主机名和余额字段，也可前往账单控制台查看。',
@@ -247,7 +247,7 @@
               placeholderVars.length > 0
                 ? el(Fragment, null,
                   tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
-                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, t('customBalanceCredentialsHint')),
+                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, en ? 'Fill each row by its purpose; keys go to the DSH credential store only — never echoed back or saved in the ledger:' : '每行按用途填写;密钥只写入 DSH 凭据库,不回显,也不存进账本:'),
                   placeholderVars.map(varName => {
                     const labelKey = tokenrhythm ? varLabelKeys[varName] : varKindKey(varName)
                     return el('div', { key: 'cb-var-' + varName, className: 'cm-cred-row' },
@@ -273,7 +273,7 @@
                 placeholder: 'api.example.com, relay.example.org',
                 onChange: event => applyAllowedHostsText(event.target.value),
               }),
-              el('span', { className: 'cm-hint' }, t('customBalanceAllowedHostsHint'))),
+              el('span', { className: 'cm-hint' }, en ? 'When headers carry credentials only listed hosts are allowed; leave empty to allow with a warning. Protects keys when importing someone else\'s config.' : '请求头带密钥时仅放行列表内主机,留空则放行并警告,防导入他人配置外带密钥。')),
             // 声明式自动重登(v1.9.100):凭据失效(401/403)时按此描述登录一次、换到新会话后
             // 重放余额请求,并写回 applyVar 指向的凭据。地址必须与余额接口同主机且为 HTTPS,
             // 请求体里的 {{VAR}} 是账号密码占位符(值走凭据库,永不回显)。
@@ -281,7 +281,7 @@
               el('label', { className: 'cm-check' },
                 el('input', { type: 'checkbox', checked: relogin !== null, onChange: event => toggleRelogin(event.target.checked) }),
                 en ? 'Sign in again automatically when the credential expires' : '凭据失效时自动重登'),
-              el('span', { className: 'cm-hint' }, t('customBalanceReloginHint')),
+              el('span', { className: 'cm-hint' }, en ? 'When the balance request returns 401/403, sign in once with the saved account and password, then replay the balance request with the new session. The sign-in URL must use the same host as the balance URL over HTTPS; at most one attempt every 30 seconds.' : '余额接口返回 401/403 时,用已保存的账号密码登录一次,再用新会话重放余额请求。登录地址必须与余额接口同主机且为 HTTPS;30 秒内最多尝试一次。'),
               // 模板模式:登录地址与会话来源由代码提供,这里只给一个按钮。
               // 账号密码输入行在下方「凭据」区(占位符来自模板,不是账本)。
               relogin !== null && templateMode && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
@@ -328,7 +328,7 @@
               t('customBalanceHttp')),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
-        display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
+        onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },
           el('p', { className: 'cm-note' }, en ? 'Use the values from this account’s billing page. The displayed time is when you recorded them.' : '按该账号账单或控制台填写，显示时间取自此次记录。'),

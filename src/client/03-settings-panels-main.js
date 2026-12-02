@@ -845,6 +845,8 @@
           enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
             el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
               'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
+          props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
+            'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
           onRemove ? confirmRemove ? el(Fragment, null,
             el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
             el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
@@ -956,7 +958,7 @@
               : el('div', { className: 'cm-bal-line' }, t('goQuotaNotQueried'))
       return el(QuotaCard, {
         display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
-        name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
+        onHide: props.onHide, name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
         configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
         onToggle: value => setGoQuota('enabled', value),
         onRefresh: doRefresh,
@@ -975,6 +977,7 @@
       { id: 'openrouter', labelKey: 'codingPlanOpenrouter' },
       { id: 'siliconflow', labelKey: 'codingPlanSiliconflow' },
       { id: 'commandcode', labelKey: 'codingPlanCommandcode' },
+      { id: 'ollama-cloud', labelKey: 'Ollama Cloud' },
       { id: 'clinepass', labelKey: 'codingPlanClinepass' },
       { id: 'scnet', labelKey: 'codingPlanScnet' },
       { id: 'volcengine', labelKey: 'codingPlanVolcengine' },
@@ -1668,7 +1671,12 @@
         if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
       }, 1000)
       ctx.effect(() => () => { active = false; clearInterval(pollTimer) }, 'cost-meter: poll timer')
-      const refreshLocale = () => { if (active && ctx.fiber?.uid !== null) store.set(store.getSnapshot()) }
+      const refreshLocale = () => {
+        if (!active || ctx.fiber?.uid === null) return
+        const snapshot = store.getSnapshot()
+        const locale = readLocale() || supportedLocale(snapshot.state?.meta?.locale) || detectBrowserLocale()
+        if (locale !== snapshot.locale) store.set(snapshot)
+      }
       const bindLocale = child => child.effect(() => {
         refreshLocale()
         const stop = child.get('locale')?.subscribe?.(refreshLocale)
@@ -1863,7 +1871,7 @@
 
       // Keep saved dock/header/off choices while sharing the clickable cost entry.
       const sessionActive = slotActive()
-      const turnActive = slotActive()
+      const turnActive = slotActive(), turnActions = slotActive()
       const registerSession = position => {
         const name = position === 'header' ? 'conversation.session.header.actions' : 'conversation.composer.dock'
         registerSlot(sessionActive, name, { name, id: 'cost-meter', order: position === 'header' ? -5 : 5,
@@ -1931,7 +1939,7 @@
       const commandCodeCard = slotActive()
       let lastCommandCodeNs
       let lastPosition = null
-      let lastTurn = false
+      let lastTurn = false, lastTurnActions = false
       let lastFooter = null
       let lastCorner = null
       let lastSectionLocale = null
@@ -1960,42 +1968,49 @@
         const usagePosition = state?.config?.usage?.position ?? 'cost'
         const settingsNs = state?.commandCodeSettingsNs || 'cost-meter'
         if (settingsNs !== lastCommandCodeNs) {
-          registerSlot(commandCodeCard, providerCard, { name: providerCard, key: settingsNs, inject: injected }, CommandCodeModelCard)
           lastCommandCodeNs = settingsNs
+          registerSlot(commandCodeCard, providerCard, { name: providerCard, key: settingsNs, inject: injected }, CommandCodeModelCard)
         }
         if (position !== lastPosition) {
-          registerSession(position)
           lastPosition = position
+          registerSession(position)
+        }
+        const showActions = showTurn && state.config.turnCostPlacement === 'actions'
+        if (showActions !== lastTurnActions) {
+          lastTurnActions = showActions
+          const name = 'conversation.chat.assistant-actions'
+          registerSlot(turnActions, name, { name, id: 'cost-meter-turn-action', order: 10 }, TurnCostActionAnchor, showActions)
         }
         if (showTurn !== lastTurn) {
-          registerSlot(turnActive, 'conversation.chat.turnTail', { name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost, showTurn)
           lastTurn = showTurn
+          registerSlot(turnActive, 'conversation.chat.turnTail', { name: 'conversation.chat.turnTail', id: 'cost-meter-turn', order: 10, select: e => e, inject: injected }, TurnCost, showTurn)
         }
         if (footer !== lastFooter) {
-          registerFooter(footer)
           lastFooter = footer
+          registerFooter(footer)
         }
         if (cornerEnabled !== lastCorner) {
-          registerCorner(cornerEnabled)
           lastCorner = cornerEnabled
+          registerCorner(cornerEnabled)
         }
         // 峰谷计价启用即常驻挂载(提醒开关关闭时也保留组件,供设置页预览弹窗)。
         const peakAlertOn = state?.config?.peakEnabled === true
         if (peakAlertOn !== lastPeakAlert) {
-          registerPeakAlert(peakAlertOn)
           lastPeakAlert = peakAlertOn
+          registerPeakAlert(peakAlertOn)
         }
-        if (sectionLocale !== lastSectionLocale) {
-          registerSection(sectionLocale)
+        const localeChanged = sectionLocale !== lastSectionLocale
+        if (localeChanged) {
           lastSectionLocale = sectionLocale
+          registerSection(sectionLocale)
         }
         if (usagePosition !== lastUsagePosition) {
+          lastUsagePosition = usagePosition
           if (USAGE_POSITION_SWITCHABLE) {
             registerGeneralUsage(usagePosition === 'general')
             registerUsageSection(usagePosition === 'section', sectionLocale)
           }
-          lastUsagePosition = usagePosition
-        } else if (USAGE_POSITION_SWITCHABLE && usagePosition === 'section' && sectionLocale !== lastSectionLocale) {
+        } else if (USAGE_POSITION_SWITCHABLE && usagePosition === 'section' && localeChanged) {
           registerUsageSection(true, sectionLocale)
         }
       }
