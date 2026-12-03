@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- 修复紧凑样式的额度卡展开详情被挤进两列网格的第一列、日期与「重置」被逐字折断的问题；补上对 `<details>` 内容包装层 `::details-content` 的跨列声明。感谢 @gongfpp 提供实测宽度与复现数据。[#633](https://github.com/Han-1413141/dsh-cost-meter/issues/633)
+
 ## [1.9.102] - 2026-12-03
 
 - 修复 DeepSeek 渠道价表中已填写峰价、谷价，但未单独指定计价模式时，峰段调用仍按基础价入账的问题。选择「沿用上级」即可使用全局时段，已入账金额保留。感谢 @SougetsuEli 提供账本对照、配置和复现时间。[#628](https://github.com/Han-1413141/dsh-cost-meter/issues/628)
