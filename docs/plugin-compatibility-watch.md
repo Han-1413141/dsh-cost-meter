@@ -148,3 +148,7 @@ SHA-512 校验、静态契约检查和实际发布包回归通过：原生及代
 ### 2026-11-29：billion-context 0.1.217、0.1.218 与 Codex Subscription 3.2.36
 
 `billion-context` 0.1.217、0.1.218 的 npm 发布包均通过原生与代理计费回归，覆盖摘要、重试、缓存、父子会话、重启后的账本恢复和原版 CLI 自动接入。用 DSH 0.2.0-rc.2 和 0.2.2-alpha.3 的传输组件验证了 `dsh-codex-subscription` 3.2.36 的单周和双窗口额度、强制刷新、账号切换与授权失效处理。测试使用本地数据。兼容基线更新至 0.1.218 和 3.2.36。[#614](https://github.com/Han-1413141/dsh-cost-meter/issues/614) · [#615](https://github.com/Han-1413141/dsh-cost-meter/issues/615)
+
+### 2026-12-03：Codex Subscription 3.2.38
+
+与 3.2.36 相比，监控到的变化来自宿主依赖声明，四个受监控函数的指纹相同。使用经 SHA-512 核对的 3.2.38 npm 包和 DSH 0.2.2-alpha.3 传输组件验证了额度读取、缓存、强制刷新、账号切换、共享请求取消及授权失效处理，全部请求使用本地测试数据。[监控报告 #629](https://github.com/Han-1413141/dsh-cost-meter/issues/629)

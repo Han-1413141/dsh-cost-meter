@@ -1,5 +1,10 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.102（2026-12-03）—— DeepSeek 渠道峰谷计价与 Codex 订阅兼容性
+
+- 修复 DeepSeek 渠道价表中已填写峰价、谷价，但未单独指定计价模式时，峰段调用仍按基础价入账的问题。选择「沿用上级」即可使用全局时段，已入账金额保留。感谢 @SougetsuEli 提供账本对照、配置和复现时间。[#628](https://github.com/Han-1413141/dsh-cost-meter/issues/628)
+- 验证 dsh-codex-subscription 3.2.38 的实际 npm 发布包，更新额度查询兼容基线。单周和双窗口额度、强制刷新、账号切换及授权失效恢复均通过回归。[#629](https://github.com/Han-1413141/dsh-cost-meter/issues/629)
+
 ## v1.9.101（2026-12-02）—— Ollama Cloud 额度、渠道隐藏与桌面恢复
 
 - 新增 Ollama Cloud 额度查询。新版套餐显示月度已用比例、套餐余额和购买余额，旧套餐显示会话与周额度及其重置时间。[官方余额接口](https://docs.ollama.com/api/balance)
