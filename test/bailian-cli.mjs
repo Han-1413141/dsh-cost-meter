@@ -116,10 +116,12 @@ const config = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, 'utf8'));
 const which = process.argv[2] === 'auth' ? (process.argv[3] === 'status' ? 'auth' : 'login') : process.argv[2] === 'console' ? 'tokenRaw' : process.argv.includes('token-plan') ? 'token' : 'coding';
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 const spec = config[which] ?? {};
+if (which === 'coding' && config.tokenFinished && !fs.existsSync(config.tokenFinished)) process.exit(3);
 if (spec.wait) await new Promise(r => setTimeout(r, spec.wait));
 if (spec.stdin) await new Promise(r => { process.stdin.on('end', r); process.stdin.resume(); });
 if (spec.stderr) process.stderr.write(spec.stderr);
 if (spec.exit) process.exit(spec.exit);
+if (which === 'token' && config.tokenFinished) fs.writeFileSync(config.tokenFinished, 'done');
 if (which === 'login' && config.afterLogin) { config.auth = { payload: config.afterLogin }; fs.writeFileSync(${JSON.stringify(fixture)}, JSON.stringify(config)); }
 process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
 `
@@ -134,12 +136,12 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   assert.equal(await resolveNpmCli({ packageName: 'bailian-cli', binName: 'bl', env: { PATH: '.;' }, platform: 'win32' }), null)
   assert.deepEqual(await resolveNpmCli({ packageName: 'bailian-cli', binName: 'bl', env, platform: 'linux' }), { file: join(bin, 'bl'), args: [] })
 
-  setResponse({})
+  setResponse({ token: { wait: 500 }, tokenFinished: join(root, 'token-finished') })
   const first = await queryBailianCli('en', options)
   assert.equal(first.windows.source.text, 'Coding Plan (pro) (CLI)')
   const argvs = readCalls()
   assert.equal(argvs.length, 2, 'one query runs both read-only subcommands')
-  assert.deepEqual(new Set(argvs.map(a => a.join('|'))), new Set([BAILIAN_TOKEN_PLAN_ARGS.join('|'), BAILIAN_CODING_PLAN_ARGS.join('|')]))
+  assert.deepEqual(argvs, [BAILIAN_TOKEN_PLAN_ARGS, BAILIAN_CODING_PLAN_ARGS])
 
   setResponse({ token: { payload: monthlyPayload }, coding: { payload: {} } })
   const monthlyQuery = await queryBailianCli('en', options)
@@ -190,7 +192,10 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   await assert.rejects(cancellation)
   await assert.rejects(queryBailianCli('en', { env: { PATH: '.;' }, platform: 'win32' }), e => e.code === 'missing' && e.soft === true)
 
-  // Console credentials are required for usage; API-key-only auth cannot pass.
+  // OpenAPI credentials can authorize quota queries without a console session.
+  const openApiStatus = { authenticated: true, openapi: { source: 'config' } }
+  setResponse({ auth: { payload: openApiStatus } })
+  assert.deepEqual(await checkBailianAuth('en', options), { authenticated: true })
   setResponse({ auth: { payload: { authenticated: false } } })
   assert.deepEqual(await checkBailianAuth('en', options), { authenticated: false })
   setResponse({ auth: { payload: { authenticated: true, api_key: { masked: 'SECRET_API_ONLY' } } } })
@@ -291,17 +296,17 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   assert.match(result.message, /no recognized plan quota/)
   assert.deepEqual(result.state.codingPlans.qwen.windows, {})
   // 硬失败:双命令退出 → error + 登录提示,错误遵守查询间隔。
-  setResponse({ token: { exit: 1, stderr: 'SECRET_CHILD_A' }, coding: { exit: 1, stderr: 'SECRET_CHILD_B' } })
+  setResponse({ token: { exit: 1, stderr: 'SECRET_CHILD_A' }, coding: { exit: 1, stderr: 'SECRET_CHILD_B' }, auth: { payload: openApiStatus } })
   result = await api.refreshCodingPlan('qwen')
   assert.equal(result.ok, false)
   assert.equal(result.state.codingPlans.qwen.status, 'error')
-  assert.match(result.message, /bl auth status/)
+  assert.match(result.message, /bl usage token-plan/)
   assert.ok(!JSON.stringify(result).includes('SECRET'))
   const errorCount = count()
   await api.getState(); await api.getState()
   assert.equal(count(), errorCount, 'errors are cached instead of spawning every poll')
 
-  assert.equal(result.state.codingPlans.qwen.loginRequired, undefined, 'network/query failure with console credentials is not a login prompt')
+  assert.equal(result.state.codingPlans.qwen.loginRequired, undefined, 'network/query failure with OpenAPI credentials is not a login prompt')
   setResponse({ token: { exit: 3 }, coding: { exit: 3 } })
   result = await api.refreshCodingPlan('qwen')
   assert.equal(result.state.codingPlans.qwen.loginRequired, true, 'explicit CLI AUTH exit can require login even when a credential is stored')
