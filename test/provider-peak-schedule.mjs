@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync, readdirSync } from 'node:fs'
-import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
+import { Ledger, localDayKey, sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { providerPriceEntryFor, tierFor } from '../lib/pricing.js'
 import { pricingSnapshot, createPricingHistory, advancePricingHistory } from '../lib/billing-history.js'
@@ -30,6 +30,32 @@ function check(cfg, at, expected, provider = 'relay', id = 'demo') {
   assert.equal(tierFor(server.entry, time, { ...peak, enabled: server.billingMode !== 'flat' && peak.enabled }).cacheMiss, expected, at)
   assert.equal(ui.tierFor(client.entry, time, { ...peak, enabled: client.billingMode !== 'flat' && peak.enabled }).cacheMiss, expected, 'client ' + at)
 }
+// #628: verify the live ledger and preview at the two UTC instants in the report.
+const flash = { ...rate(1), peak: rate(2), offPeak: rate(1), currency: 'CNY' }
+const account = 'deepseek-account', modelId = 'deepseek-flash'
+for (const providers of [{}, { [account]: { models: { [modelId]: flash } } }]) {
+  const cfg = sanitizeConfig({
+    peakEnabled: true, peakEffectiveAt: '2026-08-01T00:00:00Z',
+    peakWindows: [{ start: 1, end: 4 }, { start: 6, end: 10 }],
+    prices: { currency: 'CNY', models: { [modelId]: flash }, providers },
+  })
+  const ledger = new Ledger(cfg, {}, null)
+  ledger.scheduleWrite = () => {}
+  for (const [instant, expected] of [
+    ['2026-12-02T03:41:00Z', 2], ['2026-12-02T04:00:00Z', 1], ['2026-12-02T07:06:00Z', 2],
+  ]) {
+    const at = Date.parse(instant), day = localDayKey(at)
+    check(cfg, instant, expected, account, modelId)
+    assert.equal(ui.peakPhaseForConfig({ ...cfg, peakProvider: account }, at).inPeak, expected === 2)
+    const before = ledger.days[day]?.cost ?? 0
+    ledger.account({ input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }, modelId, 'session', at, account)
+    assert.ok(Math.abs((ledger.days[day].cost - before) * cfg.fxRates.CNY - expected) < 1e-9)
+  }
+}
+const fixed = sanitizeConfig({ prices: { providers: { [account]: { models: {
+  [modelId]: { ...flash, billingMode: 'flat' },
+} } } } })
+check(fixed, '2026-12-02T03:41:00Z', 1, account, modelId)
 check(config, '2026-11-01T22:29:59Z', 2)
 check(config, '2026-11-01T22:30:00Z', 4)
 check(config, '2026-11-02T01:59:59Z', 4)
