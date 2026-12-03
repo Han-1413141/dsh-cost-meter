@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.9.103] - 2026-12-03
+
+- 修复百炼 CLI 使用 OpenAPI AK/SK 查询额度时误报“未登录”的问题。刷新时依次查询 Token Plan 和 Coding Plan，避免两条命令同时刷新凭据。感谢 @dylan-myks 提供 CLI 输出、定位原因并对比两种查询方式。[#631](https://github.com/Han-1413141/dsh-cost-meter/issues/631)
+
 ## [1.9.102] - 2026-12-03
 
 - 修复 DeepSeek 渠道价表中已填写峰价、谷价，但未单独指定计价模式时，峰段调用仍按基础价入账的问题。选择「沿用上级」即可使用全局时段，已入账金额保留。感谢 @SougetsuEli 提供账本对照、配置和复现时间。[#628](https://github.com/Han-1413141/dsh-cost-meter/issues/628)
