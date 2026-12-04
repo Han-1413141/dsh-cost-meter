@@ -1,8 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [1.9.104] - 2026-12-04
 
-- 修复紧凑样式的额度卡展开详情被挤进两列网格的第一列、日期与「重置」被逐字折断的问题；补上对 `<details>` 内容包装层 `::details-content` 的跨列声明。感谢 @gongfpp 提供实测宽度与复现数据。[#633](https://github.com/Han-1413141/dsh-cost-meter/issues/633)
+- 修复其他流监听器直接返回结果时，当前轮有用量但日账漏记的问题。新增 `restore-day`，可从会话日志按日期和模型预览、备份并补录缺失用量。感谢 @zjdmyyzyq-stack 提供宿主版本、时间线及会话日志与账本的对照。[#635](https://github.com/Han-1413141/dsh-cost-meter/issues/635)
+- 修复紧凑侧栏展开额度卡时，详情只占半列、重置日期逐字换行的问题。感谢 @gongfpp 报告问题、测量宽度并提交修复。[#633](https://github.com/Han-1413141/dsh-cost-meter/issues/633) · [#634](https://github.com/Han-1413141/dsh-cost-meter/pull/634)
 
 ## [1.9.103] - 2026-12-03
 

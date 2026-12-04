@@ -50,6 +50,19 @@ try {
   assert.equal(state.today.sessions.find(session => session.id === 'parent').calls, 1, '子会话不会重复记入父会话')
   assert.equal(state.today.sessions.find(session => session.id === 'child').input, 200)
   assert.equal(state.today.sessions.length, 2, '无 sessionId 调用只进入日总计')
+  // A later prepended Cordis listener can return a valid stream without calling next().
+  const data = { turn: 1, step: 0 }, session = { id: 'short-circuit' }, at = Date.now()
+  const source = { provider: 'deepseek-official', model: 'deepseek-flash' }
+  const usage = { inputTokens: 17, outputTokens: 2 }
+  cleanup.push(ctx.on('llm/stream', async function* () { yield { type: 'usage', usage } }, { prepend: true }))
+  ctx.emit('session/event', session, { type: 'step/start', seq: 1, time: at, data })
+  const stream = ctx.waterfall(mainLlm, 'llm/stream', { ...source, sessionId: session.id }, () => assert.fail('middleware owns this stream'))
+  for await (const chunk of stream) assert.deepEqual(chunk.usage, usage)
+  ctx.emit('session/event', session, { type: 'assistant/message', seq: 2, time: at + 1, data: { ...data, message: { source }, usage } })
+  const billed = await provided.costMeter.getSessionCost(session.id)
+  assert.equal(billed.own.calls, 1)
+  assert.equal(billed.own.input, 17)
+
 } finally {
   for (const dispose of cleanup.reverse()) await dispose()
   if (previousHome === undefined) delete process.env.DSH_HOME
