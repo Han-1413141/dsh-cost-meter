@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- 修复紧凑样式的额度卡展开详情被挤进两列网格的第一列、日期与「重置」被逐字折断的问题；补上对 `<details>` 内容包装层 `::details-content` 的跨列声明。感谢 @gongfpp 提供实测宽度与复现数据。[#633](https://github.com/Han-1413141/dsh-cost-meter/issues/633)
+
 ## [1.9.103] - 2026-12-03
 
 - 修复百炼 CLI 使用 OpenAPI AK/SK 查询额度时误报“未登录”的问题。刷新时依次查询 Token Plan 和 Coding Plan，避免两条命令同时刷新凭据。感谢 @dylan-myks 提供 CLI 输出、定位原因并对比两种查询方式。[#631](https://github.com/Han-1413141/dsh-cost-meter/issues/631)
