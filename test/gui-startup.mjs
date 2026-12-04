@@ -19,7 +19,7 @@ for (const [i, method] of dispatch.invocations.entries()) {
 const dir = mkdtempSync(join(tmpdir(), 'dsh-cm-before-gui-'))
 const previousHome = process.env.DSH_HOME
 const services = new Map([['profileContext', { name: 'web' }]])
-const effects = [], streams = []
+const effects = [], streams = [], events = []
 const path = join(dir, 'storages', 'cost-meter', 'ledger.json')
 try {
   process.env.DSH_HOME = dir
@@ -28,24 +28,39 @@ try {
     provide: (name, value) => services.set(name, value),
     inject() {},
     effect(setup) { const dispose = setup(); if (typeof dispose === 'function') effects.push(dispose) },
-    on(name, listener) { if (name === 'llm/stream') streams.push(listener); return () => {} },
+    on(name, listener) { if (name === 'llm/stream') streams.push(listener); if (name === 'session/event') events.push(listener); return () => {} },
   }
   await apply(ctx)
   assert.equal(existsSync(path), false, 'installing GUI hooks does not open or populate a ledger')
   assert.equal(streams.length, 1)
   const options = { sessionId: 'first-live-call', provider: 'deepseek', model: 'deepseek-v4-flash' }
+  const emit = (type, step, seq, data = {}) => {
+    for (const listener of [...events]) listener({ id: options.sessionId }, {
+      type, seq, time: Date.now(), data: { turn: 1, step, ...data },
+    })
+  }
+  const message = { message: { source: options }, usage: { inputTokens: 15, outputTokens: 6 } }
+  emit('step/start', 1, 4)
   for await (const chunk of streams[0](options, async function* () {
     yield { type: 'usage', usage: { inputTokens: 15, outputTokens: 6 } }
   })) assert.equal(chunk.type, 'usage')
+  emit('assistant/message', 1, 5, message)
+  // A middleware returned a complete stream without invoking the billing hook.
+  emit('step/start', 2, 6)
+  emit('assistant/message', 2, 7, message)
+  emit('assistant/message', 2, 7, message)
+  emit('step/start', 3, 8)
+  for await (const chunk of streams[0](options, async function* () { yield { type: 'finish' } })) assert.equal(chunk.type, 'finish')
+  emit('assistant/message', 3, 9, message)
   const service = services.get('costMeter')
   const [one, two] = await Promise.all([service.getSessionCost(options.sessionId), service.getSessionCost(options.sessionId)])
   assert.deepEqual(one, two)
-  assert.equal(one.own.calls, 1)
-  assert.equal(one.own.input, 15)
+  assert.equal(one.own.calls, 3)
+  assert.equal(one.own.input, 45)
   assert.equal(streams.length, 1, 'starting the host adds no second billing listener')
   for (const dispose of effects.splice(0).reverse()) await dispose()
   const saved = Object.values(JSON.parse(readFileSync(path, 'utf8')).days).flatMap(day => day.sessions)
-  assert.equal(saved.find(row => row.id === options.sessionId).calls, 1)
+  assert.equal(saved.find(row => row.id === options.sessionId).calls, 3)
   for (const corruptBackup of [false, true]) {
     if (corruptBackup) writeFileSync(path + '.config-bak', 'incomplete backup')
     else rmSync(path + '.config-bak', { force: true })
