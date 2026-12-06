@@ -24,6 +24,17 @@ window.__ModuleLoader__.load({
           if (!value || typeof value.available !== 'boolean' || !Array.isArray(value.models) || value.models.some(row => typeof row?.id !== 'string')) throw Error('Invalid CommandCode catalogue')
           return value
         }),
+      }, {
+        // Browser login RPC; this chunk is its only caller, so the descriptor ships here.
+        id: 'dsh-cost-meter#costMeter/commandCodeAuth', service: 'costMeter', namespace: 'costMeter', method: 'commandCodeAuth', invocation: { kind: 'direct' },
+        parameters: [{ name: 'request', wire: 'request', source: 'json', codec: codec('CommandCodeAuthQuery', value => {
+          if (!value || typeof value !== 'object' || !['status', 'login', 'cancel', 'validate'].includes(value.action) || !validAccount(value.accountId)) throw Error('Invalid CommandCode auth request')
+          return value
+        }) }],
+        result: codec('CommandCodeAuthState', value => {
+          if (!value || typeof value !== 'object' || typeof value.accountId !== 'string' || typeof value.status !== 'string') throw Error('Invalid CommandCode auth state')
+          return value
+        }),
       }],
     }
     function studioUrl(value) {

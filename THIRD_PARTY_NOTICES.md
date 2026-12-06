@@ -104,3 +104,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+# SuperGrok OAuth and billing behavior (dsh-plugin-subscriptions)
+
+The native SuperGrok quota source in `lib/supergrok-auth.js` and `lib/supergrok-billing.js` adapts behavior from
+[`V1ki/dsh-plugin-subscriptions`](https://github.com/V1ki/dsh-plugin-subscriptions) (MIT License): the xAI OIDC
+authorization-code flow with PKCE (`src/providers/grok.ts`, `src/auth/oauth-flow.ts`, `src/auth/pkce.ts`), token
+freshness semantics (`src/providers/common.ts`), and the Grok CLI billing response shapes and tier names
+(`src/providers/grok.ts`). No source file is copied wholesale and no inference, model catalog, account pool or
+credential store of that project is included.
+
+MIT License
+
+Copyright (c) 2026 V1ki
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

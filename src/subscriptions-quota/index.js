@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
           signal,
           hashId,
           previousAccounts,
+          excludeProviders: slot.excludeProviders,
         }).then(value => {
           if (signal.aborted || currentRpc !== rpcAtStart) return { ok: false, message: '' }
           slot.nextRead = Date.now() + slot.interval
@@ -67,12 +68,13 @@ window.__ModuleLoader__.load({
       function decorate(state, locale) {
         const sources = state?.config?.gatewayQuotas?.sources ?? []
         const snapshots = state?.gatewayQuotas ?? []
+        const nativeSuperGrok = sources.some(row => row.type === 'supergrok' && row.enabled && row.display !== 'off')
         const activeIds = new Set()
         const rows = snapshots.map(snapshot => {
           const source = sources.find(row => row.id === snapshot.id && row.type === 'subscriptions' && row.enabled && row.display !== 'off')
           if (!source) return snapshot
           activeIds.add(source.id)
-          const fp = JSON.stringify([source.includeProviders ?? [], source.label ?? ''])
+          const fp = JSON.stringify([source.includeProviders ?? [], source.label ?? '', nativeSuperGrok])
           let slot = caches.get(source.id)
           if (!slot || slot.fp !== fp) {
             slot?.controller.abort()
@@ -80,7 +82,7 @@ window.__ModuleLoader__.load({
             caches.set(source.id, slot)
           }
           const base = cleanBase(snapshot)
-          Object.assign(slot, { base, source, locale, interval: Math.max(1, source.refreshMinutes || 15) * 60000 })
+          Object.assign(slot, { base, source, locale, excludeProviders: nativeSuperGrok ? ['xai'] : [], interval: Math.max(1, source.refreshMinutes || 15) * 60000 })
           if (!currentRpc) {
             return { ...base, status: 'loading', message: locale === 'en' ? 'Waiting for host connection…' : '正在等待宿主连接…' }
           }

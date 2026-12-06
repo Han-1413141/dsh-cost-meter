@@ -405,6 +405,24 @@
       "result": "dsh-cost-meter#FetchPricesResult"
     },
     {
+      "id": "dsh-cost-meter#costMeter/superGrokAuth",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "superGrokAuth",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "request",
+          "wire": "request",
+          "source": "json",
+          "codec": "dsh-cost-meter#SuperGrokAuthQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#SuperGrokAuthState"
+    },
+    {
       "id": "dsh-cost-meter#costMeter/resetHistory",
       "service": "costMeter",
       "namespace": "costMeter",
@@ -940,6 +958,12 @@
             "name": "commandCodeAuth",
             "signature": "commandCodeAuth(request: CommandCodeAuthQuery): Promise<CommandCodeAuthState>",
             "summary": "管理 CommandCode 浏览器登录和凭据验证。Manage CommandCode sign-in and validation."
+          },
+          {
+            "kind": "method",
+            "name": "superGrokAuth",
+            "signature": "superGrokAuth(request: SuperGrokAuthQuery): Promise<SuperGrokAuthState>",
+            "summary": "管理单账号 SuperGrok OAuth 登录、回调、取消和退出。Manage native single-account SuperGrok OAuth."
           },
           {
             "kind": "method",

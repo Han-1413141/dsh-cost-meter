@@ -40,6 +40,11 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.commandcode.js', import.m
   window: { __ModuleLoader__: { load: module => { commandCodeFactory = module.factory } } },
 })
 contribution.descriptors.push(...commandCodeFactory(() => ({})).CONTRIBUTION.descriptors)
+let superGrokFactory
+vm.runInNewContext(readFileSync(new URL('../lib/client.supergrok-auth.js', import.meta.url), 'utf8'), {
+  window: { __ModuleLoader__: { load: value => { superGrokFactory = value.factory } } },
+})
+contribution.descriptors.push(...superGrokFactory(() => ({})).CONTRIBUTION.descriptors)
 export const CLIENT_CONTRIBUTION = contribution
 let listFactory
 vm.runInNewContext(readFileSync(new URL('../lib/client.session-list.js', import.meta.url), 'utf8'), {
