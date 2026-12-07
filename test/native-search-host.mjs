@@ -59,7 +59,9 @@ try {
   const earlyFiber = await mount(early)
   const dependent = early.plugin({ inject: ['web'], apply(c) { assert.ok(c.web) } })
   await dependent.await()
-  await mount(ctx)
+  const provider = await mount(ctx)
+  const providerObservers = () => provider.getEffects().filter(effect => effect.label === 'cost-meter: web search observation').length
+  const beforeObservation = providerObservers()
   const observer = ctx.plugin(c => installNativeSearchBilling(c, ledger))
   await observer.await()
   await dependent.dispose() // An unrelated consumer must not own the provider's billing observer.
@@ -87,6 +89,7 @@ try {
   withUsage = false
   await late.web.search({ query: 'no usage' })
   await observer.dispose()
+  assert.equal(providerObservers(), beforeObservation, 'unload also releases both effects on the surviving web provider')
   assert.equal(JSON.parse(readFileSync(`${ledger.path}.native-search-coverage.json`, 'utf8')).days[localDayKey(Date.now())], 1)
   assert.equal(ledger.days[localDayKey(Date.now())].calls, 4, 'no guessed cost for a response without usage')
   assert.equal(Object.hasOwn(late.web, 'search'), false, 'unload restores methods across all scopes')

@@ -780,8 +780,22 @@ window.__ModuleLoader__.load({
           : el('p', { className: 'cm-stat-sub' }, text('未保存调用内容', 'Call content not stored')))
     }
 
-    const feeKinds = (text) => ({ read: text('读取文件', 'Read files'), 'local-search': text('本地检索', 'Local search'), write: text('文件修改', 'File changes'), command: text('命令执行', 'Commands'), tool: text('其他工具', 'Other tools'), model: text('模型回复', 'Model responses'), search: text('网页搜索', 'Web search'), fetch: text('网页抓取', 'Web fetch'), compaction: text('上下文压缩', 'Compaction'), coordination: text('代理协作', 'Agent coordination'), 'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('其他工具调用', 'Other tools'), other: text('其他调用', 'Other calls') })
-    const compactFee = value => value.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')
+    const feeKinds = (text) => ({ read: text('读取文件', 'Read files'), 'local-search': text('本地检索', 'Local search'), write: text('文件修改', 'File changes'), command: text('命令执行', 'Commands'), tool: text('其他工具', 'Other tools'), model: text('模型回复', 'Model responses'), search: text('网页搜索', 'Web search'), fetch: text('网页抓取', 'Web fetch'), compaction: text('上下文压缩', 'Compaction'), coordination: text('代理协作', 'Agent coordination'), 'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('未归类调用', 'Unclassified calls'), other: text('其他调用', 'Other calls') })
+    function statisticsMoney(config) {
+      const rate = Number(config.exchangeRate)
+      const symbol = config.symbol || '$'
+      const decimals = Number.isInteger(config.decimals) ? Math.max(0, Math.min(10, config.decimals)) : 4
+      return (usd, full = false) => {
+        const shown = usd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
+        if (full) return symbol + String(shown)
+        let digits = decimals
+        while (shown !== 0 && digits < 10 && Number(shown.toFixed(digits)) === 0) {
+          digits = Math.min(10, digits + 2)
+        }
+        const rounded = shown.toFixed(digits)
+        return symbol + (shown !== 0 && Number(rounded) === 0 ? shown.toExponential(2) : rounded)
+      }
+    }
     const feeShare = (value, total) => value > 0 && total > 0 && value / total < .001 ? '<0.1%' : pct(value, total)
     const feeColorKey = row => row.kind === 'subagent' ? 'agent:' + row.sessionId : 'type:' + row.kind + ':' + row.tools.join('|')
     function feeColors(value) {
@@ -804,6 +818,20 @@ window.__ModuleLoader__.load({
       return colors
     }
 
+    // Allocate tenths of a percent together so children add up to their displayed parent.
+    function apportionedFees(rows, units) {
+      const total = rows.reduce((sum, row) => sum + row.value, 0)
+      if (!total) return []
+      const allocated = rows.map(row => {
+        const exact = row.value / total * units
+        return { ...row, share: Math.floor(exact), remainder: exact - Math.floor(exact) }
+      })
+      const missing = units - allocated.reduce((sum, row) => sum + row.share, 0)
+      const order = [...allocated].sort((a, b) => b.remainder - a.remainder || a.key.localeCompare(b.key))
+      for (const row of order.slice(0, missing)) row.share++
+      return allocated
+    }
+
     /** Area is allocated to complete category totals, independent of the loaded rank page. */
     function feeRectangles(nodes, x, y, width, height) {
       const values = nodes.filter(node => node.value > 0).sort((a, b) => b.value - a.value || a.key.localeCompare(b.key))
@@ -823,7 +851,9 @@ window.__ModuleLoader__.load({
       const total = amount(value, basis)
       const semantic = value.operations?.length > 0
       const groups = (semantic ? grouping === 'operation' ? value.operations : value.hierarchy.map(actor => ({ ...actor, key: actor.id, kind: 'subagent', sessionId: actor.id, tools: [], cost: actor.ownCost, apiCost: actor.ownApiCost, steps: actor.ownSteps })) : value.groups).filter(row => amount(row, basis) > 0)
-      const selected = groups.find(row => row.key === focus)
+      const categories = apportionedFees(groups.map(group => ({ ...group, value: amount(group, basis), label: groupName(group) })), 1000)
+      const selected = categories.find(row => row.key === focus)
+      const shownGroups = selected ? [selected] : categories
       const height = width < 500 ? 300 : selected || value.totalSteps > 24 ? 340 : 160
       useEffect(() => {
         const resize = () => { if (root.current) setWidth(Math.max(240, root.current.clientWidth)) }
@@ -839,44 +869,60 @@ window.__ModuleLoader__.load({
         return (tiles.length ? tiles : [group]).map(row => ({ ...row, value: amount(row, basis), label: grouping === 'agent' ? groupName(row) : row.tools.join(' + ') || groupName(row),
           filter: semantic ? grouping === 'agent' ? { agent: group.sessionId, operation: row.key } : { operation: group.key, operationGroup: row.operationKey ? row.key : '' } : { group: group.key } }))
       }
-      const caption = node => node.label + ' · ' + money(node.value) + (node.unpriced ? ' + ?' : '') + ' · ' + feeShare(node.value, total)
+      const shareText = units => (units / 10).toFixed(1) + '%'
+      const caption = (node, full = false) => node.label + ' · ' + money(node.value, full) + (node.unpriced ? ' + ?' : '') + ' · ' + shareText(node.share)
+      const smallGroups = []
       const press = action => event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); action() } }
-      const rects = feeRectangles((selected ? [selected] : groups).map(group => ({ ...group, value: amount(group, basis), label: groupName(group) })), 0, 0, width, height)
+      const rects = feeRectangles(shownGroups, 0, 0, width, height)
       const draw = rects.map(group => {
         const x = group.x + 1, y = group.y + 1, w = Math.max(0, group.width - 2), h = Math.max(0, group.height - 2)
         const color = colors.get(feeColorKey(group)), header = h > 40 && w > 90 ? 27 : 0
-        const leaves = feeRectangles(tilesOf(group), x + 1, y + header + 1, Math.max(0, w - 2), Math.max(0, h - header - 2))
+        const small = []
+        smallGroups.push({ group, small })
+        const tiles = apportionedFees(tilesOf(group).filter(tile => tile.value > 0), group.share)
+        const leaves = feeRectangles(tiles, x + 1, y + header + 1, Math.max(0, w - 2), Math.max(0, h - header - 2))
+        if (!leaves.length) small.push(...tiles)
         return el('g', { key: group.key, className: 'cm-fee-category', 'data-fee-group': group.key },
           el('rect', { x, y, width: w, height: h, rx: 6, fill: `color-mix(in srgb, ${color} 17%, var(--cm-bg))` }),
           ...leaves.map((tile, index) => {
             const tx = tile.x + .6, ty = tile.y + .6, tw = Math.max(0, tile.width - 1.2), th = Math.max(0, tile.height - 1.2)
-            const show = tw > 58 && th > 30, tall = th > 56
+            const show = tw >= 80 && th >= 36
+            const complete = tw >= Math.max(88, money(tile.value).length * 8 + 14) && th >= 76
+            if (!complete) small.push(tile)
+            const shortName = tile.tools.length && grouping === 'operation' ? tile.tools.map(name => name.replace(/^ops_/, '')).join(' + ') : tile.label
             const inspect = () => onSelect(tile.filter, group.label + ' · ' + tile.label)
             return el('g', { key: tile.key, className: 'cm-fee-tile', role: 'button', tabIndex: 0, 'data-fee-operation': tile.key,
               'aria-label': caption(tile), onMouseEnter: () => setHovered(tile), onFocus: () => setHovered(tile), onBlur: () => setHovered(null), onClick: inspect, onKeyDown: press(inspect) },
-              el('title', null, caption(tile)), el('rect', { x: tx, y: ty, width: tw, height: th, rx: 2,
-                fill: `color-mix(in srgb, ${grouping === 'agent' ? colors.get(feeColorKey(tile)) || color : color} ${60 + index % 5 * 6}%, var(--cm-bg))`, stroke: 'var(--cm-bg)', strokeWidth: .5 }),
+              el('title', null, caption(tile, true)), el('rect', { x: tx, y: ty, width: tw, height: th, rx: 2,
+                fill: `color-mix(in srgb, ${grouping === 'agent' ? colors.get(feeColorKey(tile)) || color : color} ${31 + index % 5 * 3}%, #141b28)`, stroke: show ? 'var(--cm-bg)' : '#bfc9d7', strokeWidth: show ? .5 : 1, strokeDasharray: show ? undefined : '3 2' }),
               show ? el('foreignObject', { x: tx + 7, y: ty + 5, width: Math.max(0, tw - 14), height: Math.max(0, th - 10), pointerEvents: 'none' },
-                el('div', { className: 'cm-fee-call-caption' }, el('b', null, tile.label), tall ? el('span', null, money(tile.value) + (tile.unpriced ? ' + ?' : '')) : null,
-                  th > 85 ? el('small', null, feeShare(tile.value, total)) : null)) : null)
+                el('div', { className: 'cm-fee-call-caption' }, el('b', null, shortName), complete ? el('span', null, money(tile.value) + (tile.unpriced ? ' + ?' : '')) : null,
+                  complete ? el('small', null, shareText(tile.share)) : null)) : null)
           }),
           header ? el('g', { className: 'cm-fee-category-head', role: 'button', tabIndex: 0, 'aria-label': group.label, 'aria-pressed': selected?.key === group.key,
             onClick: () => zoom(group), onKeyDown: press(() => zoom(group)), onMouseEnter: () => setHovered(group), onFocus: () => setHovered(group), onBlur: () => setHovered(null) },
-            el('title', null, caption(group)), el('rect', { x, y, width: w, height: header, fill: 'transparent', rx: 6 }),
+            el('title', null, caption(group, true)), el('rect', { x, y, width: w, height: header, fill: 'transparent', rx: 6 }),
             el('foreignObject', { x: x + 7, y: y + 3, width: Math.max(0, w - 14), height: header - 6, pointerEvents: 'none' },
-              el('div', { className: 'cm-fee-category-caption' }, el('b', null, group.label), w > 150 ? el('span', null, feeShare(group.value, total)) : null))) : null)
+              el('div', { className: 'cm-fee-category-caption' }, el('b', null, group.label), el('span', null, shareText(group.share))))) : null)
       })
       return el('div', { className: 'cm-fee-map', ref: root },
         el('div', { className: 'cm-fee-map-summary' }, el('nav', { className: 'cm-fee-breadcrumb', 'aria-label': text('费用归属路径', 'Cost ownership path') },
           button(main ? actorName(main.id) : text('全部费用', 'All costs'), () => { setFocus(''); setHovered(null) }), selected ? el(Fragment, null, el('span', null, '›'), el('b', null, groupName(selected))) : null),
           semantic ? el('div', { className: 'cm-fee-grouping', role: 'group', 'aria-label': text('分类方式', 'Grouping') }, ...[['operation', text('按用途', 'By activity')], ['agent', text('按代理', 'By agent')]].map(([key, label]) => button(label, () => { setGrouping(key); setFocus(''); setHovered(null) }, { key, 'aria-pressed': grouping === key }))) : null,
-          el('span', { className: 'cm-fee-map-total' }, money(selected ? amount(selected, basis) : total))),
-        el('div', { className: 'cm-fee-map-meter', 'aria-hidden': true }, ...groups.map(group => el('i', { key: group.key, style: { width: amount(group, basis) / total * 100 + '%', background: colors.get(feeColorKey(group)) } }))),
+          el('span', { className: 'cm-fee-map-total', title: money(selected ? selected.value : total, true) }, money(selected ? selected.value : total))),
         groups.length ? el('svg', { viewBox: `0 0 ${width} ${height}`, style: { height }, 'aria-label': text('矩形费用分布', 'Cost treemap'), onMouseLeave: () => setHovered(null) },
           ...draw)
           : el('p', { className: 'cm-stat-sub' }, text('没有已定价费用', 'No priced cost')),
-        el('div', { className: 'cm-fee-map-legend' }, ...(selected ? [selected] : groups).map(group => el('button', { key: group.key, type: 'button', title: caption({ ...group, label: groupName(group), value: amount(group, basis) }), onClick: () => zoom(group) },
-          el('i', { className: 'cm-plan-dot', style: { background: colors.get(feeColorKey(group)) } }), el('span', null, groupName(group)), el('small', null, feeShare(amount(group, basis), total))))),
+        el('div', { className: 'cm-fee-map-legend' }, ...shownGroups.map(group => el('button', { key: group.key, type: 'button', title: caption(group, true), onClick: () => zoom(group) },
+          el('i', { className: 'cm-plan-dot', style: { background: colors.get(feeColorKey(group)) } }), el('span', null, groupName(group)), el('small', null, shareText(group.share))))),
+        ...smallGroups.filter(entry => entry.small.length).map(({ group, small }) => {
+          const sum = small.reduce((value, tile) => value + tile.value, 0)
+          const share = small.reduce((value, tile) => value + tile.share, 0)
+          return el('details', { key: group.key, className: 'cm-fee-small' },
+            el('summary', { title: money(sum, true) }, group.label + ' · ' + text('小色块 ', 'Small tiles: ') + small.length + ' · ' + money(sum) + ' · ' + shareText(share)),
+            ...small.map(tile => el('button', { type: 'button', key: tile.key, title: caption(tile, true), onClick: () => onSelect(tile.filter, group.label + ' · ' + tile.label) }, caption(tile))))
+        }),
+        groups.some(row => row.kind === 'multi-tool') && el('p', { className: 'cm-stat-sub' }, text('多类工具指同一步骤中调用了不同类别的工具。', 'Mixed tools groups steps that call more than one category of tool.')),
         el('div', { className: 'cm-fee-map-status', role: 'status' }, hovered ? caption(hovered) : ''))
     }
 
@@ -1052,14 +1098,14 @@ window.__ModuleLoader__.load({
       .cm-fee-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}.cm-fee-overview-grid>*{min-width:0}@media(max-width:780px){.cm-fee-overview-grid{grid-template-columns:1fr}}
       .cm-stat-session .cm-fee-overview-grid{gap:16px}.cm-stat-session .cm-spend-card{padding:16px}.cm-stat-session .cm-cost-legend{row-gap:6px}.cm-stat-session .cm-cost-key{padding:5px 6px}.cm-stat-session .cm-cost-key-amount{margin-top:3px;line-height:1.45}.cm-stat-session .cm-fee-components[open]{padding:10px 0}.cm-stat-session .cm-fee-components[open]>summary{line-height:1.6}.cm-stat-session .cm-fee-views>.cm-stat-note{padding:8px 10px;line-height:1.6}
       .cm-fee-views{border:1px solid var(--cm-border);border-radius:12px;padding:14px;min-width:0;container-type:inline-size}.cm-fee-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.cm-fee-toolbar h3{margin:0}.cm-fee-view-tabs{display:flex;padding:3px;gap:3px;border:1px solid var(--cm-border);border-radius:9px;background:var(--cm-surface)}.cm-fee-view-tabs .cm-stat-btn{border:0;padding:4px 10px;font-size:12px;color:var(--cm-muted);white-space:nowrap}.cm-fee-view-tabs .cm-stat-btn[aria-pressed=true]{color:var(--cm-label);background:var(--cm-bg);box-shadow:0 1px 4px #00000010}.cm-fee-views .cm-cost-chart{grid-template-columns:136px minmax(0,1fr);gap:6px 18px;margin-top:0}.cm-fee-views .cm-cost-donut{width:136px;height:136px}.cm-fee-views .cm-cost-center{inset:35px 12px}.cm-fee-views .cm-cost-center b{font-size:18px;overflow-wrap:anywhere}.cm-fee-views .cm-cost-center small{font-size:10px}.cm-fee-views .cm-cost-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}.cm-fee-views .cm-cost-key{font-size:12px;padding:4px 3px;min-width:0}.cm-fee-views .cm-cost-key-label{min-width:0;text-align:left}.cm-fee-views .cm-cost-key-amount{font-size:11px;white-space:normal}.cm-fee-share-track{display:block;height:3px;border-radius:8px;overflow:hidden;background:var(--cm-surface);margin-top:4px}.cm-fee-share-track i{display:block;height:100%;min-width:0}.cm-fee-views .cm-cost-inspect{min-height:18px;font-size:11px}.cm-fee-stats{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--cm-muted);border-top:1px solid var(--cm-border);padding-top:9px}.cm-fee-stats b{font-weight:500;color:var(--cm-label);margin-left:5px;font-variant-numeric:tabular-nums}
-      .cm-fee-map svg{width:100%;display:block}.cm-fee-tile,.cm-fee-category-head{cursor:pointer;outline:none}.cm-fee-tile:focus-visible>rect:first-of-type,.cm-fee-category-head:focus-visible>rect{stroke:var(--cm-accent);stroke-width:2}.cm-fee-tile:hover>rect:first-of-type{filter:brightness(1.07)}.cm-fee-call-caption{font:11px/1.5 var(--ds-font-family-sans,system-ui);color:var(--cm-label);display:flex;flex-direction:column;justify-content:center;gap:3px;height:100%;overflow:hidden}.cm-fee-call-caption b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-call-caption span{font-size:11px;font-variant-numeric:tabular-nums}.cm-fee-call-caption small{font-size:10px;opacity:.7}.cm-fee-category-caption{font:11px/21px var(--ds-font-family-sans,system-ui);color:var(--cm-label);display:flex;gap:8px;justify-content:space-between}.cm-fee-category-caption b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.cm-fee-category-caption span{font-variant-numeric:tabular-nums;color:var(--cm-muted);flex:none}.cm-fee-map-summary{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}.cm-fee-map-total{font-size:18px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-map-total small{margin-left:8px;font-size:11px;font-weight:400;color:var(--cm-muted)}.cm-fee-breadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}.cm-fee-breadcrumb button{font-size:11px;padding:3px 0;border:0}.cm-fee-breadcrumb b{font-size:11px;font-weight:500;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm-fee-map-meter{display:flex;height:5px;overflow:hidden;border-radius:3px;gap:1px;margin-bottom:12px;background:var(--cm-surface)}.cm-fee-map-meter i{min-width:0;height:100%}.cm-fee-map-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px}.cm-fee-map-legend button{display:flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--cm-label);font:11px/1.6 var(--ds-font-family-sans,system-ui);padding:0;cursor:pointer}.cm-fee-map-legend .cm-plan-dot{margin-right:1px;flex:none}.cm-fee-map-legend small{font-size:10px;color:var(--cm-muted);font-variant-numeric:tabular-nums}.cm-fee-map-status{height:20px;font-size:11px;color:var(--cm-muted);padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .cm-fee-map svg{width:100%;display:block}.cm-fee-tile,.cm-fee-category-head{cursor:pointer;outline:none}.cm-fee-tile:focus-visible>rect:first-of-type,.cm-fee-category-head:focus-visible>rect{stroke:var(--cm-accent);stroke-width:2}.cm-fee-tile:hover>rect:first-of-type{filter:brightness(1.07)}.cm-fee-call-caption{font:12px/1.25 var(--ds-font-family-sans,system-ui);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:3px;height:100%;overflow:hidden}.cm-fee-call-caption b{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.cm-fee-call-caption span,.cm-fee-call-caption small{font-size:12px;font-variant-numeric:tabular-nums}.cm-fee-category-caption{font:11px/21px var(--ds-font-family-sans,system-ui);color:var(--cm-label);display:flex;align-items:baseline;gap:5px;overflow:hidden}.cm-fee-category-caption b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.cm-fee-category-caption span{font-variant-numeric:tabular-nums;color:var(--cm-muted);flex:none}.cm-fee-map-summary{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}.cm-fee-map-total{font-size:18px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-map-total small{margin-left:8px;font-size:11px;font-weight:400;color:var(--cm-muted)}.cm-fee-breadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}.cm-fee-breadcrumb button{font-size:11px;padding:3px 0;border:0}.cm-fee-breadcrumb b{font-size:11px;font-weight:500;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm-fee-small{margin-top:6px;font-size:12px;font-variant-numeric:tabular-nums}.cm-fee-small summary{cursor:pointer}.cm-fee-small button{display:block;max-width:100%;text-align:start;overflow-wrap:anywhere;margin:4px 0}.cm-fee-map-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:9px}.cm-fee-map-legend button{display:flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--cm-label);font:11px/1.6 var(--ds-font-family-sans,system-ui);padding:0;cursor:pointer}.cm-fee-map-legend .cm-plan-dot{margin-right:1px;flex:none}.cm-fee-map-legend small{font-size:10px;color:var(--cm-muted);font-variant-numeric:tabular-nums}.cm-fee-map-status{height:20px;font-size:11px;color:var(--cm-muted);padding:2px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .cm-fee-tree-name{display:flex;align-items:center;gap:6px;min-width:170px;max-width:350px}.cm-fee-tree-toggle{border:0;background:transparent;color:var(--cm-muted);font:inherit;padding:0;width:16px;flex:none}.cm-fee-link{border:0;background:transparent;padding:0;color:inherit;text-align:left;font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.cm-fee-tree .cm-stat-table td,.cm-fee-tree .cm-stat-table th{padding:7px 6px;font-size:11px}.cm-fee-tree td:not(:first-child){white-space:nowrap}.cm-fee-tree tr[data-fee-agent] td{font-weight:500}.cm-fee-tree tr[data-fee-agent]:first-child{background:var(--cm-surface)}
       .cm-fee-distribution{margin:12px 0;padding:10px 12px;border:1px solid var(--cm-border);border-radius:10px}.cm-fee-distribution h3{margin:0 0 8px;font-size:12px;font-weight:500}.cm-fee-distribution-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cm-fee-bin{min-width:0;font-size:10px;color:var(--cm-muted)}.cm-fee-bin-head{display:flex;justify-content:space-between;align-items:center;gap:6px}.cm-fee-bin-head b{font-size:14px;color:var(--cm-label);font-weight:500;font-variant-numeric:tabular-nums}.cm-fee-bin-track{height:5px;background:var(--cm-surface);border-radius:4px;overflow:hidden;margin:5px 0}.cm-fee-bin-track i{display:block;height:100%;background:var(--cm-accent);border-radius:4px}.cm-fee-bin small{font-size:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
       .cm-individual-steps>summary{padding:9px 0;font-size:13px}.cm-fee-rank-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:4px 0 8px}.cm-fee-rank-controls select{font:inherit;color:var(--cm-label);background:var(--cm-bg);border:1px solid var(--cm-border);border-radius:7px;padding:4px 7px;max-width:100%}.cm-fee-filter{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;color:var(--cm-muted)}.cm-fee-filter span{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-rank .cm-stat-table td,.cm-fee-rank .cm-stat-table th{font-size:11px;padding:7px 6px}.cm-fee-rank .cm-step-name{display:flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;min-width:145px;padding:0}.cm-fee-rank .cm-step-name small{display:block;font-size:10px;color:var(--cm-muted)}.cm-fee-rank .cm-step-amount{font-variant-numeric:tabular-nums;white-space:nowrap}.cm-fee-rank .cm-step-detail{padding:10px 14px;background:var(--cm-surface)}.cm-step-detail-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px;align-items:start}.cm-step-detail .cm-cost-chart{grid-template-columns:86px minmax(0,1fr);gap:5px 10px}.cm-step-detail .cm-cost-donut{width:86px;height:86px}.cm-step-detail .cm-cost-center{inset:23px 12px}.cm-step-detail .cm-cost-center b{font-size:16px}.cm-step-detail .cm-cost-legend{grid-template-columns:1fr}.cm-step-detail .cm-cost-key{font-size:10px}.cm-step-detail .cm-cost-inspect{font-size:10px;min-height:14px}.cm-step-more{text-align:center;margin:8px 0}.cm-fee-rank .cm-stat-table td:not(:first-child){white-space:nowrap}
       @container(max-width:680px){.cm-fee-views .cm-cost-legend{grid-template-columns:1fr}.cm-fee-views .cm-cost-chart{grid-template-columns:112px minmax(0,1fr);gap:6px 10px}.cm-fee-views .cm-cost-donut{width:112px;height:112px}.cm-fee-views .cm-cost-center{inset:28px 8px}.cm-fee-views .cm-cost-center b{font-size:16px}.cm-fee-tree .cm-fee-parent{display:none}}@media(max-width:600px){.cm-fee-views{padding:10px}.cm-fee-toolbar{gap:8px}.cm-fee-view-tabs{width:100%;justify-content:space-between}.cm-fee-view-tabs .cm-stat-btn{flex:1}.cm-fee-distribution-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-step-detail-grid{grid-template-columns:1fr}.cm-fee-rank .cm-rank-calls{display:none}}
     `
 
-    function StepCosts({ api, sessionId, revision, money: formatMoney, text, basis, composition, detailed = false }) {
+    function StepCosts({ api, sessionId, revision, money, text, basis, composition, detailed = false }) {
       const [offset, setOffset] = useState(0), [pages, setPages] = useState({ key: '', rows: [] }), [popup, setPopup] = useState(null), [individualOpen, setIndividualOpen] = useState(false), [retry, setRetry] = useState(0)
       const [view, setView] = useState('blocks'), [order, setOrder] = useState('cost'), [limit, setLimit] = useState(20), [filter, setFilter] = useState({ agent: '', group: '', label: '' })
       const rankKey = JSON.stringify([sessionId, basis, revision, order, filter.agent, filter.group, filter.operation, filter.operationGroup, filter.stepKey])
@@ -1070,7 +1116,7 @@ window.__ModuleLoader__.load({
       const snapshot = retained.current
       useEffect(() => { setOffset(0); setPages({ key: rankKey, rows: [] }); setLimit(filter.stepKey ? 40 : 20) }, [rankKey])
       useEffect(() => { if (result.value?.offset === offset) setPages(previous => ({ key: rankKey, rows: offset === 0 ? result.value.steps : [...new Map([...(previous.key === rankKey ? previous.rows : []), ...result.value.steps].map(row => [row.key, row])).values()] })) }, [result.value, offset, rankKey])
-      const value = result.value ?? (snapshot?.sessionId === sessionId && snapshot.basis === basis && snapshot.revision === revision ? snapshot.value : null), money = n => compactFee(formatMoney(n))
+      const value = result.value ?? (snapshot?.sessionId === sessionId && snapshot.basis === basis && snapshot.revision === revision ? snapshot.value : null)
       const names = { input: text('输入', 'Input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }, kinds = feeKinds(text)
       if (!value) return result.error ? el('p', { className: 'cm-stat-sub' }, result.error, button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : el('div', { className: 'cm-fee-placeholder', role: 'status', 'aria-label': text('费用分类正在后台更新', 'Cost categories updating in background') }, !sheet?.managed && el('style', null, feeViewCss), el('i'), el('i'), el('i'))
       const total = amount(value, basis), hierarchy = value.hierarchy ?? [], colors = feeColors({ ...value, hierarchy })
@@ -1091,7 +1137,7 @@ window.__ModuleLoader__.load({
       const top10 = value.shares.filter(row => !row.other).slice(0, 10).reduce((sum, row) => sum + amount(row, basis), 0)
       const totals = el('div', { className: 'cm-fee-stats' }, el('span', null, text('步骤', 'Steps'), el('b', null, value.totalSteps.toLocaleString())),
         el('span', null, text('调用', 'Calls'), el('b', null, value.totalCalls.toLocaleString())),
-        el('span', null, text('单步均值', 'Average per step'), el('b', null, money(value.totalSteps ? total / value.totalSteps : 0))),
+        el('span', null, text('单步均值', 'Average per step'), el('b', { title: money(value.totalSteps ? total / value.totalSteps : 0, true) }, money(value.totalSteps ? total / value.totalSteps : 0))),
         el('span', null, text('最高 10 步占比', 'Top 10 steps'), el('b', null, feeShare(top10, total))))
       const compositionView = el('section', { className: 'cm-fee-views cm-trajectory-pie cm-fee-wide', 'aria-label': text('费用类型构成', 'Cost by category') },
         el('div', { className: 'cm-fee-toolbar' }, el('h3', null, text('费用类型构成', 'Cost by category'), value.refreshing ? el('span', { className: 'cm-fee-updating', role: 'status' }, text('更新中', 'Updating')) : value.refreshFailed ? button('↻', () => setRetry(n => n + 1), { title: text('更新未完成，点击重试', 'Refresh incomplete, click to retry') }) : null),
@@ -1113,7 +1159,7 @@ window.__ModuleLoader__.load({
           el('td', null, index + 1), el('td', null, el('button', { type: 'button', className: 'cm-step-name', 'aria-haspopup': 'dialog', onClick: () => inspect({ ...row, label: title }) },
             el('i', { className: 'cm-plan-dot', style: { background: colors.get(row.sessionId !== sessionId ? 'agent:' + row.sessionId : feeColorKey(value.groups.find(group => group.key === row.groupKey) ?? { kind: row.kind, tools: row.tools })) } }),
             el('span', null, title, el('small', null, row.tools.join(' + ') || kinds[row.kind] || row.kind)))),
-          el('td', { className: 'cm-rank-calls' }, row.calls), el('td', { className: 'cm-step-amount' }, money(rowAmount) + (row.unpriced ? ' + ?' : '')),
+          el('td', { className: 'cm-rank-calls' }, row.calls), el('td', { className: 'cm-step-amount', title: money(rowAmount, true) }, money(rowAmount) + (row.unpriced ? ' + ?' : '')),
           el('td', null, feeShare(rowAmount, total)))
       })
       return el('section', { className: (detailed ? 'cm-step-cards' : 'cm-step-costs') + ' cm-plan', 'aria-label': text('归类计费明细', 'Categorized billing details') }, !sheet?.managed && el('style', null, contextCostsCss + feeViewCss),
@@ -1222,11 +1268,11 @@ window.__ModuleLoader__.load({
         callPopup != null ? el(CallPopup, { key: [query.sessionId, basis, callPopup.index].join(':'), api, sessionId: query.sessionId, revision, row: callPopup, money, text, names, onClose: () => setCallPopup(null) }) : null,
         toolbar,
         overview ? el('div', { className: 'cm-stat-metrics' }, ...[
-          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), money(cost) + (parts.some(row => row.unpriced) ? ' + ?' : ''), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs')],
+          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), money(cost) + (parts.some(row => row.unpriced) ? ' + ?' : ''), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), money(cost, true)],
           [text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(), (detail.agents?.length ?? 0) > 1 ? text('包含子代理', 'Includes subagents') : text('本会话', 'This conversation')],
           [text('Token 用量', 'Token usage'), formatTokens(parts.reduce((n, row) => n + (row.bucket === 'reasoning' ? 0 : row.tokens), 0)), text('输入、缓存与输出', 'Input, cache and output')],
           [text('缓存命中率', 'Cache hit rate'), pct(parts.find(row => row.bucket === 'cacheRead')?.tokens ?? 0, parts.filter(row => ['input', 'cacheRead', 'cacheWrite'].includes(row.bucket)).reduce((n, row) => n + row.tokens, 0)), text('输入 Token 中的缓存读取', 'Cache reads among input tokens')],
-        ].map(([label, value, sub]) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, waiting ? '—' : value), el('div', { className: 'cm-stat-sub' }, waiting ? '' : sub)))) : null,
+        ].map(([label, value, sub, title]) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value', title: waiting ? undefined : title }, waiting ? '—' : value), el('div', { className: 'cm-stat-sub' }, waiting ? '' : sub)))) : null,
         overview && stepsReady && view === 'context' ? el(StepCosts, { api, sessionId: query.sessionId, revision, money, text, basis, detailed: true }) : null,
         !overview ? children : view === 'context' ? el('details', { className: 'cm-stat-secondary' }, el('summary', { style: { padding: '8px 0' } }, text('上下文费用参考', 'Context cost reference')), children) : null,
         !overview ? el('div', { className: 'cm-stat-panel-head' }, el('h3', null, overview ? text('已发生费用 · 调用明细', 'Recorded costs · call details') : text('单对话费用明细', 'Conversation cost details')), el('span', { className: 'cm-stat-sub' }, (detail.agents?.length ?? 0) > 1 ? text('包含子代理及其后代', 'Includes subagents and their descendants') : text('本会话自身的调用', 'Own conversation calls'))) : null,
@@ -1379,11 +1425,11 @@ window.__ModuleLoader__.load({
         open ? el(FeeDialog, { title: text('导出费用记录', 'Export cost records'), text, compact: true, onClose: () => setOpen(false) }, el(ExportForm, { api, query, text, onClose: () => setOpen(false) })) : null)
     }
 
-    function SessionStatistics({ state, api, sessionId, formatMoneyUsd, formatTokens, resolveLocale, contextIntegration }) {
+    function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale, contextIntegration }) {
       const text = (zh, en) => (resolveLocale ? resolveLocale(state.config) : state.config.locale) === 'en' ? en : zh
       const [revision, setRevision] = useState(0), preference = useStatisticsBasis(state.config, api, text), { basis } = preference
       const refreshKey = refreshKeyOf(state, revision)
-      const money = n => formatMoneyUsd(n, { ...state.config, decimals: Math.max(n !== 0 && Math.abs(n) < .01 ? 8 : 4, state.config.decimals ?? 2) })
+      const money = statisticsMoney(state.config)
       const query = { sessionId, from: '', to: '', provider: '', model: '', basis, offset: 0 }
       return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, !sheet?.managed && el('style', null, css),
         compressionBillingNotice(text, state.billionContext),
@@ -1396,7 +1442,7 @@ window.__ModuleLoader__.load({
           contextIntegration ? el(ContextIntegrationSettings, contextIntegration) : null))
     }
 
-    function Statistics({ state, api, sessionId = '', formatMoneyUsd, formatTokens, resolveLocale, contextIntegration, autoExport = false }) {
+    function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, contextIntegration, autoExport = false }) {
       const en = resolveLocale ? resolveLocale(state.config) === 'en' : (state.config.locale === 'en' || state.config.locale !== 'zh' && (state.config.activeLocale || state.meta?.locale || (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en')
       const text = (zh, english) => en ? english : zh
       const [period, setPeriod] = useState(sessionId || autoExport ? 'all' : 'week'), [custom, setCustom] = useState(null)
@@ -1412,7 +1458,7 @@ window.__ModuleLoader__.load({
       const refreshKey = refreshKeyOf(state, revision)
       const result = useRequest(api, 'getBillingStatistics', query, refreshKey)
       const data = result.value
-      const money = n => formatMoneyUsd(n, { ...state.config, decimals: Math.max(n !== 0 && Math.abs(n) < .01 ? 8 : 4, state.config.decimals ?? 2) })
+      const money = statisticsMoney(state.config)
       const choosePeriod = value => { setPeriod(value); setOffset(0) }
       const chooseScope = row => { setScope(row); setOffset(0); setProvider(''); setModel('') }
       const basisName = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')

@@ -22,7 +22,9 @@ Management Key 存入 DSH 凭据库，账号邮箱在界面脱敏。非本机来
 
 在「费用 → 额度」添加并启用 Magpie 网关。已配置 `dsh-magpie-connector` 时，地址留空会使用连接器的第一条有地址的线路及其凭据。手动指定线路时，填写完整地址（例如 `https://magpie.abworks.cn/v1`），并将远程主机及端口加入白名单。保存后可在卡片的「编辑凭据」中填写该地址的 Key，也可沿用连接器中地址完全相同的线路凭据。使用非本机 HTTP 地址时还须勾选允许明文 HTTP。Cloudflare Access 线路使用连接器中已保存的 Access 凭据并要求 HTTPS。
 
-插件通过 `GET <地址>/magpie/quotas/cards` 读取该 Key 可见的全部卡片，按 `provider` 自动分组：每个 provider 或账号一张卡片，显示各窗口（如 5 小时、周、月）的已用百分比、上游给出的重置时间、套餐名与剩余额度。无需预先把提供商名单写死，网关新增上游后会自动出现；没有窗口和余额数据的卡片标记为未知。最多展示 16 张卡片，账号标识沿用同一套脱敏规则。请求只读且不跟随重定向。
+插件通过 `GET <地址>/magpie/quotas/cards` 读取该 Key 可见的全部卡片，按 `provider` 自动分组：每个 provider 或账号一张卡片，显示各窗口（如 5 小时、周、月）的已用百分比、上游给出的重置时间、套餐名与剩余额度。无需预先把提供商名单写死，网关新增上游后会自动出现；没有窗口和余额数据的卡片标记为未知。在「显示的额度账号」勾选要展示的账号，最多同时显示 16 张卡片。取消勾选可隐藏免费模型，「全部显示」可恢复。账号名称已脱敏。
+
+勾选「合并 WorkBuddy 账号积分」可汇总所选账号。切换已用和剩余会同时改变积分数字和进度条。例如，已用 3855.59 / 3892 时剩余 36.41。账号没有可核对的积分读数时，继续单独显示。请求只读且不跟随重定向。
 
 ## English
 
@@ -44,4 +46,6 @@ The plugin reads cached quotas with `GET /api/accounts`. Cards show grouped wind
 
 Under **Cost → Quotas**, add and enable a Magpie gateway. Leave the address blank to use the first configured address and its credentials from `dsh-magpie-connector`. For a specific gateway, enter its full address (for example, `https://magpie.abworks.cn/v1`) and allowlist its remote host and port. Save the source and use **Edit credential** to enter its key, or reuse the connector credentials for an exact address match. Non-loopback HTTP also requires enabling insecure HTTP. Cloudflare Access lines require HTTPS and the Access credentials configured in the connector.
 
-The plugin reads every card the key can see from `GET <address>/magpie/quotas/cards` and groups them by `provider`: one card per provider or account, showing the used percentage of each window (5-hour, weekly, monthly and so on), the upstream reset time, the plan name and remaining credits. No provider list has to be hard-coded — new upstreams appear automatically once the gateway reports them, and cards without readings or balances are marked unknown. Up to 16 cards are shown, with the same account masking rules. Requests are read-only and do not follow redirects.
+The plugin reads every card the key can see from `GET <address>/magpie/quotas/cards` and groups them by `provider`: one card per provider or account, showing the used percentage of each window (5-hour, weekly, monthly and so on), the upstream reset time, the plan name and remaining credits. No provider list has to be hard-coded — new upstreams appear automatically once the gateway reports them, and cards without readings or balances are marked unknown. Under **Visible quota accounts**, select the accounts to show. Up to 16 cards are displayed. Deselect a free-model card to hide it or choose **Show all** to restore the list. Account labels are masked.
+
+Select **Combine WorkBuddy account credits** to total the selected accounts. The used/remaining setting changes both the displayed credit count and the progress bar. For example, 3,855.59 used out of 3,892 leaves 36.41 credits. Accounts with incomplete readings stay separate. Requests are read-only and do not follow redirects.

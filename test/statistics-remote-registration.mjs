@@ -57,9 +57,10 @@ const catalog = baseline ? null : moduleFrom(pluginSource('client.openrouter.js'
 const pricing = baseline ? null : moduleFrom(pluginSource('client.pricing.js'), () => React)
 const sessionList = baseline ? null : moduleFrom(pluginSource('client.session-list.js'), () => React)
 const commandCode = baseline ? null : moduleFrom(pluginSource('client.commandcode.js'), () => React)
+const superGrok = baseline ? null : moduleFrom(pluginSource('client.supergrok-auth.js'), () => React)
 const chunks = new Map([
   ['./client.statistics.js', statistics], ['./client.openrouter.js', catalog], ['./client.pricing.js', pricing],
-  ['./client.session-list.js', sessionList], ['./client.commandcode.js', commandCode],
+  ['./client.session-list.js', sessionList], ['./client.commandcode.js', commandCode], ['./client.supergrok-auth.js', superGrok],
 ])
 let loadCalls = 0, failLoad = false
 const requireMain = id => id === 'react' ? React : {}
@@ -92,6 +93,10 @@ class Connection extends Service {
         }
         if (endpoint === 'costMeter/updateConfig') { state.config = applyConfigPatch(state.config, payload.args.patch).config; return { ok: true, value: state } }
         if (endpoint === 'costMeter/billingStorage') return { ok: true, value: await manageBillionStorage(ledger.path, payload.args.options) }
+        if (endpoint === 'costMeter/superGrokAuth') return { ok: true, value: {
+          available: true, connected: false, busy: false, phase: 'idle', account: '', expiresAt: 0,
+          authorizeUrl: '', code: 'disconnected', message: '',
+        } }
         if (endpoint === 'costMeter/commandCodeRuntime') return { ok: true, value: {
           available: false, status: 'disabled', servingAccountId: null, models: [], health: {}, searchProviders: [],
         } }
@@ -259,6 +264,8 @@ try {
     const providerRpc = Provider({ state }).props.remote
     assert.equal((await providerRpc.commandCodeRuntime(runtimeOptions)).value.status, 'disabled')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/commandCodeRuntime', { options: runtimeOptions }])
+    assert.equal((await first.api.superGrokAuth({ action: 'status' })).code, 'disconnected')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/superGrokAuth', { request: { action: 'status' } }])
     const expectedMethods = TYPERT.invocations.filter(d => d.namespace === 'costMeter').map(d => d.method).sort()
     const actualMethods = Array.from(client.typert.remotes.list().filter(d => d.namespace === 'costMeter'), d => d.method).sort()
     assert.deepEqual(actualMethods, expectedMethods, 'main and all mounted lazy methods coexist exactly once')

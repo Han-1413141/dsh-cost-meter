@@ -101,6 +101,48 @@ try {
   assert.equal(trae.status, 'unknown')
   assert.equal(trae.windows.length, 0)
 
+  const readCards = (cards, options = {}) => queryGatewayQuota(ctx, { ...source, ...options }, {
+    fetchImpl: async () => json({ cards }),
+  })
+  const first = { provider: 'workbuddy', user: 'first@example.com', windows: [
+    { name: 'Plan credits', unit: 'credits', amount: 500, limit: 500 },
+    { name: 'Extra credits', unit: 'credits', amount: 3355.59, limit: 3392 },
+    { name: 'Total credits · 7 days', unit: 'credits', amount: 3855.59, limit: 3892 },
+    { name: 'Free model tokens', unit: 'tokens', amount: 1, limit: 100000 },
+  ] }
+  const second = { provider: 'workbuddy', user: 'second@example.com',
+    windows: [{ name: 'Total credits', display: '100 / 100' }] }
+  const free = { provider: 'qianfan', name: 'free', windows: [{ name: 'tokens', used: 15 }] }
+  const cards = [first, second, free]
+  const individual = await readCards(cards)
+  assert.equal(individual.accounts[0].credits.remaining, 36.41)
+  assert.equal(individual.accounts[0].windows[2].creditUsed, 3855.59)
+  assert.equal(individual.accounts[0].windows[2].creditRemaining, 36.41)
+  assert.equal(individual.accounts[0].windows[2].percent, 3855.59 / 3892 * 100)
+  assert.equal(individual.accounts[1].windows[0].creditRemaining, 0)
+  const combined = await readCards(cards, { mergeWorkBuddyAccounts: true })
+  assert.deepEqual(combined.accounts.map(row => row.label), ['WorkBuddy × 2', individual.accounts[2].label])
+  assert.deepEqual([combined.accounts[0].credits.used, combined.accounts[0].credits.limit, combined.accounts[0].credits.remaining], [3955.59, 3992, 36.41])
+  assert.equal(combined.accounts[0].windows[0].percent, 3955.59 / 3992 * 100)
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [combined] })
+  const hiddenAccountIds = [individual.accounts[1].id, individual.accounts[2].id]
+  const savedSelection = applyConfigPatch(sanitizeConfig({}), { gatewayQuotas: { sources: [{ ...source, mergeWorkBuddyAccounts: true, hiddenAccountIds }] } })
+  assert.deepEqual(savedSelection.errors, [])
+  const reloaded = stateSchema.pick({ config: true }).parse({ config: sanitizeConfig(savedSelection.config) }).config.gatewayQuotas.sources[0]
+  const hidden = await readCards(cards, reloaded)
+  assert.deepEqual(hidden.accounts, individual.accounts.slice(0, 1))
+  assert.deepEqual(hidden.magpieAccounts, individual.magpieAccounts, 'hidden cards can be restored without exposing unmasked identifiers')
+  assert.deepEqual((await readCards(cards, { ...reloaded, hiddenAccountIds: [] })).accounts, combined.accounts)
+  const stale = await readCards([first, { ...second, windows: [{ name: 'Total credits', notReadSince: '2026-12-01', amount: 0, limit: 100 }] }], { mergeWorkBuddyAccounts: true })
+  assert.equal(stale.accounts.length, 2, 'an unread account remains visible on its own')
+  assert.equal(stale.accounts[1].windows[0].reading, '—')
+  const many = Array.from({ length: 18 }, (_, index) => ({ ...free, name: 'free-' + index }))
+  const all = await readCards(many)
+  assert.equal(all.accounts.length, 16)
+  assert.equal(all.magpieAccounts.length, 18)
+  const lastTwo = await readCards(many, { hiddenAccountIds: all.accounts.map(row => row.id) })
+  assert.deepEqual(lastTwo.accounts.map(row => row.id), all.magpieAccounts.slice(-2).map(row => row.id))
+
   // 3) 鉴权/未配置/错误信封
   const forbidden = await queryGatewayQuota(ctx, source, { fetchImpl: async () => json({ status: 'forbidden' }) })
   assert.notEqual(forbidden.status, 'ok')

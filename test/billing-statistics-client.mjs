@@ -105,6 +105,20 @@ assert.match(text(english.tree), /Cost statistics/)
 requests.at(-1).resolve(stat); await flush()
 const singleNodes = nodes(english.tree)
 assert.ok(singleNodes.findIndex(n => n.type === ui.SessionDetail) < singleNodes.findIndex(n => n.props.label?.startsWith('Cost over time')), 'conversation detail appears before general overview charts')
+const yuan = { ...config, currency: 'CNY', symbol: '¥', exchangeRate: 6.67, decimals: 4 }
+english.props = { ...english.props, state: { ...props.state, config: yuan } }
+english.render()
+const sessionYuan = mount(ui.SessionStatistics, { ...props, sessionId: 'precision', state: { ...props.state, config: yuan } })
+for (const view of [english, sessionYuan]) {
+  const money = nodes(view.tree).find(node => node.type === ui.SessionDetail).props.money
+  assert.equal(money(.17 / 6.67), '¥0.1700')
+  assert.equal(money(.02619637 / 6.67), '¥0.0262')
+  assert.equal(money(.00943786 / 6.67), '¥0.0094')
+  assert.equal(money(.000012 / 6.67), '¥0.000012')
+  assert.equal(money(0), '¥0.0000')
+  assert.equal(Number(money(.02619637 / 6.67, true).slice(1)), .02619637)
+}
+sessionYuan.dispose()
 english.dispose()
 const withPlan = mount(ui.Statistics, { ...props, sessionId: 's2', state: { ...props.state, config: { ...config, showTotalWithPlan: true } } })
 assert.equal(requests.at(-1).query.basis, 'total', 'global Plan display preference also applies to detail entry')

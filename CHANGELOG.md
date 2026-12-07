@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-- 新增原生 SuperGrok 额度来源：在「费用 → 额度」添加后通过浏览器 OAuth 登录一个 Grok 账号，显示上游返回的额度窗口、重置时间与套餐档位。授权只保存在 DSH 凭据库的结构化记录中，令牌自动刷新，退出即清除；不注册模型或推理渠道。显式 `supergrok` / `grok` 订阅渠道按 Plan 归类，普通 `xai` API 渠道仍按量计费。启用后不再与 dsh-plugin-subscriptions 来源重复显示 Grok 账号。OAuth 与额度解析行为参考 [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subscriptions)（MIT）。详见 [SuperGrok 说明](docs/supergrok-quota.md)。
+## [1.9.105] - 2026-12-07
+
+- 会话费用明细和计费统计按显示货币及所设小数位显示金额。只有四舍五入后会变为零的非零费用才增加位数。矩形图按整次会话计算占比，图例合计为 100.0%，小色块可展开查看名称、金额和占比。感谢 @nimeizina 提供人民币换算示例、逐项定位和图表改进建议。[#638](https://github.com/Han-1413141/dsh-cost-meter/issues/638) · [#639](https://github.com/Han-1413141/dsh-cost-meter/issues/639)
+- Magpie 网关可逐个显示或隐藏账号，也可合并所选 WorkBuddy 账号的积分。已用与剩余随显示设置切换，套餐、附加积分和总积分分别展示，合计只计算一次。感谢 @gakaks 提供额度卡截图和多账号需求。[#642](https://github.com/Han-1413141/dsh-cost-meter/issues/642)
+- 新增 OpenKodo 订阅额度。在「费用 → 额度」启用 OpenKodo 并填写 API Key，可查看 5 小时、7 天和月度用量及各自的重置时间。感谢 @kongxiangyiren 提供官方接口和脱敏响应。[#645](https://github.com/Han-1413141/dsh-cost-meter/issues/645)
+- 修复重载费用插件时，原生网页搜索和抓取处理函数的清理回调留在宿主服务上的问题。感谢 @alpha-beta-eta 从源码定位了未释放的 Cordis effect。[#643](https://github.com/Han-1413141/dsh-cost-meter/issues/643)
+- 已用 dsh-codex-subscription 3.2.39 的 npm 发布包验证额度查询、账号切换、强制刷新及授权失效恢复，并更新兼容基线。[#641](https://github.com/Han-1413141/dsh-cost-meter/issues/641)
+- 新增原生 SuperGrok 额度来源：在「费用 → 额度」添加后通过浏览器 OAuth 登录一个 Grok 账号，显示上游返回的额度窗口、重置时间与套餐档位。授权只保存在 DSH 凭据库的结构化记录中，令牌自动刷新，退出即清除；不注册模型或推理渠道。显式 `supergrok` / `grok` 订阅渠道按 Plan 归类，普通 `xai` API 渠道仍按量计费。启用后不再与 dsh-plugin-subscriptions 来源重复显示 Grok 账号。OAuth 与额度解析行为参考 [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subscriptions)（MIT）。感谢 @JoeShi 实现并在 DSH Desktop 验证单账号查询。[#644](https://github.com/Han-1413141/dsh-cost-meter/pull/644) · [SuperGrok 说明](docs/supergrok-quota.md)
 
 ## [1.9.104] - 2026-12-04
 
