@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { patchBillionRuntime } from '../scripts/billion-context-patch.mjs'
 import { buildBillionCompatibility } from '../scripts/build-billion-context-compat.mjs'
+import { billionRuntimeLayout } from '../lib/billion-context-layout.js'
 import { billionVersionSupported } from '../lib/billion-context-compatibility.js'
 import { installBillionContextBilling } from '../lib/billion-context-billing.js'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
@@ -20,6 +21,16 @@ async function handle(request, response, settings) { return settings.work(); }
 function createSummaryHttpCandidate(target) { return { summarize: work => target(work) }; }
 `
 const native = `function installNativeFetchIntercept(renamedState) { installFetchChain(send => async (input, init) => send(input, init)); }`
+const splitEntries = {
+  'dist/index.js': 'import { startServer } from "./chunks/bili-AAAAAAAA.js"',
+  'dist/agent/dsh-native.js': 'import { installNativeFetchIntercept } from "../chunks/bili-BBBBBBBB.js"',
+  'dist/chunks/bili-AAAAAAAA.js': 'import { fetchWithTimeout } from "./bili-CCCCCCCC.js"; import { withExternalSummaryTools } from "./bili-DDDDDDDD.js"',
+}
+assert.deepEqual(billionRuntimeLayout(file => splitEntries[file]), [
+  ['dist/chunks/bili-AAAAAAAA.js', 'request'], ['dist/chunks/bili-CCCCCCCC.js', 'transport'],
+  ['dist/chunks/bili-DDDDDDDD.js', 'summary'], ['dist/chunks/bili-BBBBBBBB.js', 'native'],
+])
+assert.throws(() => billionRuntimeLayout(file => splitEntries[file].replace('./bili-CCCCCCCC.js', '../../outside.js')), { code: 'BILLION_LOGIC_CHANGED' })
 const patched = patchBillionRuntime(proxy, 'proxy')
 assert.equal(patched.capabilities.summaryCandidate, true)
 assert.equal(patchBillionRuntime(native, 'native').capabilities.nativeSends, 1)

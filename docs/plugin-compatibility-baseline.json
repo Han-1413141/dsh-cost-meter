@@ -1,8 +1,8 @@
 {
-  "recordedAt": "2026-12-07T04:37:31.310Z",
+  "recordedAt": "2026-12-07T05:31:23.869Z",
   "plugins": {
     "billion-context": {
-      "version": "0.1.218",
+      "version": "0.1.219",
       "signature": {
         "main": "dist/index.js",
         "exports": {
@@ -12,13 +12,14 @@
           "./dsh-compaction-gate": "./dist/agent/dsh-compaction-gate.js",
           "./package.json": "./package.json",
           "./dsh/package.json": "./package.json",
+          "./envelope-client": "./dist/agent/envelope-client.js",
           "./client": "./dist/agent/dsh-native-client.js"
         },
         "hostDependencies": {},
         "contracts": {
           "proxy": {
-            "summaryRetries": 1,
             "requestRetries": 1,
+            "summaryRetries": 1,
             "summaryCandidate": true
           },
           "native": {
@@ -27,15 +28,15 @@
           }
         },
         "functions": {
-          "fetchWithTimeout": "4e5c2b2e8def5243378a19e469c3084fc9ac027c0aa928924317482e472ad2cc",
-          "handle": "7950d3ea35b98f5bca6a25f15cc926a1749336d207db0598299b2f826f9c96f2",
-          "requestSummaryBody": "d392a2cb53969a3f53897dbdb211ec3d8b7b62c8359ea43f014712c17c1a88ed",
-          "fetchWithRetry": "66d3b87d5eeb1c523b892b6694cfbb1a785d49b1369dd0840bc3cf034ded2547",
-          "installNativeFetchIntercept": "25b185f9a6029302ea4eee0ecdcd35901a528eb4107b1f3bc6978b609aef5d73"
+          "handle": "4520888358cb8750dea0c35a970400ea458d0856d4d3674cca163e4f278f00d4",
+          "fetchWithTimeout": "82e505674ef7c075c87d04f9947bf1390255fb3631b16d80b06d229a9ff97248",
+          "fetchWithRetry": "e71ffcb385e58c74199448eae5ac6c01c207bc3d63f6fb7afc3a4b4f524f3f56",
+          "requestSummaryBody": "6337d59feef001876974ce84b5059cd705c2ebb484387a6a42b682ebf93637ff",
+          "installNativeFetchIntercept": "f43f7ed3ff8cafdd18a657b5f5c0a6e536c9bfcce6903f56f4dc361f53fda5de"
         }
       },
-      "interfaceHash": "c16bcbafa26a036a8b705cba3d79117fa0ca2ddb187f232ebe2034dc44ad3c33",
-      "integrity": "sha512-oqXCJhK7e/9359dtZQMQd8XVeNGa6bNa61U7zrjGCTosqOUPS6Fp10/OsdKe4CRjFEHtwzwDhuIwFAH7Bmb8Pg=="
+      "interfaceHash": "a786836399a8f18e32bf4d8c0ccc399746232e13f420568ecbeae72e2a29083a",
+      "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
       "version": "3.2.39",
