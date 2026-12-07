@@ -396,6 +396,15 @@ await test('actual loopback ignores wrong state, completes the correct callback,
   await assertListenerClosed(correct)
 })
 
+await test('concurrent login requests share one attempt and one callback', async t => {
+  const auth = createAuth(t, memoryCredentials().service, fetchStub({ token: () => Response.json(tokenPayload()) }))
+  await Promise.all([auth.rpc({ action: 'login' }), auth.rpc({ action: 'login' })])
+  const waiting = await auth.rpc({ action: 'status' })
+  assert.equal(waiting.phase, 'waiting')
+  const completed = await auth.rpc({ action: 'manual', input: callbackUrl(waiting, 'SHARED_ATTEMPT').href })
+  assert.equal(completed.connected, true)
+})
+
 await test('cancel, timeout, and dispose each clean up a waiting loopback attempt', async t => {
   const cancelledStore = memoryCredentials()
   const cancelled = createAuth(t, cancelledStore.service, fetchStub())

@@ -111,8 +111,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
 
     // Quota cards show host reason codes in the UI language; the dictionary lives in the lazy chunk.
     let lazySuperGrokReason = null
-    function useSuperGrokReason(code) {
-      const [reason, setReason] = useState(lazySuperGrokReason)
+    function useSuperGrokReason(code, locale) {
+      const [reason, setReason] = useState(null)
       useEffect(() => {
         if (!code) return
         let live = true
@@ -120,7 +120,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         lazySuperGrokReason.then(fn => { if (live) setReason(() => fn) }).catch(() => { lazySuperGrokReason = null })
         return () => { live = false }
       }, [code])
-      return reason ? text => reason(text, resolveLocale(config) === 'en') : () => ''
+      return code && reason ? reason(code, locale === 'en') : ''
     }
     let lazySuperGrokPanel = null
     function NativeSuperGrokAuth(props) {
@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const s = sources[index] ?? {}
       const snapshots = Array.isArray(state.gatewayQuotas) ? state.gatewayQuotas : []
       const live = snapshots.find(q => q.id === s.id) ?? { id: s.id, status: 'off', accounts: [], unsupportedProviders: [] }
-      const reasonText = useSuperGrokReason(s.type === 'supergrok' ? live.code : '')
+      const reasonText = useSuperGrokReason(s.type === 'supergrok' ? live.code : '', resolveLocale(config))
       const agyLink = s.type === 'agy-link', clientOnly = agyLink || ['subscriptions', 'supergrok'].includes(s.type)
       const saved = config.gatewayQuotas?.sources?.find(source => source.id === s.id)
       const varName = clientOnly ? null : gatewayVarOf(saved ?? s, state.customVarStatus)
@@ -170,7 +170,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }),
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
-        statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (live.message ? ' · ' + live.message : '')),
+        statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')),
         configNode: el(Fragment, null,
           s.type === 'supergrok' ? el(NativeSuperGrokAuth, { api, sourceId: s.id, locale: resolveLocale(config), onQuotaRefresh: doRefresh }) : null,
           el('div', { className: 'cm-grid' },

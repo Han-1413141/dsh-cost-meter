@@ -68,7 +68,10 @@ window.__ModuleLoader__.load({
       const [callback, setCallback] = useState('')
       const [actionBusy, setActionBusy] = useState(false)
       const mounted = useRef(true), action = useRef(null)
-      useEffect(() => () => { mounted.current = false }, [])
+      useEffect(() => {
+        mounted.current = true
+        return () => { mounted.current = false }
+      }, [])
       const apply = value => {
         if (!mounted.current || !value) return
         setStatus(value)
