@@ -1699,6 +1699,11 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.commandcode.js', import.m
   window: { __ModuleLoader__: { load: value => { commandCodeFactory = value.factory } } },
 })
 descriptors.push(...commandCodeFactory(() => ({})).CONTRIBUTION.descriptors)
+let superGrokFactory
+vm.runInNewContext(readFileSync(new URL('../lib/client.supergrok-auth.js', import.meta.url), 'utf8'), {
+  window: { __ModuleLoader__: { load: value => { superGrokFactory = value.factory } } },
+})
+descriptors.push(...superGrokFactory(() => ({})).CONTRIBUTION.descriptors)
 const clientMethods = Array.from(descriptors, d => d.method).sort()
 const serverMethods = TYPERT.invocations.map(i => i.method).sort()
 assert.deepEqual(clientMethods, serverMethods, '客户端 descriptor 与服务端 typert 清单方法一一对齐')
@@ -7145,6 +7150,9 @@ await import('./sidebar-icons.mjs')
 await import('./footer-chip-mobile.mjs')
 await import('./trae-quota.mjs')
 await import('./subscriptions-quota.mjs')
+await import('./supergrok-billing.mjs')
+await import('./supergrok-auth.mjs')
+await import('./supergrok-gateway.mjs')
 await import('./response-model-pricing.mjs')
 await import('./kimi-degraded-quota.mjs')
 

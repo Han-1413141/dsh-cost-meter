@@ -294,7 +294,7 @@
           const raw = Array.isArray(v.gatewayQuotas) ? v.gatewayQuotas : v.gatewayQuotas?.sources
           const sources = Array.isArray(raw) ? raw.slice(0, 4).filter(x => x !== null && typeof x === 'object' && !Array.isArray(x)).map(x => ({
             id: typeof x.id === 'string' ? x.id.slice(0, 48) : '',
-            type: oneOf(x.type, ['agy-link', 'subscriptions', 'antigravity-manager', 'magpie'], 'cliproxyapi'),
+            type: oneOf(x.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'),
             label: typeof x.label === 'string' ? x.label.slice(0, 80) : '',
             baseURL: typeof x.baseURL === 'string' ? x.baseURL : '',
             ...(x.settingsHidden === true ? { settingsHidden: true } : {}),
@@ -413,6 +413,7 @@
     const gatewaySourceStatuses = new Set(['off', 'loading', 'ok', 'partial', 'stale', 'error'])
     // 六家网关 Provider 白名单与展示名(与服务端 lib/store.js 的 GATEWAY_PROVIDER_IDS 一致);
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
+    const GATEWAY_SOURCE_TYPES = ['agy-link', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
     const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', workbuddy: 'WorkBuddy' }
     function parseGatewayQuota(v, path) {
@@ -421,7 +422,7 @@
       const n = x => numOrNull(x)
       const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
-      return { browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, ['agy-link', 'subscriptions', 'antigravity-manager', 'magpie'], 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
+      return { browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
     function parsePlanStats(v) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return null
@@ -596,6 +597,7 @@
       return out
     })
 
+    const customBalanceIndex = rpcParam('index', 'CustomBalanceIndex', indexCodec, true)
     const CONTRIBUTION = {
       package: 'dsh-cost-meter',
       descriptors: [
@@ -671,9 +673,9 @@
           method: 'refreshCustomBalance',
           // index(v1.7.1):与宿主侧 manifest 同口径——acceptsUndefined 允许旧调用
           // 不带参数(等价全量刷新);codec 与 providerCodec 同为本地 parse 形态。
-          parameters: [rpcParam('index', 'CustomBalanceIndex', indexCodec, true)],
+          parameters: [customBalanceIndex],
           },
-        { method: 'loginCustomBalance', parameters: [rpcParam('index', 'CustomBalanceIndex', indexCodec, true)] },
+        { method: 'loginCustomBalance', parameters: [customBalanceIndex] },
         {
           method: 'refreshCodingPlan',
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
@@ -726,8 +728,7 @@
           ],
           result: strictCodec('TopSessions', topSessionsCodec),
         },
-        { method: 'commandCodeAuth', parameters: [rpcParam('request', 'CommandCodeAuthQuery', patchCodec)],
-          result: strictCodec('CommandCodeAuthState', dayCodec) },
+        // commandCodeAuth and superGrokAuth descriptors live in their lazy chunks.
         {
           // 写入一枚密钥到 DSH 凭据库(v1.6.8):与服务端 typert 清单一一对应。
           method: 'setCredential',
@@ -1392,6 +1393,7 @@
       trae: ['trae', 'trae-cn', 'trae-global', 'trae-enterprise', 'dsh-connect-trae'],
       antigravity: ['antigravity'],
       stepfun: ['stepfun', 'step-code'],
+      supergrok: ['supergrok', 'grok', 'grok-subscription', 'grok-cli', 'xai-supergrok'],
       'volcengine-agent': ['volcengine-agent', 'ark-agent-plan', 'volcengine-agent-plan'],
       'tencent-coding': ['tencent-coding', 'tencent-coding-plan', 'tokenhub-coding-plan'],
       'tencent-token': ['tencent-token', 'tencent-token-plan', 'tokenhub-token-plan', 'tencent-hy-token-plan', 'tokenhub-hy-token-plan'],
@@ -1402,7 +1404,7 @@
       mimo: ['mimo', 'xiaomimimo', 'mimo-token-plan', 'xiaomi-token-plan', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
       factory: ['factory', 'droid', 'factory-a', 'factory-g', 'factory-o'],
     }
-    const PLAN_PROVIDER_IDS_LOCAL = ['opendesign', 'anthropic', 'zai', 'minimax', 'kimi', 'openrouter', 'siliconflow', 'commandcode', 'ollama-cloud', 'clinepass', 'scnet', 'volcengine', 'qwen', 'mimo', 'factory', 'go', 'codex', 'volcengine-agent', 'tencent-coding', 'tencent-token', 'baidu-coding', 'workbuddy', 'trae', 'antigravity', 'stepfun']
+    const PLAN_PROVIDER_IDS_LOCAL = 'opendesign,anthropic,zai,minimax,kimi,openrouter,siliconflow,commandcode,ollama-cloud,clinepass,scnet,volcengine,qwen,mimo,factory,go,codex,volcengine-agent,tencent-coding,tencent-token,baidu-coding,workbuddy,trae,antigravity,stepfun,supergrok'.split(',')
     const PLAN_NAME_HINTS_LOCAL = {
       opendesign: 'opendesign|open[._-]?design',
       codex: 'codex|chatgpt', 'baidu-coding': 'baidu|qianfan|百度|千帆',
@@ -1412,6 +1414,7 @@
       commandcode: 'commandcode', clinepass: 'cline[._-]?pass|clinepass', scnet: 'scnet|sugon|超算',
       volcengine: 'volcengine|volcano|volc|ark|火山|方舟', qwen: 'qwen|qianwen|千问|通义',
       mimo: 'mimo|xiaomi|小米', factory: 'factory|droid', go: 'opencode(?:[-_\\s]?go)?|zen|go', trae: 'trae',
+      supergrok: 'supergrok|grok|xai',
     }
     const PLAN_NAME_MATCHERS_LOCAL = Object.entries(PLAN_NAME_HINTS_LOCAL).map(([id, hints]) => [id, new RegExp('(?:^|[^a-z0-9])(?:' + hints + ')(?=$|[^a-z0-9])')])
     function inferPlanProviderIdLocal(provider, modelId) {

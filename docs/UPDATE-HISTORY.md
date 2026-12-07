@@ -1,5 +1,9 @@
 # dsh-cost-meter 版本更新历史
 
+## 未发布 —— 原生 SuperGrok 额度
+
+- 新增原生 SuperGrok 额度来源：浏览器 OAuth 登录一个 Grok 账号（支持粘贴完整回调 URL），显示额度窗口、重置时间与套餐档位。授权保存在 DSH 凭据库的结构化记录中，自动刷新令牌，退出即清除；不注册模型或推理渠道，不迁移其他插件凭据。显式 `supergrok` / `grok` 订阅渠道按 Plan 归类，普通 `xai` API 渠道不受影响；启用后不再与 dsh-plugin-subscriptions 来源重复显示 Grok 账号。行为参考 [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subscriptions)。说明见 [SuperGrok](supergrok-quota.md)。
+
 ## v1.9.104（2026-12-04）—— 会话用量入账与紧凑额度卡修复
 
 - 修复其他流监听器直接返回结果时，当前轮有用量但日账漏记的问题。新增 `restore-day`，可从会话日志按日期和模型预览、备份并补录缺失用量。感谢 @zjdmyyzyq-stack 提供宿主版本、时间线及会话日志与账本的对照。[#635](https://github.com/Han-1413141/dsh-cost-meter/issues/635)
