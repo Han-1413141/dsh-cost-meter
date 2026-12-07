@@ -83,7 +83,7 @@ Price sources: cross-checked against each direct vendor's official API prices an
 
 ## 2. Coding Plan quota adaptation
 
-The "Coding Plan quotas" panel in Settings supports **12 vendors**, each with its own enable switch / key / manual refresh / progress bars and reset times, plus a per-vendor **display position** (sidebar card / Settings page / both / off, default Settings page; v1.5.26); official domains are used by default; MiniMax supports a [custom trusted HTTPS origin](minimax-quota-endpoint.md#english). The discovery chain is: panel key → DSH credential store → environment variables → CLI login fallback.
+The "Coding Plan quotas" panel in Settings supports **19 vendors**, each with its own enable switch / key / manual refresh / progress bars and reset times, plus a per-vendor **display position** (sidebar card / Settings page / both / off, default Settings page; v1.5.26); official domains are used by default; MiniMax supports a [custom trusted HTTPS origin](minimax-quota-endpoint.md#english). The discovery chain is: panel key → DSH credential store → environment variables → CLI login fallback.
 
 | Vendor | Endpoint | Shown as | Verified status |
 |---|---|---|---|
@@ -91,6 +91,7 @@ The "Coding Plan quotas" panel in Settings supports **12 vendors**, each with it
 | Z.ai / Zhipu GLM Coding Plan | `api.z.ai` and `open.bigmodel.cn` dual endpoints | per-window usage % | endpoints alive (401); handles both the `plans` array and flat-window responses |
 | MiniMax Token Plan | `www.minimax.cn` first; configurable HTTPS origin | remaining token % | endpoints alive (1004 requires Authorization); legacy count-based endpoint fallback |
 | Kimi / Moonshot | `api.moonshot.cn/v1/users/me/balance` | CNY balance text | endpoint alive (401); Kimi Code subscription windows alive (401), `api.kimi.com/coding/v1/usages` via `KIMI_CODING_API_KEY` + UA `KimiCLI/1.6` shows weekly/5h quotas (issue #53) |
+| OpenKodo | `api.openkodo.dev/api/plugin/usage` | Five-hour, seven-day and monthly usage with separate reset times | Tested with a redacted Lite response. Uses `OPENKODO_API_KEY`. [API documentation](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins) |
 | OpenRouter | `openrouter.ai/api/v1/credits` | prepaid credits used % | endpoint alive (401) |
 | SiliconFlow | `api.siliconflow.cn/v1/user/info` | account balance text | endpoint alive (30014) |
 | CommandCode | `api.commandcode.ai/alpha/billing/credits` | 5-hour/weekly window used % + monthly credits balance text | endpoint alive (401; issue #30); credential `COMMANDCODE_API_KEY` (`user_*`) |

@@ -25,7 +25,7 @@ writeFileSync(join(dir, 'ledger.json'), JSON.stringify({ version: 1, days: {}, c
 } }))
 const previousHome = process.env.DSH_HOME, previousFetch = globalThis.fetch
 const cleanups = [], gatewayCalls = [], saves = []
-let api, balanceCalls = 0, compiled, browser, page, origin
+let api, balanceCalls = 0, magpieCalls = 0, compiled, browser, page, origin
 const server = createServer(async (request, response) => {
   try {
     response.setHeader('content-type', 'application/json')
@@ -34,6 +34,16 @@ const server = createServer(async (request, response) => {
       assert.equal(request.headers.authorization, 'Bearer test-local-manager')
       response.end(JSON.stringify({ accounts: [{ id: 'manager-account', email: 'manager@example.invalid',
         quota: { quota_groups: [{ display_name: 'Gemini Models', buckets: [{ window: '5h', remaining_fraction: 0.75 }] }] } }] }))
+      return
+    }
+    if (request.url === GATEWAY_MANAGEMENT_PATHS.magpieCards) {
+      assert.equal(request.headers.authorization, 'Bearer TEST_LOCAL_GATEWAY_KEY')
+      magpieCalls++
+      response.end(JSON.stringify({ cards: [
+        { provider: 'workbuddy', user: 'one@example.invalid', windows: [{ name: 'Total credits', amount: 3855.59, limit: 3892 }] },
+        { provider: 'workbuddy', user: 'two@example.invalid', windows: [{ name: 'Total credits', display: '100 / 100' }] },
+        { provider: 'qianfan', name: 'free', windows: [] },
+      ] }))
       return
     }
     if (Object.values(GATEWAY_MANAGEMENT_PATHS).includes(request.url)) {
@@ -75,7 +85,7 @@ try {
       balanceCalls++
       return Response.json({ balance_infos: [{ currency: 'CNY', total_balance: '82.5593', granted_balance: '2', topped_up_balance: '80.5593' }] })
     }
-    if (String(url) === origin + '/api/accounts') return previousFetch(url, options)
+    if ([origin + '/api/accounts', origin + GATEWAY_MANAGEMENT_PATHS.magpieCards].includes(String(url))) return previousFetch(url, options)
     assert.equal(new URL(url).origin, baseURL, 'host never sends fixture credentials to another origin')
     return previousFetch(url, options)
   }
@@ -101,6 +111,7 @@ try {
     const injected=settings.options.inject(),store=injected.hooks.cost;
     function useCost(pick){return pick(React.useSyncExternalStore(store.subscribe,store.getSnapshot))}
     window.current=()=>store.getSnapshot().state;window.refreshGateway=id=>injected.api.refreshGatewayQuota(id);
+    window.setPlanDirection=plan=>injected.api.updateConfig({barDirections:{...window.current().config.barDirections,plan}});
     window.setLegacyBalanceOff=()=>injected.api.updateConfig({balance:{...window.current().config.balance,display:'off'}});
     function App(){const[opened,setOpened]=React.useState(true);window.openSettings=setOpened;return React.createElement(React.Fragment,null,
       React.createElement('div',{id:'settings'},opened&&React.createElement(settings.component,{...injected,useCost})),
@@ -207,6 +218,30 @@ try {
   assert.equal(JSON.parse(readFileSync(join(dir, 'ledger.json'), 'utf8')).config.codexQuotaEnabled, true, '#350 writes the master switch to the real ledger')
   await page.reload(); await display(); await page.getByLabel('调整组件', { exact: true }).selectOption('codex')
   assert.equal(await page.getByRole('switch', { name: '显示此组件', exact: true }).isChecked(), true, '#350 survives client reload')
+  await page.getByRole('tab', { name: '额度', exact: true }).click()
+  await page.getByRole('button', { name: '添加 Magpie 网关', exact: true }).click()
+  const magpie = page.locator('.cm-quota-card').filter({ has: page.locator('.cm-quota-name', { hasText: 'Magpie' }) })
+  await magpie.getByRole('button', { name: 'Magpie', exact: true }).click()
+  await magpie.getByLabel('Base URL', { exact: true }).fill(origin)
+  await page.waitForFunction(url => window.current().config.gatewayQuotas.sources.find(s => s.type === 'magpie')?.baseURL === url, origin)
+  await magpie.locator('.cm-budget-head input[type=checkbox]').check()
+  await page.waitForFunction(() => window.current().config.gatewayQuotas.sources.find(s => s.type === 'magpie')?.enabled)
+  await page.evaluate(() => window.refreshGateway(window.current().config.gatewayQuotas.sources.find(s => s.type === 'magpie').id))
+  const magpieState = () => window.current().gatewayQuotas.find(s => s.type === 'magpie')
+  assert.equal((await page.evaluate(magpieState)).magpieAccounts.length, 3)
+  const callsBeforeSelection = magpieCalls
+  await page.evaluate(() => window.setPlanDirection('used'))
+  await magpie.getByText(/已用 3,?855\.59 \/ 3,?892/).first().waitFor()
+  await page.evaluate(() => window.setPlanDirection('remaining'))
+  await magpie.getByText(/剩余 36\.41 \/ 3,?892/).first().waitFor()
+  await magpie.getByRole('checkbox', { name: /qianfan/ }).uncheck()
+  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts.length === 2)
+  await magpie.getByRole('checkbox', { name: '合并 WorkBuddy 账号积分' }).check()
+  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts[0]?.label === 'WorkBuddy × 2')
+  assert.equal((await page.evaluate(magpieState)).accounts[0].credits.remaining, 36.41)
+  await magpie.getByRole('button', { name: '全部显示' }).click()
+  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts.some(a => a.provider === 'qianfan'))
+  assert.equal(magpieCalls, callsBeforeSelection, 'showing, hiding and combining accounts reuses the cached readings')
   assert.deepEqual(errors, []); assert.deepEqual(external, [])
   assert.ok(saves.length > 0); assert.ok(!JSON.stringify(state).includes('TEST_LOCAL_GATEWAY_KEY'))
   const result = { balanceReopenWithoutRestart: true, balanceQueries: balanceCalls, realLanGatewayRequests: gatewayCalls.length, sourcePermissionsIsolated: true, unauthorizedRequests: 0, darkChipBackground: chip.background, browserErrors: errors.length, externalRequests: external.length }

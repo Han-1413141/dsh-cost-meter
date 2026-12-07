@@ -45,7 +45,7 @@ writeFileSync(resolve(projectRoot, 'lib/typert-dispatch.json'), dispatchTable + 
 
 // Worker threads have no DSH module resolver. Ship their dependency graph in
 // one file, including the pure home-path helper, rather than importing host peers.
-await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'),
+await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), charset: 'utf8',
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
@@ -144,6 +144,31 @@ for (const [phrase] of candidates) {
   packedMessageKeys = packedMessageKeys.split(phrase).join(token)
   // U+0180..U+07FF 都是 UTF-8 双字节，实际使用前验证它们未出现在字典中。
   if (phrases.length === tokenLast - tokenBase + 1) break
+}
+// Common adjacent characters left after word packing (including punctuation) can
+// share the same two-byte tokens. Store expanded phrases so the client still decodes once.
+const pairs = new Map()
+for (const packed of [packedMessageKeys, ...packedMessages.map(row => row[1])]) {
+  let previous = ''
+  for (const char of packed) {
+    if (previous && previous !== separator && char !== separator) {
+      const pair = previous + char
+      pairs.set(pair, (pairs.get(pair) ?? 0) + 1)
+    }
+    previous = char
+  }
+}
+for (const [pair] of [...pairs].filter(([, count]) => count >= 5).sort((a, b) => b[1] - a[1])) {
+  if (phrases.length >= tokenLast - tokenBase + 1) break
+  const saving = phraseBytes(pair) - TOKEN_BYTES
+  if (saving <= 0) continue
+  const expanded = pair.replace(new RegExp(tokenRange, 'g'), char => phrases[char.charCodeAt(0) - tokenBase])
+  const count = packedMessages.reduce((sum, [, value]) => sum + value.split(pair).length - 1, packedMessageKeys.split(pair).length - 1)
+  if (count * saving <= phraseBytes(expanded) + 1) continue
+  const token = String.fromCharCode(tokenBase + phrases.length)
+  phrases.push(expanded)
+  packedMessageKeys = packedMessageKeys.split(pair).join(token)
+  for (const row of packedMessages) row[1] = row[1].split(pair).join(token)
 }
 const restorePhrases = packed => packed.replace(new RegExp(tokenRange, 'g'), token => phrases[token.charCodeAt(0) - tokenBase])
 assert.deepEqual(restorePhrases(packedMessageKeys).split(separator), messageKeys, 'dictionary packing must preserve every key')

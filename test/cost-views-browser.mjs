@@ -272,7 +272,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.cm-grid-caption')?.textContent.includes('870 步'))
   const freeKey = 'root:' + JSON.stringify(['model', 1, 2, null]), unpricedKey = 'root:' + JSON.stringify(['model', 1, 3, null])
   await page.waitForFunction(key => [...document.querySelectorAll('[data-grid-step]')].some(node => node.dataset.gridStep === key), freeKey)
-  assert.ok(await grid.locator('[data-grid-step]').evaluateAll((nodes, key) => nodes.some(node => node.dataset.gridStep === key && /· ¥0 ·/.test(node.getAttribute('aria-label'))), freeKey), 'zero-cost steps remain visible')
+  assert.ok(await grid.locator('[data-grid-step]').evaluateAll((nodes, key) => nodes.some(node => node.dataset.gridStep === key && node.getAttribute('aria-label').includes('· ¥0.00000000 ·')), freeKey), 'zero-cost steps remain visible')
   assert.ok(await grid.locator('[data-grid-step]').evaluateAll((nodes, key) => nodes.some(node => node.dataset.gridStep === key && node.dataset.unpriced === 'true'), unpricedKey), 'unpriced steps remain visible and marked')
   await chart.getByRole('button', { name: '归类占比', exact: true }).click()
   await page.evaluate(() => window.chooseBasis('api'))

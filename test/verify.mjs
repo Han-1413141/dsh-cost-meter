@@ -1135,6 +1135,7 @@ const officialHosts = {
   commandcode: ['api.commandcode.ai'],
   'ollama-cloud': ['ollama.com'],
   clinepass: ['api.cline.bot'],
+  openkodo: ['api.openkodo.dev'],
   scnet: [],
   volcengine: ['open.volcengineapi.com'],
   qwen: [],
@@ -6968,6 +6969,7 @@ await import('./plan-quota-integration.mjs')
 await import('./tokenrhythm-balance.mjs')
 await import('./gateway-retry.mjs')
 await import('./gateway-magpie.mjs')
+await import('./openkodo-quota.mjs')
 await import('./cache-lifecycle.mjs')
 await import('./core-boundaries.mjs')
 await import('./go-credentials.mjs')

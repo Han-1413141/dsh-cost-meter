@@ -35,7 +35,7 @@ window.contextData={status:'ready',sessionId:'current',generatedAt:1791508800000
 window.requests=[];window.refreshFails=false;window.rpcDelay=250;window.completedReads=0;
 const api={getBillingStatistics:async()=>{throw Error('conversation entry must never fetch global statistics')},getSessionBilling:async q=>{window.requests.push(q);while(window.holdBilling)await new Promise(resolve=>setTimeout(resolve,20));if(window.rpcDelay)await new Promise(resolve=>setTimeout(resolve,window.rpcDelay));if(window.refreshFails)throw Error('offline fixture');window.completedReads++;return {...window.detail,calls:window.detail.calls.slice(q.offset,q.offset+50),offset:q.offset}},getContextCosts:async q=>({...window.contextData,sessionId:q.sessionId}),getTurnInspection:async()=>({found:true,input:'Synthetic local input',tools:[],turn:1,totalTools:0,offset:0})};
 window.trajectoryRequests=[];
-api.getSessionTrajectory=async q=>{q={offset:0,order:'time',...q};window.trajectoryRequests.push(q);const steps=window.detail.calls.map((c,i)=>({key:'step'+(i+1),groupKey:i===6?'model':'tool',typeKey:i===6?'model':'tool',sessionId:'current',turn:1,step:i+1,kind:'model',tools:i===6?[]:['read_file'],atMs:c.atMs+i,cost:c.cost,apiCost:c.apiCost,calls:1,unpriced:false,rows:c.rows,callRefs:q.stepKey?[c]:[]}));const groups=[{key:'tool',kind:'tool',sessionId:'',title:'',tools:['read_file'],steps:6,calls:6,cost:.020328,apiCost:.020328,unpriced:false,parts:[]},{key:'model',kind:'model',sessionId:'',title:'',tools:[],steps:1,calls:1,cost:.006776,apiCost:.006776,unpriced:false,parts:[]}];let selected=steps.filter(row=>(!q.group||row.groupKey===q.group)&&(!q.stepKey||row.key===q.stepKey));if(q.order==='cost')selected.sort((a,b)=>b.cost-a.cost);return {cost:window.detail.cost,apiCost:window.detail.apiCost,shares:[...steps].sort((a,b)=>b.cost-a.cost).map(({rows,...step})=>({...step,other:false,count:1})),steps:selected.slice(q.offset,q.offset+100),totalSteps:steps.length,totalCalls:steps.length,matchingSteps:selected.length,offset:q.offset,order:q.order,groups,hierarchy:[{id:'current',parentId:'',title:'',cost:window.detail.cost,apiCost:window.detail.apiCost,ownCost:window.detail.cost,ownApiCost:window.detail.apiCost,ownSteps:steps.length,ownCalls:steps.length,steps:steps.length,calls:steps.length,unpriced:false,groups}],distribution:[{key:'large',steps:steps.length,calls:steps.length,cost:window.detail.cost,apiCost:window.detail.apiCost,unpriced:false}]}};
+api.getSessionTrajectory=async q=>{q={offset:0,order:'time',...q};window.trajectoryRequests.push(q);const steps=window.detail.calls.map((c,i)=>({key:'step'+(i+1),groupKey:i===6?'model':'tool',typeKey:i===6?'model':'tool',sessionId:'current',turn:1,step:i+1,kind:'model',tools:i===6?[]:['read_file'],atMs:c.atMs+i,cost:c.cost,apiCost:c.apiCost,calls:1,unpriced:false,rows:c.rows,callRefs:q.stepKey?[c]:[]}));const groups=[{key:'tool',kind:'tool',sessionId:'',title:'',tools:['read_file'],steps:6,calls:6,cost:.020328,apiCost:.020328,unpriced:false,parts:[]},{key:'model',kind:'model',sessionId:'',title:'',tools:[],steps:1,calls:1,cost:.006776,apiCost:.006776,unpriced:false,parts:[]}];let selected=steps.filter(row=>(!q.group||row.groupKey===q.group)&&(!q.stepKey||row.key===q.stepKey));if(q.order==='cost')selected.sort((a,b)=>b.cost-a.cost);return {cost:window.detail.cost,apiCost:window.detail.apiCost,shares:[...steps].sort((a,b)=>b.cost-a.cost).map(({rows,...step})=>({...step,other:false,count:1})),steps:selected.slice(q.offset,q.offset+100),totalSteps:steps.length,totalCalls:steps.length,matchingSteps:selected.length,offset:q.offset,order:q.order,groups,...(window.feeFixture??{}),hierarchy:[{id:'current',parentId:'',title:'',cost:window.detail.cost,apiCost:window.detail.apiCost,ownCost:window.detail.cost,ownApiCost:window.detail.apiCost,ownSteps:steps.length,ownCalls:steps.length,steps:steps.length,calls:steps.length,unpriced:false,groups}],distribution:[{key:'large',steps:steps.length,calls:steps.length,cost:window.detail.cost,apiCost:window.detail.apiCost,unpriced:false}]}};
 const integrationState={enabled:true,available:true,saving:false,error:'',peer:{version:'0.66.0'}};
 api.getCallInspection=async q=>{window.callRequests.push(q);return {found:true,kind:'model',input:'检查项目中的构建与依赖。',injected:'工作区：演示项目',skills:'读取项目说明并检查构建配置。',precedingTools:'read_file: package.json 已读取',output:'本次调用 #'+q.seq+'：已读取构建配置，发现缺少输出目录设置。',reasoning:'先检查构建入口，再核对输出目录。',truncated:false,totalTools:1,offset:0,tools:[{seq:q.seq,step:1,name:'read_file',callId:'read-'+q.seq,atMs:q.atMs,durationMs:126,arguments:'{"path":"package.json"}',result:'<img src=x onerror=alert(1)>',truncated:false,status:'complete'}]}};
 const manager={subscribe:()=>()=>{},getSnapshot:()=>integrationState,preview(){},refresh(){},choose(){}};
@@ -193,6 +193,14 @@ try {
   await page.getByRole('button',{name:'矩形分布',exact:true}).click()
   await page.getByLabel('矩形费用分布',{exact:true}).waitFor()
   assert.equal(await page.locator('.cm-fee-tile').count(),2)
+  const legend = page.locator('.cm-fee-map-legend button')
+  const shares = await legend.locator('small').allTextContents()
+  assert.equal(shares.reduce((sum, share) => sum + Math.round(parseFloat(share) * 10), 0), 1000)
+  await legend.first().click()
+  assert.equal(await legend.locator('small').innerText(), shares[0], 'zoom keeps the share of the entire conversation')
+  assert.equal(await page.locator('.cm-fee-tile title').count(), 1)
+  assert.ok((await page.locator('.cm-fee-tile title').textContent()).endsWith(shares[0]), 'tile and parent shares agree')
+  await legend.first().click()
   await page.getByRole('button',{name:'父子归属',exact:true}).click()
   assert.match(await page.locator('.cm-fee-tree').innerText(),/占父级/)
   assert.ok(await page.locator('.cm-fee-tree').evaluate(n=>n.getBoundingClientRect().width/n.closest('.cm-step-costs,.cm-step-cards').getBoundingClientRect().width)>.9,'ownership tree no longer leaves half the dialog blank')
@@ -331,7 +339,16 @@ try {
   await closePopup()
   assert.deepEqual(errors,[]);assert.deepEqual(external,[])
   const cold = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  await cold.addInitScript(() => { window.holdBilling = true })
+  await cold.addInitScript(() => {
+    window.holdBilling = true
+    const group = (key, kind, cost, tools = []) => ({ key, kind, cost, apiCost: cost, tools, steps: 1, calls: 1, parts: [] })
+    const operations = [group('a', 'multi-tool', 1), group('b', 'read', 1), group('c', 'write', 1)]
+    window.feeFixture = { cost: 3, apiCost: 3, operations, operationGroups: [
+      { ...group('large', 'multi-tool', .99, ['ops_bash', 'write']), operationKey: 'a' },
+      { ...group('small', 'multi-tool', .01, ['rare_tool']), operationKey: 'a' },
+      ...operations.slice(1).map(row => ({ ...row, operationKey: row.key })),
+    ] }
+  })
   await cold.goto(url)
   await cold.locator('.cm-stat-entry').click()
   await cold.locator('.cm-fee-map svg').waitFor()
@@ -340,6 +357,14 @@ try {
   await cold.evaluate(() => { window.holdBilling = false; window.rpcDelay = 0 })
   await cold.waitForFunction(() => window.completedReads > 0)
   assert.equal(await cold.locator('.cm-fee-map svg').count(), 1)
+  assert.deepEqual(await cold.locator('.cm-fee-map-legend small').allTextContents(), ['33.4%', '33.3%', '33.3%'])
+  const largeTile = cold.locator('[data-fee-operation=large]')
+  assert.equal(await largeTile.locator('.cm-fee-call-caption b').innerText(), 'bash + write')
+  assert.match(await largeTile.locator('title').textContent(), /ops_bash \+ write/)
+  const smallTiles = cold.locator('.cm-fee-small').filter({ hasText: 'rare_tool' })
+  await smallTiles.locator('summary').click()
+  assert.match(await smallTiles.getByRole('button', { name: /rare_tool/ }).innerText(), /0\.3%/)
+  assert.match(await largeTile.getAttribute('aria-label'), /33\.1%$/)
   await cold.close()
   console.log('[ok] conversation-only data, nonzero call-log totals, donut percentages, transient pointer and keyboard inspection, collapsed details/settings, fixed close, light/dark/narrow layouts, popup-opacity channel, stale refresh, session switch, zero external requests')
   console.log('Screenshots: '+output)

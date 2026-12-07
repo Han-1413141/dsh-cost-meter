@@ -305,6 +305,7 @@
             allowedHosts: Array.isArray(x.allowedHosts) ? x.allowedHosts.filter(h => typeof h === 'string').slice(0, 16) : [],
             allowInsecureHttp: x.allowInsecureHttp === true,
             antigravityOnlyGemini: x.antigravityOnlyGemini === true,
+            ...(x.type === 'magpie' ? { hiddenAccountIds: x.hiddenAccountIds ?? [], mergeWorkBuddyAccounts: x.mergeWorkBuddyAccounts === true } : {}),
             keyVar: typeof x.keyVar === 'string' ? x.keyVar : '',
           })) : []
           return { sources }
@@ -420,9 +421,9 @@
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
       const n = x => numOrNull(x)
-      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
+      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
-      return { browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
+      return { magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
     function parsePlanStats(v) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return null
@@ -1404,7 +1405,7 @@
       mimo: ['mimo', 'xiaomimimo', 'mimo-token-plan', 'xiaomi-token-plan', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
       factory: ['factory', 'droid', 'factory-a', 'factory-g', 'factory-o'],
     }
-    const PLAN_PROVIDER_IDS_LOCAL = 'opendesign,anthropic,zai,minimax,kimi,openrouter,siliconflow,commandcode,ollama-cloud,clinepass,scnet,volcengine,qwen,mimo,factory,go,codex,volcengine-agent,tencent-coding,tencent-token,baidu-coding,workbuddy,trae,antigravity,stepfun,supergrok'.split(',')
+    const PLAN_PROVIDER_IDS_LOCAL = 'opendesign,anthropic,zai,minimax,kimi,openrouter,siliconflow,commandcode,ollama-cloud,openkodo,clinepass,scnet,volcengine,qwen,mimo,factory,go,codex,volcengine-agent,tencent-coding,tencent-token,baidu-coding,workbuddy,trae,antigravity,stepfun,supergrok'.split(',')
     const PLAN_NAME_HINTS_LOCAL = {
       opendesign: 'opendesign|open[._-]?design',
       codex: 'codex|chatgpt', 'baidu-coding': 'baidu|qianfan|百度|千帆',
@@ -1414,7 +1415,7 @@
       commandcode: 'commandcode', clinepass: 'cline[._-]?pass|clinepass', scnet: 'scnet|sugon|超算',
       volcengine: 'volcengine|volcano|volc|ark|火山|方舟', qwen: 'qwen|qianwen|千问|通义',
       mimo: 'mimo|xiaomi|小米', factory: 'factory|droid', go: 'opencode(?:[-_\\s]?go)?|zen|go', trae: 'trae',
-      supergrok: 'supergrok|grok|xai',
+      openkodo: 'openkodo', supergrok: 'supergrok|grok|xai',
     }
     const PLAN_NAME_MATCHERS_LOCAL = Object.entries(PLAN_NAME_HINTS_LOCAL).map(([id, hints]) => [id, new RegExp('(?:^|[^a-z0-9])(?:' + hints + ')(?=$|[^a-z0-9])')])
     function inferPlanProviderIdLocal(provider, modelId) {
@@ -3354,6 +3355,15 @@
     // (ok/partial/stale;error/loading/off 留在设置页展示)才出卡;行渲染复用 MiniMax
     // 卡(已用口径,≥80 warn / ≥100 over);多账号时行标签加 Provider 前缀,行数上限 4
     // 防撑爆;仅有 credits 无窗口的账号(如 WorkBuddy)退化为文本行。
+    function gatewayWindowReading(win, direction, t) {
+      if (win.creditRemaining == null) return win.reading
+      const remaining = direction === 'remaining' || win.creditUsed == null
+      const amount = remaining ? win.creditRemaining : win.creditUsed
+      const pair = amount.toLocaleString(undefined, { maximumFractionDigits: 8 })
+        + (win.creditLimit == null ? '' : ' / ' + win.creditLimit.toLocaleString(undefined, { maximumFractionDigits: 8 }))
+      return t(remaining ? 'customBalanceRemaining' : 'quotaCreditsUsed', { amount: pair })
+    }
+
     function GatewayQuotaBox(props) {
       const hoverProps = useQuotaHoverRefresh()
       const { source, snapshot, state, wide, api, focusProvider, grouped, routePending } = props
@@ -3383,7 +3393,8 @@
         for (const win of account.windows) {
           if (rows.length >= maxRows) break
           const name = prefix(account) + (labelOf(win.label) || codingPlanWindowLabel(win.id, t))
-          rows.push(win.reading ? { name, text: labelOf(win.reading) } : { win, name, view: miniMaxRow(name, win, direction, t) })
+          const reading = gatewayWindowReading(win, direction, t)
+          rows.push(reading ? { name, text: labelOf(reading) } : { win, name, view: miniMaxRow(name, win, direction, t) })
         }
         if (account.windows.length === 0 && account.credits != null) {
           const c = account.credits
@@ -3472,7 +3483,7 @@
           return provider && (provider.startsWith(target + '-') || target.startsWith(provider + '-'))
         })
         nodes.push(el(GatewayQuotaBox, { key: 'gateway:' + source.id, source, snapshot: live, state, wide, api,
-          focusProvider: match?.provider, sessionId: follow?.id, routePending: routed && !match }))
+          focusProvider: match?.provider, sessionId: follow?.id, routePending: routed && !match && !live.magpieAccounts?.some(account => gwFocusKey(account.provider) === target) }))
       }
       return nodes
     }
