@@ -82,11 +82,14 @@ try {
 } finally { ledger?.close(); rmSync(root, { recursive: true, force: true }) }
 
 const catalog = buildPriceCatalog('USD'), stepfun = Object.values(catalog.stepfun).flatMap(models => Object.entries(models))
-assert.equal(stepfun.length, 5)
+const stepfunIds = new Set(stepfun.map(([id]) => id))
+for (const id of ['step-5', 'step-5-preview', 'step-3.7-flash', 'step-3.5-flash', 'step-3.5-flash-2603', 'step-1o-turbo-vision']) {
+  assert.ok(stepfunIds.has(id), `missing StepFun model ${id}`)
+}
 for (const [id] of stepfun) {
   const price = providerPriceEntryFor('stepfun', id, sanitizeConfig({}).prices)
   assert.equal(price.priced, true); assert.equal(price.currency, 'USD')
 }
 assert.equal(providerPriceEntryFor('stepfun', 'stepfun/step-3.5-flash', sanitizeConfig({}).prices).entry.cacheMiss, .1)
 assert.equal(providerPriceEntryFor('stepfun', 'gpt-6.1-sol', sanitizeConfig({}).prices).priced, false)
-console.log('[ok] channel/model custom quotes: isolation, currencies, strict wire, validation, switches, restart, historical rates; 5 sourced StepFun models')
+console.log('[ok] channel/model custom quotes: isolation, currencies, strict wire, validation, switches, restart, historical rates; sourced StepFun models')
