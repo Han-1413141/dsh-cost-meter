@@ -8,7 +8,7 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { DEFAULT_PROVIDER_PRICE_TABLE, normalizePrice } from '../lib/pricing.js'
+import { DEFAULT_PROVIDER_PRICE_TABLE, normalizePrice, priceAt } from '../lib/pricing.js'
 
 const PAGES = [
   { provider: 'opencode-zen', fixtureProvider: 'opencode', url: 'https://opencode.ai/v2/docs/console/models/' },
@@ -54,7 +54,7 @@ function priceRow(row) {
   return { name, tier, aboveInputTokens: context ? Number(context[2]) * 1000 : undefined, rates, raw: row }
 }
 
-function verifyPage(page, data) {
+function verifyPage(page, data, at) {
   const errors = [], warnings = [], models = DEFAULT_PROVIDER_PRICE_TABLE[page.provider]?.models ?? {}
   const nameToId = new Map(data.endpoints.map(row => [canon(row[0]), row[1]]))
   const grouped = new Map()
@@ -71,7 +71,7 @@ function verifyPage(page, data) {
   for (const group of grouped.values()) {
     const { id, tier, rows } = group
     seen.add(id)
-    const raw = models[id], entry = normalizePrice(raw)
+    const raw = models[id], entry = priceAt(normalizePrice(raw), at)
     if (!entry || entry.unpriced === true) { errors.push(`${id}: missing verified price`); continue }
     const target = tier === 'base' ? entry : entry[tier]
     if (!target) { errors.push(`${id}: missing ${tier}`); continue }
@@ -132,7 +132,7 @@ for (const page of PAGES) {
     }
     if (!data.endpoints.length || !data.priceRows.length) throw new Error('No endpoint or price tables parsed')
     capture.audit[page.fixtureProvider ?? page.provider] = { sourceUrl: page.url, endpoints: data.endpoints, priceRows: data.priceRows.map(row => ({ row })) }
-    const result = verifyPage(page, data)
+    const result = verifyPage(page, data, fixture ? Date.parse(fixture.checkedAt) : Date.now())
     checked += result.endpointCount; errorCount += result.errors.length
     console.log(`${page.provider}: ${result.endpointCount} endpoint IDs, ${result.rowCount} price tiers`)
     for (const warning of result.warnings) console.warn(`  warning: ${warning}`)

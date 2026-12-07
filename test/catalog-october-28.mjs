@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {DEFAULT_PROVIDER_PRICE_TABLE,providerPriceEntryFor,upgradeProviderPriceCatalog20261028} from '../lib/pricing.js'
+import {DEFAULT_PROVIDER_PRICE_TABLE,providerPriceEntryFor,priceAt,upgradeProviderPriceCatalog20261028} from '../lib/pricing.js'
 import {PROVIDER_PRICES_BEFORE_2026_10_28} from '../lib/provider-prices.js'
 import {SUBSCRIPTION_CATALOG} from '../lib/subscription-catalog.js'
 import {parseKimiCodingUsage} from '../lib/coding-plans.js'
@@ -20,7 +20,7 @@ for(const [p,m,input,read,output] of [
  ['openrouter','moonshotai/kimi-k3.1-pro',2,.2,10],['openrouter','nvidia/nemotron-3.5-super-vl:free',0,0,0],['opencode-go','kimi-k3.1-pro',2,.2,10],
  ['opencode-go-plus','minimax-m3.1-flash',.15,.015,.6],['opencode-zen','muse-wonder-1.0',4,.2,20],
  ['opencode-go','gemini-4-argon',2,.1,10],['opencode-zen','beam-free',0,0,0],
-]){const row=quote(p,m);assert.equal(row.priced,true,p+':'+m);assert.deepEqual([row.entry.cacheMiss,row.entry.cacheHit,row.entry.output],[input,read,output])}
+]){const row=quote(p,m);assert.equal(row.priced,true,p+':'+m);const rates=priceAt(row.entry,Date.parse('2026-10-28T12:00:00Z'));assert.deepEqual([rates.cacheMiss,rates.cacheHit,rates.output],[input,read,output])}
 assert.deepEqual([quote('moonshot','kimi-k3.1-pro','CNY').entry.cacheMiss,quote('moonshot','kimi-k3.1-pro-highspeed','CNY').entry.output],[13,136])
 assert.equal(quote('moonshot','kimi-for-coding').priced,false)
 assert.equal(quote('custom-relay','beam-free').priced,false)

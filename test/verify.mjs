@@ -1845,12 +1845,12 @@ assert.equal(catalog['opencode-go']['GPT']['gpt-5.6-luna'].output, 1.2, 'Go 目�
 // v1.7.5(issue #85):智谱官方已公布 GLM-5.3 定价(¥8/¥28/缓存¥2),z-ai 目录按
 // OpenCode Go 核价收录 $1.40/$0.26/$4.40;「维持 unpriced」的旧断言随之退役。
 assert.ok(catalog['z-ai']['GLM-5']['glm-5.3'].input === 1.4, 'GLM-5.3 已核价 $1.40(issue #85 补价)')
-assert.ok(catalog.google['Gemini 3.6 Flash']['gemini-3.6-flash'].output === 3.75, 'Gemini 3.6 Flash 已核价')
+assert.equal(tierFor(normalizePrice(catalog.google['Gemini 3.6 Flash']['gemini-3.6-flash']), Date.parse('2026-12-07T00:00:00Z')).output, 3.75, 'Gemini 3.6 Flash 十二月优惠价')
 assert.ok(catalog.anthropic['Claude Fable']['claude-fable-5'].output === 50, 'Claude Fable 5 已核价')
 // 6.3.2 OpenCode 目录价格漂移夹具(issue #58):Sol 2026-08 下旬降价六成、glm-5.3 登上 Go 目录价、三个新模型。
-assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].input, 4, 'gpt-5.6-sol 官方当前标准输入价 $4')
-assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].output, 20, 'gpt-5.6-sol 官方当前标准输出价 $20')
-assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].cachedInput, 0.4, 'gpt-5.6-sol 官方当前缓存读价 $0.40')
+assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].input, 5, 'gpt-5.6-sol 十二月标准输入价 $5')
+assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].output, 30, 'gpt-5.6-sol 十二月标准输出价 $30')
+assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].cachedInput, 0.5, 'gpt-5.6-sol 十二月缓存读价 $0.50')
 assert.equal(catalog.openai['GPT-5.6']['gpt-5.6-sol'].longContext.aboveInputTokens, 272000, 'Sol 长上下文档以可执行字段保留')
 assert.equal(catalog['opencode-go']['GLM']['glm-5.3'].input, 1.4, 'opencode-go.glm-5.3 按目录价补齐 $1.40(issue #58)')
 assert.equal(catalog['opencode-go']['GLM']['glm-5.3'].cachedInput, 0.26, 'opencode-go.glm-5.3 缓存读 $0.26')
@@ -2701,7 +2701,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // 回退计价必须除汇率,否则展示金额放大汇率倍);跨厂商兑底 billingMode 与
   // 服务端 bestMode 对齐;数字分叉守卫双端同步。
   assert.ok(clientSource.includes("currency: typeof v.prices?.currency === 'string'"), '客户端 parseConfig 保留 prices.currency')
-  assert.ok(clientSource.includes("bestMode = priceBillingMode(entry)"), '客户端跨厂商兑底 billingMode 与服务端同口径')
+  assert.ok(clientSource.includes("bestMode = prov === 'deepseek' ? 'deepseek-peak' : priceBillingMode(entry)"), '客户端跨厂商兑底 billingMode 与服务端同口径')
   assert.ok(clientSource.includes('const stripped = stripIdDecor(target, snapshotTags, shortSnapshotTags)') && clientSource.includes('hits.length === 1 ? hits[0] : null'), '客户端安全后缀匹配与 pricing.js 同步')
   console.log('[ok] 手动价格映射裸 DeepSeek 名兜底(宿主+客户端双端/语义保留/下拉框根因修复)通过')
 }
@@ -4581,6 +4581,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   process.env.DSH_HOME = repairHome
   const repairLedger = Ledger.open()
   repairLedger.config.codingPlans.minimax.enabled = true
+  repairLedger.config.prices.providers.minimax.models['minimax-m3'] = { input: .3, cachedInput: .06, output: 1.2, billingMode: 'flat' }
   const rDayKey = localDayKey(Date.now())
   const wrongCost = 0.00022 // 100k tokens 按 DeepSeek 默认 $0.22/M 误算的值
   const rightTokens = { input: 100000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 }

@@ -43,10 +43,36 @@ const dispatchTable = JSON.stringify(TYPERT, (key, value) =>
   value?.mode === 'strict' && typeof value.create === 'function' ? value.typeSymbol : value, 2)
 writeFileSync(resolve(projectRoot, 'lib/typert-dispatch.json'), dispatchTable + '\n')
 
+// Historical catalog snapshots repeat long descriptions and URLs. Hoist identical
+// JSON string values while bundling the standalone worker. esbuild shortens the
+// bindings and the resulting worker only contains ordinary JS data literals.
+const workerCatalogStrings = {
+  name: 'worker-catalog-strings',
+  setup(builder) {
+    builder.onLoad({ filter: /[/\\]provider-prices(?:-2026-11-25)?\.js$/ }, ({ path }) => {
+      const source = readFileSync(path, 'utf8')
+      const catalog = /export const (?:PROVIDER_PRICES_2026_10_03|NOVEMBER_PROVIDER_PRICES) = (\{[\s\S]*?\n\})/.exec(source)
+      assert.ok(catalog, 'missing worker catalog in ' + path)
+      const json = JSON.stringify(JSON.parse(catalog[1]))
+      const stringToken = /"(?:\\.|[^"\\])*"(:)?/g
+      const counts = new Map()
+      for (const [literal, colon] of json.matchAll(stringToken)) {
+        if (!colon && literal.length >= 16) counts.set(literal, (counts.get(literal) ?? 0) + 1)
+      }
+      const bindings = new Map([...counts].filter(([, count]) => count > 1)
+        .map(([literal], index) => [literal, 'catalogText' + index]))
+      const declarations = [...bindings].map(([literal, name]) => 'const ' + name + '=' + literal).join('\n')
+      const packed = json.replace(stringToken, (literal, colon) => colon ? literal : (bindings.get(literal) ?? literal))
+      return { contents: declarations + '\n' + source.replace(catalog[1], () => packed), loader: 'js' }
+    })
+  },
+}
+
 // Worker threads have no DSH module resolver. Ship their dependency graph in
 // one file, including the pure home-path helper, rather than importing host peers.
 await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), charset: 'utf8',
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
+  plugins: [workerCatalogStrings],
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 

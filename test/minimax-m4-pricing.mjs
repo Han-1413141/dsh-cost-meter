@@ -17,7 +17,7 @@ for (const [currency, rates, expected] of [['USD', [.8, .05, 3.1], 10.2], ['CNY'
   }
   assert.ok(Object.values(buildPriceCatalog(currency).minimax).some(models => models['minimax-m4']))
   assert.equal(providerPriceEntryFor('minimax', 'MiniMax-M4-unknown', prices).priced, false)
-  assert.equal(providerPriceEntryFor('opencode-go', 'MiniMax-M4', prices).priced, false, 'channel-specific quotes remain isolated')
+  assert.equal(providerPriceEntryFor('opencode-zen', 'MiniMax-M4', prices).priced, false, 'channel-specific quotes remain isolated')
 }
 const raw = DEFAULT_PROVIDER_PRICE_TABLE.minimax.models['minimax-m4']
 assert.equal(raw.checkedAt, '2026-12-07')

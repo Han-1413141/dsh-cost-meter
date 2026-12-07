@@ -7,8 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_PROVIDER_PRICE_TABLE, normalizePrice, providerPriceEntryFor, buildPriceCatalog, tierFor, costOf, upgradeProviderPriceDefaults } from '../lib/pricing.js'
 import { NOVEMBER_PROVIDER_PRICES } from '../lib/provider-prices-2026-11-25.js'
-import { upgradeNovemberProviderPrices } from '../lib/pricing.js'
-import { VERIFIED_PROVIDER_PRICES } from '../lib/provider-prices.js'
+import { upgradeNovemberProviderPrices, upgradeDecemberProviderPrices, parseOpenRouterModels } from '../lib/pricing.js'
+import { VERIFIED_PROVIDER_PRICES, PROVIDER_PRICES_BEFORE_2026_12_07 } from '../lib/provider-prices.js'
 import { billingClassOf, enabledPlanSetOf, planProviderIdOf } from '../lib/plan-billing.js'
 import { defaultConfig, sanitizeConfig, applyConfigPatch, Ledger, resolveAccountBilling } from '../lib/store.js'
 import { stateSchema } from '../lib/typert.host.js'
@@ -23,8 +23,8 @@ assert.equal(billingClassOf('deepseek', 'qwen3.8-flash', config.planBilling, new
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} != ${expected}`)
 const modelsOf = p => VERIFIED_PROVIDER_PRICES[p].models
-assert.equal(Object.keys(modelsOf('opencode-zen')).length, 96 + Object.keys(NOVEMBER_PROVIDER_PRICES['opencode-zen'].models).length, 'October Zen routes and November additions')
-assert.equal(Object.keys(modelsOf('opencode-go')).length, 41 + Object.keys(NOVEMBER_PROVIDER_PRICES['opencode-go'].models).length, 'October Go routes and November additions')
+assert.equal(Object.keys(PROVIDER_PRICES_BEFORE_2026_12_07['opencode-zen'].models).length, 96 + Object.keys(NOVEMBER_PROVIDER_PRICES['opencode-zen'].models).length, 'October Zen routes and November additions')
+assert.equal(Object.keys(PROVIDER_PRICES_BEFORE_2026_12_07['opencode-go'].models).length, 41 + Object.keys(NOVEMBER_PROVIDER_PRICES['opencode-go'].models).length, 'October Go routes and November additions')
 const shipped = JSON.parse(readFileSync(new URL('../docs/provider-pricing.json', import.meta.url)))
 assert.deepEqual(shipped.providers, DEFAULT_PROVIDER_PRICE_TABLE, 'shipped catalog and executable prices agree')
 for (const [provider, table] of Object.entries(VERIFIED_PROVIDER_PRICES)) {
@@ -80,8 +80,8 @@ for (const [id, shortCost, longCost] of [
 // Same model, separate direct/Zen/Go routes; hourly cache storage is not cache writes.
 const directGemini = providerPriceEntryFor('google', 'gemini-3.8-flash', config.prices)
 const zenGemini = providerPriceEntryFor('opencode-zen', 'google/gemini-3.8-flash', config.prices)
-assert.equal(directGemini.entry.cacheMiss, 0.75)
-assert.equal(directGemini.entry.output, 3.75)
+assert.equal(tierFor(directGemini.entry, now).cacheMiss, 0.75)
+assert.equal(tierFor(directGemini.entry, now).output, 3.75)
 assert.equal(directGemini.entry.cacheWrite, undefined, 'Gemini storage USD/M/hour is excluded from per-request token prices')
 assert.equal(zenGemini.entry.cacheMiss, 1.5)
 assert.equal(zenGemini.entry.output, 7.5)
@@ -209,6 +209,62 @@ for (const [model, at, usd, cny] of [
     near(client.tierFor(client.normalizeClientPrice(front.entry), Date.parse(at), peak).cacheMiss, expected)
   }
 }
+// December catalog: preserve the route, denomination, tier and effective date in both runtimes.
+const dec7 = Date.parse('2026-12-07T12:00:00Z')
+for (const [provider, model, currency, expected] of [
+  ['minmax', 'MiniMax-M4', 'CNY', [5, .3, 20]], ['trae', 'MiniMax-M4', 'USD', [.8, .05, 3.1]],
+  ['opencode-go', 'minimax-m4', 'USD', [.8, .05, 3.1]], ['stepfun', 'step-5', 'CNY', [7, .7, 20]],
+  ['z-ai', 'glm-5.4', 'USD', [1.4, .26, 4.4]], ['alibaba', 'glm-5.4', 'USD', [1.4, .28, 4.4]],
+  ['mistral', 'zai-glm-5-4', 'USD', [1.4, .14, 4.4]], ['trae', 'glm-5.4', 'USD', [1.4, .26, 4.4]],
+  ['alibaba', 'qwen4-35b-a3b', 'CNY', [.4, .02, 2.4]], ['volcengine', 'glm-5-4-261123', 'CNY', [8, 2, 28]],
+  ['amazon-bedrock', 'global.amazon.ergo-1.0', 'USD', [1, .03, 3]], ['amazon-bedrock', 'us.amazon.ergo-1.0', 'USD', [1.1, .033, 3.3]],
+  ['opencode-go', 'subq-savant-1.4-free', 'USD', [0, 0, 0]], ['subq', 'subq-savant-1.4', 'USD', [.1, .01, .5]],
+  ['openrouter', 'qwen/qwen4-35b-a3b', 'USD', [.06, .003, .36]],
+]) {
+  const prices = { ...config.prices, currency }
+  const host = providerPriceEntryFor(provider, model, prices)
+  const front = client.resolveClientPrice(provider, model, { ...parsedConfig, prices })
+  for (const quote of [host, front]) {
+    assert.equal(quote.priced, true, provider + ':' + model)
+    assert.equal(quote.currency, currency)
+    const entry = normalizePrice(quote.entry)
+    assert.deepEqual([entry.cacheMiss, entry.cacheHit, entry.output], expected)
+    near(costOf({ input: 10000, cacheRead: 10000, output: 10000 }, entry, dec7), expected.reduce((a, b) => a + b) / 100)
+  }
+}
+for (const [provider, model] of [['google', 'gemini-4-live'], ['minimax', 'asr-1.0'], ['openai', 'gpt-image-2.6-flare']]) {
+  assert.equal(providerPriceEntryFor(provider, model, config.prices).priced, false)
+}
+for (const [provider, model, currency, date, expectedBase, expectedLong] of [
+  ['openai', 'gpt-5.6-sol', 'USD', '2026-11-30T23:59:59Z', 4, 8],
+  ['openai', 'gpt-5.6-sol', 'USD', '2026-12-01T00:00:00Z', 5, 10],
+  ['google', 'gemini-2.5-pro', 'USD', '2026-11-30T23:59:59Z', 1.25, 2.5],
+  ['google', 'gemini-2.5-pro', 'USD', '2026-12-01T00:00:00Z', .75, undefined],
+  ['google', 'gemini-2.5-pro', 'USD', '2027-01-01T00:00:00Z', 1.5, undefined],
+  ['minimax', 'minimax-m3', 'CNY', '2026-12-07T00:00:00Z', 2.1, 4.2],
+]) {
+  const prices = { ...config.prices, currency }, at = Date.parse(date)
+  const host = tierFor(providerPriceEntryFor(provider, model, prices).entry, at)
+  const frontend = client.resolveClientPrice(provider, model, { ...parsedConfig, prices })
+  const front = client.tierFor(client.normalizeClientPrice(frontend.entry), at)
+  for (const tier of [host, front]) {
+    assert.equal(tier.cacheMiss, expectedBase)
+    assert.equal(tier.longContext?.cacheMiss, expectedLong)
+  }
+}
+const decemberUpgrade = { prices: { providers: {
+  openai: { models: { 'gpt-5.6-sol': structuredClone(PROVIDER_PRICES_BEFORE_2026_12_07.openai.models['gpt-5.6-sol']) } },
+  stepfun: { models: { 'Step-5': { unpriced: true }, 'step-5-preview': manual } },
+} } }
+upgradeDecemberProviderPrices(decemberUpgrade)
+assert.equal(decemberUpgrade.prices.providers.openai.models['gpt-5.6-sol'].input, 5)
+assert.equal(decemberUpgrade.prices.providers.openai.models['gpt-6.2-astra'], undefined)
+assert.deepEqual(decemberUpgrade.prices.providers.stepfun.models, { 'Step-5': { unpriced: true }, 'step-5-preview': manual })
+const routerCarbon = parseOpenRouterModels({ data: [{ id: 'google/gemini-4-carbon', pricing: {
+  prompt: '0.000004', input_cache_read: '0.0000002', input_cache_write: '0.000000375', completion: '0.00002',
+} }] }).models['google/gemini-4-carbon']
+assert.equal(tierFor(normalizePrice(routerCarbon), Date.parse('2026-11-30T23:59:59Z')).cacheMiss, 2)
+
 const novConfig = { prices: { providers: { google: { models: { 'gemini-4-carbon': manual, 'gemini-4-neon': { unpriced: true } } } } } }
 upgradeNovemberProviderPrices(novConfig)
 assert.deepEqual(novConfig.prices.providers.google.models['gemini-4-carbon'], manual)
