@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-25",
+  "generatedAt": "2026-12-07",
   "note": "Auto-generated from lib/pricing.js DEFAULT_PROVIDER_PRICE_TABLE. Per 1M tokens in USD unless currency or a regional tier specifies otherwise. Unpriced entries require a different unit or lack a public token rate.",
   "providers": {
     "openai": {
@@ -1645,6 +1645,20 @@
             "output": 4
           },
           "notes": "MiniMax M3.1 Flash Standard API. China CNY quote: https://platform.minimax.cn/docs/pricing/overview . M3.1 Flash Preview is retired and requests are served by M3.1 Flash."
+        },
+        "minimax-m4": {
+          "input": 0.8,
+          "cachedInput": 0.05,
+          "output": 3.1,
+          "cny": {
+            "cacheMiss": 5,
+            "cacheHit": 0.3,
+            "output": 20
+          },
+          "billingMode": "flat",
+          "sourceUrl": "https://platform.minimax.io/docs/pricing/overview",
+          "checkedAt": "2026-12-07",
+          "notes": "Official MiniMax-M4 API token prices per 1M tokens. USD: international site; CNY: https://platform.minimax.cn/docs/pricing/overview. Cache write has no separately published rate. Coding Plan/Trae subscription charges are separate from API-equivalent token costs."
         }
       }
     },
