@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse, tokenizer } from 'acorn'
+import { billionRuntimeLayout } from '../lib/billion-context-layout.js'
 import { patchBillionRuntime } from '../lib/billion-context-patch.js'
 
 export const targets = ['billion-context', 'dsh-codex-subscription', 'dsh-codex-connect']
@@ -30,10 +31,17 @@ export function inspectPlugin(name, pkg, read) {
   }
   const required = (source, values) => { for (const value of values) if (!source.includes(value)) problems.push('contract marker missing: ' + value) }
   if (name === 'billion-context') {
-    for (const [kind, file, names] of [['proxy', 'dist/index.js', ['fetchWithTimeout', 'handle', 'requestSummaryBody', 'fetchWithRetry']], ['native', 'dist/agent/dsh-native.js', ['installNativeFetchIntercept']]]) {
-      const source = inspect(file, names)
-      try { contracts[kind] = patchBillionRuntime(source, kind).capabilities }
-      catch (error) { problems.push(kind + ': ' + error.message) }
+    const names = { request: ['handle'], transport: ['fetchWithTimeout', 'fetchWithRetry'], summary: ['requestSummaryBody'],
+      proxy: ['fetchWithTimeout', 'handle', 'requestSummaryBody', 'fetchWithRetry'], native: ['installNativeFetchIntercept'] }
+    let modules = []
+    try { modules = billionRuntimeLayout(path => read(member(path))) }
+    catch (error) { problems.push('billion-context: ' + error.message) }
+    for (const [file, kind] of modules) {
+      try {
+        const source = inspect(file, names[kind])
+        const group = kind === 'native' ? 'native' : 'proxy'
+        Object.assign(contracts[group] ??= {}, patchBillionRuntime(source, kind).capabilities)
+      } catch (error) { problems.push(kind + ': ' + error.message) }
     }
   } else {
     const source = inspect(pkg.main ?? entry(pkg.exports?.['.']), name === 'dsh-codex-subscription'

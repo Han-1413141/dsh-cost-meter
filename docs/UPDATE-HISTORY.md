@@ -7,6 +7,7 @@
 - 新增 OpenKodo 订阅额度。在「费用 → 额度」启用 OpenKodo 并填写 API Key，可查看 5 小时、7 天和月度用量及各自的重置时间。感谢 @kongxiangyiren 提供官方接口和脱敏响应。[#645](https://github.com/Han-1413141/dsh-cost-meter/issues/645)
 - 修复重载费用插件时，原生网页搜索和抓取处理函数的清理回调留在宿主服务上的问题。感谢 @alpha-beta-eta 从源码定位了未释放的 Cordis effect。[#643](https://github.com/Han-1413141/dsh-cost-meter/issues/643)
 - 已用 dsh-codex-subscription 3.2.39 的 npm 发布包验证额度查询、账号切换、强制刷新及授权失效恢复，并更新兼容基线。[#641](https://github.com/Han-1413141/dsh-cost-meter/issues/641)
+- 适配 billion-context 0.1.219 拆分后的代理和原生模块。费用记录继续覆盖模型调用、摘要压缩和重试，已用原版 npm 包验证两个插件按不同顺序启动时均能记账。[#647](https://github.com/Han-1413141/dsh-cost-meter/issues/647)
 - 新增原生 SuperGrok 额度来源：浏览器 OAuth 登录一个 Grok 账号（支持粘贴完整回调 URL），显示额度窗口、重置时间与套餐档位。授权保存在 DSH 凭据库的结构化记录中，自动刷新令牌，退出即清除；不注册模型或推理渠道，不迁移其他插件凭据。显式 `supergrok` / `grok` 订阅渠道按 Plan 归类，普通 `xai` API 渠道不受影响；启用后不再与 dsh-plugin-subscriptions 来源重复显示 Grok 账号。行为参考 [V1ki/dsh-plugin-subscriptions](https://github.com/V1ki/dsh-plugin-subscriptions)。感谢 @JoeShi 实现并在 DSH Desktop 验证单账号查询。[#644](https://github.com/Han-1413141/dsh-cost-meter/pull/644) · [SuperGrok 说明](supergrok-quota.md)
 
 ## v1.9.104（2026-12-04）—— 会话用量入账与紧凑额度卡修复

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { once } from 'node:events'
 import { pathToFileURL, fileURLToPath } from 'node:url'
+import { billionRuntimeLayout } from '../lib/billion-context-layout.js'
 import { inspectBillionLaunch } from '../lib/billion-context-auto.js'
 import { installBillionContextBilling } from '../lib/billion-context-billing.js'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
@@ -128,6 +129,8 @@ try {
     const directory = join(root, 'official'); mkdirSync(directory)
     childProcess.execFileSync('tar', ['-xf', resolve(process.env.DSH_TEST_BILLION_PACKAGE), '-C', directory])
     const original = join(directory, 'package'), entry = join(original, 'dist/index.js'), fingerprint = hash(entry)
+    const modules = billionRuntimeLayout(file => readFileSync(join(original, file), 'utf8'))
+    const originalHashes = modules.map(([file]) => hash(join(original, file)))
     const info = inspectBillionLaunch([entry]); assert.ok(info?.fingerprint)
     const configFile = join(root, 'official-config.json')
     writeFileSync(configFile, JSON.stringify({ log: false, autoUpdate: false, advisoryCheck: false, releaseNotesCheck: false, mitm: { enabled: false } }))
@@ -175,6 +178,7 @@ try {
       let output = ''; cold.stdout.on('data', bytes => { output += bytes }); cold.stderr.on('data', bytes => { output += bytes })
       const [code] = await once(cold, 'exit'); assert.equal(code, 0, output)
     }
+    assert.deepEqual(modules.map(([file]) => hash(join(original, file))), originalHashes, 'stock metering preserves every installed module')
     console.log('[ok] official stock billion-context ' + info.version + ': unmodified CLI, automatic request association, durable usage and unchanged source')
   }
   console.log('[ok] stock auto integration: future version, summary/retry/subagent, no companion, no source writes, unrelated spawn preserved')

@@ -46,15 +46,30 @@ try {
   if (process.env.DSH_TEST_BILLION_PACKAGE) {
     const { buildBillionCompatibility } = await import('../scripts/build-billion-context-compat.mjs')
     const built = await buildBillionCompatibility(process.env.DSH_TEST_BILLION_PACKAGE, root, { pack: false })
-    const entry = join(built.directory, 'dist/index.js')
-    const source = readFileSync(entry, 'utf8'), hasTransport = /\bfunction withFetchTransport\(/.test(source)
-    directSupported = /function __dshCmOriginal_fetchWithTimeout\([^)]*\bforceDirect\b/.test(source)
-    writeFileSync(entry, source + '\nexport { fetchWithTimeout, fetchWithRetry, requestSummaryBody' + (hasTransport ? ', withFetchTransport' : '') + ' };\n')
-    runtime = await import(pathToFileURL(entry).href)
-    if (!hasTransport) runtime = { ...runtime, withFetchTransport: (_, run) => run() }
-    const nativeEntry = join(built.directory, 'dist/agent/dsh-native.js')
-    writeFileSync(nativeEntry, readFileSync(nativeEntry, 'utf8') + '\nexport { installNativeFetchIntercept };\n')
-    nativeRuntime = await import(pathToFileURL(nativeEntry).href)
+    // Import the actual functions from the module that owns them in this release.
+    // Use distinct test exports so a function may already be part of the public bundle.
+    const bindings = [], names = {
+      proxy: ['fetchWithTimeout', 'fetchWithRetry', 'requestSummaryBody'],
+      transport: ['fetchWithTimeout', 'fetchWithRetry'], summary: ['requestSummaryBody'],
+      request: [], native: ['installNativeFetchIntercept'],
+    }
+    for (const [file, kind] of built.modules) {
+      const path = join(built.directory, file), source = readFileSync(path, 'utf8')
+      const methods = [...names[kind]]
+      if (['proxy', 'transport'].includes(kind)) {
+        directSupported = /function __dshCmOriginal_fetchWithTimeout\([^)]*\bforceDirect\b/.test(source)
+        if (/\bfunction withFetchTransport\(/.test(source)) methods.push('withFetchTransport')
+      }
+      if (!methods.length) continue
+      writeFileSync(path, source + '\nexport { ' + methods.map(method => method + ' as __cmTest_' + method).join(', ') + ' };\n')
+      bindings.push({ path, methods })
+    }
+    runtime = { withFetchTransport: (_, run) => run() }
+    for (const { path, methods } of bindings) {
+      const exports = await import(pathToFileURL(path).href)
+      for (const method of methods) runtime[method] = exports['__cmTest_' + method]
+    }
+    nativeRuntime = runtime
     producer = await import(pathToFileURL(join(built.directory, 'dist/cost-meter-proxy.js')).href)
     realUpstream = true
     upstreamVersion = built.baseVersion

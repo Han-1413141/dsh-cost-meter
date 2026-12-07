@@ -5,6 +5,7 @@ import { join, resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { billionRuntimeLayout } from '../lib/billion-context-layout.js'
 import { patchBillionRuntime } from './billion-context-patch.mjs'
 import { billionVersionSupported, billionCompatibilityError } from '../lib/billion-context-compatibility.js'
 
@@ -24,31 +25,32 @@ export async function buildBillionCompatibility(input, destination, { pack = tru
   if (billionVersionSupported(pkg.version) !== true) throw billionCompatibilityError('version_too_old')
   if (pkg.dshCostMeterCompatibility) throw billionCompatibilityError('metering_already_present')
   const baseVersion = pkg.version, sourceHashes = {}, capabilities = {}
-  const proxyPath = join(target, 'dist/index.js'), nativePath = join(target, 'dist/agent/dsh-native.js')
-  for (const [file, kind] of [['dist/index.js', 'proxy'], ['dist/agent/dsh-native.js', 'native']]) {
-    const bytes = readFileSync(join(target, file))
+  const modules = billionRuntimeLayout(file => readFileSync(join(target, file), 'utf8'))
+  for (const [file, kind] of modules) {
+    const path = join(target, file), bytes = readFileSync(path)
     sourceHashes[file] = hash(bytes)
-    const result = patchBillionRuntime(bytes.toString('utf8'), kind)
-    capabilities[kind] = result.capabilities
-    if (kind === 'proxy') writeFileSync(proxyPath, result.source)
-    else writeFileSync(nativePath, result.source)
+    const helpers = file.startsWith('dist/chunks/') ? { proxy: '../cost-meter-proxy.js', native: '../agent/cost-meter-native.js' } : {}
+    const result = patchBillionRuntime(bytes.toString('utf8'), kind, helpers)
+    const group = kind === 'native' ? 'native' : 'proxy'
+    Object.assign(capabilities[group] ??= {}, result.capabilities)
+    writeFileSync(path, result.source)
   }
   cpSync(join(sourceRoot, 'lib/billion-context-proxy.js'), join(target, 'dist/cost-meter-proxy.js'))
   cpSync(join(sourceRoot, 'lib/journal-storage.js'), join(target, 'dist/journal-storage.js'))
   cpSync(join(sourceRoot, 'lib/billion-context-native.js'), join(target, 'dist/agent/cost-meter-native.js'))
-  for (const file of ['dist/index.js', 'dist/agent/dsh-native.js', 'dist/cost-meter-proxy.js', 'dist/journal-storage.js', 'dist/agent/cost-meter-native.js']) execFileSync(process.execPath, ['--check', join(target, file)], { stdio: 'pipe' })
+  for (const file of [...modules.map(([file]) => file), 'dist/cost-meter-proxy.js', 'dist/journal-storage.js', 'dist/agent/cost-meter-native.js']) execFileSync(process.execPath, ['--check', join(target, file)], { stdio: 'pipe' })
   const base = baseVersion.split('+')[0]
   pkg.version = base + (base.includes('-') ? '.' : '-') + 'cost-meter.1'
   pkg.dshCostMeterCompatibility = { protocol: 1, adapter: 2, baseVersion, sourceHashes, capabilities }
   writeFileSync(join(target, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
-  if (!pack) return { directory: target, version: pkg.version, baseVersion, capabilities }
+  if (!pack) return { directory: target, version: pkg.version, baseVersion, capabilities, modules }
   mkdirSync(resolve(destination), { recursive: true })
   const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
   if (!existsSync(npmCli)) throw Error('Set npm_execpath to npm-cli.js to build the local archive')
   const output = JSON.parse(execFileSync(process.execPath, [npmCli, 'pack', '--json', '--ignore-scripts', '--pack-destination', resolve(destination)], {
     cwd: target, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
   }))[0]
-  return { directory: target, version: pkg.version, baseVersion, capabilities, archive: join(resolve(destination), output.filename), sha256: hash(readFileSync(join(resolve(destination), output.filename))) }
+  return { directory: target, version: pkg.version, baseVersion, capabilities, modules, archive: join(resolve(destination), output.filename), sha256: hash(readFileSync(join(resolve(destination), output.filename))) }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (!process.argv[2] || !process.argv[3]) throw Error('Usage: node scripts/build-billion-context-compat.mjs <original npm archive or directory> <output directory>')
