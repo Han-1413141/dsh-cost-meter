@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 补齐 MiniMax-M4 官方 USD/CNY 输入、缓存读取与输出价格，并为已有价格表执行一次性补充，保留手动设置及停用条目。沿用既有渠道匹配和 Plan/API 计费口径。感谢 @Luckyre 提供未定价截图、问题报告及修复。[#649](https://github.com/Han-1413141/dsh-cost-meter/issues/649)
+
 ## [1.9.105] - 2026-12-07
 
 - 会话费用明细和计费统计按显示货币及所设小数位显示金额。只有四舍五入后会变为零的非零费用才增加位数。矩形图按整次会话计算占比，图例合计为 100.0%，小色块可展开查看名称、金额和占比。感谢 @nimeizina 提供人民币换算示例、逐项定位和图表改进建议。[#638](https://github.com/Han-1413141/dsh-cost-meter/issues/638) · [#639](https://github.com/Han-1413141/dsh-cost-meter/issues/639)
