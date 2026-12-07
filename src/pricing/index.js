@@ -719,19 +719,20 @@ window.__ModuleLoader__.load({
         el('span', { title: t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll') }, t('priceMultiplyHint')))
     }
 
+    function editablePrice(raw, priceAt) {
+      const next = { ...priceAt(raw) }
+      if (Array.isArray(raw.rateHistory)) {
+        const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
+        if (past.length > 0) next.rateHistory = past
+        else delete next.rateHistory
+      }
+      return next
+    }
+
     function PriceCard(props) {
       const { modelId, entry: rawEntry, isDefault, draft, setDraft, t, priceEditor } = props
       const { priceAt, normalizeClientTier } = priceEditor
       const entry = priceAt(rawEntry)
-      const editablePrice = raw => {
-        const next = { ...priceAt(raw) }
-        if (Array.isArray(raw.rateHistory)) {
-          const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
-          if (past.length > 0) next.rateHistory = past
-          else delete next.rateHistory
-        }
-        return next
-      }
       const write = next => {
         const prices = isDefault ? { ...draft.prices, default: next }
           : { ...draft.prices, models: { ...draft.prices.models, [modelId]: next } }
@@ -739,7 +740,7 @@ window.__ModuleLoader__.load({
       }
       const setTier = (tierKey, field, value, factor) => {
         const raw = isDefault ? draft.prices.default : draft.prices.models[modelId]
-        const next = editablePrice(raw ?? { cacheHit: 0, cacheMiss: 0, output: 0 })
+        const next = editablePrice(raw ?? { cacheHit: 0, cacheMiss: 0, output: 0 }, priceAt)
         const tier = tierKey === 'base' ? next : { ...(next[tierKey] ?? (value === null ? {} : normalizeClientTier(next))) }
         // 可选写入价清空后恢复读取价；显式 0 保留。基础价其余三项忽略清空。
         if (value === null) delete tier[field]
@@ -796,7 +797,9 @@ window.__ModuleLoader__.load({
      *  OpenRouter 条目若价格已偏离同步基线,标注「已自定义」并提供交回自动同步的入口。
      *  锁定判定由宿主下发(state.priceLockIds,与刷新跳过覆盖同源),前端不自行推断。 */
     function ProviderPriceCard(props) {
-      const { provider, modelId, entry, draft, setDraft, t, api, lockedIds, releaseDisabled, priceEditor } = props
+      const { provider, modelId, entry: rawEntry, draft, setDraft, t, api, lockedIds, releaseDisabled, priceEditor } = props
+      const entry = priceEditor.priceAt(rawEntry)
+      const baseCurrency = rawEntry.currency ?? 'USD'
       const locked = Array.isArray(lockedIds) && lockedIds.includes(modelId)
       const [releasing, setReleasing] = useState(false), [lockError, setLockError] = useState('')
       const releaseLock = async () => {
@@ -815,7 +818,7 @@ window.__ModuleLoader__.load({
       const setNum = (field, value, factor) => {
         if (draft === null) return
         const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
-        models[modelId] = { ...(models[modelId] ?? {}), [field]: Math.max(0, value) }
+        models[modelId] = { ...editablePrice(models[modelId], priceEditor.priceAt), [field]: Math.max(0, value) }
         if (value === null) delete models[modelId][field]
         // Canonical aliases may be present in imported price tables.
         if (field === 'input') delete models[modelId].cacheMiss
@@ -827,7 +830,7 @@ window.__ModuleLoader__.load({
         if (draft === null) return
         const models = { ...((draft.prices.providers ?? {})[provider]?.models ?? {}) }
         const current = models[modelId] ?? {}
-        models[modelId] = { ...current, cny: { ...current.cny, [field]: Math.max(0, value) } }
+        models[modelId] = { ...current, cny: { ...editablePrice(current.cny, priceEditor.priceAt), [field]: Math.max(0, value) } }
         if (value === null) delete models[modelId].cny[field]
         setPriceFactor(models[modelId], 'cny.' + field, factor)
         writeModels(models)
@@ -841,7 +844,7 @@ window.__ModuleLoader__.load({
       return el('div', { className: 'cm-price-card' },
         el('div', { className: 'cm-price-head' },
           el('span', { className: 'cm-price-name' }, modelId),
-          el('span', { className: 'cm-price-unit' }, entry.cny ? 'USD / CNY' : 'USD'),
+          el('span', { className: 'cm-price-unit' }, entry.cny ? 'USD / CNY' : baseCurrency),
           el(Fragment, null,
             entry?.unpriced === true ? el('span', { className: 'cm-price-legacy' }, t('catalogUnpriced')) : null,
             locked ? el('span', { className: 'cm-price-locked', title: t('priceLockHint') }, t('priceLockBadge')) : null,
@@ -857,15 +860,15 @@ window.__ModuleLoader__.load({
               el('span', null, ''),
               el('span', null, t('flatInput')), el('span', null, t('flatCached')), el('span', null, t('flatCacheWrite')), el('span', null, t('flatOutput'))),
             el('div', { className: 'cm-price-row' },
-              el('span', null, 'USD'),
+              el('span', null, baseCurrency),
               // 第三方三桶为必填计价结构:清空不提交(保留原值),避免误清成 0 价免费。
               ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
-                priceInput(priceEditor, entry, entry, 'base', field, 'USD', t, (v, factor) => setNum({ cacheMiss: 'input', cacheHit: 'cachedInput' }[field] ?? field, v, factor))))),
+                priceInput(priceEditor, entry, entry, 'base', field, baseCurrency, t, (v, factor) => setNum({ cacheMiss: 'input', cacheHit: 'cachedInput' }[field] ?? field, v, factor))))),
             entry?.cny ? el('div', { className: 'cm-price-row' },
               el('span', null, 'CNY'),
               ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
-                priceInput(priceEditor, entry, entry.cny, 'cny', field, 'CNY', t, (v, factor) => setCny(field, v, factor))))) : null,
-            multiplierOptions(entry, t, separate => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...entry, separateMultipliers: separate, multipliers: {} } }))))
+                priceInput(priceEditor, entry, priceEditor.priceAt(entry.cny), 'cny', field, 'CNY', t, (v, factor) => setCny(field, v, factor))))) : null,
+            multiplierOptions(entry, t, separate => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...rawEntry, separateMultipliers: separate, multipliers: {} } }))))
     }
 
     function Catalog({ state, draft, setDraft, t, locale, rpc, api, hasUnsavedChanges, priceEditor }) {

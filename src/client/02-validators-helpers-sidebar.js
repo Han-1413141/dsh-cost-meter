@@ -98,7 +98,7 @@
         if (v[key] === undefined) continue
         out[key] = parsePriceTier(v[key], path + '.' + key, ['cacheWrite', 'reasoning', 'aboveInputTokens'])
       }
-      if (v.cny !== undefined) out.cny = parsePriceTier(v.cny, path + '.cny')
+      if (v.cny !== undefined) out.cny = parsePrice(v.cny, path + '.cny')
       if (v.legacy !== undefined) out.legacy = needBool(v.legacy, path + '.legacy')
       if (v.rateHistory !== undefined) {
         if (!Array.isArray(v.rateHistory) || v.rateHistory.length > 16) fail(path + '.rateHistory', 'price history')
@@ -865,6 +865,7 @@
       if (Number.isFinite(raw.longContext?.aboveInputTokens) && raw.longContext.aboveInputTokens > 0) base.longContext = { ...normalizeClientTier(raw.longContext), aboveInputTokens: raw.longContext.aboveInputTokens }
       if (Array.isArray(raw.rateHistory)) base.rateHistory = raw.rateHistory.slice(0, 16).map(period => {
         const out = { ...normalizeClientTier(period), before: period.before }
+        if (period.longContext) out.longContext = { ...normalizeClientTier(period.longContext), aboveInputTokens: period.longContext.aboveInputTokens }
         for (const key of ['offPeak', 'peak']) {
           const tier = normalizeClientTier(period[key])
           if (tier !== undefined) out[key] = tier
@@ -1074,7 +1075,7 @@
       'vercel', 'copilot', 'cline', 'qoder', 'qoder-cn', 'qoder-global', 'trae', 'trae-cn', 'trae-global',
       'zcode', 'mimo-app', 'commandcode-plan', 'cursor', 'windsurf', 'augment', 'roo', 'codebuddy',
     ]
-    const SCOPED_PRICE_PROVIDERS = new Set(['openrouter', 'opencode-zen', 'opencode-go', 'opencode-go-plus', 'zen', 'opencode', ...OPENDESIGN_PROVIDER_IDS])
+    const SCOPED_PRICE_PROVIDERS = new Set(['openrouter', 'tencent-tokenhub', 'opencode-zen', 'opencode-go', 'opencode-go-plus', 'zen', 'opencode', ...OPENDESIGN_PROVIDER_IDS])
     const MODEL_VENDOR_PREFIXES = {
       openai: /^(?:gpt|o\d|codex)/i, anthropic: /^claude/i, google: /^gemini/i, stepfun: /^step-/i,
       deepseek: /^deepseek/i, moonshot: /^kimi/i, 'z-ai': /^glm/i, xai: /^grok/i,
@@ -1200,57 +1201,35 @@
         const entry = Object.hasOwn(models, targetModel) ? models[targetModel] : null
         return { entry, priced: entry !== null && entry.unpriced !== true, billingMode: 'flat', matched: entry !== null }
       }
-      if (['deepseek', 'deepseek-official', 'deepseek-account'].includes(targetProvider)) {
+      const directDeepSeek = ['deepseek', 'deepseek-official', 'deepseek-account'].includes(targetProvider)
+      if (directDeepSeek) {
         const models = prices.models ?? {}
         const match = priceModelMatch(targetModel, models, 'deepseek', mode, prices)
         if (match) return match.id === null || models[match.id]?.unpriced === true
           ? { entry: null, priced: false, billingMode: 'flat', matched: true }
           : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true }
-        // 回退: provider 缺失/DeepSeek 但模型实际属于 Go 等其它目录时，避免
-        // 误套 DeepSeek 默认低价(与 pricing.js 同口径，修复 Go 金额偏低)。
-        if (mode === 'auto') {
-          let bestEntry = null
-          let bestLen = -1
-          let ambiguous = false
-          let bestMode = 'flat'
-          for (const [prov, table] of Object.entries(prices.providers ?? {})) {
-            if (SCOPED_PRICE_PROVIDERS.has(prov)) continue
-            const modelsCat = table?.models ?? {}
-            const match = priceModelMatch(targetModel, modelsCat, prov, mode, prices)
-            if (!match) continue
-            const entry = match.id === null ? null : modelsCat[match.id]
-            const score = match.rank
-            if (score > bestLen) {
-              bestEntry = entry; bestLen = score; ambiguous = match.id === null || entry == null
-              // 与 pricing.js 同口径:命中条目自带峰谷模式时保留,否则客户端
-              // 会按 flat 计与服务端入账不一致。
-              bestMode = priceBillingMode(entry)
-            } else if (score === bestLen) ambiguous = true
-          }
-          if (ambiguous) return { entry: null, priced: false, billingMode: 'flat', matched: false }
-          if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true }
-        }
-        return { entry: null, priced: false, billingMode: 'flat', matched: false }
       }
       if (SCOPED_PRICE_PROVIDERS.has(targetProvider)) return { entry: null, priced: false, billingMode: 'flat', matched: false }
       const deepseekCompatible = mode === 'auto' && !override
         && /^deepseek/i.test(modelNameText(targetModel).replace(/^deepseek(?:-ai)?[/:]\s*/, ''))
-      if (Object.hasOwn(MODEL_VENDOR_PREFIXES, targetProvider) && !deepseekCompatible) return { entry: null, priced: false, billingMode: 'flat', matched: false }
+      if (!directDeepSeek && Object.hasOwn(MODEL_VENDOR_PREFIXES, targetProvider) && !deepseekCompatible) return { entry: null, priced: false, billingMode: 'flat', matched: false }
       // 跨厂商兑底(与 pricing.js 同口径):provider 未在价格表登记时按模型名全库查找。
       if (mode === 'auto') {
         let bestEntry = null
         let bestLen = -1
         let ambiguous = false
         let bestMode = 'flat'
-        for (const [prov, table] of [['deepseek', { models: prices.models ?? {} }], ...Object.entries(prices.providers ?? {})]) {
-          if (prov === targetProvider || SCOPED_PRICE_PROVIDERS.has(prov)) continue
+        const catalogs = Object.entries(prices.providers ?? {})
+        if (!directDeepSeek) catalogs.unshift(['deepseek', { models: prices.models ?? {} }])
+        for (const [prov, table] of catalogs) {
+          if ((!directDeepSeek && prov === targetProvider) || SCOPED_PRICE_PROVIDERS.has(prov) || (prov === 'alibaba' && /^glm-/i.test(targetModel))) continue
           const models = table?.models ?? {}
           const match = priceModelMatch(targetModel, models, prov, mode, prices)
           if (!match) continue
           const h = match.id
           const entry = h === null ? null : models[h]
           // 与 pricing.js 同口径：只处理 Mistral 转售 ID 与 DeepSeek 日期标签的冲突。
-          if (prov === 'mistral' && h?.startsWith('deepseek-') && h !== targetModel
+          if (!directDeepSeek && prov === 'mistral' && h?.startsWith('deepseek-') && h !== targetModel
             && !targetProvider.includes('mistral') && !/^mistral[/:]/i.test(String(targetModel).trim())) continue
           const score = match.rank
           if (score > bestLen) {

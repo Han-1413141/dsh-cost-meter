@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_PROVIDER_PRICE_TABLE, upgradeProviderPriceCatalog20261015, providerPriceEntryFor, costOf } from '../lib/pricing.js'
+import { DEFAULT_PROVIDER_PRICE_TABLE, upgradeProviderPriceCatalog20261015, providerPriceEntryFor, priceAt, costOf } from '../lib/pricing.js'
 import { PROVIDER_PRICES_2026_10_03 } from '../lib/provider-prices.js'
 import { defaultConfig, sanitizeConfig, Ledger } from '../lib/store.js'
 import { planProviderIdOf, billingClassOf, enabledPlanSetOf } from '../lib/plan-billing.js'
 const config=defaultConfig(), now=Date.parse('2026-10-15T12:00:00Z')
-const quote=(p,id)=>providerPriceEntryFor(p,id,config.prices).entry
+const quote=(p,id)=>priceAt(providerPriceEntryFor(p,id,config.prices).entry,now)
 for(const route of ['anthropic','opencode-zen','opencode-go']) {
  const haiku=quote(route,'claude-haiku-5-5')
  assert.equal(haiku.longContext.aboveInputTokens,100000)
