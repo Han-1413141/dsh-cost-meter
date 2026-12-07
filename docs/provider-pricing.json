@@ -1024,10 +1024,25 @@
         "gemini-3.5-flash": {
           "input": 1.5,
           "cachedInput": 0.15,
-          "output": 9,
+          "output": 7.5,
+          "rateHistory": [
+            {
+              "before": "2026-10-08T00:00:00Z",
+              "cacheMiss": 1.5,
+              "cacheHit": 0.15,
+              "output": 9
+            },
+            {
+              "before": "2027-01-01T00:00:00Z",
+              "cacheMiss": 0.75,
+              "cacheHit": 0.075,
+              "output": 3.75
+            }
+          ],
+          "notes": "API requests route to Gemini 3.6 Flash from October 8, 2026. https://ai.google.dev/gemini-api/docs/changelog",
           "billingMode": "flat",
-          "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
-          "checkedAt": "2026-08-17"
+          "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.6-flash",
+          "checkedAt": "2026-12-07"
         },
         "gemini-3.5-flash-lite": {
           "input": 0.3,

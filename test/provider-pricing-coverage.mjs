@@ -241,6 +241,7 @@ for (const [provider, model, currency, date, expectedBase, expectedLong] of [
   ['google', 'gemini-2.5-pro', 'USD', '2026-11-30T23:59:59Z', 1.25, 2.5],
   ['google', 'gemini-2.5-pro', 'USD', '2026-12-01T00:00:00Z', .75, undefined],
   ['google', 'gemini-2.5-pro', 'USD', '2027-01-01T00:00:00Z', 1.5, undefined],
+  ['google', 'gemini-3.5-flash', 'USD', '2026-12-07T00:00:00Z', .75, undefined],
   ['minimax', 'minimax-m3', 'CNY', '2026-12-07T00:00:00Z', 2.1, 4.2],
 ]) {
   const prices = { ...config.prices, currency }, at = Date.parse(date)

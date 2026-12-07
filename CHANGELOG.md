@@ -5,9 +5,9 @@
 ## [1.9.106] - 2026-12-07
 
 - MiniMax-M4 现可在 MiniMax 直连、`minmax` 别名和 Trae 中显示 API 等价费用。每百万 token 的输入、缓存读取、输出分别为 $0.80、$0.05、$3.10，国内为 ¥5、¥0.30、¥20。感谢 @Luckyre 报告问题、提供复现并实现双币种定价和存量迁移。[问题 #649](https://github.com/Han-1413141/dsh-cost-meter/issues/649) · [贡献 PR #650](https://github.com/Han-1413141/dsh-cost-meter/pull/650)
-- 对比 v1.9.105，在 18 个厂商或渠道的价表中新增 122 条、更新 48 条。GLM-5.4、Step 5、Qwen4-35B-A3B、Amazon Ergo 和 SubQ Savant 1.4 已有按渠道区分的报价。OpenCode Go、Zen、OpenDesign 和 OpenRouter 使用各自公布的价格。
+- 对比 v1.9.105，在 18 个厂商或渠道的价表中新增 122 条、更新 49 条。GLM-5.4、Step 5、Qwen4-35B-A3B、Amazon Ergo 和 SubQ Savant 1.4 已有按渠道区分的报价。OpenCode Go、Zen、OpenDesign 和 OpenRouter 使用各自公布的价格。
 - GPT-5.6 Sol、Gemini 4 Argon 等模型按调用日期选择费率。Gemini 2.5 Pro 自 12 月 1 日按 Gemini 3.8 Flash 计费。MiniMax M3 支持美元及人民币长上下文档位，价格设置显示当前生效的金额。
-- 这 170 条记录中，136 条可按 token 计算，34 条列明其他计量单位、所需用量或缺少公开直连单价的情况。渠道未公布调价时间时，此版以 12 月 7 日为新快照日期。升级保留自定义价格、停用项及已记费用。
+- 这 171 条记录中，137 条可按 token 计算，34 条列明其他计量单位、所需用量或缺少公开直连单价的情况。渠道未公布调价时间时，此版以 12 月 7 日为新快照日期。升级保留自定义价格、停用项及已记费用。
 
 ## [1.9.105] - 2026-12-07
 
