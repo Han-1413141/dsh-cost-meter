@@ -153,6 +153,9 @@
         hideTodayCost: v.hideTodayCost === true,
         sessionListCostPeriod: v.sessionListCostPeriod === 'today' ? 'today' : 'total',
         modelStatistics: v.modelStatistics ?? {},
+        sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
+        sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
+        qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
         ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexCompatPromptDismissed', 'includeSubagentCost', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
         sidebarTodayMetric: ['tokens', 'both'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'cost',
@@ -305,7 +308,7 @@
             allowedHosts: Array.isArray(x.allowedHosts) ? x.allowedHosts.filter(h => typeof h === 'string').slice(0, 16) : [],
             allowInsecureHttp: x.allowInsecureHttp === true,
             antigravityOnlyGemini: x.antigravityOnlyGemini === true,
-            ...(x.type === 'magpie' ? { hiddenAccountIds: x.hiddenAccountIds ?? [], mergeWorkBuddyAccounts: x.mergeWorkBuddyAccounts === true } : {}),
+            ...(x.type === 'magpie' ? { countDisplay: x.countDisplay ?? 'auto', accountOrder: x.accountOrder ?? [], windowOrder: x.windowOrder ?? [], hiddenWindows: x.hiddenWindows ?? [], hiddenAccountIds: x.hiddenAccountIds ?? [], mergeWorkBuddyAccounts: x.mergeWorkBuddyAccounts === true } : {}),
             keyVar: typeof x.keyVar === 'string' ? x.keyVar : '',
           })) : []
           return { sources }
@@ -423,7 +426,7 @@
       const n = x => numOrNull(x)
       const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
-      return { magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
+      return { magpieWindows: v.magpieWindows, magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
     function parsePlanStats(v) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return null
@@ -1903,7 +1906,9 @@
 
     function modelCostDetail(usage, config) {
       return Object.entries(usage?.byProviderModel ?? {}).filter(([, row]) => row.input || row.output || row.cacheRead || row.cacheWrite || row.reasoning)
-        .map(([id, row]) => prettyProviderKey(id) + ' ' + formatMoneyUsd(displayCostOf(row, { ...config, showTotalWithPlan: true }), config)).join('; ')
+        .map(([id, row]) => prettyProviderKey(id) + ' ' + (config.sessionCostUnit === 'credits'
+          ? sessionCreditsText({ byProviderModel: { [id]: row } }, config)
+          : sessionMoney(displayCostOf(row, { ...config, showTotalWithPlan: true }), config))).join('; ')
     }
 
 
@@ -1933,21 +1938,22 @@
         el('span', { className: 'cm-dp-status', role: 'status', title: status }, status), dialog)
       // 恢复会话时投影可能先于配置到达;此时只显示加载/错误提示，避免渲染异常使宿主停用入口。
       const { cost, planPart } = usage && config ? sessionCostParts(usage, config) : { cost: 0, planPart: 0 }
+      const splitPlan = planPart > 0 && config?.sessionCostUnit !== 'credits'
       const values = {
-        amount: formatMoneyUsd(cost, config),
-        planAmount: formatMoneyUsd(planPart, config),
+        amount: config?.sessionCostUnit === 'credits' ? sessionCreditsText(usage, config) : sessionMoney(cost, config),
+        planAmount: sessionMoney(planPart, config),
         hitRate: billedInput(usage) > 0 ? ((usage?.cacheRead ?? 0) / billedInput(usage) * 100).toFixed(1) + '%' : '—',
         input: formatTokens(usage?.input ?? 0),
         cache: formatTokens((usage?.cacheRead ?? 0) + (usage?.cacheWrite ?? 0)),
         output: formatTokens(usage?.output ?? 0),
       }
-      const fullLine = config ? t(planPart > 0 ? 'sessionLineSplit' : 'sessionLine', values) : status
+      const fullLine = config ? t(splitPlan ? 'sessionLineSplit' : 'sessionLine', values) : status
       const modelDetail = config ? modelCostDetail(usage, config) : ''
       const label = costDetailsLabel(en)
       const compact = props.entryPosition === 'header' || config?.sessionCostCompact === true
       const lineKey = compact
-        ? (planPart > 0 ? 'sessionLineSplitCompact' : 'sessionLineCompact')
-        : (planPart > 0 ? 'sessionLineSplit' : 'sessionLine')
+        ? (splitPlan ? 'sessionLineSplitCompact' : 'sessionLineCompact')
+        : (splitPlan ? 'sessionLineSplit' : 'sessionLine')
       const labelText = status || t(lineKey, values)
       // 悬停/聚焦时预取统计页(并入 client 页缓存),避免首次点击弹窗先出现骨架屏。
       const warm = () => warmPage(props.api?.loadStatistics, { state: snapshot?.state, sessionId: props.sessionId })
@@ -3210,7 +3216,13 @@
       return provider === 'kimi' && name === 'balance' ? t('codingPlanWindowBalance') + ' ' + win.text : win.text
     }
 
-    function codingPlanWindowEntries(windows, provider) {
+    function codingPlanWindowEntries(windows, provider, config) {
+      if (provider === 'qwen' && config?.qwenQuotaUnit !== 'both' && config?.qwenQuotaUnit) {
+        const isCredit = key => /credits$/i.test(key) || key === 'addon'
+        const entries = Object.entries(windows ?? {})
+        if (config.qwenQuotaUnit === 'percent') windows = Object.fromEntries(entries.filter(([name]) => !isCredit(name)))
+        else if (entries.some(([name]) => isCredit(name))) windows = Object.fromEntries(entries.filter(([name]) => isCredit(name)))
+      }
       // Older host snapshots include the localized label in the Kimi amount.
       if (provider === 'kimi' && typeof windows?.balance?.text === 'string') {
         const amount = windows.balance.text.replace(/^\s*(?:余额|Balance)\s*[:：]?\s*(?=[¥￥$])/i, '')
@@ -3261,7 +3273,7 @@
       if (!rowDef) return null
       const title = [t(rowDef.labelKey), live?.accountLabel].filter(Boolean).join(' · ')
       const windows = live?.windows !== null && typeof live?.windows === 'object' ? live.windows : {}
-      const entries = codingPlanWindowEntries(windows, id)
+      const entries = codingPlanWindowEntries(windows, id, state.config)
       if (live?.status !== 'ok' || entries.length === 0) return codingPlanPlaceholder(id, title, live, t, wide, refresh)
       const pctOf = win => win !== null && typeof win === 'object' && typeof win.percent === 'number'
         ? Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0))) : null
@@ -3334,12 +3346,14 @@
     // (ok/partial/stale;error/loading/off 留在设置页展示)才出卡;行渲染复用 MiniMax
     // 卡(已用口径,≥80 warn / ≥100 over);多账号时行标签加 Provider 前缀,行数上限 4
     // 防撑爆;仅有 credits 无窗口的账号(如 WorkBuddy)退化为文本行。
-    function gatewayWindowReading(win, direction, t) {
+    function gatewayWindowReading(win, direction, t, display) {
+      if (display === 'percent' && Number.isFinite(win.percent)) return null
+      if (display === 'remaining' || display === 'used') direction = display
       if (win.creditRemaining == null) return win.reading
       const remaining = direction === 'remaining' || win.creditUsed == null
       const amount = remaining ? win.creditRemaining : win.creditUsed
-      const pair = amount.toLocaleString(undefined, { maximumFractionDigits: 8 })
-        + (win.creditLimit == null ? '' : ' / ' + win.creditLimit.toLocaleString(undefined, { maximumFractionDigits: 8 }))
+      const pair = amount.toLocaleString(undefined, { maximumFractionDigits: 2 })
+        + (win.creditLimit == null ? '' : ' / ' + win.creditLimit.toLocaleString(undefined, { maximumFractionDigits: 2 }))
       return t(remaining ? 'customBalanceRemaining' : 'quotaCreditsUsed', { amount: pair })
     }
 
@@ -3372,7 +3386,7 @@
         for (const win of account.windows) {
           if (rows.length >= maxRows) break
           const name = prefix(account) + (labelOf(win.label) || codingPlanWindowLabel(win.id, t))
-          const reading = gatewayWindowReading(win, direction, t)
+          const reading = gatewayWindowReading(win, direction, t, source.countDisplay)
           rows.push(reading ? { name, text: labelOf(reading) } : { win, name, view: miniMaxRow(name, win, direction, t) })
         }
         if (account.windows.length === 0 && account.credits != null) {
@@ -3573,7 +3587,7 @@
         for (const rowDef of CODING_PLAN_ROWS) for (const live of [state.codingPlans?.[rowDef.id], ...(state.codingPlans?.[rowDef.id]?.accountQuotas ?? [])]) {
           if (!quotaInComposer(config.codingPlans?.[rowDef.id], strip, 'plans') || !live || live.status !== 'ok') continue
           const windows = live.windows !== null && typeof live.windows === 'object' ? live.windows : {}
-          const allEntries = codingPlanWindowEntries(windows, rowDef.id)
+          const allEntries = codingPlanWindowEntries(windows, rowDef.id, config)
           const groups = rowDef.id === 'factory'
             ? [allEntries.filter(([name]) => !name.startsWith('core_')), allEntries.filter(([name]) => name.startsWith('core_'))]
             : [allEntries]
@@ -3595,7 +3609,7 @@
               + (pct === null ? (typeof win?.text === 'string' ? win.text : '—') : pct + '%') + reset)
             if (pct === null) {
               // 文本窗口(余额等无百分比的量):以文本段展示,不占进度条名额。
-              if (strip.planAmounts !== false) segs.push({ name, pct: null, text: codingPlanWindowText(rowDef.id, name, win, t) })
+              if (strip.planAmounts !== false || rowDef.id === 'qwen' && config.qwenQuotaUnit === 'credits') segs.push({ name, pct: null, text: codingPlanWindowText(rowDef.id, name, win, t) })
               continue
             }
             if (shown >= (rowDef.id === 'factory' ? 3 : 2)) continue

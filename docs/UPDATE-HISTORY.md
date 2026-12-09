@@ -1,5 +1,12 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.107（2026-12-09）—— 套餐额度显示与峰谷模板计价
+
+- Magpie 额度卡可调整账号和额度项目的显示顺序，隐藏指定项目，选择剩余量、已用量或百分比。合并 WorkBuddy 时，同时显示各账号都有读数的套餐积分和附加积分。只有余额的账户保留余额，会话金额可单独设为两位小数。感谢 @gakaks 提供不同供应商的卡片截图，@842840076 补充国内与国际账号的显示需求。[#652](https://github.com/Han-1413141/dsh-cost-meter/issues/652)
+- 千问官方 CLI 只有月度百分比时，插件从当前个人套餐规格读取月总额，换算剩余 Credits 并标明估算。套餐卡可选百分比、Credits 或两者。会话和每轮费用可改用本地抵扣率估算 Credits，缺少费率时显示“—”。感谢 @Blue-gun 提供脱敏 CLI 响应和显示方案。[#653](https://github.com/Han-1413141/dsh-cost-meter/issues/653)
+- 复制自定义价格模板时保留峰谷单价并启用对应计费模式。已有固定价记录若带有峰谷单价，编辑器显示实际状态，可直接勾选启用。感谢 @Blue-gun 提供复现步骤、落盘记录和峰时金额对照。[#654](https://github.com/Han-1413141/dsh-cost-meter/issues/654)
+- 接入 @Seramys 提交的 dshq 静态检查。双语 README 的徽章链接到检查结果，工作流只读访问仓库。[PR #658](https://github.com/Han-1413141/dsh-cost-meter/pull/658)
+
 ## v1.9.106（2026-12-07）—— 模型定价更新
 
 - MiniMax-M4 现可在 MiniMax 直连、`minmax` 别名和 Trae 中显示 API 等价费用。每百万 token 的输入、缓存读取、输出分别为 $0.80、$0.05、$3.10，国内为 ¥5、¥0.30、¥20。感谢 @Luckyre 报告问题、提供复现并实现双币种定价和存量迁移。[问题 #649](https://github.com/Han-1413141/dsh-cost-meter/issues/649) · [贡献 PR #650](https://github.com/Han-1413141/dsh-cost-meter/pull/650)

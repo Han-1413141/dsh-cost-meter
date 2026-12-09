@@ -32,6 +32,9 @@ const day = { ...zeroDay('2026-10-12'), byProviderModel: {
   'deepseek:deepseek-v4-flash': { input: 1, output: 1, calls: 1, cost: .001 },
 } }
 const initialState = { ourFreeModel: { enabled: true }, config: sanitizeConfig({ locale: 'zh' }), today: day, month: day, total: day, history: [], balance: {} }
+initialState.config.prices.custom ??= {}
+initialState.config.prices.custom['fixture:legacy-template'] = { currency: 'USD', billingMode: 'flat', cacheHit: .02, cacheMiss: 1, output: 4,
+  offPeak: { cacheHit: .02, cacheMiss: 1, output: 4 }, peak: { cacheHit: .04, cacheMiss: 2, output: 8 } }
 const code = `
 import React from ${literal(req.resolve('react'))};
 import {createRoot} from ${literal(req.resolve('react-dom/client'))};
@@ -182,6 +185,20 @@ try {
   const inputFactor = custom.getByRole('spinbutton', { name: 'fixture:unknown · 输入 · 未命中缓存 · 倍率', exact: true })
   const allBaseFactors = custom.getByRole('spinbutton', { name: 'fixture:unknown · 基础价 · 统一设置倍率', exact: true })
   const customPrice = () => page.evaluate(() => window.patches.filter(p => p.prices?.custom?.['fixture:unknown']).at(-1).prices.custom['fixture:unknown'])
+  await custom.getByRole('combobox', { name: '价格模板' }).click()
+  await page.getByRole('option', { name: /legacy-template/ }).click()
+  await custom.getByRole('button', { name: '保存复制的价格' }).click()
+  await page.waitForFunction(() => window.patches.at(-1)?.prices?.custom?.['fixture:unknown']?.billingMode === 'deepseek-peak')
+  const copied = normalizePrice(await customPrice())
+  const schedule = { enabled: true, effectiveAtMs: 0, windows: [{ start: 1, end: 4 }], holidays: [] }
+  assert.equal(tierFor(copied, Date.parse('2026-12-09T02:00Z'), schedule).output, 8)
+  assert.equal(tierFor(copied, Date.parse('2026-12-09T05:00Z'), schedule).output, 4)
+  const peakSection = custom.locator('summary').filter({ hasText: '峰谷价格与时段' })
+  await peakSection.click()
+  await custom.getByRole('checkbox', { name: '启用峰谷价格' }).uncheck()
+  await peakSection.click()
+  await custom.getByRole('textbox', { name: 'fixture:unknown · 缓存读取', exact: true }).fill('0')
+  await custom.getByRole('textbox', { name: 'fixture:unknown · 缓存读取', exact: true }).press('Enter')
   assert.equal(await inputFactor.inputValue(), '1')
   assert.equal(await allBaseFactors.inputValue(), '1')
   await inputPrice.fill('2'); await inputPrice.press('Enter')

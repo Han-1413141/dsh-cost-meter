@@ -1,0 +1,38 @@
+name: dshq
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the verified dshq CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir dshq-tools
+          cd dshq-tools
+          archive=$(npm pack @dshq/cli@0.1.10 --ignore-scripts --silent)
+          echo "360e3e9da95eeb0f6bf6238c546407da1c689c54dbb98c7611dbb4cd092e40c51267095f4bb060f2426d3998a23bb08fe5529fa0d6c82fd77b3b7b2c81be6329  $archive" | sha512sum --check --strict
+          npm install --prefix . --ignore-scripts --no-fund --no-audit "./$archive"
+      - name: Run static quality checks
+        run: |
+          node "$RUNNER_TEMP/dshq-tools/node_modules/@dshq/cli/dist/index.js" doctor --plugin . --no-runtime --allow-untested --json --out "$RUNNER_TEMP/dshq-report.json"
+          node -e 'const report = require(process.argv[1]); console.log(`dshq static score: ${report.score} (${report.badge})`); if (report.badge === "broken") process.exitCode = 1' "$RUNNER_TEMP/dshq-report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dshq-report
+          path: ${{ runner.temp }}/dshq-report.json
+          if-no-files-found: warn

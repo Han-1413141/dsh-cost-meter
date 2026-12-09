@@ -1,4 +1,39 @@
 // Completed-turn summaries and the optional native reply action.
+    /* QWEN_CREDIT_RATES_SOURCE */
+    function sessionCreditsText(usage, config) {
+      const rates = qwenCreditRateLookup(config?.codingPlans?.qwen)
+      let total = 0, found = false
+      const add = (provider, model, buckets, plan) => {
+        const rate = rates(scnetCanonModelId(model))
+        if (!plan || planProviderIdOfLocal(provider, config, model) !== 'qwen' || !rate) return false
+        total += scnetModelCredits(buckets, rate)
+        found = true
+        return true
+      }
+      if (Array.isArray(usage?.rows)) {
+        for (const row of usage.rows) {
+          if (!add(row.provider, row.model, { [row.bucket]: row.tokens }, row.plan)) return '—'
+        }
+      } else {
+        const models = Object.entries(usage?.byProviderModel ?? {})
+        for (const [key, row] of models) {
+          const sep = key.indexOf(':'), provider = key.slice(0, sep), model = key.slice(sep + 1)
+          if (!add(provider, model, row, billingClassOfLocal(provider, model, config) === 'plan')) return '—'
+        }
+        // Historical aggregates can include usage without any model attribution.
+        for (const field of ['input', 'output', 'cacheRead', 'cacheWrite']) {
+          if ((usage?.[field] ?? 0) > models.reduce((sum, [, row]) => sum + (row[field] ?? 0), 0)) return '—'
+        }
+      }
+      const label = resolveLocale(config) === 'en' ? ' Credits (est.)' : ' Credits（估算）'
+      return found ? total.toLocaleString(undefined, { maximumFractionDigits: 6 }) + label : '—'
+    }
+
+    function sessionMoney(usd, config) {
+      if (config?.sessionMoneyPrecision !== 'two') return formatMoneyUsd(usd, config)
+      return (config.symbol || '$') + (usd * (config.exchangeRate || 1)).toFixed(2)
+    }
+
     // Each footer owns its action anchor. Shared IDs or a global observer would mix concurrent chat views.
     const turnActionTargets = new WeakMap()
     const turnActionChanged = 'cm-turn-action-changed'
@@ -72,7 +107,8 @@
         prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (en ? 'Fetch requests' : '抓取请求') : (en ? 'Search requests' : '搜索请求'))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (en ? ' requests' : ' 次') : row.tokens.toLocaleString()) + ' × ' + (row.priced ? unitPrice(row.rate) : '?') + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + (row.priced ? money(row.cost) : '?'),
         !row.priced ? (en ? ' (price unavailable)' : '（未配置价格）') : row.bucket === 'reasoning' && row.rate === 0 ? (en ? ' (no separate charge)' : '（不单独收费）') : '')
       const title = en ? 'Calls in this session and turn. Find team and subagent totals in session billing details.' : '本轮费用按当前会话的调用估算。团队和子代理费用见会话账单明细。'
-      const amount = value?.found ? ' ≈ ' + money(displayCostOf(value, config)) + (value.rows.some(r => !r.priced) ? (en ? ' + unpriced usage' : ' + 未定价用量') : '') : value?.inherited ? (en ? ' · inherited history' : ' · 继承历史') : error ? ' ⚠' : ''
+      const amount = value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
+        : value?.found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(displayCostOf(value, config), config) : money(displayCostOf(value, config))) + (value.rows.some(r => !r.priced) ? (en ? ' + unpriced usage' : ' + 未定价用量') : '') : value?.inherited ? (en ? ' · inherited history' : ' · 继承历史') : error ? ' ⚠' : ''
       const label = en ? 'Turn cost' : '本轮费用'
       const body = open && (error ? el('div', { role: 'alert' }, error) : !value ? (en ? 'Loading…' : '加载中…') : !value.found ? value.inherited ? (en ? 'Inherited usage is not billed again in this conversation.' : '继承的历史用量不在本会话重复计费。') : (en ? 'Complete usage records unavailable' : '没有完整用量记录') :
           el(Fragment, null, el('p', null, en ? 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.' : '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。'),

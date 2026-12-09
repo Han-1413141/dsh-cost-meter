@@ -584,14 +584,6 @@
 
     // ── Token Plan 用量统计(issue #64):每 1% 额度与满窗估算 + 日/周/月曲线 ──
 
-    /** 窗口短标签(本地化;未知窗口名原样展示)。 */
-    function planWindowLabelOf(wk, locale) {
-      if (wk === 'fiveHour') return locale === 'en' ? '5-hour' : '5 小时'
-      if (wk === 'weekly') return locale === 'en' ? 'This week' : '本周'
-      if (wk === 'monthly') return locale === 'en' ? 'This month' : '本月'
-      if (wk === 'daily') return locale === 'en' ? 'Today' : '当日'
-      return wk
-    }
     /** Plan 提供商显示名(复用额度面板的 labelKey;Go 单独)。 */
     function planProviderLabelOf(id, t) {
       if (id === 'go') return 'OpenCode Go / Go Plus'
@@ -600,154 +592,7 @@
       const row = CODING_PLAN_ROWS.find(r => r.id === id)
       return row !== undefined ? t(row.labelKey) : id
     }
-    const PLAN_WINDOW_ORDER = ['fiveHour', 'weekly', 'monthly', 'daily']
-    /** 采样区间按时间桶聚合(daily/weekly/monthly);返回升序数组。 */
-    function aggregatePlanIntervals(intervalsByWindow, granularity) {
-      const buckets = new Map()
-      const bucketKeyOf = ts => {
-        const d = new Date(ts)
-        const pad = n => String(n).padStart(2, '0')
-        if (granularity === 'monthly') return d.getFullYear() + '-' + pad(d.getMonth() + 1)
-        if (granularity === 'weekly') {
-          const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
-          return monday.getFullYear() + '-' + pad(monday.getMonth() + 1) + '-' + pad(monday.getDate())
-        }
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-      }
-      for (const list of Object.values(intervalsByWindow ?? {})) {
-        for (const it of list ?? []) {
-          if (it === null || typeof it !== 'object') continue
-          if (!(it.tokens > 0) && !(it.cost > 0)) continue
-          const key = bucketKeyOf(Number(it.t1) || Number(it.t0))
-          const cur = buckets.get(key) ?? { key, tokens: 0, cost: 0, pct: 0, intervals: 0 }
-          cur.tokens += Number(it.tokens) || 0
-          cur.cost += Number(it.cost) || 0
-          cur.pct += Number(it.pct) || 0
-          cur.intervals += 1
-          buckets.set(key, cur)
-        }
-      }
-      return [...buckets.values()]
-        .map(b => ({ ...b, per1Tokens: b.pct > 0 ? b.tokens / b.pct : null, fullTokens: b.pct > 0 ? b.tokens / b.pct * 100 : null }))
-        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-    }
-
-    function PlanStatsPanel(props) {
-      const { state, config, t } = props
-      const [open, setOpen] = useState(false)
-      const [granularity, setGranularity] = useState('daily')
-      const locale = resolveLocale(config)
-      const planStats = state?.planStats
-      const providers = planStats !== null && planStats !== undefined && typeof planStats.providers === 'object' ? planStats.providers : {}
-      const providerIds = Object.keys(providers).sort()
-      const fmtMoney = usd => formatMoneyUsd(Number(usd) || 0, config ?? state?.config)
-      const estTextOf = win => {
-        if (win.method === 'none' || win.per1Tokens === null) return '—'
-        return formatTokens(win.per1Tokens) + ' tok · ' + fmtMoney(win.per1Cost)
-      }
-      const fullTextOf = win => {
-        if (win.method === 'none' || win.fullTokens === null) return '—'
-        return formatTokens(win.fullTokens) + ' tok · ' + fmtMoney(win.fullCost)
-      }
-      const methodRawOf = win => {
-        if (win.method === 'sample') return t('planStatsMethodSample')
-        if (win.method === 'live') return t('planStatsMethodLive')
-        return t('planStatsMethodNone')
-      }
-      const methodTagOf = win => {
-        // 方法标注附估算基准时刻(采样差分 = 最近有效区间终点;live/无样本不标)。
-        let tag = methodRawOf(win)
-        if (win.method === 'sample' && Number(win.sampleAt) > 0) {
-          tag = t('planStatsMethodSampleAt', { method: tag, time: new Date(Number(win.sampleAt)).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') })
-        }
-        // 低置信(差分跨度 Δp < 5 或 live 回退):百分比读数个位量化下波动大,附标注。
-        if ((win.method === 'sample' || win.method === 'live') && win.confidence === 'low') {
-          tag += ' · ' + t('planStatsConfidenceLow')
-        }
-        return tag
-      }
-      const windowRow = ([id, providerId, win]) => el('tr', { key: providerId + ':' + id },
-        el('td', null, planWindowLabelOf(id, locale)),
-        el('td', { className: 'num' }, Math.round(win.percent * 10) / 10 + '%'),
-        el('td', { className: 'num' }, formatTokens(win.localTokens) + ' tok · ' + fmtMoney(win.localCost)),
-        el('td', { className: 'num' }, estTextOf(win)),
-        el('td', { className: 'num' }, fullTextOf(win)),
-        el('td', { className: 'num cm-plan-reset' },
-          win.resetsAt.length > 0 ? t('planStatsResets', { time: new Date(win.resetsAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') }) : '—'),
-        el('td', { className: 'cm-plan-method' }, methodTagOf(win)))
-      // 曲线数据:全部已启用厂商的采样区间按粒度聚合。
-      const curveBuckets = open
-        ? providerIds.flatMap(id => Object.entries(providers[id]?.intervals ?? {})).map(([winKey, list]) => ({ winKey, list }))
-        : []
-      const aggregated = aggregatePlanIntervals(Object.fromEntries(curveBuckets.map(x => [x.winKey, x.list])), granularity)
-      const maxFull = aggregated.reduce((m, b) => Math.max(m, b.fullTokens ?? 0), 0)
-      const granBtn = (key, label) => el('button', {
-        key: key,
-        className: 'cm-mstats-tab' + (granularity === key ? ' active' : ''),
-        onClick: () => setGranularity(key),
-      }, label)
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('planStatsTitle'))),
-        open ? el('div', { className: 'cm-collapse-body' },
-          providerIds.length === 0
-            ? el('p', { className: 'cm-empty' }, t('planStatsEmpty'))
-            : el(Fragment, null,
-              providerIds.map(providerId => {
-                const wins = providers[providerId]?.windows ?? {}
-                const ordered = [
-                  ...PLAN_WINDOW_ORDER.filter(k => wins[k] !== undefined).map(k => [k, providerId, wins[k]]),
-                  ...Object.keys(wins).filter(k => !PLAN_WINDOW_ORDER.includes(k)).map(k => [k, providerId, wins[k]]),
-                ]
-                return el('div', { key: providerId, className: 'cm-plan-provider' },
-                  el('div', { className: 'cm-plan-provider-name' }, planProviderLabelOf(providerId, t),
-                    el('span', { className: 'cm-plan-updated' },
-                      // 时间戳只取真实数据(优先厂商自身,回落全局),取不到就不显示,
-                      // 绝不能用 Date.now() 伪造「刚刚更新」。
-                      (() => {
-                        const ts = Number(providers[providerId]?.generatedAt) || Number(planStats?.generatedAt) || 0
-                        return ts > 0 ? new Date(ts).toLocaleTimeString(locale === 'en' ? 'en-US' : 'zh-CN') : ''
-                      })())),
-                  el('div', { className: 'cm-plan-scroll', tabIndex: 0, role: 'region', 'aria-label': t('planStatsTitle') },
-                    el('table', { className: 'cm-table' },
-                      el('thead', null, el('tr', null,
-                        el('th', null, t('planStatsWindow')),
-                        el('th', { className: 'num' }, t('planStatsPercent')),
-                        el('th', null, t('planStatsLocal')),
-                        el('th', null, t('planStatsPer1')),
-                        el('th', null, t('planStatsFull')),
-                        el('th', null, ''),
-                        el('th', null, ''))),
-                      el('tbody', null, ordered.map(windowRow)))))
-              }),
-              // 曲线:日/周/月三档粒度切换;条形为满窗估计 token,悬停见每 1% 值与区间明细。
-              el('div', { className: 'cm-mstats-h', style: { marginTop: '10px' } }, t('planStatsCurveTitle')),
-              el('div', { className: 'cm-mstats-tabs' },
-                granBtn('daily', t('planStatsDaily')),
-                granBtn('weekly', t('planStatsWeekly')),
-                granBtn('monthly', t('planStatsMonthly'))),
-              aggregated.length === 0
-                ? el('p', { className: 'cm-note' }, t('planStatsCurveEmpty'))
-                : el(Fragment, null,
-                  [...aggregated].reverse().map(b => el('div', { className: 'cm-mstats-row', key: b.key },
-                    el('span', { className: 'cm-mstats-name' }, b.key),
-                    el('div', { className: 'cm-mstats-barbg' },
-                      el('div', { className: 'cm-mstats-bar value', style: { width: (maxFull > 0 ? (b.fullTokens ?? 0) / maxFull * 100 : 0).toFixed(1) + '%' } })),
-                    el(Tooltip, {
-                      label: t('planStatsBarTip', {
-                        date: b.key,
-                        full: b.fullTokens === null ? '—' : formatTokens(b.fullTokens),
-                        per1: b.per1Tokens === null ? '—' : formatTokens(b.per1Tokens),
-                        tokens: formatTokens(b.tokens),
-                        cost: fmtMoney(b.cost),
-                        intervals: b.intervals,
-                      }),
-                      side: 'top', delayMs: 200,
-                    },
-                    el('span', { className: 'cm-mstats-val' }, b.fullTokens === null ? '—' : formatTokens(b.fullTokens)))))),
-              el('p', { className: 'cm-note' }, t('planStatsNote'))))
-          : null)
-    }
+    function PlanStatsPanel(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings, mode: 'plan-stats' }) }
 
     // ── 余额面板(设置页,按 balance.display 配置挂载) ────────────────────────
 
@@ -993,7 +838,7 @@
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
     let planSettingsPage
     function loadPlanSettings() {
-      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
+      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, collapseHeader, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {

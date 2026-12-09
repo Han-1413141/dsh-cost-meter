@@ -9,10 +9,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort()
-  .map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
+  .map(name => readFileSync(new URL(name, dir), 'utf8')).join('').replace('/* QWEN_CREDIT_RATES_SOURCE */', () => readFileSync(new URL('../lib/qwen-credit-rates.js', import.meta.url), 'utf8').replace(/^export /gm, ''))
 let factory
 vm.runInNewContext(source.replace('exports.apply = apply',
-  'exports.test = { displayCostOf, sessionCostParts, modelCostDetail, formatMoneyUsd }; exports.apply = apply'), {
+  'exports.test = { sessionCreditsText, sessionMoney, displayCostOf, sessionCostParts, modelCostDetail, formatMoneyUsd }; exports.apply = apply'), {
   navigator: { language: 'zh' },
   window: { __ModuleLoader__: { load: value => { factory = value.factory } }, localStorage: { getItem: () => null } },
 })
@@ -23,6 +23,14 @@ const ui = factory(name => name === 'react'
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? 'amount'}: ${actual} != ${expected}`)
 
 const config = { currency: 'CNY', exchangeRate: 7.2, symbol: '¥', decimals: 4, showTotalWithPlan: false }
+const qwenConfig = { ...config, locale: 'en', codingPlans: { qwen: { enabled: true, rates: { 'glm-5.2': { input: 20, cachedInput: 2, output: 40 } } } } }
+const row = { input: 1e6, cacheRead: 5e5, cacheWrite: 5e5, output: 1e6, reasoning: 4e5 }
+assert.equal(ui.sessionCreditsText({ ...row, byProviderModel: { 'qwen-token-plan:glm-5.2': row } }, qwenConfig), '71 Credits (est.)')
+assert.equal(ui.sessionCreditsText({ rows: Object.entries(row).map(([bucket, tokens]) => ({ bucket, tokens, model: 'glm-5.2', provider: 'qwen-token-plan', plan: true })) }, qwenConfig), '71 Credits (est.)')
+assert.equal(ui.sessionCreditsText({ byProviderModel: { 'qwen-token-plan:unknown': row } }, qwenConfig), '—')
+assert.equal(ui.sessionCreditsText({ byProviderModel: { 'openai:glm-5.2': row } }, qwenConfig), '—')
+assert.equal(ui.sessionMoney(.1234, { ...config, sessionMoneyPrecision: 'two' }), '¥0.89')
+
 // Fields dropped by the pre-fix merge / never written by 1.8.26 exist as finite 0.
 const lostFrozen = { cost: 1, apiCost: 1, costCny: 0, apiCostCny: 0, costEur: 0, apiCostEur: 0 }
 assert.equal(ui.displayCostOf(lostFrozen, config), 1, 'finite 0 frozen CNY falls back to the recorded USD cost')

@@ -49,7 +49,14 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     const mode = config.sidebarTodayMetric ?? 'cost', other = kind === 'cost' ? 'tokens' : 'cost'
     return check(kind === 'cost' ? t('sidebarTodayCost') : t('sidebarTodayTokens'), mode !== other, enabled => set({ sidebarTodayMetric: enabled ? mode === other ? 'both' : kind : other }), { 'data-display-option': 'today-' + kind, disabled: mode === kind })
   })
+  const sessionUnit = () => choice(text('会话与每轮消耗单位', 'Session and turn unit'), config.sessionCostUnit ?? 'money',
+    [['money', text('金额', 'Money')], ['credits', text('千问 Credits（估算）', 'Qwen Credits (estimated)')]], value => set({ sessionCostUnit: value }))
+  const qwenQuotaUnit = () => choice(text('千问套餐显示口径', 'Qwen quota display'), config.qwenQuotaUnit ?? 'both',
+    [['percent', text('百分比', 'Percentage')], ['credits', 'Credits'], ['both', text('两者', 'Both')]], value => set({ qwenQuotaUnit: value }))
   const sessionControls = () => [
+    sessionUnit(),
+    choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'configured',
+      [['configured', text('跟随货币设置', 'Currency setting')], ['two', text('两位', 'Two decimals')]], value => set({ sessionMoneyPrecision: value })),
     choice(t('positionLabel'), config.position === 'off' ? (region === 'conversation' ? 'header' : 'dock') : config.position ?? 'dock', [['dock', t('positionDock')], ['header', t('positionHeader')]], value => set({ position: value })),
     check(t('sessionCostCompact'), config.sessionCostCompact === true, value => set({ sessionCostCompact: value })),
     el('p', { className: 'cm-inspector-note cm-inspector-help' }, text('悬停查看费用分项。', 'Hover to see the cost breakdown.')),
@@ -124,13 +131,14 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
       el('p', { className: 'cm-inspector-note' }, text('显示花费最高的模型。侧栏明细在“侧栏”页调整。', 'Shows the highest-cost model. Customize sidebar details in Sidebar.'))]
   }
   if (selected === 'dock-cost' || selected === 'badge') controls = sessionControls()
+  if (selected === 'turn') controls.push(sessionUnit())
   if (selected === 'sessionList') controls = [choice(text('统计周期', 'Period'), config.sessionListCostPeriod ?? 'total',
     [['total', text('累计', 'Total')], ['today', text('今日', 'Today')]], value => set({ sessionListCostPeriod: value })),
     el('p', { className: 'cm-inspector-note' }, text('只读取可见会话的账本费用，沿用金额口径。窄栏不显示。', 'Reads ledger amounts for visible sessions using the current cost basis. Hidden in the narrow rail.'))]
   if (selected === 'corner') controls = [['goRolling', 'cornerGoRolling'], ['goWeekly', 'cornerGoWeekly'], ['goMonthly', 'cornerGoMonthly'], ['budget', 'cornerBudget']]
     .map(([key, label]) => check(t(label), config.corner?.[key] !== false, value => nested('corner', { [key]: value })))
   if (selected?.startsWith('strip-')) controls = [direction(selected === 'strip-plans' ? 'plan' : selected.slice(6))]
-  if (selected === 'strip-plans') controls.push(check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }))
+  if (selected === 'strip-plans') controls.push(qwenQuotaUnit(), check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }))
   if (selected === 'customBalance') controls = [quickHide(),
     ...(config.customBalances ?? []).flatMap((entry, index) => entry.enabled ? [check(
       '#' + (index + 1) + ' · ' + (text(entry.label, entry.labelEn) || entry.label || t('customBalanceTitle')),
@@ -144,6 +152,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     const setPlanDisplay = value => set({ codingPlans: { ...config.codingPlans, [selectedPlan]: { ...entry, sidebarAfterSuccess: false, ...quotaPlacementPatch(value) } } })
     controls = [
       choice(text('套餐', 'Plan'), selectedPlan, props.planOptions, selectPlan),
+      selectedPlan === 'qwen' ? qwenQuotaUnit() : null,
       field(text('显示位置', 'Placement'), el('select', { className: 'cm-input', value: quotaPlacementValue(entry, config.quotaStrip, 'plans'), onChange: e => setPlanDisplay(e.target.value) }, ...quotaPlacementOptions(t).filter(option => option.props.value !== 'off'))),
       ...(config.gatewayQuotas?.sources ?? []).flatMap((source, index) => source.enabled ? [check(source.label || source.id,
         ['both', 'sidebar'].includes(source.display), visible => nested('gatewayQuotas', { sources: config.gatewayQuotas.sources.map((item, i) =>

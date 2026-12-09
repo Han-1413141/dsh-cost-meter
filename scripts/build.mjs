@@ -105,6 +105,7 @@ for (const name of fragments) {
 }
 
 let src = fragments.map(name => readFileSync(resolve(clientDir, name), 'utf8')).join('')
+src = src.replace('/* QWEN_CREDIT_RATES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/qwen-credit-rates.js'), 'utf8').replace(/^export /gm, ''))
 // Store bilingual dictionary keys once; rebuild the same public dictionaries.
 // This leaves source translations readable and frees space for turn details.
 const messagesMatch = src.match(/const MESSAGES = (\{[\s\S]*?\n    \})\s*\n/)
