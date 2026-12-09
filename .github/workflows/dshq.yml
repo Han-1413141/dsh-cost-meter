@@ -1,0 +1,25 @@
+name: dshq
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: Seramys/dshq@52b41040d4e779a9ff1835f8837d27e32356acc6
+        with:
+          plugin: .
+          real: "false"
+          fail-on: broken
