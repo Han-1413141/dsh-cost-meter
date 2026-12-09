@@ -14,7 +14,7 @@ const subscription = { individual: { status: 'active', monthlyCredits: { total: 
 const personal = parseQwenSubscription(subscription, 'en').windows
 assert.equal(personal.monthly.percent, 0.00169, 'usedPct is percent, not a ratio; preserve small usage')
 assert.equal(personal.monthly.resetsAt, '2026-11-13T16:00:00.000Z')
-assert.equal(personal.monthlyCredits.text, 'Monthly total: 45,000 Credits (CLI)')
+assert.equal(personal.monthlyCredits.text, 'Monthly remaining: 44,999 / 45,000 Credits (est.)')
 assert.ok(!JSON.stringify(personal).includes('PRIVATE'))
 for (const percent of [0, 28, 100]) {
   const actual = parseQwenSubscription({ individual: { status: 'active', weeklyCredits: { usedPct: percent } } }).windows
@@ -120,6 +120,18 @@ process.stdout.write(config.raw ?? JSON.stringify(config.payload));
   // CLI 1.10 subscription status takes 30–36 s; the fallback must not inherit
   // the 15 s summary budget, and a timeout must not blame the network.
   assert.ok(QWEN_SUBSCRIPTION_TIMEOUT_MS >= 60000 && QWEN_CLI_TIMEOUT_MS <= QWEN_SUBSCRIPTION_TIMEOUT_MS)
+  const monthlyOnly = { individual: { status: 'active', monthlyCredits: { usedPct: 1.765 } } }
+  const getFromSpec = catalog => queryQwenCli('en', { ...options, runJson: async ({ args }) => {
+    if (args.includes('list')) return catalog
+    if (args.includes('subscription')) return monthlyOnly
+    return { token_plan: { subscribed: false } }
+  } })
+  const catalog = { sections: [{ edition: 'individual', currentPlan: 'essential', plans: [
+    { tier: 'pro', quotaWindows: [{ windowType: 'monthly', totalCredits: '99999' }] },
+    { tier: 'essential', quotaWindows: [{ windowType: 'monthly', totalCredits: '45000' }] },
+  ] }] }
+  assert.equal((await getFromSpec(catalog)).windows.monthlyCredits.text, 'Monthly remaining: 44,206 / 45,000 Credits (est.)')
+  assert.deepEqual((await getFromSpec({})).windows, { monthly: { percent: 1.765, resetsAt: '' } })
   const budgets = []
   const runJson = async ({ args, timeoutMs }) => {
     budgets.push([args.at(-3) === 'summary' ? 'summary' : 'subscription', timeoutMs])

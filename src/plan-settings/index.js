@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-account-visible label{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
     `
   return { mount(helpers) {
-    const { GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
+    const { formatTokens, collapseHeader, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
     const gatewayVarOf = (source, status) => {
       if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
       if (['magpie', 'antigravity-manager'].includes(source?.type)) return null
@@ -66,7 +66,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           for (const config of [backup.quotaRecovery, backup.config ?? backup].filter(Boolean)) {
             const gateways = config.gatewayQuotas?.sources ?? (Array.isArray(config.gatewayQuotas) ? config.gatewayQuotas : [])
             for (const row of gateways) if (typeof row?.id === 'string' && !importedGateways.has(row.id)) {
-              importedGateways.set(row.id, { ...pick(row, ['type', 'label', 'baseURL', 'display', 'refreshMinutes', 'includeProviders', 'antigravityOnlyGemini', 'hiddenAccountIds', 'mergeWorkBuddyAccounts']),
+              importedGateways.set(row.id, { ...pick(row, ['type', 'label', 'baseURL', 'display', 'refreshMinutes', 'includeProviders', 'antigravityOnlyGemini', 'hiddenAccountIds', 'mergeWorkBuddyAccounts', 'windowOrder', 'hiddenWindows', 'accountOrder', 'countDisplay']),
                 id: randomSourceId(), enabled: false, allowedHosts: [], allowInsecureHttp: false })
             }
             const custom = config.customBalances ?? (config.customBalance?.request?.url ? [config.customBalance] : [])
@@ -156,9 +156,32 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       const patch = value => write(sources.map((x, i) => i === index ? { ...x, ...value } : x))
       const field = (label, value, onChange) => el('div', { className: 'cm-field' }, el('label', null, label), el('input', { className: 'cm-input', 'aria-label': label, value: value ?? '', onChange }))
+      const words = (zh, en) => resolveLocale(config) === 'en' ? en : zh
+      const choices = (rows, orderKey, hiddenKey) => {
+        const ranks = new Map((s[orderKey] ?? []).map((id, i) => [id, i]))
+        const sorted = rows.slice().sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity))
+        return sorted.map((row, index) => {
+          const label = row.provider ? row.provider + ' · ' + row.label : labelOf(row.label)
+          const move = offset => {
+            const ids = sorted.map(item => item.id)
+            ids.splice(index + offset, 0, ...ids.splice(index, 1))
+            patch({ [orderKey]: ids })
+          }
+          return el('div', { key: orderKey + row.id }, el('label', null,
+            el('input', { type: 'checkbox', checked: !s[hiddenKey]?.includes(row.id), onChange: event => {
+              const hidden = new Set(s[hiddenKey] ?? [])
+              if (event.target.checked) hidden.delete(row.id)
+              else hidden.add(row.id)
+              patch({ [hiddenKey]: [...hidden] })
+            } }), label),
+            ...[-1, 1].map(offset => el('button', { key: offset, type: 'button', className: 'cm-btn small',
+              'aria-label': (offset < 0 ? words('上移 ', 'Move up ') : words('下移 ', 'Move down ')) + label,
+              disabled: !sorted[index + offset], onClick: () => move(offset) }, offset < 0 ? '↑' : '↓')))
+        })
+      }
       const windowRow = (window, i) => {
         const label = labelOf(window?.label) || codingPlanWindowLabel(window?.id || '', t) || t('gatewaySourceUnknown')
-        const reading = gatewayWindowReading(window, barDirectionOf(config, 'plan'), t)
+        const reading = gatewayWindowReading(window, barDirectionOf(config, 'plan'), t, s.countDisplay)
         if (reading) return el('div', { key: i, className: 'cm-mm-row wide' }, label + ' · ' + labelOf(reading))
         const view = miniMaxRow(label, window, agyLink ? 'remaining' : barDirectionOf(config, 'plan'), t)
         return el(Fragment, { key: window?.id || i }, view.row, window?.resetsAt ? el('div', { className: 'cm-note' }, miniMaxResetText(window, t)) : null)
@@ -166,7 +189,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const rem = v => t('customBalanceRemaining', { amount: v ?? '—' })
       const pkgRow = (pkg, i) => el('div', { key: pkg.id || i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(pkg.label) || t('package')), el('span', { className: 'cm-bbox-pct cm-num' }, (pkg.used ?? '—') + ' / ' + (pkg.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(pkg.remaining)))
       const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(value.unit) || t('credits')), value.used == null && value.limit == null ? el('span', { className: 'cm-bbox-pct cm-num' }, value.remaining == null ? '—' : (value.unit === 'USD' ? '$' + value.remaining : rem(value.remaining))) : el(Fragment, null, el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(value.remaining)))), (value.packages ?? []).map(pkgRow))
-      const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, credits(a.credits), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
+      const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, s.type === 'magpie' && a.windows.some(w => w.creditRemaining != null) ? null : credits(a.credits), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
       return el(QuotaCard, {
         onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }),
         name: s.label || s.id || t('gatewayQuotaTitle'),
@@ -189,13 +212,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, resolveLocale(config) === 'en' ? 'Using the first configured Magpie connector line and its credentials.' : '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。') : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
             el('legend', null, resolveLocale(config) === 'en' ? 'Visible quota accounts' : '显示的额度账号'),
-            ...(live.magpieAccounts ?? live.accounts).map(row => el('label', { key: row.id },
-              el('input', { type: 'checkbox', checked: !s.hiddenAccountIds?.includes(row.id), onChange: event => {
-                const hidden = new Set(s.hiddenAccountIds ?? [])
-                if (event.target.checked) hidden.delete(row.id)
-                else hidden.add(row.id)
-                patch({ hiddenAccountIds: [...hidden] })
-              } }), row.provider + ' · ' + row.label)),
+            el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },
+              ...[['auto', words('跟随套餐设置', 'Plan setting')], ['remaining', words('剩余 / 总额', 'Remaining / total')], ['used', words('已用 / 总额', 'Used / total')], ['percent', words('百分比', 'Percentage')]].map(([value, title]) => el('option', { key: value, value }, title)))),
+            choices(live.magpieAccounts ?? live.accounts, 'accountOrder', 'hiddenAccountIds'),
+            choices(live.magpieWindows ?? [], 'windowOrder', 'hiddenWindows'),
             s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, resolveLocale(config) === 'en' ? 'Show all' : '全部显示'),
             el('label', null, el('input', { type: 'checkbox', checked: s.mergeWorkBuddyAccounts === true,
               onChange: event => patch({ mergeWorkBuddyAccounts: event.target.checked }) }),
@@ -412,7 +432,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       return el('div', { className: 'cm-go-list', 'data-plan-account': row.accountId },
         el('strong', null, row.accountLabel), ' ',
         el('button', { type: 'button', className: 'cm-btn small', disabled: busy, onClick: refresh }, t('refreshCodingPlan')),
-        row.status === 'ok' ? codingPlanWindowEntries(row.windows, planId).map(([name, win]) =>
+        row.status === 'ok' ? codingPlanWindowEntries(row.windows, planId, config).map(([name, win]) =>
           quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, planId === 'go' ? 'go' : 'plan'), false, name))
           : el('p', { className: 'cm-note' }, row.message || t('codingPlanNotQueried')),
         msg?.text && el('p', { className: 'cm-note' }, msg.text))
@@ -490,7 +510,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                   wide: true,
                   direction: barDirectionOf(config, 'plan'),
                 })
-                : codingPlanWindowEntries(windows, planId).map(([name, win]) => quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, 'plan'), false, name)))
+                : codingPlanWindowEntries(windows, planId, config).map(([name, win]) => quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, 'plan'), false, name)))
               : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried')),
             el('div', { className: 'cm-go-time' }, t('goQuotaFetchedAt', {
               time: live.fetchedAt > 0 ? new Date(live.fetchedAt).toLocaleTimeString() : '—',
@@ -672,7 +692,165 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     }
 
 
+    /** 窗口短标签(本地化;未知窗口名原样展示)。 */
+    function planWindowLabelOf(wk, locale) {
+      if (wk === 'fiveHour') return locale === 'en' ? '5-hour' : '5 小时'
+      if (wk === 'weekly') return locale === 'en' ? 'This week' : '本周'
+      if (wk === 'monthly') return locale === 'en' ? 'This month' : '本月'
+      if (wk === 'daily') return locale === 'en' ? 'Today' : '当日'
+      return wk
+    }
+    const PLAN_WINDOW_ORDER = ['fiveHour', 'weekly', 'monthly', 'daily']
+    /** 采样区间按时间桶聚合(daily/weekly/monthly);返回升序数组。 */
+    function aggregatePlanIntervals(intervalsByWindow, granularity) {
+      const buckets = new Map()
+      const bucketKeyOf = ts => {
+        const d = new Date(ts)
+        const pad = n => String(n).padStart(2, '0')
+        if (granularity === 'monthly') return d.getFullYear() + '-' + pad(d.getMonth() + 1)
+        if (granularity === 'weekly') {
+          const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
+          return monday.getFullYear() + '-' + pad(monday.getMonth() + 1) + '-' + pad(monday.getDate())
+        }
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      }
+      for (const list of Object.values(intervalsByWindow ?? {})) {
+        for (const it of list ?? []) {
+          if (it === null || typeof it !== 'object') continue
+          if (!(it.tokens > 0) && !(it.cost > 0)) continue
+          const key = bucketKeyOf(Number(it.t1) || Number(it.t0))
+          const cur = buckets.get(key) ?? { key, tokens: 0, cost: 0, pct: 0, intervals: 0 }
+          cur.tokens += Number(it.tokens) || 0
+          cur.cost += Number(it.cost) || 0
+          cur.pct += Number(it.pct) || 0
+          cur.intervals += 1
+          buckets.set(key, cur)
+        }
+      }
+      return [...buckets.values()]
+        .map(b => ({ ...b, per1Tokens: b.pct > 0 ? b.tokens / b.pct : null, fullTokens: b.pct > 0 ? b.tokens / b.pct * 100 : null }))
+        .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    }
+
+    function PlanStatsPanel(props) {
+      const { state, config, t } = props
+      const [open, setOpen] = useState(false)
+      const [granularity, setGranularity] = useState('daily')
+      const locale = resolveLocale(config)
+      const planStats = state?.planStats
+      const providers = planStats !== null && planStats !== undefined && typeof planStats.providers === 'object' ? planStats.providers : {}
+      const providerIds = Object.keys(providers).sort()
+      const fmtMoney = usd => formatMoneyUsd(Number(usd) || 0, config ?? state?.config)
+      const estTextOf = win => {
+        if (win.method === 'none' || win.per1Tokens === null) return '—'
+        return formatTokens(win.per1Tokens) + ' tok · ' + fmtMoney(win.per1Cost)
+      }
+      const fullTextOf = win => {
+        if (win.method === 'none' || win.fullTokens === null) return '—'
+        return formatTokens(win.fullTokens) + ' tok · ' + fmtMoney(win.fullCost)
+      }
+      const methodRawOf = win => {
+        if (win.method === 'sample') return t('planStatsMethodSample')
+        if (win.method === 'live') return t('planStatsMethodLive')
+        return t('planStatsMethodNone')
+      }
+      const methodTagOf = win => {
+        // 方法标注附估算基准时刻(采样差分 = 最近有效区间终点;live/无样本不标)。
+        let tag = methodRawOf(win)
+        if (win.method === 'sample' && Number(win.sampleAt) > 0) {
+          tag = t('planStatsMethodSampleAt', { method: tag, time: new Date(Number(win.sampleAt)).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') })
+        }
+        // 低置信(差分跨度 Δp < 5 或 live 回退):百分比读数个位量化下波动大,附标注。
+        if ((win.method === 'sample' || win.method === 'live') && win.confidence === 'low') {
+          tag += ' · ' + t('planStatsConfidenceLow')
+        }
+        return tag
+      }
+      const windowRow = ([id, providerId, win]) => el('tr', { key: providerId + ':' + id },
+        el('td', null, planWindowLabelOf(id, locale)),
+        el('td', { className: 'num' }, Math.round(win.percent * 10) / 10 + '%'),
+        el('td', { className: 'num' }, formatTokens(win.localTokens) + ' tok · ' + fmtMoney(win.localCost)),
+        el('td', { className: 'num' }, estTextOf(win)),
+        el('td', { className: 'num' }, fullTextOf(win)),
+        el('td', { className: 'num cm-plan-reset' },
+          win.resetsAt.length > 0 ? t('planStatsResets', { time: new Date(win.resetsAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') }) : '—'),
+        el('td', { className: 'cm-plan-method' }, methodTagOf(win)))
+      // 曲线数据:全部已启用厂商的采样区间按粒度聚合。
+      const curveBuckets = open
+        ? providerIds.flatMap(id => Object.entries(providers[id]?.intervals ?? {})).map(([winKey, list]) => ({ winKey, list }))
+        : []
+      const aggregated = aggregatePlanIntervals(Object.fromEntries(curveBuckets.map(x => [x.winKey, x.list])), granularity)
+      const maxFull = aggregated.reduce((m, b) => Math.max(m, b.fullTokens ?? 0), 0)
+      const granBtn = (key, label) => el('button', {
+        key: key,
+        className: 'cm-mstats-tab' + (granularity === key ? ' active' : ''),
+        onClick: () => setGranularity(key),
+      }, label)
+      return el('div', { className: 'cm-budget' },
+        el('div', { className: 'cm-budget-head' },
+          collapseHeader(open, () => setOpen(!open), t('planStatsTitle'))),
+        open ? el('div', { className: 'cm-collapse-body' },
+          providerIds.length === 0
+            ? el('p', { className: 'cm-empty' }, t('planStatsEmpty'))
+            : el(Fragment, null,
+              providerIds.map(providerId => {
+                const wins = providers[providerId]?.windows ?? {}
+                const ordered = [
+                  ...PLAN_WINDOW_ORDER.filter(k => wins[k] !== undefined).map(k => [k, providerId, wins[k]]),
+                  ...Object.keys(wins).filter(k => !PLAN_WINDOW_ORDER.includes(k)).map(k => [k, providerId, wins[k]]),
+                ]
+                return el('div', { key: providerId, className: 'cm-plan-provider' },
+                  el('div', { className: 'cm-plan-provider-name' }, planProviderLabelOf(providerId, t),
+                    el('span', { className: 'cm-plan-updated' },
+                      // 时间戳只取真实数据(优先厂商自身,回落全局),取不到就不显示,
+                      // 绝不能用 Date.now() 伪造「刚刚更新」。
+                      (() => {
+                        const ts = Number(providers[providerId]?.generatedAt) || Number(planStats?.generatedAt) || 0
+                        return ts > 0 ? new Date(ts).toLocaleTimeString(locale === 'en' ? 'en-US' : 'zh-CN') : ''
+                      })())),
+                  el('div', { className: 'cm-plan-scroll', tabIndex: 0, role: 'region', 'aria-label': t('planStatsTitle') },
+                    el('table', { className: 'cm-table' },
+                      el('thead', null, el('tr', null,
+                        el('th', null, t('planStatsWindow')),
+                        el('th', { className: 'num' }, t('planStatsPercent')),
+                        el('th', null, t('planStatsLocal')),
+                        el('th', null, t('planStatsPer1')),
+                        el('th', null, t('planStatsFull')),
+                        el('th', null, ''),
+                        el('th', null, ''))),
+                      el('tbody', null, ordered.map(windowRow)))))
+              }),
+              // 曲线:日/周/月三档粒度切换;条形为满窗估计 token,悬停见每 1% 值与区间明细。
+              el('div', { className: 'cm-mstats-h', style: { marginTop: '10px' } }, t('planStatsCurveTitle')),
+              el('div', { className: 'cm-mstats-tabs' },
+                granBtn('daily', t('planStatsDaily')),
+                granBtn('weekly', t('planStatsWeekly')),
+                granBtn('monthly', t('planStatsMonthly'))),
+              aggregated.length === 0
+                ? el('p', { className: 'cm-note' }, t('planStatsCurveEmpty'))
+                : el(Fragment, null,
+                  [...aggregated].reverse().map(b => el('div', { className: 'cm-mstats-row', key: b.key },
+                    el('span', { className: 'cm-mstats-name' }, b.key),
+                    el('div', { className: 'cm-mstats-barbg' },
+                      el('div', { className: 'cm-mstats-bar value', style: { width: (maxFull > 0 ? (b.fullTokens ?? 0) / maxFull * 100 : 0).toFixed(1) + '%' } })),
+                    el(Tooltip, {
+                      label: t('planStatsBarTip', {
+                        date: b.key,
+                        full: b.fullTokens === null ? '—' : formatTokens(b.fullTokens),
+                        per1: b.per1Tokens === null ? '—' : formatTokens(b.per1Tokens),
+                        tokens: formatTokens(b.tokens),
+                        cost: fmtMoney(b.cost),
+                        intervals: b.intervals,
+                      }),
+                      side: 'top', delayMs: 200,
+                    },
+                    el('span', { className: 'cm-mstats-val' }, b.fullTokens === null ? '—' : formatTokens(b.fullTokens)))))),
+              el('p', { className: 'cm-note' }, t('planStatsNote'))))
+          : null)
+    }
+
     function QuotaSettingsCard(props) {
+      if (props.mode === 'plan-stats') return el(PlanStatsPanel, props)
       if (props.mode === 'quotas') return el(QuotasSection, props)
       if (props.mode === 'add-fireworks') return el('button', { type: 'button', className: 'cm-btn small', disabled: props.disabled,
         onClick: () => props.onAdd({ adapter: 'fireworks', enabled: false, label: 'Fireworks.ai', labelEn: 'Fireworks.ai', unit: 'USD', display: 'both', refreshMinutes: 15,

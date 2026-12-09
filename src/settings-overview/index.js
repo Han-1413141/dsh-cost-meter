@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
         ['ok', 'partial'].includes(live?.status) ? body : el('p', { className: live?.status === 'error' ? 'cm-err' : 'cm-note', role: live?.status === 'error' ? 'alert' : undefined }, live?.message || t('codingPlanNotQueried')),
         ['ok', 'partial'].includes(live?.status) && live.message ? note(live.message) : null, fetched(live))
       const windows = (wins, provider) => {
-        const entries = (h.codingPlanWindowEntries ? h.codingPlanWindowEntries(wins, provider) : Object.entries(wins ?? {})).filter(([, win]) => win != null)
+        const entries = (h.codingPlanWindowEntries ? h.codingPlanWindowEntries(wins, provider, config) : Object.entries(wins ?? {})).filter(([, win]) => win != null)
         return entries.length ? el('div', { className: 'cm-go-list' }, entries.map(([name, win]) =>
           h.quotaWindowRow(t, (win.label || h.codingPlanWindowLabel(name === 'five' ? '5h' : name, t)) + (typeof win.percent === 'number' ? text(' · 剩余', ' · remaining') : ''), win, 'remaining', false, name))) : note(t('codingPlanNotQueried'))
       }

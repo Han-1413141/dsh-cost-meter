@@ -20,15 +20,17 @@ qianwen subscription status --format json
 ## 显示口径
 
 - 优先读取 `usage summary --format json` 中的 `token_plan`：总 Credits、剩余 Credits、已用比例，以及可选加量包剩余量。已用量由总量减剩余量计算，小数 Credits 保留，标记 `(CLI)`。
-- 若汇总命令成功但未提供有效额度（包括 `subscribed: false`），补查 `subscription status --format json`，只读取 `individual.status: active` 下明确返回的 `monthlyCredits`／`weeklyCredits`。`usedPct` 已是百分比，保留小数；`resetTime` 是该额度窗口的重置时间。总 Credits 单独显示，CLI 未提供的绝对已用／剩余额度不自行推算。原查询有效时不增加命令；认证失败、超时及无效 JSON 不触发补查。
+- 若汇总命令成功但未提供有效额度（包括 `subscribed: false`），补查 `subscription status --format json`，只读取 `individual.status: active` 下明确返回的 `monthlyCredits`／`weeklyCredits`。`usedPct` 已是百分比，保留小数；`resetTime` 是该额度窗口的重置时间。月额度只有百分比时，插件用 `subscription tokenplan list --format json` 查当前个人套餐的月总额。月总额乘以剩余比例后四舍五入为整数，标记为“估算”。规格缺失或查询失败时保留百分比。原查询有效时不增加命令；认证失败、超时及无效 JSON 不触发补查。
 - CLI 的 `resetDate` 在核验版本中来自订阅实例 `EndTime`，因此显示为「CLI 订阅到期」，不作为月度重置倒计时或采样边界。
 - 官方快照包含该账号在其他工具中的用量；插件不会把这些总量写进 DSH 账本。CLI 未提供用于采样的完整额度周期边界，因此此模式不生成千问「每 1% / 满窗 Token」估算。
 - 未登录、超时、异常 JSON 或无有效订阅额度时显示提示并清空本次额度。CLI 会把部分上游失败转换为 `subscribed: false`，补查也无有效额度时，插件仍不能据此断言账号没有订阅。可检查终端输出后刷新，或手动切回本地估算；不会自动用本地数值冒充官方数值。
 - 本地估算的月度额度、起始日和抵扣率保留，切回后继续使用。`usage summary` 未提供可用主订阅额度、只有加量包时，当前显示无有效订阅额度提示。
 
+在「显示」中选择千问套餐，可设置百分比、Credits 或两者。会话与每轮费用入口也可切换为 Credits，用本地用量和千问抵扣率估算。模型缺少抵扣率时显示“—”。
+
 ## 执行与验证
 
-插件执行固定命令，不经过 shell，不接受自定义命令参数。Windows 的 npm 安装通过包内 Node 入口运行，避免执行 `.cmd` 包装脚本。只搜索绝对 `PATH` 目录；单次执行最长 15 秒，stdout/stderr 各不超过 1 MiB，stdin 关闭，窗口隐藏。错误不会包含 CLI 原始输出，登录凭据仍由 CLI 管理。
+插件执行固定命令，不经过 shell，不接受自定义命令参数。Windows 的 npm 安装通过包内 Node 入口运行，避免执行 `.cmd` 包装脚本。只搜索绝对 `PATH` 目录；汇总查询限时 15 秒，订阅状态和规格查询各限时 60 秒，stdout/stderr 各不超过 1 MiB，stdin 关闭，窗口隐藏。错误不会包含 CLI 原始输出，登录凭据仍由 CLI 管理。
 
 回归使用合成输出与真实子进程，覆盖小数和零额度、缺失字段、异常输出、登录失败、超时、并发、切源、关闭、持久化与 RPC codec；另有双语设置组件回归。未使用真实千问订阅账号验证额度。
 ## 百炼 CLI（第三档额度来源）
