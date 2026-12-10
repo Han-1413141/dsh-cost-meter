@@ -37,6 +37,14 @@
 - **回退(live)**:样本超 7 天或不足两次成功刷新时,退回「本周期实际 ÷ 当前已用%」折算,精度最低。
 - **用量曲线**:每日/每周/每月三种聚合,按采样区间累加(Σtokens÷Σpct),随使用时间逐步成形。
 
+### 月费回本倍数
+
+在套餐设置里为某张套餐卡填写**月费**与币种(人民币 / 美元)后,卡片显示两个倍数:已用额度的等值金额 ÷ 月费 = **已回本倍数**,满窗等值金额 ÷ 月费 = **满额回本倍数**。
+
+- 倍数优先取**月窗口**的估算;没有月窗口估算时改用可用的窗口(5 小时 / 本周),文案中注明窗口。
+- 等值金额按插件当前汇率换算成月费币种后再相除;没有任何窗口估算时只显示月费,不显示倍数;未填月费时卡片与原来相同。
+- 倍数沿用上文的估算精度与口径边界,只反映在 dsh 内发起的调用。
+
 ### 口径边界(重要)
 
 - 本面板的**「本期实际」与每 1%/满窗估算只统计在 dsh 内发起的调用**——同一 Key 在其它机器/CLI 的消耗不进本地账本;
@@ -79,6 +87,14 @@ Complete historical days follow the new assignment. Recent hourly usage is recov
 - **End-to-end deltas**: samples are cut into continuous trustworthy segments; endpoint deltas cancel intermediate quantization noise. Segments spanning ≥5 percentage points are reliable; shorter ones fluctuate and get a **"low reading precision"** tag.
 - **Live fallback**: with samples older than 7 days (or fewer than two successful refreshes), values fall back to "this period actual ÷ current used %".
 - **Usage curves**: daily/weekly/monthly aggregation over sample intervals (Σtokens ÷ Σpct); they take shape as usage accumulates.
+
+### Monthly fee payback
+
+After a **monthly fee** and its currency (CNY / USD) are saved in a plan card’s settings, the card shows two ratios: used-quota equivalent ÷ monthly fee = **payback so far**, and full-window equivalent ÷ monthly fee = **full-quota payback**.
+
+- The **monthly** window estimate is used when available; otherwise the available window (5-hour / this week) is used and named in the text.
+- Equivalent amounts are converted to the fee currency with the plugin’s current exchange rate before dividing. Without any window estimate only the fee is shown, without ratios; without a saved fee the card is unchanged.
+- The ratios inherit the precision and scope boundary above: they reflect calls made inside dsh only.
 
 ### Scope boundary (important)
 
