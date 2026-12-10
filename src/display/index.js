@@ -457,6 +457,19 @@ window.__ModuleLoader__.load({
                     }),
                     el('span', null, t(labelKey))))
               : null,
+            // 横条跟随当前会话(issue #661):打开后只显示当前对话所用套餐的额度,预算横条不受影响。
+            draft?.quotaStrip?.enabled === true
+              ? el('label', { className: 'cm-check' },
+                el('input', {
+                  type: 'checkbox',
+                  checked: draft.quotaStrip.followSession === true,
+                  onChange: event => {
+                    if (draft === null) return
+                    setDraft({ ...draft, quotaStrip: { ...draft.quotaStrip, followSession: event.target.checked } })
+                  },
+                }),
+                el('span', null, text('只显示当前对话所用套餐的额度', 'Only show the plan used by the current session')))
+              : null,
             el('div', { className: 'cm-field' },
               el('span', { className: 'cm-hint' }, text('横条悬停可见各窗口重置时刻与更新时间;无可用额度数据时自动隐藏。', 'Hover a chip for reset times and the last refresh; the strip hides itself when there is no quota data.'))),
             el('div', { className: 'cm-grid-group' }, t('groupCorner')),

@@ -39,6 +39,10 @@ for (const checked of [false, true]) {
   control(inspect('strip-plans'), 'Show plan balance').props.onChange({ target: { checked } })
   assert.equal(config.quotaStrip.planAmounts, checked, 'composer amount switch survives host schema and config validation')
 }
+for (const checked of [true, false]) {
+  control(inspect('strip-plans'), 'Only show the plan used by the current session').props.onChange({ target: { checked } })
+  assert.equal(config.quotaStrip.followSession === true, checked, 'follow-session switch survives host schema and config validation')
+}
 config.balance.showProgressBar = true
 const balanceControls = nodes(inspect('balance')).find(node => node.props['data-inspector'] === 'balance').children
 const capIndex = balanceControls.findIndex(node => nodes(node).some(child => child.props['aria-label'] === 'balanceBudgetCapLabel'))
