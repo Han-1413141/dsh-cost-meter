@@ -827,6 +827,8 @@
       { id: 'clinepass', labelKey: 'codingPlanClinepass' },
       { id: 'scnet', labelKey: 'codingPlanScnet' },
       { id: 'volcengine', labelKey: 'codingPlanVolcengine' },
+      // 火山 Agent Plan 与 Coding Plan 是同一账号下的两份订阅,额度接口不同,各占一张卡(issue #660)。
+      { id: 'volcengine-agent', labelKey: 'codingPlanVolcengineAgent' },
       { id: 'qwen', labelKey: 'codingPlanQwen' },
       { id: 'mimo', labelKey: 'codingPlanMimo' },
       { id: 'baidu-coding', labelKey: 'codingPlanBaidu' },

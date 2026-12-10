@@ -99,6 +99,7 @@
 | Cline Pass | `api.cline.bot/api/v1/users/me/plan/usage-limits` | 5 小时 / 周 / 月三窗口用量% + 重置时间 | 端点存活(401;2026-10 实测);凭据 `CLINE_PASS_API_KEY`(`sk_*`);响应里的 `percentUsed` 已是已用百分比 |
 | SCNet 超算互联网 Token Plan | —(无 API 端点,本地计量) | 月度 Credits 已用% + 用量文本 | 平台仅提供 `sk-tp-` 推理端点,用量只在控制台可见;按官方抵扣表本地估算 |
 | 火山方舟 Volcano Ark Coding Plan | `open.volcengineapi.com`(`Action=GetUsageDetails`/`GetPersonalPlan`/`GetAFPUsage`,Version=2024-01-01,service=ark,region=cn-beijing,AK/SK HMAC) | 5 小时 / 周 / 月三档用量%与重置时间 | 管控面需 IAM 子用户 `ArkReadOnlyAccess`+`BillingCenterReadOnlyAccess`,凭据 `VOLC_ACCESSKEY`/`VOLC_SECRETKEY`(issue #60);含 Lite≈5h1200/周9000/月18000、Pro 5倍档位 |
+| 火山方舟 Volcano Ark Agent Plan | `open.volcengineapi.com`(`Action=GetAFPUsage`,Version=2024-01-01,service=ark,region=cn-beijing,AK/SK HMAC) | 5 小时 / 周 / 月三档用量%与重置时间 | 与 Coding Plan 属于同一个火山引擎账号,是两份独立的订阅,所以各占一张额度卡(issue #660,需求与实测 @Naposonic)。Agent Plan 卡共用 Coding Plan 卡的 AccessKey ID / SecretAccess Key(在那张卡填写一次,或导出 `VOLC_ACCESSKEY`/`VOLC_SECRETKEY`),自身没有凭据输入框 |
 
 **SCNet 本地 Credits 计量(issue #26)**:SCNet Token Plan 为 Credits 包月订阅(基础 60,000 / 标准 240,000 / 高级 600,000),无 API-Key 化额度端点——插件按**官方 Credits 抵扣表**(2026-08-11 生效,`SCNET_CREDIT_RATES`)对本地账本当前计费周期的用量折算 Credits(未命中输入 = input+cacheWrite,命中缓存输入 = cacheRead,输出 = output;覆盖 GLM/DeepSeek/Kimi/MiniMax/Qwen 各主力量型),展示「已用 / 总额 Credits(est.)」文本与月度已用% 进度条。计费周期自「订阅起始日」(可配,`YYYY-MM-DD`)每月重置,留空按自然月;无需任何凭据、不走网络,实际消耗以控制台账单为准,抵扣表未覆盖的模型不计入。
 
@@ -111,12 +112,12 @@
 | 归属 | 识别方式与显示范围 |
 |---|---|
 | Codex / ChatGPT | codex、openai-codex 或明确的 Codex / ChatGPT 套餐名；auto 沿用保存的自动套餐集合，普通 openai API 保持 API |
-| 火山 Agent Plan | 与原火山 Coding Plan 分开；匹配 ark-agent-plan 等名称，统计本地 Token 与等值费用 |
+| 火山 Agent Plan | 与原火山 Coding Plan 分开；匹配 ark-agent-plan 等名称，统计本地 Token 与等值费用；额度读数来自独立的 Agent Plan 额度卡（`GetAFPUsage`） |
 | 腾讯 Coding Plan / Token Plan | 两种独立归属；同时出现两种产品的名称不自动选择 |
 | 百度千帆 Coding Plan | 匹配 baidu-coding-plan、千帆套餐等明确名称，普通 baidu API 保持 API |
 | OpenCode Go / Go Plus | 共用 Go 归属与该渠道参考价，opencode-go-plus 别名保留其手动价格优先级 |
 
-手动选择套餐或 API 始终优先。新增归属可用于本地调用分类；火山 Agent Plan、腾讯两种套餐、百度千帆尚未接入服务端额度查询，不显示推测的剩余额度或每 1% 总量。Codex 可直接从 DSH pi-ai 登录读取额度，也可通过已安装的订阅连接插件只读获取。
+手动选择套餐或 API 始终优先。新增归属可用于本地调用分类；腾讯两种套餐、百度千帆尚未接入服务端额度查询，不显示推测的剩余额度或每 1% 总量。火山 Agent Plan 有独立的额度卡（见上表），启用后其「每 1% 额度」估算使用真实的额度读数。Codex 可直接从 DSH pi-ai 登录读取额度，也可通过已安装的订阅连接插件只读获取。
 
 来源：[Codex / ChatGPT 方案](https://learn.chatgpt.com/docs/pricing)、[火山 Agent Plan](https://docs.volcengine.com/docs/ark/agent-plan-personal-plan-overview?lang=zh)、[腾讯两种独立套餐](https://cloud.tencent.com/document/product/1823/130103)、[百度千帆 Coding Plan](https://qianfan.cloud.baidu.com/qianfandev/topic/687754)、[Go / Go Plus](https://opencode.ai/v2/docs/console/go/)。
 

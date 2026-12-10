@@ -7,7 +7,10 @@ import { CUSTOM_BALANCE_ICON_LOGOS, PLAN_ICON_LOGOS, PLAN_ICON_MARKS, customBala
 const data = JSON.parse(readFileSync(new URL('../src/sidebar-icons/logos.json', import.meta.url), 'utf8'))
 const logos = sidebarLogoGeometry(data)
 assert.equal(Object.keys(logos).length, 17)
-assert.equal(Object.keys(PLAN_ICON_LOGOS).length, 13)
+// 火山 Agent Plan 是已核实的火山引擎产品,沿用 Volcengine 标志(issue #660);品牌标志本身没有新增。
+assert.equal(Object.keys(PLAN_ICON_LOGOS).length, 14)
+assert.equal(new Set(Object.values(PLAN_ICON_LOGOS)).size, 13)
+assert.equal(PLAN_ICON_LOGOS['volcengine-agent'], 'volcengine')
 assert.equal(Object.keys(CUSTOM_BALANCE_ICON_LOGOS).length, 1)
 // The one locally traced mark is not LobeHub content: it must carry its own provenance record and
 // no `file`/`sha256` (there is no upstream SVG to point at or hash).
@@ -51,4 +54,4 @@ assert.match(style, /\.cm-icons-logo\[data-cm-logo=kimi\]\{width:16px;height:16p
 assert.match(data.logos.kimi.paths[0].d, /^M21\.846 0a1\.923 1\.923/)
 const kimiDotExtent = (Math.hypot(21.846 - 12, 1.923 - 12) + 1.923) * 16 / 24
 assert.ok(kimiDotExtent < 11, 'Kimi corner dot remains inside the 12px ring minus its 1px half-stroke')
-console.log('[ok] sidebar logos: 17 pinned monochrome assets (16 LobeHub + 1 locally traced), 13 plan identities, unchanged fallbacks, theme sizing and safe geometry (not visual acceptance)')
+console.log('[ok] sidebar logos: 17 pinned monochrome assets (16 LobeHub + 1 locally traced), 14 plan identities over 13 brands (Agent Plan shares the Volcengine mark), unchanged fallbacks, theme sizing and safe geometry (not visual acceptance)')

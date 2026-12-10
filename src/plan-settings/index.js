@@ -635,7 +635,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 }, disabled: qwenNewRateModel.trim().length === 0 }, t('qwenRatesAdd'))))
               : null,
             el('p', { className: 'cm-note' }, t(planId === 'qwen' ? 'qwenLocalNote' : 'scnetLocalNote')))
-          : planId === 'qwen' ? null : planId === 'volcengine'
+          // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
+          : planId === 'qwen' ? null : planId === 'volcengine-agent'
+            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'The Agent Plan shares the AccessKey ID and SecretAccess Key of the Coding Plan card above; enter them once there. Quota is read from the Agent Plan usage API (GetAFPUsage). Only open.volcengineapi.com is contacted.' : 'Agent Plan 与 Coding Plan 属于同一个火山引擎账号，共用 Coding Plan 卡里填写的 AccessKey ID 和 SecretAccess Key，在那张卡填写一次即可，这里无需再填。额度读取 Agent Plan 自己的用量接口（GetAFPUsage），只连接 open.volcengineapi.com。'))
+          : planId === 'volcengine'
             ? el(Fragment, null,
               el('div', { className: 'cm-field' },
                 el('label', null, t('volcengineAccessKeyIdLabel'))),
