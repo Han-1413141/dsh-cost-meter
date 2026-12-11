@@ -495,6 +495,24 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         setDraft({ ...draft, codingPlans: { ...base, qwen: { ...(base.qwen ?? {}), rates: current } } })
       }
       const windows = live.windows !== null && typeof live.windows === 'object' ? live.windows : {}
+      // 月费回本(issue #662):倍数由服务端按窗口估算得出(planStats.feePayback),
+      // 没有估算数据时只显示月费;金额沿用余额格式化函数,三项同一币种。
+      const feeEntry = config.codingPlans?.[planId]
+      const payback = state.planStats?.providers?.[planId]?.feePayback
+      const feeNode = feeEntry?.monthlyFee > 0 ? el('p', { className: 'cm-note', 'data-cm-plan-fee': planId }, (() => {
+        const en = resolveLocale(config) === 'en'
+        const money = (value, currency) => formatBalanceMoney(value, config, currency)
+        const times = value => value > 0 && value < 0.005 ? '<0.01' : String(Number(value.toFixed(2)))
+        // 非 monthly 窗口(5 小时/本周)的金额与月费不是同一周期,文案点明所用窗口。
+        const scope = payback && payback.window !== 'monthly' ? planWindowLabelOf(payback.window, en ? 'en' : 'zh') + (en ? ' ' : '') : ''
+        const used = !payback ? null : en
+          ? `${scope}used ≈ ${money(payback.usedCost, payback.currency)} (${times(payback.usedMultiplier)}×)`
+          : `${scope}已用等值 ${money(payback.usedCost, payback.currency)}（已回本 ${times(payback.usedMultiplier)} 倍）`
+        const full = !payback ? null : en
+          ? `${scope}full quota ≈ ${money(payback.fullCost, payback.currency)} (${times(payback.fullMultiplier)}×)`
+          : `${scope}满额约 ${money(payback.fullCost, payback.currency)}（${times(payback.fullMultiplier)} 倍）`
+        return [(en ? 'Monthly fee ' : '月费 ') + money(payback?.fee ?? feeEntry.monthlyFee, payback?.currency ?? feeEntry.feeCurrency), used, full].filter(Boolean).join(' · ')
+      })()) : null
       const statusNode = enabled === false
         ? el('p', { className: 'cm-note' }, (resolveLocale(state.config) === 'en' ? 'Disabled. Enable it to query this vendor\'s coding plan quota on the refresh interval and show it here.' : '未启用。开启后将按刷新间隔查询该厂商的 coding plan 额度并显示在这里。'))
         : live.status === 'ok'
@@ -561,8 +579,23 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           el('select', { className: 'cm-input', value: cfgEntry.quotaSource ?? 'local', onChange: e => setPlan('quotaSource', e.target.value) },
             el('option', { value: 'local' }, t('qwenSourceLocal')),
             el('option', { value: 'cli' }, t('qwenSourceCli')),
-            el('option', { value: 'bailian' }, t('qwenSourceBailian'))),
-          el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
+            el('option', { value: 'bailian' }, t('qwenSourceBailian')),
+            el('option', { value: 'aliyun-ak' }, resolveLocale(config) === 'en' ? 'Alibaba Cloud AccessKey' : '阿里云 AccessKey')),
+          cfgEntry.quotaSource === 'aliyun-ak'
+            ? el(Fragment, null,
+              el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
+                ? 'China personal plans only. This card shares RAM credentials with Alibaba Cloud balance. Changes affect both. The host signs a request to modelstudio.cn-beijing.aliyuncs.com and sends a temporary token to bailian-cs.console.aliyun.com. Security Token is only needed for STS.'
+                : '适用于中国站个人版。这里与阿里云余额共用 RAM 密钥，修改会同时影响两处。宿主向 modelstudio.cn-beijing.aliyuncs.com 发送签名请求，再用临时令牌向 bailian-cs.console.aliyun.com 查询额度。仅 STS 凭据需要填写 Security Token。'),
+              ...['ACCESS_KEY_ID', 'ACCESS_KEY_SECRET', 'SECURITY_TOKEN'].map((part, index) => {
+                const name = 'ALIBABA_CLOUD_' + part
+                const label = ['AccessKey ID', 'AccessKey Secret', 'Security Token'][index]
+                const status = state.customVarStatus?.[name]
+                return el('div', { key: name, className: 'cm-cred-row' },
+                  el('div', { className: 'cm-cred-head' }, el('span', null, label), el('code', { className: 'cm-cred-var' }, name)),
+                  el(CredentialField, { target: 'customVar:' + name, configured: status?.configured === true,
+                    source: status?.source ?? '', t, api, hideHint: true, placeholder: label }))
+              }))
+            : el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
         el('div', { className: 'cm-field' },
           el('label', null, t('codingPlanDisplayLabel')),
           el('select', {
@@ -577,6 +610,18 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           },
             ...quotaPlacementOptions(t)),
           el('span', { className: 'cm-hint' }, (resolveLocale(state.config) === 'en' ? 'Choose the sidebar, settings, the area above the input box, or a combination. Individual placement overrides strip defaults.' : '可单独选择侧栏、设置页或输入框上方，也可同时显示。单家位置优先于横条默认设置。'))),
+        // 月费与币种(issue #662):选填,清空即删除;填写后卡片显示已用/满额回本倍数。
+        // SCNet / Factory 没有百分比额度估算,不提供月费输入。
+        planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
+          el('div', { className: 'cm-field' },
+            el('label', null, resolveLocale(config) === 'en' ? 'Monthly fee' : '月费'),
+            el('div', { className: 'cm-buttons' },
+              numInput({ value: typeof cfgEntry.monthlyFee === 'number' ? cfgEntry.monthlyFee : '', emptyMode: 'clear', placeholder: '199',
+                label: resolveLocale(config) === 'en' ? 'Monthly fee' : '月费' }, v => setPlan('monthlyFee', v)),
+              el('select', { className: 'cm-input', 'aria-label': resolveLocale(config) === 'en' ? 'Fee currency' : '月费币种', value: cfgEntry.feeCurrency ?? 'CNY', onChange: event => setPlan('feeCurrency', event.target.value) },
+                el('option', { value: 'CNY' }, 'CNY'),
+                el('option', { value: 'USD' }, 'USD'))),
+            el('span', { className: 'cm-hint' }, resolveLocale(config) === 'en' ? 'Optional. The plan card shows how many monthly fees the used and the full quota are worth.' : '选填。填写后套餐卡显示已用额度与满额各相当于几个月费。'))) : null,
         // 刷新间隔(issue #33):进程内缓存过期分钟数,1-1440,保存后生效;
         // 本地估算无缓存间隔；千问 CLI 使用可配置的查询间隔。
         planId !== 'scnet' && (planId !== 'qwen' || (cfgEntry.quotaSource ?? 'local') !== 'local') ? el('div', { className: 'cm-field' },
@@ -635,7 +680,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 }, disabled: qwenNewRateModel.trim().length === 0 }, t('qwenRatesAdd'))))
               : null,
             el('p', { className: 'cm-note' }, t(planId === 'qwen' ? 'qwenLocalNote' : 'scnetLocalNote')))
-          : planId === 'qwen' ? null : planId === 'volcengine'
+          // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
+          : planId === 'qwen' ? null : planId === 'volcengine-agent'
+            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))
+          : planId === 'volcengine'
             ? el(Fragment, null,
               el('div', { className: 'cm-field' },
                 el('label', null, t('volcengineAccessKeyIdLabel'))),
@@ -680,8 +728,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
         planId, targeted: props.targeted,
         name: t(labelKey), enabled, saved: config.codingPlans?.[planId], busy, open, errorMsg: msg?.text === live.message ? null : msg,
-        statusNode: live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
-          ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode, configNode,
+        statusNode: el(Fragment, null, feeNode, live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
+          ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
         onToggle: value => setPlan('enabled', value),
         onRefresh: doRefresh,
         onLogin: doRefresh,

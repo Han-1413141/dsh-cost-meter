@@ -1138,6 +1138,7 @@ const officialHosts = {
   openkodo: ['api.openkodo.dev'],
   scnet: [],
   volcengine: ['open.volcengineapi.com'],
+  'volcengine-agent': ['open.volcengineapi.com'],
   qwen: [],
   mimo: ['platform.xiaomimimo.com'],
   'baidu-coding': ['console.bce.baidu.com'],
@@ -4009,6 +4010,11 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     normalizeVolcengineKey,
     VOLCENGINE_HOST,
     VOLCENGINE_ACTIONS,
+    VOLCENGINE_VERSION,
+    CODING_PLAN_ENDPOINTS,
+    CODING_PLAN_PROVIDERS,
+    planCredentialOwner,
+    queryCodingPlan,
   } = await import('../lib/coding-plans.js')
   // 1) AK/SK 归一化
   assert.deepEqual(normalizeVolcengineKey({ accessKeyId: 'AK123', secretAccessKey: 'SK456' }), { accessKeyId: 'AK123', secretAccessKey: 'SK456' }, '对象双凭据归一')
@@ -4028,7 +4034,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const authA = volcengineAuthorization({ accessKeyId: 'AK1', secretAccessKey: 'SK1', query: { Version: '2024-01-01', Action: 'GetAFPUsage' }, datetime: fixedDate })
   const authB = volcengineAuthorization({ accessKeyId: 'AK1', secretAccessKey: 'SK1', query: { Action: 'GetAFPUsage', Version: '2024-01-01' }, datetime: fixedDate })
   assert.equal(authA.Authorization, authB.Authorization, 'query 排序不影响签名')
-  assert.deepEqual(VOLCENGINE_ACTIONS, ['GetCodingPlanUsage', 'GetAFPUsage', 'GetUsageDetails', 'GetPersonalPlan'], 'Action 白名单按优先级(CodingPlan 官方接口 GetCodingPlanUsage 置首,issue #71)')
+  assert.deepEqual(VOLCENGINE_ACTIONS, ['GetCodingPlanUsage', 'GetUsageDetails', 'GetPersonalPlan'], 'Action 白名单按优先级(CodingPlan 官方接口 GetCodingPlanUsage 置首,issue #71)')
   // 3) 解析器:arkcli 形态(session/weekly/monthly → fiveHour/weekly/monthly)
   const arkcliData = {
     items: [
@@ -4133,7 +4139,48 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // 8) 端点白名单
   assert.ok(CODING_PLAN_ENDPOINTS.volcengine.every(u => new URL(u).host === VOLCENGINE_HOST), 'volcengine 端点 Host 统一为 open.volcengineapi.com')
   assert.equal(CODING_PLAN_ENDPOINTS.volcengine.length, VOLCENGINE_ACTIONS.length, '端点数 = Action 数')
-  console.log('[ok] 火山方舟 Volcano Ark(Coding Plan AK/SK 签名/三窗口解析/配置/白名单/客户端接线)通过')
+  assert.ok(!VOLCENGINE_ACTIONS.includes('GetAFPUsage'), 'Coding Plan 失败后不能显示 Agent Plan 额度')
+  // 9) Agent Plan 独立额度卡(issue #660,需求与实测来自 @Naposonic):
+  //    与 Coding Plan 同账号、共用 AK/SK,只请求 GetAFPUsage,不与 Coding Plan 的 Action 兜底链混用。
+  assert.deepEqual(CODING_PLAN_ENDPOINTS['volcengine-agent'], [`https://${VOLCENGINE_HOST}/?Action=GetAFPUsage&Version=${VOLCENGINE_VERSION}`], 'Agent Plan 只读 GetAFPUsage')
+  assert.equal(planCredentialOwner('volcengine-agent'), 'volcengine', 'Agent Plan 的凭据归属 Coding Plan')
+  assert.equal(planCredentialOwner('volcengine'), 'volcengine', 'Coding Plan 的凭据归属自己')
+  assert.equal(planCredentialOwner('kimi'), 'kimi', '其余厂商的凭据归属自己')
+  assert.equal(CODING_PLAN_PROVIDERS['volcengine-agent'].credentialEnvs.length, 0, 'Agent Plan 不另设凭据环境变量')
+  const agentPatch = applyConfigPatch(sanitizeConfig({}), { codingPlans: { 'volcengine-agent': { enabled: true, display: 'both', refreshMinutes: 30 } } })
+  assert.equal(agentPatch.errors.length, 0, 'volcengine-agent 补丁合法')
+  assert.equal(agentPatch.config.codingPlans['volcengine-agent'].enabled, true, 'Agent Plan 启用生效')
+  assert.equal(agentPatch.config.codingPlans['volcengine-agent'].display, 'both', 'Agent Plan 显示位置生效')
+  assert.equal(agentPatch.config.codingPlans['volcengine-agent'].refreshMinutes, 30, 'Agent Plan 刷新间隔生效')
+  const agentSanitized = sanitizeConfig(JSON.parse(JSON.stringify(agentPatch.config)))
+  assert.equal(agentSanitized.codingPlans['volcengine-agent'].enabled, true, 'Agent Plan 配置清洗后保留')
+  assert.equal(agentSanitized.codingPlans['volcengine-agent'].display, 'both', 'Agent Plan 显示位置清洗后保留')
+  //    实测 GetAFPUsage 与 GetCodingPlanUsage 同形:Result.QuotaUsage[] + Level + Percent。
+  const agentRequests = []
+  const fetchBeforeAgent = globalThis.fetch
+  globalThis.fetch = async url => {
+    agentRequests.push(String(url))
+    return Response.json({
+      ResponseMetadata: { RequestId: 'x', Action: 'GetAFPUsage', Version: '2024-01-01' },
+      Result: { QuotaUsage: [
+        { Level: 'session', Percent: 12.5, ResetTimestamp: 1787827338 },
+        { Level: 'weekly', Percent: 40, ResetTimestamp: 1788105600 },
+        { Level: 'monthly', Percent: 61.3, ResetTimestamp: 1789747199 },
+      ] },
+    })
+  }
+  try {
+    const agentResult = await queryCodingPlan('volcengine-agent', { accessKeyId: 'AK1', secretAccessKey: 'SK1' }, 'zh', (_locale, code) => code, {})
+    assert.deepEqual(Object.keys(agentResult.windows).sort(), ['fiveHour', 'monthly', 'weekly'], 'Agent Plan 三窗口解析')
+    assert.equal(agentResult.windows.monthly.percent, 61.3, 'Agent Plan 月窗口百分比')
+  } finally { globalThis.fetch = fetchBeforeAgent }
+  assert.equal(agentRequests.length, 1, 'Agent Plan 只发一次请求')
+  assert.ok(agentRequests[0].includes('Action=GetAFPUsage'), 'Agent Plan 请求的是 GetAFPUsage')
+  //    界面:额度卡列表、短标签与图标标记都包含 Agent Plan,凭据区只给说明、不再放输入框。
+  assert.ok(clientSrc.includes("id: 'volcengine-agent', labelKey: 'codingPlanVolcengineAgent'"), '额度卡列表含 Agent Plan')
+  assert.ok(clientSrc.includes("codingPlanVolcengineAgent: 'Volcano Ark Agent Plan'") && clientSrc.includes("'volcengine-agent': 'Ark Agent'"), 'Agent Plan 中英文文案与横条短标签存在')
+  assert.ok(clientSrc.includes("'data-cm-plan-shared-key': planId"), 'Agent Plan 凭据区说明共用 AK/SK')
+  console.log('[ok] 火山方舟 Volcano Ark(Coding Plan AK/SK 签名/三窗口解析/配置/白名单/客户端接线;Agent Plan 独立额度卡)通过')
 }
 
 // ── 10) Plan/API 双轨计费与 Token Plan 统计(issue #64)─────────────────────
@@ -6966,6 +7013,7 @@ function m_costOf85(entry, tokens) {
 }
 
 await import('./aliyun-balance.mjs')
+await import('./qwen-aliyun-ak.mjs')
 await import('./plan-quota-integration.mjs')
 await import('./tokenrhythm-balance.mjs')
 await import('./gateway-retry.mjs')
@@ -7029,6 +7077,7 @@ await import('./provider-pricing-coverage.mjs')
 await import('./ollama-cloud-pricing.mjs')
 await import('./volcengine-pricing.mjs')
 await import('./quota-placement.mjs')
+await import('./quota-strip-session.mjs')
 await import('./ollama-cloud-upgrade.mjs')
 await import('./ollama-snapshot-upgrade.mjs')
 await import('./subagent-billing.mjs')
@@ -7159,6 +7208,7 @@ await import('./supergrok-auth.mjs')
 await import('./supergrok-gateway.mjs')
 await import('./response-model-pricing.mjs')
 await import('./kimi-degraded-quota.mjs')
+await import('./plan-fee-payback.mjs')
 
 // Drain any remaining async host disposers before the synchronous exit cleanup.
 await removeFixture(suiteRoot, { recursive: true, force: true })

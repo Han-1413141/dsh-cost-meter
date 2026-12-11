@@ -138,7 +138,9 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   if (selected === 'corner') controls = [['goRolling', 'cornerGoRolling'], ['goWeekly', 'cornerGoWeekly'], ['goMonthly', 'cornerGoMonthly'], ['budget', 'cornerBudget']]
     .map(([key, label]) => check(t(label), config.corner?.[key] !== false, value => nested('corner', { [key]: value })))
   if (selected?.startsWith('strip-')) controls = [direction(selected === 'strip-plans' ? 'plan' : selected.slice(6))]
-  if (selected === 'strip-plans') controls.push(qwenQuotaUnit(), check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }))
+  if (selected === 'strip-plans') controls.push(qwenQuotaUnit(), check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }),
+    // 横条跟随当前会话(issue #661):只显示当前对话所用套餐的额度,预算横条不受影响。
+    check(text('侧栏和输入框上方只显示当前对话所用套餐的额度', 'Only show the current session’s plan in the sidebar and above the composer'), config.quotaStrip?.followSession === true, value => nested('quotaStrip', { followSession: value }), { 'data-display-option': 'plan-follow-session' }))
   if (selected === 'customBalance') controls = [quickHide(),
     ...(config.customBalances ?? []).flatMap((entry, index) => entry.enabled ? [check(
       '#' + (index + 1) + ' · ' + (text(entry.label, entry.labelEn) || entry.label || t('customBalanceTitle')),

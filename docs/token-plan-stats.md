@@ -37,6 +37,12 @@
 - **回退(live)**:样本超 7 天或不足两次成功刷新时,退回「本周期实际 ÷ 当前已用%」折算,精度最低。
 - **用量曲线**:每日/每周/每月三种聚合,按采样区间累加(Σtokens÷Σpct),随使用时间逐步成形。
 
+### 月费回本倍数
+
+在“费用 → 额度”里展开支持百分比估算的套餐卡，填写月费并选择人民币或美元。卡片把已用额度和满额的等值金额分别除以月费。比如月费 100 元，当前已用等值 60 元，满额等值约 300 元，卡片显示的两个倍数分别为 0.6 和 3。
+
+估算金额按插件当前汇率换成月费币种。卡片优先使用月度估算，只有周或 5 小时等周期可用时会标明周期。此时倍数只比较该周期的额度与整月费用。未填月费时隐藏这一行，缺少估算时只显示月费。千问 CLI 和 AccessKey 的账号总用量不参与本地估算。Go、SCNet 和 Factory 卡不提供月费输入框。
+
 ### 口径边界(重要)
 
 - 本面板的**「本期实际」与每 1%/满窗估算只统计在 dsh 内发起的调用**——同一 Key 在其它机器/CLI 的消耗不进本地账本;
@@ -79,6 +85,12 @@ Complete historical days follow the new assignment. Recent hourly usage is recov
 - **End-to-end deltas**: samples are cut into continuous trustworthy segments; endpoint deltas cancel intermediate quantization noise. Segments spanning ≥5 percentage points are reliable; shorter ones fluctuate and get a **"low reading precision"** tag.
 - **Live fallback**: with samples older than 7 days (or fewer than two successful refreshes), values fall back to "this period actual ÷ current used %".
 - **Usage curves**: daily/weekly/monthly aggregation over sample intervals (Σtokens ÷ Σpct); they take shape as usage accumulates.
+
+### Monthly fee payback
+
+Enter an optional monthly fee in CNY or USD on an eligible quota card. The card converts estimated costs to that currency and divides the used and full quota values by the fee. For example, an estimated $6 used and $30 at full quota on a $10 plan give ratios of 0.6 and 3.
+
+The card prefers monthly estimates. When it names a shorter window, the ratio compares that window alone to the full monthly fee. A missing estimate leaves just the fee. Leaving the fee blank hides the row. Account-wide Qwen CLI and AccessKey readings do not enter local estimates. Go, SCNet and Factory cards have no fee field.
 
 ### Scope boundary (important)
 

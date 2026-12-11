@@ -36,6 +36,7 @@ Rate, multiplier and mapping changes apply to subsequent calls. [Explicit histor
 - Credentials are stored through DSH credentials, excluded from ledger files and browser state, and never echoed back by the input fields. See [credential sources](balance-credentials.md).
 - Configuration saves automatically. Balance and quota requests follow each source’s enable switch and refresh interval.
 - Tokens and equivalent costs per 1% of quota and for the full quota window are estimated from quota readings and local usage. Usage from other tools on the same account affects the ratio. See [estimation details](token-plan-stats.md#english).
+- After a monthly fee and its currency are saved in a plan card’s settings, the card divides the window’s equivalent cost by that fee and shows the payback so far and the full-quota payback. Cards without a fee are unchanged. See [monthly fee payback](token-plan-stats.md#monthly-fee-payback).
 
 ## Price references
 

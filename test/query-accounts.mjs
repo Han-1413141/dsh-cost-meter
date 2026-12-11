@@ -8,6 +8,7 @@ import { parse } from 'acorn'
 import { apply } from '../lib/index.js'
 import { sanitizeConfig, applyConfigPatch, secretRefOf, zeroDay } from '../lib/store.js'
 import { QUERY_ACCOUNT_SOURCES, normalizeQueryAccounts, selectedQueryAccount, queryAccountTarget } from '../lib/query-accounts.js'
+import { planCredentialOwner } from '../lib/coding-plans.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
 
@@ -47,7 +48,7 @@ const credentials = {
   describe: async ref => ({ configured: values.has(String(ref)), source: 'file' }),
   set: async (ref, value) => { values.set(String(ref), value) }, unset: async ref => { values.delete(String(ref)) },
 }
-const sandbox = { queryAccountTarget, selectedQueryAccount, secretRefOf, credentialRef: x => x, process: { env: {} } }
+const sandbox = { queryAccountTarget, selectedQueryAccount, secretRefOf, credentialRef: x => x, planCredentialOwner, process: { env: {} } }
 vm.createContext(sandbox); vm.runInContext(functions, sandbox)
 for (const target of QUERY_ACCOUNT_SOURCES) {
   const targets = target === 'codingPlans.volcengine' ? [target + '.ak', target + '.sk'] : [target]
@@ -64,6 +65,14 @@ for (const target of QUERY_ACCOUNT_SOURCES) {
   if (target !== 'balance') assert.equal(target === 'goQuota' ? await sandbox.resolveGoKey(ctx, config) : await sandbox.resolveCodingPlanKey(ctx, target.slice(12), config), null)
   assert.ok(reads.every(ref => ref.startsWith('DSH_COST_METER_ACCOUNT_')), 'named accounts never read shared or discovered credentials')
 }
+// 火山 Agent Plan 与 Coding Plan 共用同一组 AK/SK(issue #660):按 Coding Plan 选中的账号解析,自身不设凭据槽。
+for (const key of ['codingPlans.volcengine.ak', 'codingPlans.volcengine.sk']) values.set(queryAccountTarget(config, key, secretRefOf).ref, 'secret-' + key)
+const sharedAgentKey = await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine-agent', config)
+assert.equal(sharedAgentKey.accessKeyId, 'secret-codingPlans.volcengine.ak', 'Agent Plan 使用 Coding Plan 账号的 AK')
+assert.equal(sharedAgentKey.secretAccessKey, 'secret-codingPlans.volcengine.sk', 'Agent Plan 使用 Coding Plan 账号的 SK')
+assert.equal((await sandbox.describePlanKey(credentials, 'volcengine-agent', config)).keyConfigured, true, 'Agent Plan 的密钥配置状态跟随 Coding Plan')
+for (const key of ['codingPlans.volcengine.ak', 'codingPlans.volcengine.sk']) values.delete(queryAccountTarget(config, key, secretRefOf).ref)
+assert.equal(await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine-agent', config), null, 'Coding Plan 未配置密钥时 Agent Plan 也没有可用密钥')
 const volcAK = queryAccountTarget(config, 'codingPlans.volcengine.ak', secretRefOf).ref
 values.set(volcAK, 'ONLY-AK')
 assert.equal(await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine', config), null, 'missing SK cannot be borrowed from a different account')
@@ -96,6 +105,11 @@ try {
     const key = init.headers.authorization.replace(/^Bearer /, '')
     requests.push({ url: String(url), key })
     if (gate && key === 'KEY-A') { const current = gate; gate = null; current.started = true; current.signal = init.signal; await current.promise }
+    if (new URL(url).host === 'open.volcengineapi.com') {
+      const action = new URL(url).searchParams.get('Action')
+      const percent = (key.includes('Credential=ARK-A/') ? 10 : 40) + (action === 'GetAFPUsage' ? 2 : 1)
+      return Response.json({ Result: { QuotaUsage: [{ Level: 'monthly', Percent: percent }] } })
+    }
     const amount = key === 'KEY-A' ? 11 : key === 'KEY-B' ? 22 : 33
     if (String(url).endsWith('/inference/go/v1/usage')) return Response.json({ usage: { rolling: { percent: amount, resetsAt: '' } } })
     if (String(url).endsWith('/api/monitor/usage/quota/limit')) return Response.json({ data: { limits: [{ type: 'TOKENS_LIMIT', unit: 3, percentage: amount }] } })
@@ -218,6 +232,32 @@ try {
   assert.equal(localQuota.windows.monthly.percent, 6)
   assert.match(localQuota.windows.credits.text, /60 \/ 1,000 Credits/)
   assert.ok(applyConfigPatch(localResult.state.config, { codingPlans: { qwen: { localAccounts: [local, local] } } }).errors.length)
+  const arkSource = 'codingPlans.volcengine'
+  const arkGroup = selected => ({ ...group(selected), displayed: [a, b] })
+  await api.updateConfig({ queryAccounts: { [arkSource]: arkGroup(a) } })
+  for (const [accountId, key] of [[a, 'ARK-A'], [b, 'ARK-B']]) {
+    await api.setCredential(arkSource + '.ak@' + accountId, key)
+    await api.setCredential(arkSource + '.sk@' + accountId, 'test-secret')
+  }
+  const agent = 'volcengine-agent'
+  await api.updateConfig({ codingPlans: { volcengine: { enabled: true }, [agent]: { enabled: true } } })
+  await api.refreshCodingPlan('volcengine')
+  await api.refreshCodingPlan(agent)
+  state = stateCheck((await api.refreshCodingPlan(agent + '@' + b)).state)
+  assert.equal(state.codingPlans.volcengine.windows.monthly.percent, 11)
+  assert.equal(state.codingPlans[agent].windows.monthly.percent, 12)
+  assert.equal(state.codingPlans[agent].accountQuotas[0].windows.monthly.percent, 42)
+  state = await api.clearCredential(arkSource + '.sk@' + b)
+  assert.notEqual(state.state.codingPlans[agent].accountQuotas[0].windows.monthly?.percent, 42)
+  await api.setCredential(arkSource + '.sk@' + b, 'another-secret')
+  state = stateCheck(await api.updateConfig({ queryAccounts: { [arkSource]: arkGroup(b) } }))
+  assert.notEqual(state.codingPlans[agent].windows.monthly?.percent, 12, 'selected Agent Plan must drop the previous account')
+  state = stateCheck((await api.refreshCodingPlan(agent)).state)
+  assert.equal(state.codingPlans[agent].windows.monthly.percent, 42)
+  state = stateCheck(await api.updateConfig({ codingPlans: { volcengine: { enabled: false } } }))
+  assert.equal(state.codingPlans[agent].windows.monthly.percent, 42, 'disabling Coding Plan keeps the independent reading')
+  await api.clearCredential(arkSource + '.ak@' + b)
+  assert.notEqual((await api.getLocalState()).codingPlans[agent].status, 'ok', 'both cards drop a cleared key')
   const captured = Date.now() - 75000
   const quotaEntry = (label, remaining) => ({ label, labelEn: label, adapter: 'manual-quota', enabled: true, display: 'both', refreshMinutes: 15, unit: 'CREDITS', request: { url: '', method: 'GET', headers: {} }, extract: {}, quotaReading: { remaining, total: 100, observedAt: captured } })
   await api.updateConfig({ customBalances: [quotaEntry('Other A', 0), quotaEntry('Other B', 39)] })

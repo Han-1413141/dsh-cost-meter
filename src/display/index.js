@@ -457,6 +457,16 @@ window.__ModuleLoader__.load({
                     }),
                     el('span', null, t(labelKey))))
               : null,
+            el('label', { className: 'cm-check' },
+              el('input', {
+                type: 'checkbox',
+                checked: draft?.quotaStrip?.followSession === true,
+                onChange: event => {
+                  if (draft === null) return
+                  setDraft({ ...draft, quotaStrip: { ...draft.quotaStrip, followSession: event.target.checked } })
+                },
+              }),
+              el('span', null, text('侧栏和输入框上方只显示当前对话所用套餐的额度', 'Only show the current session’s plan in the sidebar and above the composer'))),
             el('div', { className: 'cm-field' },
               el('span', { className: 'cm-hint' }, text('横条悬停可见各窗口重置时刻与更新时间;无可用额度数据时自动隐藏。', 'Hover a chip for reset times and the last refresh; the strip hides itself when there is no quota data.'))),
             el('div', { className: 'cm-grid-group' }, t('groupCorner')),

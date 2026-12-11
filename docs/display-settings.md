@@ -39,6 +39,12 @@ Collapsed rails, viewports up to 1023px, coarse pointers and forced Pocket mobil
 
 关闭输入框上方的 Codex 额度条：选择“输入区 → 调整组件 → Codex 额度”，取消“在输入区显示 Codex 额度”。该开关与侧栏额度独立，不影响预算、Go 或其他套餐的额度条；两个 Codex 显示位置都隐藏时停止查询。
 
+在“费用 → 显示 → 输入区”打开“侧栏和输入框上方只显示当前对话所用套餐的额度”。也可以在“套餐进度条”的调整面板打开同一个开关。侧栏套餐卡和输入框上方的额度条会随模型切换，预算、其他余额和后台额度查询保持原有设置。该开关默认关闭。
+
+插件先读取当前对话准备使用的模型，未选择时沿用上次使用的模型。按模型指定的套餐优先于渠道名称匹配。手动指定按量计费或模型不属于套餐时，隐藏套餐额度。没有可用的模型信息时，保留全部已启用的套餐。
+
+Under **Cost → Display → Composer**, enable **Only show the current session’s plan in the sidebar and above the composer**. The Plan strip inspector has the same switch. It is off by default. The sidebar cards and composer strip follow the selected model, falling back to the last model used in this session. An explicit plan assignment takes priority over provider matching. A model billed as API or outside a plan hides the plan cards. If the host has no model information, all enabled plans stay visible. Budget, other balances and background queries keep their own settings.
+
 Codex 额度的真实数据来自已启用并登录的 `dsh-codex-subscription`、DSH 内置 pi-ai 登录、`dsh-chatgpt-sub`、`@eddyskywalker/dsh-chatgpt-subscription` 或 `dsh-codex-connect`。自动检测按上述顺序尝试；在 Codex 显示设置中指定数据源后，只读取所选来源当前账号的额度。侧栏以“周额度 · 剩余 83% · 10/25 08:10 重置”显示，5h 窗口单列一行；会话额度条也标明“剩余”。只返回周额度的账号仅显示周窗口。重置时间按本机时区显示，Codex 不随其他套餐的进度条方向切换口径。示例百分比只用于预览；真实查询未成功时，已开启的侧栏卡片会显示登录与重试提示，可以点击重新查询。启用期间每分钟检查一次，成功数据缓存五分钟，失败一分钟后重试；两个显示位置都关闭后停止检查。查询只读取额度，不发送模型请求。
 
 `dsh-chatgpt-sub` 与 `@eddyskywalker/dsh-chatgpt-subscription` 是两个独立插件。前者只提供登录绑定状态：费用插件先确认它已绑定且通道可用，再由服务端用 DSH 中该插件管理的凭据查询额度；不会读取共享的 Codex 登录文件，也不要求安装 Bottom Info Bar。后者沿用 `/api/dsh-chatgpt-subscription/status` 与 `/quota/refresh` 接口。使用 `dsh-chatgpt-sub` 时，在“侧栏 → 调整组件 → Codex 额度”中开启显示并选择同名数据源，也可单独开启输入区额度条。该设置与计费归类独立。
