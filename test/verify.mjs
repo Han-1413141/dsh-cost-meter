@@ -7206,6 +7206,7 @@ await import('./supergrok-auth.mjs')
 await import('./supergrok-gateway.mjs')
 await import('./response-model-pricing.mjs')
 await import('./kimi-degraded-quota.mjs')
+await import('./plan-fee-payback.mjs')
 
 // Drain any remaining async host disposers before the synchronous exit cleanup.
 await removeFixture(suiteRoot, { recursive: true, force: true })

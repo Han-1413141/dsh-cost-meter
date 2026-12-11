@@ -228,6 +228,8 @@
                 ...(typeof e.showInComposer === 'boolean' ? { showInComposer: e.showInComposer } : {}),
                 refreshMinutes: typeof e.refreshMinutes === 'number' && Number.isFinite(e.refreshMinutes) ? e.refreshMinutes : 15,
                 apiKey: typeof e.apiKey === 'string' ? e.apiKey : '',
+                // 月费与币种(issue #662):未填月费的条目不带这两个键。
+                ...(typeof e.monthlyFee === 'number' && Number.isFinite(e.monthlyFee) && e.monthlyFee > 0 ? { monthlyFee: e.monthlyFee, feeCurrency: e.feeCurrency === 'USD' ? 'USD' : 'CNY' } : {}),
                 ...(id === 'minimax' ? { baseUrl: typeof e.baseUrl === 'string' ? e.baseUrl : '' } : {}),
                 ...(id === 'factory' ? { orgId: typeof e.orgId === 'string' ? e.orgId : '', factoryPool: ['core', 'both'].includes(e.factoryPool) ? e.factoryPool : 'standard' } : {}),
                 ...(id === 'workbuddy' ? { accountScope: e.accountScope ?? 'current', accountIds: Array.isArray(e.accountIds) ? e.accountIds : [], ...(typeof e.accountSource === 'string' ? { accountSource: e.accountSource } : {}) } : {}),
@@ -457,7 +459,12 @@
                 .map(x => mapFields(x, ['t0', 't1', 'tokens', 'cost', 'pct', 'per1Tokens', 'per1Cost'], num0))
             }
           }
-          providers[id] = { windows, intervals }
+          // 月费回本(issue #662):只放行完整的记录,其余形状整体丢弃。
+          const pay = raw.feePayback
+          const feePayback = pay !== null && typeof pay === 'object' && typeof pay.window === 'string' && ['CNY', 'USD'].includes(pay.currency)
+            && ['fee', 'usedCost', 'usedMultiplier', 'fullCost', 'fullMultiplier'].every(k => numOrNull(pay[k]) !== null)
+            ? { window: pay.window, currency: pay.currency, ...mapFields(pay, ['fee', 'usedCost', 'usedMultiplier', 'fullCost', 'fullMultiplier'], numOrNull) } : null
+          providers[id] = { windows, intervals, ...(feePayback ? { feePayback } : {}) }
         }
       }
       return { generatedAt: num0(v.generatedAt), providers }
