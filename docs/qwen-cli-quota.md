@@ -1,8 +1,18 @@
-# 千问 CLI 订阅额度（#146）
+# 千问 Token Plan 订阅额度
 
-在「设置 → 费用 → 额度 → 千问 Qwen Token Plan」展开卡片，启用后将「额度来源」切换为「官方 CLI」或「百炼 CLI」。默认仍为「本地估算」，已有配置无需迁移。
+在「设置 → 费用 → 额度 → 千问 Qwen Token Plan」展开卡片，启用后将「额度来源」切换为「官方 CLI」「百炼 CLI」或「阿里云 AccessKey」。默认仍为「本地估算」，已有配置无需迁移。
 
-## 准备与使用
+## 阿里云 AccessKey（#666）
+
+中国站个人版用户可以选择「阿里云 AccessKey」，直接查询额度，无需安装或登录 CLI。选择其他来源时，千问卡不会发起这项查询。
+
+1. 在百炼控制台为 RAM 用户分配订阅套餐权限，并按[阿里云授权说明](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage)授予 `AliyunTokenPlanReadOnlyAccess` 和 `AliyunBSSReadOnlyAccess`。
+2. 在千问卡填写 AccessKey ID 和 AccessKey Secret，或在 DSH 主机设置 `ALIBABA_CLOUD_ACCESS_KEY_ID` 和 `ALIBABA_CLOUD_ACCESS_KEY_SECRET`。使用 STS 时还需提供 `ALIBABA_CLOUD_SECURITY_TOKEN`。这三项与阿里云余额共用，修改或清除会同时影响两处。模型调用用的 `sk-sp-` 密钥无法查询额度。
+3. 点击「刷新」。插件用 [ACS3 签名](https://help.aliyun.com/zh/model-studio/roa-style-request-body-signature-mechanism)向 `modelstudio.cn-beijing.aliyuncs.com` 申请临时令牌，再向 `bailian-cs.console.aliyun.com` 查询个人订阅用量。密钥和临时令牌均不写入账本，也不随查询结果下发。
+
+卡片显示接口提供的各周期已用比例和重置时间。月度已用量和总额齐全时，卡片还会显示 Credits。只有百分比时保留百分比。账号用量涵盖其他客户端的调用，因此不参与本地账单和每 1% 额度等值估算。查询失败时可以在卡片上自行切换额度来源。
+
+## 官方 CLI 的准备与使用
 
 在**运行 DSH 的机器**上，以同一系统账号执行：
 
@@ -33,7 +43,8 @@ qianwen subscription status --format json
 插件执行固定命令，不经过 shell，不接受自定义命令参数。Windows 的 npm 安装通过包内 Node 入口运行，避免执行 `.cmd` 包装脚本。只搜索绝对 `PATH` 目录；汇总查询限时 15 秒，订阅状态和规格查询各限时 60 秒，stdout/stderr 各不超过 1 MiB，stdin 关闭，窗口隐藏。错误不会包含 CLI 原始输出，登录凭据仍由 CLI 管理。
 
 回归使用合成输出与真实子进程，覆盖小数和零额度、缺失字段、异常输出、登录失败、超时、并发、切源、关闭、持久化与 RPC codec；另有双语设置组件回归。未使用真实千问订阅账号验证额度。
-## 百炼 CLI（第三档额度来源）
+
+## 百炼 CLI
 
 「百炼 CLI」档使用阿里云官方 [modelstudioai/cli](https://github.com/modelstudioai/cli)（npm 包 `bailian-cli`，命令 `bl` / `bailian`）查询百炼账号的 Token Plan 与 Coding Plan 订阅额度。在**运行 DSH 的机器**上以同一系统账号执行：
 
@@ -75,7 +86,15 @@ Refreshes share one child process and use the configured 1–1440 minute cache (
 
 Execution uses fixed arguments without a shell, an absolute PATH entry, closed stdin, a hidden window, a 15-second timeout and 1 MiB limits for stdout/stderr. Windows npm installations run their Node entry directly. Credentials remain in the CLI's store; raw child output is never returned to the browser or saved in the ledger.
 
-## Bailian CLI (third quota source)
+## Alibaba Cloud AccessKey (#666)
+
+Select **Alibaba Cloud AccessKey** for a personal Token Plan on the China site. A CLI login is unnecessary. Follow the [RAM permission guide](https://help.aliyun.com/zh/model-studio/token-plan-permissions-and-usage) to grant read access to Token Plan and BSS plus the Subscribe Plan permission in Model Studio.
+
+Enter the RAM AccessKey ID and secret on the card or set `ALIBABA_CLOUD_ACCESS_KEY_ID` and `ALIBABA_CLOUD_ACCESS_KEY_SECRET` on the DSH host. STS credentials also require `ALIBABA_CLOUD_SECURITY_TOKEN`. These settings are shared with Alibaba Cloud balance. Changing or clearing a key affects both. Use **Refresh** to obtain a temporary token from `modelstudio.cn-beijing.aliyuncs.com` and read usage from `bailian-cs.console.aliyun.com`. Secrets and temporary tokens stay out of the ledger and client snapshots.
+
+The card shows reported percentages and reset times, plus monthly Credits when both used and total values are available. The account-wide reading is excluded from local billing and per-percent estimates. You can switch sources manually.
+
+## Bailian CLI
 
 The **Bailian CLI** source reads Token Plan and Coding Plan subscription quota through the official [modelstudioai/cli](https://github.com/modelstudioai/cli) (npm package `bailian-cli`, commands `bl` / `bailian`). On the DSH host, as the same OS user: `npm install -g bailian-cli`, then `bl auth login --console`. Restart DSH afterwards to refresh PATH; credentials stay in the CLI.
 

@@ -1,5 +1,12 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.108（2026-12-11）—— 火山与千问额度查询、套餐跟随与月费折算
+
+- 火山方舟 Agent Plan 有了独立额度卡，和 Coding Plan 共用一组密钥。两张卡分别查询各自的用量，切换账号后同时清除旧读数。感谢 @Naposonic 提供接口实测、代码和测试。[#660](https://github.com/Han-1413141/dsh-cost-meter/issues/660) · [PR #663](https://github.com/Han-1413141/dsh-cost-meter/pull/663)
+- 侧栏和输入框上方可只显示当前对话所用套餐。预算仍由原开关控制，未选模型时保留全部已启用的套餐。新开关默认关闭。感谢 @Naposonic 提出需求并实现输入框上方的筛选和测试。[#661](https://github.com/Han-1413141/dsh-cost-meter/issues/661) · [PR #664](https://github.com/Han-1413141/dsh-cost-meter/pull/664)
+- 在套餐卡填写人民币或美元月费后，卡片会显示已用额度和全部额度的估算价值，以及它们分别是月费的多少倍。优先使用月度数据，采用其他周期时标明周期。没有估算数据时只显示月费。感谢 @Naposonic 提供计算、界面和测试。[#662](https://github.com/Han-1413141/dsh-cost-meter/issues/662) · [PR #665](https://github.com/Han-1413141/dsh-cost-meter/pull/665)
+- 千问 Token Plan 中国站个人版可选阿里云 AccessKey 直接查询额度，无需在宿主机登录 CLI。密钥与阿里云余额共用，保存在 DSH 凭据库或宿主环境变量中。感谢 @SonderSong-sudo 提供接口、请求参数和返回字段说明。[#666](https://github.com/Han-1413141/dsh-cost-meter/issues/666)
+
 ## v1.9.107（2026-12-09）—— 套餐额度显示与峰谷模板计价
 
 - Magpie 额度卡可调整账号和额度项目的显示顺序，隐藏指定项目，选择剩余量、已用量或百分比。合并 WorkBuddy 时，同时显示各账号都有读数的套餐积分和附加积分。只有余额的账户保留余额，会话金额可单独设为两位小数。感谢 @gakaks 提供不同供应商的卡片截图，@842840076 补充国内与国际账号的显示需求。[#652](https://github.com/Han-1413141/dsh-cost-meter/issues/652)

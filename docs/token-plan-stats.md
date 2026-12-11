@@ -39,11 +39,9 @@
 
 ### 月费回本倍数
 
-在套餐设置里为某张套餐卡填写**月费**与币种(人民币 / 美元)后,卡片显示两个倍数:已用额度的等值金额 ÷ 月费 = **已回本倍数**,满窗等值金额 ÷ 月费 = **满额回本倍数**。
+在“费用 → 额度”里展开支持百分比估算的套餐卡，填写月费并选择人民币或美元。卡片把已用额度和满额的等值金额分别除以月费。比如月费 100 元，当前已用等值 60 元，满额等值约 300 元，卡片显示的两个倍数分别为 0.6 和 3。
 
-- 倍数优先取**月窗口**的估算;没有月窗口估算时改用可用的窗口(5 小时 / 本周),文案中注明窗口。
-- 等值金额按插件当前汇率换算成月费币种后再相除;没有任何窗口估算时只显示月费,不显示倍数;未填月费时卡片与原来相同。
-- 倍数沿用上文的估算精度与口径边界,只反映在 dsh 内发起的调用。
+估算金额按插件当前汇率换成月费币种。卡片优先使用月度估算，只有周或 5 小时等周期可用时会标明周期。此时倍数只比较该周期的额度与整月费用。未填月费时隐藏这一行，缺少估算时只显示月费。千问 CLI 和 AccessKey 的账号总用量不参与本地估算。Go、SCNet 和 Factory 卡不提供月费输入框。
 
 ### 口径边界(重要)
 
@@ -90,11 +88,9 @@ Complete historical days follow the new assignment. Recent hourly usage is recov
 
 ### Monthly fee payback
 
-After a **monthly fee** and its currency (CNY / USD) are saved in a plan card’s settings, the card shows two ratios: used-quota equivalent ÷ monthly fee = **payback so far**, and full-window equivalent ÷ monthly fee = **full-quota payback**.
+Enter an optional monthly fee in CNY or USD on an eligible quota card. The card converts estimated costs to that currency and divides the used and full quota values by the fee. For example, an estimated $6 used and $30 at full quota on a $10 plan give ratios of 0.6 and 3.
 
-- The **monthly** window estimate is used when available; otherwise the available window (5-hour / this week) is used and named in the text.
-- Equivalent amounts are converted to the fee currency with the plugin’s current exchange rate before dividing. Without any window estimate only the fee is shown, without ratios; without a saved fee the card is unchanged.
-- The ratios inherit the precision and scope boundary above: they reflect calls made inside dsh only.
+The card prefers monthly estimates. When it names a shorter window, the ratio compares that window alone to the full monthly fee. A missing estimate leaves just the fee. Leaving the fee blank hides the row. Account-wide Qwen CLI and AccessKey readings do not enter local estimates. Go, SCNet and Factory cards have no fee field.
 
 ### Scope boundary (important)
 
