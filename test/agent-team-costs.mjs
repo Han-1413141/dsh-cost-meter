@@ -65,16 +65,17 @@ const catalog = [
 ]
 const currentHeaders = [...headers, { id: 'external', parentSession: 'lead', origin: 'subagent' },
   { id: 'once', parentSession: 'lead', origin: 'subagent' }, { id: 'another', parentSession: 'once', origin: 'subagent' }]
-let enabled = true
+let enabled = true, stoppedKey
 const current = { get: name => ({
   sessions, sessionQuery: { listSessions: async () => currentHeaders },
   sessionProjections: {
     getProjections(subject, keys) {
       assert.equal(keys.length, 1)
-      if (keys[0] === 'agentTeam') return { values: { agentTeam: { enabled, tasks: [] } } }
+      const meta = { [keys[0]]: { error: keys[0] === stoppedKey } }
+      if (keys[0] === 'agentTeam') return { values: { agentTeam: { enabled, tasks: [] } }, meta }
       assert.equal(subject.id, 'lead')
       assert.deepEqual(keys, ['subagentCatalog'])
-      return { values: { subagentCatalog: catalog } }
+      return { values: { subagentCatalog: catalog }, meta }
     },
     snapshot() { throw Error('prefer the current projection API') },
   },
@@ -82,6 +83,10 @@ const current = { get: name => ({
 assert.deepEqual([...await sessionCostIds(ledger, current, 'lead')].sort(), expectedScope)
 near((await getSessionCost(ledger, current, 'lead')).subagents.cost, .21590655)
 assert.deepEqual([...await sessionCostIds(ledger, current, 'mate')], ['mate'])
+for (stoppedKey of ['agentTeam', 'subagentCatalog']) {
+  assert.deepEqual([...await sessionCostIds(ledger, current, 'lead')], ['lead'], 'ignore stale ' + stoppedKey)
+}
+stoppedKey = undefined
 enabled = false
 assert.deepEqual([...await sessionCostIds(ledger, current, 'lead')], ['lead'])
 const allChildren = { ...ledger, config: { ...ledger.config, includeSubagentCost: true } }

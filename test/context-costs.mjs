@@ -39,6 +39,30 @@ near(data.lastCall.cost, .0023)
 near(data.lastCall.cost, costOf({ input: 100, cacheRead: 300, cacheWrite: 100, output: 200, reasoning: 50 }, { ...price, longContext: long }))
 near(data.lastCall.rows.reduce((sum, row) => sum + row.cost, 0), data.lastCall.cost)
 assert.equal(data.lastCall.longContext, false, 'the latest actual request uses its own input length, not current context length')
+// A rewind or a seeded agent keeps the parent's context, but has no paid call of its own yet.
+for (const origin of ['rewind', 'subagent']) {
+  const events = [...records, { seq: 2, type: 'session/end-seed', data: { inherited: origin === 'subagent' } }]
+  const child = { ...session, header: { origin, isSeeded: true, parentSession: 'one' },
+    inheritedEventCount: origin === 'rewind' ? 2 : undefined, snapshotEvents: () => events }
+  const childCtx = { get: key => key === 'sessions' ? { get: () => child } : services[key] }
+  const read = () => getContextCosts({ config }, childCtx, { sessionId: origin }, at)
+  const inherited = read()
+  assert.equal(inherited.contextTokens, data.contextTokens)
+  assert.equal(inherited.lastCall, null, origin + ' must not show the parent call as its own')
+  events.push({ ...records[1], seq: 3, time: at + 2 })
+  near(read().lastCall.cost, data.lastCall.cost)
+}
+const stoppedCtx = { get: key => key === 'sessionProjections' ? {
+  getProjections: () => ({
+    values: { ...projections, contextPressure: { projectedTokens: 17 } },
+    meta: { contextPressure: { error: true }, contextTimeline: { error: false }, contextBreakdown: { error: false } },
+    error: new Error('pressure stopped'),
+  }),
+} : services[key] }
+const partial = getContextCosts({ config }, stoppedCtx, { sessionId: 'one' }, at)
+assert.equal(partial.contextTokens, measurement.totalTokens, 'a stopped pressure value is stale')
+assert.equal(partial.linked, true, 'a healthy timeline remains available')
+assert.deepEqual(partial.components, data.components)
 // #293: a proxy compresses the prompt below measure()'s local estimate floor.
 // The peer headline and composer follow contextPressure, not that floor.
 const compressedMeasurement = { ...measurement, totalTokens: 344080, surfaceTokens: 344080, baseline: { kind: 'estimated' } }
