@@ -406,6 +406,11 @@ jobs:
           node test/next-host-install.mjs ".tmp-dsh-alpha/$archive"
           zod3=$(npm pack zod@3.25.76 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
           node test/typert-unpacked-profile.mjs ".tmp-dsh-alpha/$archive" ".tmp-dsh-alpha/$zod3"
+      - name: Verify team cost labels in the 0.3 session header and dock
+        if: matrix.host == '0.3.0-alpha.1'
+        run: |
+          npm install --prefix .tmp-team-ui --no-audit --no-fund react@18.2.0 react-dom@18.2.0 jsdom@28.1.0 @bramus/specificity@2.4.3
+          DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" DSH_TEST_UI_MODULES="$PWD/.tmp-team-ui/node_modules" node test/session-cost-startup.mjs
       - name: Verify document styles and script realms in Chromium
         if: matrix.host != '0.2.3-alpha.2'
         run: |

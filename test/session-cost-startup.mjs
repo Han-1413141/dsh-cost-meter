@@ -29,7 +29,9 @@ function load(source) {
   return factory(name => { assert.ok(name in modules, name); return modules[name] })
 }
 const rendererSource = readFileSync(req.resolve('@deepseek-ai/dsh-client-ui-renderer/client'), 'utf8')
-const { SlotErrorBoundary } = load(rendererSource.replace('exports.SlotRegistry = SlotRegistry;', 'exports.SlotErrorBoundary = SlotErrorBoundary; exports.SlotRegistry = SlotRegistry;'))
+const slotsClient = '@deepseek-ai/dsh-client-ui-slots/client'
+if (rendererSource.includes(slotsClient)) modules[slotsClient] = load(readFileSync(req.resolve(slotsClient), 'utf8'))
+const { SlotErrorBoundary } = load(rendererSource.replace(/exports\.SlotRegistry\s*=\s*SlotRegistry;/, 'exports.SlotErrorBoundary = SlotErrorBoundary; $&'))
 assert.equal(typeof SlotErrorBoundary, 'function', 'use the published host error boundary')
 const source = readdirSync('src/client').filter(n => n.endsWith('.js')).sort().map(n => readFileSync('src/client/' + n, 'utf8')).join('')
 const { DockLine } = load(source.replace('exports.apply = apply', 'exports.DockLine = DockLine; exports.apply = apply'))
@@ -66,11 +68,18 @@ try {
     assert.match(text(), /This session \$3/)
     assert.ok(dom.window.document.querySelector('.cm-dp'))
     assert.match(dom.window.document.querySelector('[data-tooltip]').dataset.tooltip, frozen ? /Includes subagents/ : /Main session only/)
+    if (!config.includeSubagentCost) {
+      await publish({ state: { config, meta: { now: 2 } } })
+      await act(async () => requests.shift().resolve({ ...ledger(own), subagentCount: 1, subagents: { ...usage, cost: 2, apiCost: 2 } }))
+      assert.match(text(), /This session \$5/)
+      assert.match(dom.window.document.querySelector('[data-tooltip]').dataset.tooltip, /Includes member costs/)
+    }
     await render('two')
     assert.match(text(), /Loading session cost/)
     assert.doesNotMatch(text(), /This session \$3/, 'switching sessions does not show the previous amount')
     await act(async () => requests.shift().resolve(ledger({ ...own, cost: 9, apiCost: 7 })))
     assert.match(text(), /This session \$7/)
+    assert.doesNotMatch(dom.window.document.querySelector('[data-tooltip]').dataset.tooltip, /Includes member costs/)
     await publish({ state: { config: { ...config, hideSessionCostDock: true }, meta: { now: 1 } } })
     assert.equal(!!dom.window.document.querySelector('.cm-dp'), entryPosition === 'header', 'explicit dock hiding is still respected')
     await publish({ state: { config, meta: { now: 1 } } })
