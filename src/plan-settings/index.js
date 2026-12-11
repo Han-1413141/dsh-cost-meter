@@ -502,7 +502,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const feeNode = feeEntry?.monthlyFee > 0 ? el('p', { className: 'cm-note', 'data-cm-plan-fee': planId }, (() => {
         const en = resolveLocale(config) === 'en'
         const money = (value, currency) => formatBalanceMoney(value, config, currency)
-        const times = value => value > 0 && value < 0.005 ? '<0.01' : String(Math.round(value * 100) / 100)
+        const times = value => value > 0 && value < 0.005 ? '<0.01' : String(Number(value.toFixed(2)))
         // 非 monthly 窗口(5 小时/本周)的金额与月费不是同一周期,文案点明所用窗口。
         const scope = payback && payback.window !== 'monthly' ? planWindowLabelOf(payback.window, en ? 'en' : 'zh') + (en ? ' ' : '') : ''
         const used = !payback ? null : en
@@ -579,8 +579,23 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           el('select', { className: 'cm-input', value: cfgEntry.quotaSource ?? 'local', onChange: e => setPlan('quotaSource', e.target.value) },
             el('option', { value: 'local' }, t('qwenSourceLocal')),
             el('option', { value: 'cli' }, t('qwenSourceCli')),
-            el('option', { value: 'bailian' }, t('qwenSourceBailian'))),
-          el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
+            el('option', { value: 'bailian' }, t('qwenSourceBailian')),
+            el('option', { value: 'aliyun-ak' }, resolveLocale(config) === 'en' ? 'Alibaba Cloud AccessKey' : '阿里云 AccessKey')),
+          cfgEntry.quotaSource === 'aliyun-ak'
+            ? el(Fragment, null,
+              el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
+                ? 'China personal plans only. This card shares RAM credentials with Alibaba Cloud balance. Changes affect both. The host signs a request to modelstudio.cn-beijing.aliyuncs.com and sends a temporary token to bailian-cs.console.aliyun.com. Security Token is only needed for STS.'
+                : '适用于中国站个人版。这里与阿里云余额共用 RAM 密钥，修改会同时影响两处。宿主向 modelstudio.cn-beijing.aliyuncs.com 发送签名请求，再用临时令牌向 bailian-cs.console.aliyun.com 查询额度。仅 STS 凭据需要填写 Security Token。'),
+              ...['ACCESS_KEY_ID', 'ACCESS_KEY_SECRET', 'SECURITY_TOKEN'].map((part, index) => {
+                const name = 'ALIBABA_CLOUD_' + part
+                const label = ['AccessKey ID', 'AccessKey Secret', 'Security Token'][index]
+                const status = state.customVarStatus?.[name]
+                return el('div', { key: name, className: 'cm-cred-row' },
+                  el('div', { className: 'cm-cred-head' }, el('span', null, label), el('code', { className: 'cm-cred-var' }, name)),
+                  el(CredentialField, { target: 'customVar:' + name, configured: status?.configured === true,
+                    source: status?.source ?? '', t, api, hideHint: true, placeholder: label }))
+              }))
+            : el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
         el('div', { className: 'cm-field' },
           el('label', null, t('codingPlanDisplayLabel')),
           el('select', {
@@ -667,7 +682,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             el('p', { className: 'cm-note' }, t(planId === 'qwen' ? 'qwenLocalNote' : 'scnetLocalNote')))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
           : planId === 'qwen' ? null : planId === 'volcengine-agent'
-            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'The Agent Plan shares the AccessKey ID and SecretAccess Key of the Coding Plan card above; enter them once there. Quota is read from the Agent Plan usage API (GetAFPUsage). Only open.volcengineapi.com is contacted.' : 'Agent Plan 与 Coding Plan 属于同一个火山引擎账号，共用 Coding Plan 卡里填写的 AccessKey ID 和 SecretAccess Key，在那张卡填写一次即可，这里无需再填。额度读取 Agent Plan 自己的用量接口（GetAFPUsage），只连接 open.volcengineapi.com。'))
+            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))
           : planId === 'volcengine'
             ? el(Fragment, null,
               el('div', { className: 'cm-field' },

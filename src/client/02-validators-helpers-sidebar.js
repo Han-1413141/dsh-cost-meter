@@ -235,7 +235,7 @@
                 ...(id === 'workbuddy' ? { accountScope: e.accountScope ?? 'current', accountIds: Array.isArray(e.accountIds) ? e.accountIds : [], ...(typeof e.accountSource === 'string' ? { accountSource: e.accountSource } : {}) } : {}),
                 ...(id === 'trae' ? { editionScope: ['auto', 'cn', 'enterprise', 'ai'].includes(e.editionScope) ? e.editionScope : 'auto' } : {}),
                 ...(id === 'opendesign' ? { workspaceId: typeof e.workspaceId === 'string' ? e.workspaceId : '' } : {}),
-                ...(id === 'qwen' ? { quotaSource: ['cli', 'bailian'].includes(e.quotaSource) ? e.quotaSource : 'local' } : {}),
+                ...(id === 'qwen' ? { quotaSource: ['cli', 'bailian', 'aliyun-ak'].includes(e.quotaSource) ? e.quotaSource : 'local' } : {}),
                 // SCNet / 千问本地计量字段(issue #26/#78):其余厂商无此键,缺省剔除。
                 ...(typeof e.planCredits === 'number' && Number.isFinite(e.planCredits) && e.planCredits > 0 ? { planCredits: e.planCredits } : {}),
                 ...(typeof e.planStart === 'string' ? { planStart: e.planStart } : {}),
@@ -1485,8 +1485,12 @@
     // 尚未选定模型时返回 undefined(调用方不筛选),模型不属于任何套餐时返回 null(调用方隐藏全部套餐 chip)。
     function sessionPlanIdOf(selection, config) {
       const picked = selection?.next ?? selection?.lastUsed
-      if (typeof picked?.provider !== 'string') return undefined
-      return planProviderIdOfLocal(picked.provider, config, typeof picked.model === 'string' ? picked.model : '')
+      if (typeof picked?.provider !== 'string' || !picked.provider.trim()) return undefined
+      const model = typeof picked.model === 'string' ? picked.model : ''
+      const plan = planProviderIdOfLocal(picked.provider, config, model)
+      const classes = config?.planBilling?.models
+      const override = classes?.[picked.provider + ':' + model] ?? (plan && classes?.[plan + ':' + model])
+      return override === 'api' ? null : plan
     }
     // 跟随当前会话时只保留当前套餐的 chip;预算 chip 不属于任何套餐,始终保留。
     function sessionChipsOf(chips, planId) {
@@ -3936,7 +3940,10 @@
       const showBalanceBar = showBalance && config.balance?.showProgressBar === true && state.balance?.status === 'ok'
       const showCustomBalanceBar = showCustomBalance && config.balance?.showProgressBar === true
       const goMainKey = config.goQuota?.main === 'weekly' || config.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
-      const goOk = (config.goQuota?.enabled !== false)
+      // 侧栏已从当前会话读取模型。设置预览和没有模型的页面保留完整列表。
+      const planId = !preview && config.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, config) : undefined
+      const showPlan = id => planId === undefined || id === planId
+      const goOk = showPlan('go') && (config.goQuota?.enabled !== false)
         && (config.goQuota?.display === 'sidebar' || config.goQuota?.display === 'both')
         && state.goQuota?.status === 'ok' && state.goQuota?.[goMainKey] !== null
       // Coding Plan 按启用与显示位置展示；尚未查询或失败时保留原因和重试入口。
@@ -3945,15 +3952,16 @@
         .map(r => r.id)
         .filter(id => {
           const entry = config.codingPlans?.[id]
-          if (entry?.enabled !== true) return false
+          if (!showPlan(id) || entry?.enabled !== true) return false
           if (entry.display !== 'sidebar' && entry.display !== 'both') return false
           return entry.sidebarAfterSuccess !== true || state.codingPlans?.[id]?.status === 'ok' || state.codingPlans?.[id]?.accountQuotas?.length > 0
         })
-      const plansOn = sidebarPlanIds.length > 0 || Boolean(state.goQuota?.accountQuotas?.length && ['sidebar', 'both'].includes(config.goQuota?.display))
+      const showGo = goOk || showPlan('go') && state.goQuota?.accountQuotas?.length && ['sidebar', 'both'].includes(config.goQuota?.display)
+      const plansOn = sidebarPlanIds.length > 0
       // 网关额度侧边栏卡片(issue #96):按来源 display 门控,卡片本体见 GatewayQuotaBox。
       const gatewayNodes = gatewaySidebarCards(state, config, wide, api, session)
       // 启用后始终保留卡片,避免未登录/接口失败时没有提示和手动重试入口。
-      const codexOn = config.codexQuotaSidebar !== false && (config.codexQuotaEnabled === true || state.codexCompat?.enabled === true)
+      const codexOn = showPlan('codex') && config.codexQuotaSidebar !== false && (config.codexQuotaEnabled === true || state.codexCompat?.enabled === true)
       const budgetOn = (config.budget ?? {}).enabled === true && config.hideBudget !== true
       const showToday = config.sidebar !== false && config.hideTodayCost !== true
       const simple = config.sidebarSimple === true
@@ -3961,7 +3969,7 @@
       const peakConfig = showIcons ? iconsPeakConfig(config) : config
       const peakOn = peakView(peakConfig, Date.now()) !== null
       const modelsOn = config.sidebarModels?.enabled === true
-      if (!config.localSavings?.enabled && !modelsOn && !showBalance && !showCustomBalance && !goOk && !plansOn && !codexOn && !budgetOn && !showToday && !peakOn && gatewayNodes.length === 0) return null
+      if (!config.localSavings?.enabled && !modelsOn && !showBalance && !showCustomBalance && !showGo && !plansOn && !codexOn && !budgetOn && !showToday && !peakOn && gatewayNodes.length === 0) return null
       // 紧凑模式(侧边栏进度条样式):宽栏下各额度卡内部的时间段进度行排两列
       // (CSS 于 .cm-footer-stack.compact 生效);卡片本身与收起(rail)态维持原样。
       const compactWide = !simple && wide && config.sidebarStyle === 'compact'
@@ -3984,7 +3992,7 @@
         : el(CodingPlanBox, { key: 'plan:' + id, id, state, wide, api: api })))
       nodes.push(...(filterGateways ? filterGateways(gatewayNodes) : gatewayNodes))
       if (codexOn) nodes.push(el(CodexPlanBox, { key: 'codex', state, wide, api, preview }))
-      if (goOk || state.goQuota?.accountQuotas?.length && ['sidebar', 'both'].includes(config.goQuota?.display)) nodes.push(el(Fragment, { key: 'go' },
+      if (showGo) nodes.push(el(Fragment, { key: 'go' },
         el(GoQuotaBox, { state, wide }), ...(state.goQuota?.accountQuotas ?? []).map(row => el(CodingPlanBox, { key: row.accountId, account: row, id: 'go', state, wide, api }))))
       if (budgetOn) nodes.push(el(BudgetBoxContent, { key: 'budget', state, wide, summary: simple && wide }))
       if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))

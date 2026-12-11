@@ -4034,7 +4034,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const authA = volcengineAuthorization({ accessKeyId: 'AK1', secretAccessKey: 'SK1', query: { Version: '2024-01-01', Action: 'GetAFPUsage' }, datetime: fixedDate })
   const authB = volcengineAuthorization({ accessKeyId: 'AK1', secretAccessKey: 'SK1', query: { Action: 'GetAFPUsage', Version: '2024-01-01' }, datetime: fixedDate })
   assert.equal(authA.Authorization, authB.Authorization, 'query 排序不影响签名')
-  assert.deepEqual(VOLCENGINE_ACTIONS, ['GetCodingPlanUsage', 'GetAFPUsage', 'GetUsageDetails', 'GetPersonalPlan'], 'Action 白名单按优先级(CodingPlan 官方接口 GetCodingPlanUsage 置首,issue #71)')
+  assert.deepEqual(VOLCENGINE_ACTIONS, ['GetCodingPlanUsage', 'GetUsageDetails', 'GetPersonalPlan'], 'Action 白名单按优先级(CodingPlan 官方接口 GetCodingPlanUsage 置首,issue #71)')
   // 3) 解析器:arkcli 形态(session/weekly/monthly → fiveHour/weekly/monthly)
   const arkcliData = {
     items: [
@@ -4139,6 +4139,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // 8) 端点白名单
   assert.ok(CODING_PLAN_ENDPOINTS.volcengine.every(u => new URL(u).host === VOLCENGINE_HOST), 'volcengine 端点 Host 统一为 open.volcengineapi.com')
   assert.equal(CODING_PLAN_ENDPOINTS.volcengine.length, VOLCENGINE_ACTIONS.length, '端点数 = Action 数')
+  assert.ok(!VOLCENGINE_ACTIONS.includes('GetAFPUsage'), 'Coding Plan 失败后不能显示 Agent Plan 额度')
   // 9) Agent Plan 独立额度卡(issue #660,需求与实测来自 @Naposonic):
   //    与 Coding Plan 同账号、共用 AK/SK,只请求 GetAFPUsage,不与 Coding Plan 的 Action 兜底链混用。
   assert.deepEqual(CODING_PLAN_ENDPOINTS['volcengine-agent'], [`https://${VOLCENGINE_HOST}/?Action=GetAFPUsage&Version=${VOLCENGINE_VERSION}`], 'Agent Plan 只读 GetAFPUsage')
@@ -7012,6 +7013,7 @@ function m_costOf85(entry, tokens) {
 }
 
 await import('./aliyun-balance.mjs')
+await import('./qwen-aliyun-ak.mjs')
 await import('./plan-quota-integration.mjs')
 await import('./tokenrhythm-balance.mjs')
 await import('./gateway-retry.mjs')

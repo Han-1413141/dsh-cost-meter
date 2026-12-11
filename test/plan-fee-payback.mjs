@@ -32,6 +32,8 @@ assert.equal(planFeePayback({ monthly: { percent: 150, per1Cost: 1 } }, { monthl
 for (const plan of [undefined, {}, { monthlyFee: 0 }, { monthlyFee: -5 }, { monthlyFee: 'abc' }, { monthlyFee: null }]) {
   assert.equal(planFeePayback(windows, plan, cny7), null, '无月费或月费非法:不算倍数 ' + JSON.stringify(plan))
 }
+assert.equal(planFeePayback(windows, { monthlyFee: Number.MIN_VALUE }, cny7), null, 'overflow cannot invalidate the entire wire snapshot')
+assert.equal('monthlyFee' in sanitizeConfig({ codingPlans: { kimi: { monthlyFee: '1e999' } } }).codingPlans.kimi, false)
 for (const empty of [undefined, {}, { monthly: { percent: 30, per1Cost: null }, weekly: { percent: 40, per1Cost: 0 } }]) {
   assert.equal(planFeePayback(empty, { monthlyFee: 100 }, cny7), null, '没有任何窗口估算:不算倍数')
 }
@@ -66,7 +68,7 @@ const defaulted = applyConfigPatch(base, { codingPlans: { minimax: { enabled: tr
 assert.deepEqual(defaulted.errors, [], '币种不在可选范围时回落人民币,不报错')
 assert.equal(defaulted.config.codingPlans.minimax.monthlyFee, 199.5)
 assert.equal(defaulted.config.codingPlans.minimax.feeCurrency, 'CNY', '默认 CNY')
-for (const bad of [0, -1, 'abc', null, NaN]) {
+for (const bad of [0, -1, 'abc', null, NaN, true, [5]]) {
   const result = applyConfigPatch(base, { codingPlans: { minimax: { enabled: true, monthlyFee: bad } } })
   assert.deepEqual(result.errors, [], '非法月费不报错 ' + String(bad))
   assert.equal('monthlyFee' in result.config.codingPlans.minimax, false, '非法月费按未填处理 ' + String(bad))

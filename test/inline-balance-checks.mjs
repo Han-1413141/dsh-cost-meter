@@ -16,8 +16,22 @@ export async function checkInlineBalance(page, output) {
   assert.equal(await page.evaluate(() => window.current().sidebarTodayMetric), 'cost')
   assert.equal(await page.evaluate(() => window.current().sidebarStyle), initial.sidebarStyle, 'switch does not select a new layout')
   const sameRow = async () => {
-    const a = await row('today').boundingBox(), b = await host.locator('.cm-inline-balance').boundingBox()
-    assert.ok(Math.abs(a.y - b.y) <= 1 && a.x + a.width <= b.x, 'today and balance occupy one row without overlap')
+    // React replaces cards on layout changes. The sidebar observer reapplies the
+    // inline classes on the next animation frame. Measure both cards in one frame.
+    await page.waitForFunction(() => {
+      const root = document.querySelector('#actual-sidebar .cm-inline-ready')
+      return root?.querySelector(':scope > [data-cm-display="today"].cm-inline-today')
+        && root.querySelector(':scope > .cm-inline-balance')
+    })
+    const [a, b] = await host.evaluate(node => {
+      const root = node.querySelector('.cm-inline-ready')
+      return ['.cm-inline-today', '.cm-inline-balance'].map(selector => {
+        const { x, y, width } = root.querySelector(':scope > ' + selector).getBoundingClientRect()
+        return { x, y, width }
+      })
+    })
+    assert.ok(Math.abs(a.y - b.y) <= 1 && a.x + a.width <= b.x,
+      'today and balance occupy one row without overlap: ' + JSON.stringify({ a, b }))
   }
   await sameRow()
   await row('balance').click()

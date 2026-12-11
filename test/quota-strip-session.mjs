@@ -10,7 +10,7 @@ const el = (type, props, ...children) => ({ type, props, children })
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
 let factory
-vm.runInNewContext(source.replace('exports.apply = apply', 'exports.followTest = { QuotaStrip, parseConfig, sessionPlanIdOf, sessionChipsOf }; exports.apply = apply'), {
+vm.runInNewContext(source.replace('exports.apply = apply', 'exports.followTest = { QuotaStrip, renderSidebarFooter, parseConfig, sessionPlanIdOf, sessionChipsOf }; exports.apply = apply'), {
   window: { __ModuleLoader__: { load: value => { factory = value.factory } }, localStorage: { getItem: () => null } }, navigator: { language: 'zh-CN' },
 })
 const React = { createElement: el, useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect() {}, useRef: value => ({ current: value }) }
@@ -39,6 +39,8 @@ assert.equal(ui.sessionPlanIdOf({ next: { provider: 'custom-token-plan', model: 
 assert.equal(ui.sessionPlanIdOf({ next: { provider: 'custom-token-plan', model: 'glm-5.4' } }, manual), 'zai', 'manual modelPlans assignment decides first')
 for (const selection of [undefined, null, {}, { next: null, lastUsed: null }, { next: {} }]) assert.equal(ui.sessionPlanIdOf(selection, bare), undefined, 'no selected model')
 
+const apiOverride = sanitizeConfig({ planBilling: { models: { 'kimi-code:kimi-k3': 'api' } } })
+assert.equal(ui.sessionPlanIdOf({ next: { provider: 'kimi-code', model: 'kimi-k3' } }, apiOverride), null)
 const chips = [{ key: 'budget' }, { key: 'go', plan: 'go' }, { key: 'zai', plan: 'zai' }, { key: 'kimi', plan: 'kimi' }, { key: 'factory@home:core', plan: 'factory' }]
 assert.deepEqual(ui.sessionChipsOf(chips, undefined), chips, 'unknown session plan keeps every chip')
 assert.deepEqual(ui.sessionChipsOf(chips, 'zai').map(chip => chip.key), ['budget', 'zai'], 'only the chips of the session plan remain and the budget always stays')
@@ -64,4 +66,28 @@ assert.deepEqual(chipKeys(stateOf({}), none), PLAN_KEYS, 'no selected model yet:
 assert.deepEqual(chipKeys(stateOf({ followSession: false }), zai), PLAN_KEYS, 'switch off: unchanged behaviour')
 assert.deepEqual(chipKeys(stateOf({}), () => { throw new Error('no such projection') }), PLAN_KEYS, 'a host without the modelSelection projection keeps the full strip')
 assert.deepEqual(chipKeys(stateOf({}), undefined), PLAN_KEYS, 'a host that provides no projection hook keeps the full strip')
+// One visibility decision feeds normal, compact and icon layouts, including sub-accounts.
+const sidebarKeys = (provider, { followSession = true, preview = false, icons = false } = {}) => {
+  const plan = { enabled: true, display: 'sidebar' }
+  const config = sanitizeConfig({ sidebarStyle: icons ? 'icons' : 'standard', sidebarSimple: false,
+    hideOfficialBalance: true, hideTodayCost: true, quotaStrip: { enabled: false, followSession },
+    budget: { enabled: true, amount: 100 }, goQuota: plan, codexQuotaEnabled: true,
+    codingPlans: { kimi: plan, minimax: plan, 'volcengine-agent': plan } })
+  const state = { config, goQuota: { status: 'ok', rolling: { percent: 31 }, accountQuotas: [{ accountId: 'extra' }] },
+    codingPlans: { kimi: { accountQuotas: [{ accountId: 'extra' }] } } }
+  const tree = ui.renderSidebarFooter(state, true, undefined, preview, provider, false, false, { provider, model: 'demo' })
+  const rows = icons ? tree.children[0].props.nodes : tree.children
+  return Array.from(rows, row => row.props.key).filter(key => key !== 'peak').sort()
+}
+const allCards = ['budget', 'codex', 'go', 'plan:kimi', 'plan:minimax', 'plan:volcengine-agent']
+assert.deepEqual(sidebarKeys(undefined), allCards)
+assert.deepEqual(sidebarKeys('  '), allCards)
+assert.deepEqual(sidebarKeys('kimi-code', { followSession: false }), allCards)
+assert.deepEqual(sidebarKeys('kimi-code', { preview: true }), allCards)
+assert.deepEqual(sidebarKeys('kimi-code'), ['budget', 'plan:kimi'])
+assert.deepEqual(sidebarKeys('minimax', { icons: true }), ['budget', 'plan:minimax'])
+assert.deepEqual(sidebarKeys('ark-agent-plan'), ['budget', 'plan:volcengine-agent'])
+assert.deepEqual(sidebarKeys('opencode-go'), ['budget', 'go'])
+assert.deepEqual(sidebarKeys('openai-codex'), ['budget', 'codex'])
+assert.deepEqual(sidebarKeys('custom-pay-as-you-go-api'), ['budget'])
 console.log('[ok] quota strip follows the session: opt-in switch survives save and reload, manual or channel-based plan matching, plan chips filtered by the current session model, budget chip and off state unchanged')
