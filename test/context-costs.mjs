@@ -48,7 +48,7 @@ compressedConfig.prices.providers.test.models.m = { cacheMiss: .15, cacheHit: .0
 let compressedPressure = { projectedTokens: 66400, pressureTokens: 65000 }
 const compressedCtx = { get: key => ({ ...services,
   tokenMeter: { measure: () => compressedMeasurement },
-  sessionProjections: { snapshot: (requestedSession, keys) => {
+  sessionProjections: { getProjections: (requestedSession, keys) => {
     assert.equal(requestedSession, session); assert.ok(keys.includes('contextPressure'))
     return { values: { ...projections, contextPressure: compressedPressure } }
   } },
@@ -118,13 +118,24 @@ console.log('[ok] context costs: standalone categories, tier crossing, exact usa
 if (process.argv.includes('--host')) {
   const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__cost_planning.cjs'))
   const load = name => import(pathToFileURL(req.resolve('@deepseek-ai/' + name)).href)
-  const [{ Context }, { SessionStore }, { SessionProjectionRegistry }, { TokenMeter }] = await Promise.all(['cordis', 'dsh-session', 'dsh-session-projection', 'dsh-token-meter'].map(load))
+  const [{ Context }, { SessionStore: legacyStore }, { SessionProjectionRegistry }, { TokenMeter }] = await Promise.all(['cordis', 'dsh-session', 'dsh-session-projection', 'dsh-token-meter'].map(load))
   const real = new Context()
+  let data, detach
   try {
-    await real.plugin(SessionStore)
+    await real.plugin(legacyStore ?? (await load('dsh-session-store')).default)
+    if (!legacyStore) await real.plugin((await load('dsh-session-data-persisted')).default)
     await real.plugin(SessionProjectionRegistry)
     await real.plugin(TokenMeter)
-    const live = real.sessions.create('planning-real-host')
+    let live
+    if (legacyStore) {
+      live = real.sessions.create('planning-real-host')
+    } else {
+      data = await real.sessionData.create('planning-real-host')
+      live = real.sessions.prepare(data, { mode: 'create' })
+      await data.flush()
+      detach = real.sessions.enter(live)
+      real.sessions.announce(live)
+    }
     live.append('request/header', { header: { config: { provider: 'test', model: 'm' } }, reason: 'initial' })
     live.append('system/message', { turn: 0, step: 0, message: { role: 'system', content: [{ type: 'text', text: 'Follow the task.' }] } }, { surfaceOp: 'append' })
     live.append('user/message', { role: 'user', content: [{ type: 'text', text: 'Local planning fixture.' }] }, { surfaceOp: 'append' })
@@ -140,7 +151,9 @@ if (process.argv.includes('--host')) {
     live.append('step/start', { turn: 1, step: 1 })
     live.append('assistant/message', { turn: 1, step: 1, stream: [], message: { role: 'assistant', content: [{ type: 'text', text: 'Compressed reply.' }] }, usage: { inputTokens: 60, cacheReadTokens: 0, outputTokens: 5 } }, { surfaceOp: 'append' })
     live.append('step/end', { turn: 1, step: 1 })
-    const pressure = real.sessionProjections.snapshot(live, ['contextPressure']).values.contextPressure
+    const registry = real.sessionProjections
+    const pressure = (legacyStore ? registry.snapshot(live, ['contextPressure'])
+      : registry.getProjections(live, ['contextPressure'])).values.contextPressure
     const floor = real.tokenMeter.measure(live).totalTokens, beforeRead = live.seq
     assert.ok(floor > pressure.projectedTokens * 10, 'real host reproduces the estimate floor versus compressed provider sample')
     const calibrated = contextCostsSchema.parse(getContextCosts({ config }, real, { sessionId: live.id }))
@@ -148,5 +161,9 @@ if (process.argv.includes('--host')) {
     near(calibrated.components.reduce((n, row) => n + row.tokens, 0), pressure.projectedTokens)
     assert.equal(live.seq, beforeRead, 'calibration is read-only')
     console.log('[ok] real DSH Session + TokenMeter + projection registry: current composition and no session mutation')
-  } finally { await real.fiber.dispose() }
+  } finally {
+    detach?.()
+    await data?.close()
+    await real.fiber.dispose()
+  }
 }

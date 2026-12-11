@@ -1,5 +1,17 @@
 # 宿主兼容验证
 
+## DSH 0.3.0-alpha.1
+
+`engines.dsh`、`dsh.compatibility.dsh` 和 `dshhub.compatibility.dsh` 均为 `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`。凭据库和主目录模块的 peer 范围也包含该预发布版。0.3 系列目前只开放这个版本。宿主 [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/apps/cli/package.json) 要求 Node.js `^24.22.3 || >=26.13.1`。
+
+- 上下文费用和团队费用优先使用 `sessionProjections.getProjections()`，旧版仍使用 `snapshot()`。费用投影继续在 `sessionProjections` 注册，由新版宿主将状态交给 `sessionData` 管理。
+- 开启团队模式后，主会话从 `subagentCatalog` 读取可继续执行的队友。关闭“本会话费用包含子代理”时，只自动合计队友及其后代。旧版 `agentTeam.members` 名册仍可用。
+- 撤回消息生成的 `rewind` 会话单独计费。继承的历史按宿主提供的事件边界排除，原会话已发生的费用保留。无需转换账本或重算历史。
+
+在 Windows 和 Node.js 24.22.3 下，使用官方 `@deepseek-ai/dsh@0.3.0-alpha.1` 的 CLI 将本地打包的插件安装到独立 Web Profile。未添加版本豁免。Web 启动后，两个 peer 均复用宿主模块，主会话、子会话和无会话的三次模拟调用共计入 300 个输入 token。
+
+另已验证 JSONL 和 SQLite 历史、归档损坏后重试、会话恢复、子代理和撤回分支、上下文费用、桌面 Profile 的费用 RPC，以及 Chromium 的四种脚本与样式隔离组合。桌面测试使用宿主模块加载插件，未启动 Electron 外壳。[官方版本](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-alpha.1) · [会话存储拆分](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/docs/upgrade-guide/v0.2.3-alpha.3/session-store-package/guide.zh.md) · [会话状态与投影](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/docs/upgrade-guide/v0.2.3-alpha.4/session-state-map/guide.zh.md)
+
 ## DSH 0.2.3-alpha.3
 
 - 客户端继续使用宿主提供的 React 与 React DOM。侧栏支持列表项新增的 `data-slot-item` 包装，会话金额使用常态和悬停插槽，共用一份按会话缓存。旧宿主仍可通过原行操作插槽读取金额。
@@ -8,7 +20,7 @@
 
 测试覆盖已发布包的 Web 安装、合成模型调用、JSONL 和 SQLite 历史、归档损坏后重试，以及 Chromium 中脚本和样式隔离的四种组合。[官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3) · [上游迁移指南](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.3-alpha.3/docs/upgrade-guide/v0.2.3-alpha.2)
 
-> **当前声明范围**：`engines.dsh` = `>=0.2.0-rc.1 <0.3.0-0`，`dsh.compatibility.dsh` 与 `dshhub.compatibility.dsh` 同值；当前适配目标为 `0.2.2-alpha.3`，见 [0.2.2 验证与修复记录](dsh-0.2.2-compatibility.md)；旧版本记录保留在下方。**DSH 0.1.x 已不在支持范围内**：下文「历史验证：DSH 0.1」与 [1.7.14 兼容记录](host-compatibility-v1.7.14.md)中的 0.1.x 条目只作历史留存，不代表当前支持。声明理由及当前 peer 范围见[兼容性说明](dsh-0.2.2-compatibility.md)。
+更早版本见 [0.2.2 验证与修复记录](dsh-0.2.2-compatibility.md)。下方的 0.1.x 记录仅供查阅，当前插件不再支持 0.1.x。
 
 ## 2026-11-01：模块加载兼容（#452）
 

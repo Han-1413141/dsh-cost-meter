@@ -83,7 +83,7 @@ minimumReleaseAgeExclude:
   - '<报错中的包名>@<版本>'
 ```
 
-DSH `0.2.0-rc.1` 已通过安装包安装、Web 启动、模块复用、合成计费、RPC 和完整回归；当前声明接受 `>=0.2.0-rc.1 <0.3.0-0`，拒绝 `0.1.x` 与 `0.3.0`。此前的 0.1.x 检查（`0.1.2-rc.1`、`0.1.3-alpha.2`、`0.1.5-alpha.1`）仅作历史记录保留；`0.1.3-alpha.1` 在此前核查中无可获取的官方 npm 版本，仍标记为未知。验证环境及边界见[兼容记录](host-compatibility.md)。
+当前支持 `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`。若在 DSH 0.3.0-alpha.1 上遇到版本不兼容提示，请检查所安装插件的 `engines.dsh` 是否包含该版本，并确认宿主的 Node.js 版本符合 `^24.22.3 || >=26.13.1`。验证环境及各版本记录见[兼容记录](host-compatibility.md)。
 
 如果插件市场仅显示 `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`，这行信息无法指出失败的包或命令。请打开所指的 `pnpm.log`，反馈其中第一条实际错误；分享前删去凭据及私人路径。DSH `0.2.0-rc.1` 的 Git 地址和 npm 包名安装已在隔离 Windows 环境通过；特定机器上的失败仍需要该机器的诊断日志。
 
@@ -185,7 +185,7 @@ minimumReleaseAgeExclude:
   - '<name@version from the error>'
 ```
 
-DSH `0.2.0-rc.1` passes packed installation, Web startup, shared-module checks, synthetic billing, RPC and the full regression suite, and the current declaration accepts `>=0.2.0-rc.1 <0.3.0-0` while rejecting `0.1.x` and `0.3.0`. Earlier 0.1.x checks (`0.1.2-rc.1`, `0.1.3-alpha.2`, `0.1.5-alpha.1`) are kept in the compatibility record for reference only; `0.1.3-alpha.1` remains unknown because its official npm version was unavailable during the earlier check. See the [compatibility record](host-compatibility.md) for the environment and limits.
+The supported range is `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`. If DSH 0.3.0-alpha.1 reports an incompatible plugin, check that the installed plugin's `engines.dsh` includes that version and that the host runs Node.js `^24.22.3 || >=26.13.1`. See the [compatibility record](host-compatibility.md) for the test environments and results.
 
 If Plugin Hub reports only `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`, that line does not identify the failed package or command. Open the named `pnpm.log` and include the first actual error when reporting the failure; remove credentials and private paths before sharing it. Git URL and npm-name installation on DSH `0.2.0-rc.1` are covered by isolated Windows checks, but an individual machine's failure still requires its diagnostic log.
 

@@ -1,5 +1,11 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.109（2026-12-11）—— 适配 DSH 0.3.0-alpha.1，修复团队费用漏算
+
+- 支持 [DSH 0.3.0-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-alpha.1)，安装时无需添加版本豁免。原有 DSH 0.2 系列的兼容范围保持不变。
+- 修复新版团队主会话漏算队友费用的问题。开启团队模式后，插件从子代理目录识别可继续执行的队友，合计他们及其后代的费用。旧版团队名册仍可用。
+- 上下文费用优先读取新版会话投影。撤回消息或创建子代理后，继承的历史不重复计费，原会话已发生的费用保留。升级无需重算账本。
+
 ## v1.9.108（2026-12-11）—— 火山与千问额度查询、套餐跟随与月费折算
 
 - 火山方舟 Agent Plan 有了独立额度卡，和 Coding Plan 共用一组密钥。两张卡分别查询各自的用量，切换账号后同时清除旧读数。感谢 @Naposonic 提供接口实测、代码和测试。[#660](https://github.com/Han-1413141/dsh-cost-meter/issues/660) · [PR #663](https://github.com/Han-1413141/dsh-cost-meter/pull/663)

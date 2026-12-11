@@ -18,9 +18,20 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const peerNames = ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-home-paths']
 const semver = req('semver')
 
-// Every 0.2.x release the plugin claims, and nothing below the 0.2.0 floor.
-const admitted = ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2', hostVersion, '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3']
-const rejected = ['0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0', '0.3.0-alpha.1', '0.3.0', '1.0.0']
+// Preserve the 0.2 floor and admit only the tested 0.3 prerelease.
+const alpha = '0.3.0-alpha.1'
+const admitted = [
+  '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2',
+  '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3',
+  '0.2.3-alpha.4', alpha, hostVersion,
+]
+const rejected = [
+  '0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0',
+  '0.3.0-alpha.0', '0.3.0-alpha.2', '0.3.0-rc.1', '0.3.0', '0.4.0', '1.0.0',
+]
+assert.equal(pkg.dsh.compatibility.dshReleases[alpha], 'compatible')
+const oldGate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0' } }
+assert.equal(evaluatePluginCompatibility(oldGate, {}, alpha).exempted, false)
 for (const version of admitted) assert.equal(evaluatePluginCompatibility(pkg, {}, version), undefined, `declared requirements admit ${version}`)
 for (const version of rejected) assert.ok(evaluatePluginCompatibility(pkg, {}, version), `declared requirements exclude ${version}`)
 
@@ -55,43 +66,31 @@ const originalFailure = evaluatePluginCompatibility(previous)
 assert.deepEqual(refused(originalFailure).sort(), [...peerNames].sort())
 assert.equal(originalFailure.exempted, false, 'the pre-0.2 floor reproduces rejection without exemptions')
 const peerOnly = { ...withoutEngines, peerDependencies: pkg.peerDependencies }
-// 0.2.0-rc.1/rc.2 predate engines.dsh, so those hosts decide by the peers alone. Check
-// that path against the versions it exists for, not just against the running host.
-for (const version of ['0.2.0-rc.1', '0.2.0-rc.2']) {
+// Earlier hosts decide by the peers alone. Keep both admission paths in sync.
+for (const version of admitted) {
   assert.equal(evaluatePluginCompatibility(peerOnly, {}, version), undefined, `the declared peers admit ${version} on a peer-only host`)
 }
-for (const version of ['0.1.5-alpha.1', '0.3.0']) {
+for (const version of rejected) {
   assert.ok(evaluatePluginCompatibility(peerOnly, {}, version), `the declared peers refuse ${version} on a peer-only host`)
 }
-assert.equal(evaluatePluginCompatibility(peerOnly, {}, hostVersion), undefined, 'the declared peers admit the running host')
 
-// The host evaluates ranges with includePrerelease; npm and pnpm use default semantics. The two
-// readings differ only for prereleases above the floor, so pin both explicitly: the engines range
-// alone rejects a 0.2.1 prerelease under npm defaults, which is exactly why each peer keeps a
-// second alternative that npm itself accepts.
+// The host uses includePrerelease. npm and pnpm require an explicit alternative
+// for each supported 0.2 patch prerelease. The exact 0.3 pin works under both.
 for (const version of admitted) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), true, `engines.dsh admits ${version} under the host semantics`)
 }
 for (const version of rejected) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), false, `engines.dsh rejects ${version} under the host semantics`)
 }
-for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1']) {
+for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1', alpha]) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh), true, `engines.dsh admits ${version} under npm's default semantics`)
 }
 for (const name of peerNames) {
   const range = pkg.peerDependencies[name]
-  const [hostRange, ...npmRanges] = range.split('||').map(part => part.trim())
-  const npmRange = npmRanges.join(' || ')
-  assert.ok(npmRange, `${name} keeps the npm-default alternative next to the host range`)
-  assert.equal(semver.satisfies(hostVersion, hostRange, { includePrerelease: true }), true, `${name} admits ${hostVersion} under the host semantics`)
-  assert.equal(semver.satisfies(hostVersion, npmRange), true, `${name} admits ${hostVersion} under npm's default semantics`)
   for (const version of admitted) assert.equal(semver.satisfies(version, range), true, `${name} admits ${version} under npm's default semantics`)
-  assert.equal(semver.satisfies('0.1.5-alpha.1', range), false, `${name} excludes 0.1.5-alpha.1 under npm semantics`)
-  assert.equal(semver.satisfies('0.3.0-alpha.1', range), false, `${name} excludes 0.3.0-alpha.1 under npm semantics`)
+  for (const version of rejected) assert.equal(semver.satisfies(version, range), false, `${name} excludes ${version} under npm semantics`)
 }
-if (semver.prerelease(hostVersion)) {
-  assert.equal(semver.satisfies(hostVersion, pkg.engines.dsh), false, 'a prerelease host is admitted by the host semantics, not by npm defaults on the engines range')
-}
+assert.equal(semver.satisfies('0.2.3-alpha.3', pkg.engines.dsh), false, '0.2 patch prereleases still need explicit npm peer alternatives')
 
 const work = mkdtempSync(join(tmpdir(), 'cm-host-peers-'))
 try {

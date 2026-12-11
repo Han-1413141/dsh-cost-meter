@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { __testProjection } from '../lib/index.js'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
+import { sessionDataHost } from './fixtures/session-data-host.mjs'
 
 const { makeCostUsageProjection } = __testProjection
 const ledger = new Ledger(sanitizeConfig({ peakEnabled: false, prices: { models: { test: { input: 2, cachedInput: 0.2, output: 10 } } } }), {}, '')
@@ -53,6 +54,40 @@ const hostModules = process.env.DSH_TEST_NODE_MODULES
 if (hostModules) {
   const fromHost = name => import(pathToFileURL(resolve(hostModules, '@deepseek-ai', name, 'lib/index.js')).href)
   const [{ Session }, { SessionProjectionRegistry }] = await Promise.all([fromHost('dsh-session'), fromHost('dsh-session-projection')])
+  if (!Session) {
+    const host = await sessionDataHost(fromHost)
+    try {
+      await host.ctx.plugin(SessionProjectionRegistry)
+      const registry = host.ctx.sessionProjections
+      await registry.register(def)
+      const input = session => registry.getProjections(session, ['costUsage']).values.costUsage.input
+      const resume = async session => host.restore(session.header, await session.readEvents(), session.inheritedEventCount)
+      const live = await host.create(header.id)
+      assert.equal(live.seq, 0, 'an empty seed creates no boundary')
+      live.append([['request/header', request(0).data], ['assistant/chunk', usageData(1, 100)]])
+      assert.equal(input(live), 100)
+      const resumed = await resume(live)
+      assert.equal((await resumed.readEvents()).at(-1).type, 'session/end-seed')
+      resumed.append('assistant/chunk', usageData(2, 200))
+      assert.equal(input(resumed), 300)
+      for (const origin of ['subagent', 'rewind']) {
+        const child = await host.fork(resumed, origin, { origin, parentSession: resumed.id })
+        assert.equal(child.inheritedEventCount, resumed.seq)
+        assert.equal(input(child), 0)
+        child.append('assistant/chunk', usageData(3, 400))
+        const reopened = await resume(child)
+        reopened.append('assistant/chunk', usageData(4, 500))
+        assert.equal(input(reopened), 900, 'restoring a child retains only its own usage')
+      }
+      assert.equal(input(resumed), 300)
+      console.log('[ok] DSH sessionData: empty seed, batched append, restart, subagent and rewind')
+    } finally { await host.ctx.fiber.dispose() }
+  } else {
+    verifyLegacyRegistry(Session, SessionProjectionRegistry)
+  }
+}
+
+function verifyLegacyRegistry(Session, SessionProjectionRegistry) {
   // restore 是独立于 Cordis 生命周期的公开算法；直接使用真实实现及真实注册行。
   const registry = Object.create(SessionProjectionRegistry.prototype)
   registry.registrations = new Map([[def.key, { def, cells: new WeakMap(), refs: 1 }]])

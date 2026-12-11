@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { importLegacyHistory, listSessionLogs, readSessionRecordsAsync, recomputeLedgerPricingBasis, replaySessionRecords } from '../lib/backfill.js'
-import { runStartupImports } from '../lib/index.js'
+import { __testProjection, runStartupImports } from '../lib/index.js'
 import { createSessionRecordSource, probeSessionStorage } from '../lib/session-storage-compat.js'
 import { Ledger, localDayKey, sanitizeConfig } from '../lib/store.js'
 import { sessionUsageRecords, turnCostFromRecords } from '../lib/turn-cost.js'
@@ -13,7 +13,8 @@ import { sessionUsageRecords, turnCostFromRecords } from '../lib/turn-cost.js'
 const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__history_test.cjs'))
 const host = name => import(pathToFileURL(req.resolve('@deepseek-ai/' + name)).href)
 const { Context } = await host('cordis')
-const { default: SessionStore, SESSION_FORMAT_VERSION } = await host('dsh-session')
+const { default: legacyStore, SESSION_FORMAT_VERSION } = await host('dsh-session')
+const SessionStore = legacyStore ?? (await host('dsh-session-store')).default
 assert.equal(SESSION_FORMAT_VERSION, 4)
 const work = await mkdtemp(join(tmpdir(), 'cm-dsh-023-'))
 const at = Date.parse('2026-11-20T08:00:00Z'), date = localDayKey(at)
@@ -75,6 +76,19 @@ async function checkBackend(backend) {
     }
     await save('parent', parent, false)
     await save('child', child, true)
+    if (!legacyStore) {
+      // In DSH 0.3 the state map lives in sessionData. Read the same stored
+      // fork through the new registry and the plugin's history importer.
+      await ctx.plugin((await host('dsh-session-data-persisted')).default)
+      await ctx.plugin((await host('dsh-session-projection')).default)
+      await ctx.sessionProjections.register(__testProjection.makeCostUsageProjection(ledger))
+      for (const [id, expected] of [['parent', 100], ['child', 20]]) {
+        const data = await ctx.sessionData.open(id, { mode: 'read' })
+        const projection = ctx.sessionProjections.getProjections(data, ['costUsage'])
+        assert.equal(projection.meta.costUsage.error, false)
+        assert.equal(projection.values.costUsage.input, expected)
+      }
+    }
     assert.deepEqual((await source.listSessionIds()).sort(), ['child', 'parent'])
     if (backend === 'sqlite') {
       assert.equal(probeSessionStorage(ctx).backendName, 'session-persistence-sqlite')
@@ -230,7 +244,7 @@ async function checkColdSqlite() {
 try {
   await checkBackend('jsonl')
   await checkBackend('sqlite')
-  if (req('@deepseek-ai/dsh/package.json').version !== '0.2.3-alpha.2') await checkColdSqlite()
+  if (req('@deepseek-ai/dsh-session/package.json').version !== '0.2.3-alpha.2') await checkColdSqlite()
   await checkInterruptedAppend('none')
   await checkInterruptedAppend('zstd')
   const header = { type: 'session', id: 'nested', isSeeded: true, createdAt: at }
