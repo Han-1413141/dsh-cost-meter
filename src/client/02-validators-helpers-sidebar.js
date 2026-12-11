@@ -332,6 +332,8 @@
           plans: v.quotaStrip?.plans !== false,
           planAmounts: v.quotaStrip?.planAmounts !== false,
           ...(Object.hasOwn(v.quotaStrip ?? {}, 'promptSeen') ? { promptSeen: v.quotaStrip?.promptSeen === true } : {}),
+          // 横条跟随当前会话(issue #661):仅开启时带出,未开启的配置形状与之前一致。
+          ...(v.quotaStrip?.followSession === true ? { followSession: true } : {}),
         },
         usage: {
           position: v.usage?.position === 'general' || v.usage?.position === 'section' ? v.usage.position : 'cost',
@@ -1470,6 +1472,18 @@
       if (isLocalOriginClient(name, modelId) || /(?:^|[-_])free(?:$|[-_])/.test(name) || name === 'opencode-zen') return null
       if (typeof modelId === 'string' && modelId.normalize('NFKC').includes('/')) return routedPlanProviderLocal(provider, modelId)?.id ?? null
       return inferPlanProviderIdLocal(provider, modelId)
+    }
+    // 当前会话所选模型所属的套餐(issue #661):沿用计费归属的判定(modelPlans 手工指定 → 渠道别名/名称)。
+    // 入参是会话的 modelSelection 投影,取 next、退回 lastUsed(与宿主提交消息时的取法一致);
+    // 尚未选定模型时返回 undefined(调用方不筛选),模型不属于任何套餐时返回 null(调用方隐藏全部套餐 chip)。
+    function sessionPlanIdOf(selection, config) {
+      const picked = selection?.next ?? selection?.lastUsed
+      if (typeof picked?.provider !== 'string') return undefined
+      return planProviderIdOfLocal(picked.provider, config, typeof picked.model === 'string' ? picked.model : '')
+    }
+    // 跟随当前会话时只保留当前套餐的 chip;预算 chip 不属于任何套餐,始终保留。
+    function sessionChipsOf(chips, planId) {
+      return planId === undefined ? chips : chips.filter(chip => chip.key === 'budget' || chip.plan === planId)
     }
     function enabledPlanSetOfLocal(config) {
       if (Array.isArray(config?.planBilling?.autoProviders)) return new Set(config.planBilling.autoProviders)
@@ -3528,6 +3542,12 @@
       // Hook 先于一切条件返回(React 规则):横条会因 state 缺失/开关关闭随时提前 return null。
       const [busyKey, setBusyKey] = useState(null)
       const [errs, setErrs] = useState({})
+      // 横条跟随当前会话(issue #661):读取会话当前所选模型所属的套餐。Hook 先于条件返回;
+      // 拿不到所选模型或宿主不支持该投影时为 undefined,此时不筛选,显示全部已启用的套餐。
+      let sessionPlanId
+      if (props.useProjection) {
+        try { sessionPlanId = sessionPlanIdOf(props.useProjection('modelSelection'), cfg) } catch { sessionPlanId = undefined }
+      }
       const state = costStore?.state
       const api = props.api
       if (!state) return null
@@ -3575,6 +3595,7 @@
               ? ' · ' + t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() }) : ''
             chips.push({
               key: goQuota.accountId ? 'go@' + goQuota.accountId : 'go',
+              plan: 'go',
               label: 'Go ' + (goQuota.accountLabel ? goQuota.accountLabel + ' ' : '') + t(mainKey === 'rolling' ? 'goShortRolling' : mainKey === 'weekly' ? 'goShortWeekly' : 'goShortMonthly'),
               level,
               tip: goQuotaDetail(goQuota, config, t),
@@ -3622,6 +3643,7 @@
           if (segs.length === 0) continue
           chips.push({
             key: rowDef.id + (live.accountId ? '@' + live.accountId : '') + (group ? ':core' : ''),
+            plan: rowDef.id,
             label: vendor + (live.accountLabel ? ' · ' + live.accountLabel : '') + (rowDef.id === 'factory' ? group ? ' Core' : ' Standard' : ''),
             level: ['ok', 'warn', 'over'][worst],
             tip: detailParts.join('; '),
@@ -3642,6 +3664,7 @@
         const worst = Math.max(fivePct ?? 0, weekPct ?? 0)
         chips.push({
           key: 'codex',
+          plan: 'codex',
           label: 'Codex',
           level: worst >= 100 ? 'over' : worst >= 80 ? 'warn' : 'ok',
           tip: [t('codexQuotaTitle'), ...[['5h', fiveWin], [t('codingPlanRemain7d'), weekWin]].filter(([, win]) => win).map(([name, win]) =>
@@ -3655,7 +3678,9 @@
           ].filter(Boolean),
         })
       }
-      if (chips.length === 0) return null
+      // 跟随当前会话(issue #661):开关打开时只保留当前会话所用套餐的 chip,预算 chip 不受影响。
+      const shown = strip.followSession === true ? sessionChipsOf(chips, sessionPlanId) : chips
+      if (shown.length === 0) return null
       // 点击 chip 即刷新对应数据源(issue #52):budget → getState、go → Go 额度、
       // codex → 客户端重探 dsh-codex-connect(issue #59)、厂商 → 该家 Coding Plan 全部窗口
       // 一次刷新;busy 互斥防连点。
@@ -3672,7 +3697,7 @@
           .finally(() => setBusyKey(null))
       }
       return el('div', { className: 'cm-qstrip' },
-        chips.map(c => {
+        shown.map(c => {
           const busy = busyKey === c.key
           const err = errs[c.key]
           const direction = c.key === 'codex' ? 'remaining' : barDirectionOf(config, c.key === 'budget' || c.key === 'go' ? c.key : 'plan')

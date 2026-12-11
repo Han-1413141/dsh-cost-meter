@@ -39,6 +39,10 @@ Collapsed rails, viewports up to 1023px, coarse pointers and forced Pocket mobil
 
 关闭输入框上方的 Codex 额度条：选择“输入区 → 调整组件 → Codex 额度”，取消“在输入区显示 Codex 额度”。该开关与侧栏额度独立，不影响预算、Go 或其他套餐的额度条；两个 Codex 显示位置都隐藏时停止查询。
 
+输入框上方的额度条可以只显示当前对话所用的套餐：在“费用 → 显示 → 输入区”的“输入框上方额度横条”下打开“只显示当前对话所用套餐的额度”（选中“套餐进度条”后的调整面板里也有同一开关）。打开后，额度条只保留当前对话所用模型所属的套餐及其余额，例如当前模型属于火山方舟 Coding Plan 时只显示这一条，Kimi Code 等其他已启用套餐不再显示；预算额度条仍由自己的开关控制。模型所属套餐的判定与计费归类一致：先看“用量 → 按模型统计 → 计费方式”中的手工指定，没有指定时按渠道名称识别。当前对话的模型不属于任何套餐时，额度条不显示套餐项；当前对话尚未选择模型时，显示全部已启用的套餐。该开关默认关闭，只影响输入框上方的额度条，不改变侧栏套餐卡片与额度查询。
+
+The quota strip above the input can follow the current session: in **Cost → Display → Composer**, under **Quota strip above the input**, enable **Only show the plan used by the current session** (the same switch is in the inspector after selecting **Plan strip**). The strip then keeps only the quota and balance of the plan that owns the model used by the current session; other enabled plans are hidden, and the budget strip keeps its own switch. The plan is resolved the same way as billing: a manual assignment under **Usage → Model statistics → Billing class** wins, otherwise the channel name is matched. When the session's model belongs to no plan, no plan chips are shown; before the session has a model, every enabled plan is shown as before. The switch is off by default and changes neither the sidebar plan cards nor quota queries.
+
 Codex 额度的真实数据来自已启用并登录的 `dsh-codex-subscription`、DSH 内置 pi-ai 登录、`dsh-chatgpt-sub`、`@eddyskywalker/dsh-chatgpt-subscription` 或 `dsh-codex-connect`。自动检测按上述顺序尝试；在 Codex 显示设置中指定数据源后，只读取所选来源当前账号的额度。侧栏以“周额度 · 剩余 83% · 10/25 08:10 重置”显示，5h 窗口单列一行；会话额度条也标明“剩余”。只返回周额度的账号仅显示周窗口。重置时间按本机时区显示，Codex 不随其他套餐的进度条方向切换口径。示例百分比只用于预览；真实查询未成功时，已开启的侧栏卡片会显示登录与重试提示，可以点击重新查询。启用期间每分钟检查一次，成功数据缓存五分钟，失败一分钟后重试；两个显示位置都关闭后停止检查。查询只读取额度，不发送模型请求。
 
 `dsh-chatgpt-sub` 与 `@eddyskywalker/dsh-chatgpt-subscription` 是两个独立插件。前者只提供登录绑定状态：费用插件先确认它已绑定且通道可用，再由服务端用 DSH 中该插件管理的凭据查询额度；不会读取共享的 Codex 登录文件，也不要求安装 Bottom Info Bar。后者沿用 `/api/dsh-chatgpt-subscription/status` 与 `/quota/refresh` 接口。使用 `dsh-chatgpt-sub` 时，在“侧栏 → 调整组件 → Codex 额度”中开启显示并选择同名数据源，也可单独开启输入区额度条。该设置与计费归类独立。
