@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 支持 [DSH 0.3.0-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-alpha.1)。安装时无需添加版本豁免。上下文费用优先读取新版会话投影，团队主会话从子代理目录识别队友，旧版团队名册仍可用。
+
 ## [1.9.108] - 2026-12-11
 
 - 火山方舟 Agent Plan 有了独立额度卡，和 Coding Plan 共用一组密钥。两张卡分别查询各自的用量，切换账号后同时清除旧读数。感谢 @Naposonic 提供接口实测、代码和测试。[#660](https://github.com/Han-1413141/dsh-cost-meter/issues/660) · [PR #663](https://github.com/Han-1413141/dsh-cost-meter/pull/663)

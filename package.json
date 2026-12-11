@@ -31,7 +31,7 @@
       "platform": "web"
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+      "dsh": ">=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1",
       "dshReleases": {
         "0.2.0-rc.1": "compatible",
         "0.2.0-rc.2": "compatible",
@@ -41,7 +41,8 @@
         "0.2.2-alpha.3": "compatible",
         "0.2.2-rc.5": "compatible",
         "0.2.3-alpha.2": "compatible",
-        "0.2.3-alpha.3": "compatible"
+        "0.2.3-alpha.3": "compatible",
+        "0.3.0-alpha.1": "compatible"
       }
     }
   },
@@ -64,7 +65,7 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+      "dsh": ">=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1",
       "node": ">=20"
     },
     "permissions": {
@@ -293,8 +294,8 @@
     "acorn": "8.15.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-credentials": ">=0.2.0-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.2.3-0 <0.3.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.2.3-0 <0.3.0-0"
+    "@deepseek-ai/dsh-credentials": ">=0.2.0-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.2.3-0 <0.3.0-0 || 0.3.0-alpha.1",
+    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 <0.3.0-0 || >=0.2.1-0 <0.3.0-0 || >=0.2.2-0 <0.3.0-0 || >=0.2.3-0 <0.3.0-0 || 0.3.0-alpha.1"
   },
   "repository": {
     "type": "git",
@@ -320,7 +321,7 @@
   "license": "MIT",
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1"
   },
   "os": [
     "darwin",

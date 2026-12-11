@@ -13,6 +13,7 @@ import { NATIVE_SEARCH_USAGE_EVENT } from '../lib/native-search-events.js'
 import { installNativeSearchBilling } from '../lib/native-search-billing.js'
 import { nativeSearchRecordsFor } from '../lib/native-search-history.js'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
+import { sessionDataHost } from './fixtures/session-data-host.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-log-repair-'))
 const hostContexts = []
@@ -93,6 +94,8 @@ try {
     const modules = resolve(process.env.DSH_TEST_NODE_MODULES)
     const load = name => import(pathToFileURL(join(modules, '@deepseek-ai', name, 'lib/index.js')).href)
     const [{ Context }, persistenceModule, { Session }, { validateStoredEvents }] = await Promise.all([load('cordis'), load('dsh-session-persistence-jsonl'), load('dsh-session'), load('dsh-session-persistence')])
+    const host = Session ? null : await sessionDataHost(load)
+    if (host) hostContexts.push(host.ctx)
     for (const compression of ['none', 'zstd']) {
       const sessionsRoot = join(root, 'host', compression)
       const store = async () => {
@@ -103,8 +106,8 @@ try {
         return context.get('sessionPersistence')
       }
       const persistence = await store(), id = `session-native-${compression}`
-      const meta = { ...Session.create(id).header, createdAt: at, delegationDepth: 0 }
-      const live = Session.create(id, undefined, meta, 0)
+      const meta = { createdAt: at, delegationDepth: 0 }
+      const live = host ? await host.create(id, meta) : Session.create(id, undefined, { ...Session.create(id).header, ...meta }, 0)
       const titleData = title => ({ title, ...(live.header.version >= 4 ? { messageSeqs: [], source: { kind: 'user' } } : {}) })
       live.append('session/title', titleData('fixture'))
       live.append(NATIVE_SEARCH_USAGE_EVENT, data)
@@ -158,7 +161,8 @@ try {
       const restored = (await reader.read()).events
       await reader.close()
       assert.deepEqual(restored, before.map(event => event.type === NATIVE_SEARCH_USAGE_EVENT ? { ...event, ignorable: true } : event))
-      const resumed = Session.fromRestore(id, structuredClone(restored), live.header, 0, 'owned')
+      const resumed = host ? await host.restore(live.header, restored, 0)
+        : Session.fromRestore(id, structuredClone(restored), live.header, 0, 'owned')
       const length = resumed.snapshotEvents().length
       const effects = [], ledger = new Ledger(sanitizeConfig({}), {}, join(root, `ledger-${compression}.json`))
       const web = { async search() {

@@ -93,5 +93,5 @@ try {
       reordered: ['balance', 'today'], inline: true, fontSize: '11px' })
     await page.close()
   }
-  console.log('[ok] alpha.3 renderer applies main and lazy CSS in all four isolation modes')
+  console.log('[ok] DSH renderer applies main and lazy CSS in all four isolation modes')
 } finally { await browser.close() }
