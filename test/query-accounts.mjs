@@ -8,6 +8,7 @@ import { parse } from 'acorn'
 import { apply } from '../lib/index.js'
 import { sanitizeConfig, applyConfigPatch, secretRefOf, zeroDay } from '../lib/store.js'
 import { QUERY_ACCOUNT_SOURCES, normalizeQueryAccounts, selectedQueryAccount, queryAccountTarget } from '../lib/query-accounts.js'
+import { planCredentialOwner } from '../lib/coding-plans.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
 
@@ -47,7 +48,7 @@ const credentials = {
   describe: async ref => ({ configured: values.has(String(ref)), source: 'file' }),
   set: async (ref, value) => { values.set(String(ref), value) }, unset: async ref => { values.delete(String(ref)) },
 }
-const sandbox = { queryAccountTarget, selectedQueryAccount, secretRefOf, credentialRef: x => x, process: { env: {} } }
+const sandbox = { queryAccountTarget, selectedQueryAccount, secretRefOf, credentialRef: x => x, planCredentialOwner, process: { env: {} } }
 vm.createContext(sandbox); vm.runInContext(functions, sandbox)
 for (const target of QUERY_ACCOUNT_SOURCES) {
   const targets = target === 'codingPlans.volcengine' ? [target + '.ak', target + '.sk'] : [target]
@@ -64,6 +65,14 @@ for (const target of QUERY_ACCOUNT_SOURCES) {
   if (target !== 'balance') assert.equal(target === 'goQuota' ? await sandbox.resolveGoKey(ctx, config) : await sandbox.resolveCodingPlanKey(ctx, target.slice(12), config), null)
   assert.ok(reads.every(ref => ref.startsWith('DSH_COST_METER_ACCOUNT_')), 'named accounts never read shared or discovered credentials')
 }
+// 火山 Agent Plan 与 Coding Plan 共用同一组 AK/SK(issue #660):按 Coding Plan 选中的账号解析,自身不设凭据槽。
+for (const key of ['codingPlans.volcengine.ak', 'codingPlans.volcengine.sk']) values.set(queryAccountTarget(config, key, secretRefOf).ref, 'secret-' + key)
+const sharedAgentKey = await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine-agent', config)
+assert.equal(sharedAgentKey.accessKeyId, 'secret-codingPlans.volcengine.ak', 'Agent Plan 使用 Coding Plan 账号的 AK')
+assert.equal(sharedAgentKey.secretAccessKey, 'secret-codingPlans.volcengine.sk', 'Agent Plan 使用 Coding Plan 账号的 SK')
+assert.equal((await sandbox.describePlanKey(credentials, 'volcengine-agent', config)).keyConfigured, true, 'Agent Plan 的密钥配置状态跟随 Coding Plan')
+for (const key of ['codingPlans.volcengine.ak', 'codingPlans.volcengine.sk']) values.delete(queryAccountTarget(config, key, secretRefOf).ref)
+assert.equal(await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine-agent', config), null, 'Coding Plan 未配置密钥时 Agent Plan 也没有可用密钥')
 const volcAK = queryAccountTarget(config, 'codingPlans.volcengine.ak', secretRefOf).ref
 values.set(volcAK, 'ONLY-AK')
 assert.equal(await sandbox.resolveCodingPlanKey({ get: () => credentials }, 'volcengine', config), null, 'missing SK cannot be borrowed from a different account')

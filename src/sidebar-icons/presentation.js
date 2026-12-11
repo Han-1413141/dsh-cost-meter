@@ -2,7 +2,7 @@
 // Explicit initials are identifiers, not third-party brand logos. Coverage is checked against CODING_PLAN_ROWS.
 export const PLAN_ICON_MARKS = { opendesign: 'OD', anthropic: 'CL', zai: 'GL', minimax: 'MM', kimi: 'KI',
   openrouter: 'OR', siliconflow: 'SF', commandcode: 'CC', 'ollama-cloud': 'OL', openkodo: 'OK', clinepass: 'CP', scnet: 'SC',
-  volcengine: 'VA', qwen: 'QW', mimo: 'MI', 'baidu-coding': 'BD', workbuddy: 'WB', trae: 'TR', factory: 'FD' }
+  volcengine: 'VA', 'volcengine-agent': 'AG', qwen: 'QW', mimo: 'MI', 'baidu-coding': 'BD', workbuddy: 'WB', trae: 'TR', factory: 'FD' }
 export function iconMark(kind, id, title) {
   if (kind === 'plan') return PLAN_ICON_MARKS[id] ?? (String(id || title).replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || 'PL')
   if (kind === 'gateway') return Array.from(String(title).trim()).slice(0, 2).join('').toUpperCase() || 'GW'
@@ -10,7 +10,7 @@ export function iconMark(kind, id, title) {
 }
 // Verified provider identities only. Unknown/custom gateways must not inherit a brand from their label.
 export const PLAN_ICON_LOGOS = { anthropic: 'claude', zai: 'zai', minimax: 'minimax', kimi: 'kimi', openrouter: 'openrouter',
-  siliconflow: 'siliconcloud', commandcode: 'commandcode', clinepass: 'cline', volcengine: 'volcengine',
+  siliconflow: 'siliconcloud', commandcode: 'commandcode', clinepass: 'cline', volcengine: 'volcengine', 'volcengine-agent': 'volcengine',
   qwen: 'qwen', mimo: 'xiaomimimo', 'baidu-coding': 'baiducloud', workbuddy: 'workbuddy' }
 // Built-in balance adapters own a brand mark. Custom HTTP entries never do: their adapter is the
 // literal 'custom' string, so a user-supplied label can never pick a provider's logo.

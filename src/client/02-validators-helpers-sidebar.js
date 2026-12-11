@@ -3495,6 +3495,7 @@
       clinepass: 'CP',
       scnet: 'SCNet',
       volcengine: 'Ark',
+      'volcengine-agent': 'Ark Agent',
       qwen: 'Qwen',
       mimo: 'MiMo',
       'baidu-coding': '千帆',
