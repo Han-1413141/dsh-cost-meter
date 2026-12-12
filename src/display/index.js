@@ -215,7 +215,11 @@ window.__ModuleLoader__.load({
             el('p', { 'aria-hidden': true }, examples ? text('已整理好项目资料，接下来可以确认计划与时间安排。', 'The project materials are ready. Next, review the plan and schedule.') : text('当前会话数据暂不可用，可开启示例数据查看完整效果。', 'Enable example data to see the complete conversation preview.')),
             config.turnCostPlacement !== 'actions' && item('turn', text('每轮费用', 'Per-turn cost'), config.hideTurnCost !== true, { hideTurnCost: config.hideTurnCost !== true },
               el('span', { className: 'cm-native-turn' }, text('▸ 本轮费用 ≈ ', '▸ Turn cost ≈ ') + (examples ? money(.08) : '—'))),
-            el('div', { className: 'cm-native-response-actions' }, icon('IconCopyOutlineRegular'), icon('IconLikeOutlineRegular'), icon('IconDislikeOutlineRegular'), icon('IconShareOutlineRegular'), config.turnCostPlacement === 'actions' && item('turn', text('每轮费用', 'Per-turn cost'), config.hideTurnCost !== true, { hideTurnCost: config.hideTurnCost !== true }, el('span', null, '≈ ' + (examples ? money(.08) : '—'))), el('span', null, examples ? '14:32' : '—'))))
+            el('div', { className: 'cm-native-response-actions' },
+              icon('IconCopyOutlineRegular'), icon('IconLikeOutlineRegular'), icon('IconDislikeOutlineRegular'), icon('IconBranchOutlineRegular'),
+              el('span', null, examples ? '14:32' : '—'),
+              config.turnCostPlacement === 'actions' && item('turn', text('每轮费用', 'Per-turn cost'), config.hideTurnCost !== true, { hideTurnCost: config.hideTurnCost !== true },
+                el('span', null, '≈ ' + (examples ? money(.08) : '—'))))))
       const exampleHint = examples ? text('展示完整效果，示例不计入账本', 'Full preview · example data is not recorded') : text('展示当前数据，缺失内容显示 —', 'Current data · unavailable values show —')
       const previewOptions = el('div', { className: 'cm-display-preview-options' },
           el('label', { className: 'cm-check', title: exampleHint }, el('input', { type: 'checkbox', checked: examples, 'aria-description': exampleHint, onChange: event => {
@@ -316,11 +320,7 @@ window.__ModuleLoader__.load({
             ...['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'sessionCostCompact'].map(key => el('label', { key, className: 'cm-check' },
               el('input', { type: 'checkbox', checked: draft?.[key] === true, onChange: event => setField(key, event.target.checked) }),
               el('span', null, t(key)))),
-            el('label', { className: 'cm-field' }, text('本轮费用位置', 'Turn cost position'),
-              el('select', { className: 'cm-input', value: draft?.turnCostPlacement ?? 'turnTail', disabled: draft?.hideTurnCost === true,
-                onChange: event => setField('turnCostPlacement', event.target.value) },
-                el('option', { value: 'turnTail' }, text('回复下方单独一行', 'Separate row below the reply')),
-                el('option', { value: 'actions' }, text('回复操作栏（紧凑）', 'Reply action bar (compact)')))),
+            turnCostPosition(text, draft, value => setField('turnCostPlacement', value)),
             el('div', { className: 'cm-grid-group' }, t('groupMoney')),
             el('div', { className: 'cm-field' },
               el('label', null, t('currencyLabel')),

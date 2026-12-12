@@ -150,7 +150,7 @@ window.__ModuleLoader__.load({
       '.cm-range-value{flex:none;min-width:44px;font-size:12px;color:var(--dsw-alias-label-tertiary);text-align:right}',
       '.cm-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dsw-alias-label-primary);cursor:pointer}',
       '.cm-search-note button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}',
-      '.cm-turn-action{display:inline-flex;align-items:center;gap:3px;color:inherit;font:inherit;font-size:12px;background:transparent;border:0;border-radius:4px;cursor:pointer;padding:2px 5px;white-space:nowrap}.cm-turn-action:hover,.cm-turn-action:focus-visible{background:var(--dsw-alias-interactive-bg-hover)}',
+      'button.cm-turn-action{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font:inherit;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:20px;padding:0 4px;border-radius:4px;cursor:pointer}.cm-turn-action:hover,.cm-turn-action:focus-visible{--cm-turn-bg:var(--dsw-alias-interactive-bg-hover)}',
       '.cm-price-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--dsw-alias-bg-layer-1)}',
       '.cm-price-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.cm-buttons{display:flex;flex-wrap:wrap;gap:10px;align-items:center}',

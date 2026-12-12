@@ -234,7 +234,7 @@ for (const pattern of [/(?<=:)[^;{}]+(?=[;{}])/g, /:(?:hover|focus-visible|first
 }
 const cssCandidates = [...cssCounts].filter(([, count]) => count >= 2).sort((a, b) =>
   (Buffer.byteLength(b[0]) - 2) * (b[1] - 1) - (Buffer.byteLength(a[0]) - 2) * (a[1] - 1) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-const cssPhrases = [], cssTokenBase = 0x0180, cssTokenCount = 256
+const cssPhrases = [], cssTokenBase = 0x0180, cssTokenCount = 384
 // Prefer unused one-byte markers for the first phrases; preserve the exact CSS on decode.
 const cssAsciiMarkers = ['`', '|', '$', '&', '?', '@'].filter(value => !compactCss.includes(value)).join('')
 const cssTokenRange = `[${cssAsciiMarkers}${String.fromCharCode(cssTokenBase)}-${String.fromCharCode(cssTokenBase + cssTokenCount - 1)}]`

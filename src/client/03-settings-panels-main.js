@@ -1829,7 +1829,7 @@
         if (showActions !== lastTurnActions) {
           lastTurnActions = showActions
           const name = 'conversation.chat.assistant-actions'
-          registerSlot(turnActions, name, { name, id: 'cost-meter-turn-action', order: 10 }, TurnCostActionAnchor, showActions)
+          registerSlot(turnActions, name, { name, id: 'cost-meter-turn-action', order: 100 }, TurnCostActionAnchor, showActions)
         }
         if (showTurn !== lastTurn) {
           lastTurn = showTurn
