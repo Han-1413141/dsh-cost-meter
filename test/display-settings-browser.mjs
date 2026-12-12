@@ -417,6 +417,10 @@ try {
   await page.getByLabel('调整组件',{exact:true}).selectOption('turn')
   const turnPosition = page.getByLabel('本轮费用位置',{exact:true})
   assert.equal(await turnPosition.inputValue(), 'turnTail')
+  const inspectorWidth = (await page.getByLabel('调整组件',{exact:true}).boundingBox()).width
+  for (const field of [turnPosition, page.getByLabel('会话与每轮消耗单位',{exact:true})]) {
+    assert.ok((await field.boundingBox()).width >= inspectorWidth * 0.9, 'turn controls use the full inspector width')
+  }
   await turnPosition.selectOption('actions')
   await page.waitForFunction(() => window.current().turnCostPlacement === 'actions')
   assert.equal(await page.locator('.cm-native-response-actions [data-display="turn"]').count(), 1)

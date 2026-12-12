@@ -141,7 +141,8 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   }
   if (selected === 'dock-cost' || selected === 'badge') controls = sessionControls()
   if (selected === 'turn') controls.push(
-    turnCostPosition(text, config, value => set({ turnCostPlacement: value })), sessionUnit())
+    React.cloneElement(turnCostPosition(text, config, value => set({ turnCostPlacement: value })), { 'data-inspector-wide': true }),
+    React.cloneElement(sessionUnit(), { 'data-inspector-wide': true }))
   if (selected === 'sessionList') controls = [choice(text('统计周期', 'Period'), config.sessionListCostPeriod ?? 'total',
     [['total', text('累计', 'Total')], ['today', text('今日', 'Today')]], value => set({ sessionListCostPeriod: value })),
     el('p', { className: 'cm-inspector-note' }, text('只读取可见会话的账本费用，沿用金额口径。窄栏不显示。', 'Reads ledger amounts for visible sessions using the current cost basis. Hidden in the narrow rail.'))]
