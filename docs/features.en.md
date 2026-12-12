@@ -41,6 +41,8 @@ Filter costs by date, provider and model. Inspect API charges, Plan equivalents,
 
 Plan cards display usage windows, percentages and reset times. Enabled cards retain their status and retry action when credentials are missing or queries fail. Sources include Codex / ChatGPT subscriptions, OpenCode Go, Coding Plan providers and WorkBuddy credits. CLIProxyAPI and Antigravity-Manager show per-account quotas. Custom balances support HTTP endpoints, credential references, response extraction and dashboard links.
 
+The default GLM Coding Plan account can use DSH's `ZAI_CODING_CN_API_KEY` for `zai-coding-cn`. The plugin sends this key only to `open.bigmodel.cn`. An existing `ZAI_API_KEY` takes priority. If all available endpoints reject it, the plugin tries the mainland credential and identifies the source on success. Additional accounts use only their own keys.
+
 [Providers and credentials](model-and-plan-adaptation.en.md) · [Balance credentials](balance-credentials.md) · [Custom balances](custom-balance-sources.en.md) · [Gateway setup](cliproxyapi-quota.md) · [SuperGrok](supergrok-quota.md#english)
 
 | Plan quota windows | Codex / ChatGPT sources |

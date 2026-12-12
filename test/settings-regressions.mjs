@@ -63,6 +63,7 @@ vm.runInNewContext(readFileSync(new URL('../src/pricing/index.js', import.meta.u
 pricing = factory(name => name === 'react' ? react : {})
 const displaySource = readFileSync(new URL('../src/display/index.js', import.meta.url), 'utf8')
   .replace('/* DISPLAY_NATIVE_SOURCE */', readFileSync(new URL('../src/display/native.js', import.meta.url), 'utf8'))
+  .replace('/* DISPLAY_CONTROLS_SOURCE */', () => readFileSync(new URL('../src/display/controls.js', import.meta.url), 'utf8'))
   .replace('return { mount, DisplaySettings }', 'return { DetailedSettings }')
 vm.runInNewContext(displaySource, { window: { __ModuleLoader__: { load: value => { factory = value.factory } } } })
 display = factory(name => name === 'react' ? react : {})

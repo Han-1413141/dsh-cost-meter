@@ -83,7 +83,7 @@ minimumReleaseAgeExclude:
   - '<报错中的包名>@<版本>'
 ```
 
-当前支持 `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`。若在 DSH 0.3.0-alpha.1 上遇到版本不兼容提示，请检查所安装插件的 `engines.dsh` 是否包含该版本，并确认宿主的 Node.js 版本符合 `^24.22.3 || >=26.13.1`。验证环境及各版本记录见[兼容记录](host-compatibility.md)。
+当前支持 `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1`。若 DSH 0.3.0-rc.1 提示插件不兼容，请在实际使用的 Profile 中将插件更新到 v1.9.111 或更高版本并重启宿主，无需添加版本豁免。两个 0.3 版本均要求 Node.js `^24.22.3 || >=26.13.1`。验证环境及各版本记录见[兼容记录](host-compatibility.md)。
 
 如果插件市场仅显示 `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`，这行信息无法指出失败的包或命令。请打开所指的 `pnpm.log`，反馈其中第一条实际错误；分享前删去凭据及私人路径。DSH `0.2.0-rc.1` 的 Git 地址和 npm 包名安装已在隔离 Windows 环境通过；特定机器上的失败仍需要该机器的诊断日志。
 
@@ -185,7 +185,7 @@ minimumReleaseAgeExclude:
   - '<name@version from the error>'
 ```
 
-The supported range is `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`. If DSH 0.3.0-alpha.1 reports an incompatible plugin, check that the installed plugin's `engines.dsh` includes that version and that the host runs Node.js `^24.22.3 || >=26.13.1`. See the [compatibility record](host-compatibility.md) for the test environments and results.
+The supported range is `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1`. If DSH 0.3.0-rc.1 reports an incompatible plugin, update the plugin to v1.9.111 or later in the active profile and restart DSH. No compatibility exemption is needed. Both 0.3 builds require Node.js `^24.22.3 || >=26.13.1`. See the [compatibility record](host-compatibility.md) for the test environments and results.
 
 If Plugin Hub reports only `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`, that line does not identify the failed package or command. Open the named `pnpm.log` and include the first actual error when reporting the failure; remove credentials and private paths before sharing it. Git URL and npm-name installation on DSH `0.2.0-rc.1` are covered by isolated Windows checks, but an individual machine's failure still requires its diagnostic log.
 

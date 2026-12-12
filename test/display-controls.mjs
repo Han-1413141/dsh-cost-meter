@@ -35,6 +35,14 @@ const inspect = selected => Inspector({ props: {
   set, select() {}, labels: {}, registry: { plan: { on: true, patch: { codingPlans: { ...config.codingPlans, [selectedPlan]: { ...config.codingPlans[selectedPlan], display: 'settings' } } } } },
   text: (_, en) => en, region: 'sidebar', examples: true, currencyChoices, currencyPatch })
 const control = (tree, label) => nodes(tree).find(node => node.props['aria-label'] === label)
+const turnPosition = () => control(inspect('turn'), 'Turn cost position')
+assert.equal(turnPosition().props.value, 'turnTail')
+for (const value of ['actions', 'turnTail']) {
+  turnPosition().props.onChange({ target: { value } })
+  assert.equal(config.turnCostPlacement, value)
+  assert.equal(turnPosition().props.value, value)
+  assert.equal(control(inspect('turn'), 'Session and turn unit').props.value, 'money')
+}
 for (const checked of [false, true]) {
   control(inspect('strip-plans'), 'Show plan balance').props.onChange({ target: { checked } })
   assert.equal(config.quotaStrip.planAmounts, checked, 'composer amount switch survives host schema and config validation')

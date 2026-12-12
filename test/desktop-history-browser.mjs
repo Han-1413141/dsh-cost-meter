@@ -86,7 +86,11 @@ window.show = next => {
     React.createElement('article', { key: i, 'data-turn-tail': i, style: { height: 200 } }, component && React.createElement(component, {
       ...props(), sessionId: 'history', useCost, useSession: pick => pick({ openState: phase }),
       turn: { start: { seq: i * 2 }, end: { seq: i * 2 + 1 } },
-    }), i > 0 && React.createElement('nav', null, action && React.createElement(action, { messageId: 'reply-' + i }))))))
+    }), i > 0 && React.createElement('nav', { 'data-clock': 'end', style: { display: 'flex', gap: 8 } },
+      React.createElement('span', { 'data-slot-item': '', style: { display: 'contents' } },
+        action && React.createElement(action, { messageId: 'reply-' + i })),
+      React.createElement('span', { 'data-branch': '' }, 'Branch'),
+      React.createElement('span', null, '14:32'))))))
 }
 show('cold')
 ` }, bundle: true, write: false, platform: 'browser', format: 'esm',
@@ -94,7 +98,10 @@ show('cold')
 const browser = await chromium.launch({ executablePath: process.env.CM_TEST_BROWSER, headless: true })
 try {
   const page = await browser.newPage({ viewport: { width: 800, height: 550 } })
-  await page.setContent('<main id="history"></main>')
+  await page.setContent(`<style>
+    nav[data-clock] button { background: gray; color: white; border: 1px solid gray }
+    nav { --dsw-alias-label-secondary: rgb(58, 70, 84) }
+  </style><main id="history"></main>`)
   await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0].text })
   await page.waitForFunction(() => document.querySelectorAll('article').length === 120)
   const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
@@ -136,6 +143,18 @@ try {
   assert.equal(await footer.locator('summary').count(), 0, 'one cost entry in the native action bar')
   assert.equal(await page.locator('article').first().locator('summary').count(), 1, 'turn without native actions falls back inline')
   assert.equal(await footer.locator('svg').count(), 1)
+  const branch = await footer.locator('[data-branch]').boundingBox()
+  assert.ok((await compact.boundingBox()).x >= branch.x + branch.width, 'cost follows the native branch outside the slot')
+  const appearance = () => compact.evaluate(button => {
+    const style = getComputedStyle(button)
+    return [style.backgroundColor, style.color, style.borderTopWidth, style.fontSize]
+  })
+  assert.deepEqual(await appearance(), ['rgba(0, 0, 0, 0)', 'rgb(58, 70, 84)', '0px', '12px'])
+  await footer.locator('nav').evaluate(row => {
+    row.style.setProperty('--dsw-alias-label-secondary', 'rgb(188, 194, 207)')
+    row.style.setProperty('--dsh-content-font-size-secondary', '16px')
+  })
+  assert.deepEqual(await appearance(), ['rgba(0, 0, 0, 0)', 'rgb(188, 194, 207)', '0px', '15px'])
   const cdp = await page.context().newCDPSession(page)
   for (let cycle = 0; cycle < 3; cycle++) {
     await cdp.send('Page.setWebLifecycleState', { state: 'frozen' })

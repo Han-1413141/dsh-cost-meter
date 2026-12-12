@@ -158,10 +158,34 @@ for (const locale of ['en', 'zh']) {
     useSession: pick => pick({ openState: phase }), useCost: pick => pick({ state: { config } }),
     api: { getSessionCost: async () => { reads++; return snapshot(usage(0, 0, 0)) } } })
   assert.equal(reads, 0)
+  assert.match(textOf(dock.tree), /Waiting for DSH/)
+  phase = 'error'
+  dock.render()
+  assert.match(textOf(dock.tree), /DSH could not open this session/)
+  assert.equal(reads, 0)
   phase = 'open'
   dock.render()
   await e.flush()
   assert.equal(reads, 1)
+  dock.dispose()
+}
+// #670: a stalled RPC must not leave the entry pending forever or overwrite a retry.
+{
+  const stalled = deferred(), retry = deferred()
+  let reads = 0, now = 1
+  const dock = e.mount(e.ui.DockLine, { sessionId: 'stalled', useProjection: () => null,
+    useCost: pick => pick({ state: { config, meta: { now } } }),
+    api: { getSessionCost: () => (++reads === 1 ? stalled : retry).promise } })
+  assert.match(textOf(dock.tree), /Loading session cost/)
+  await e.tick(15000)
+  assert.match(textOf(dock.tree), /Session cost unavailable/)
+  now++
+  dock.render()
+  retry.resolve(snapshot(usage(20, 2, 2)))
+  await e.flush()
+  stalled.resolve(snapshot(usage(50, 5, 5)))
+  await e.flush()
+  assert.match(textOf(dock.tree), /This session \$2/)
   dock.dispose()
 }
 // #205: show exact bucket arithmetic, keep Plan separate and reject stale replies.

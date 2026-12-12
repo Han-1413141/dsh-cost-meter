@@ -51,7 +51,9 @@
           }
         }
       }, [])
-      return el('span', { ref })
+      // DSH renders the branch button outside the slot. Let the button itself
+      // participate in the flex row, without leaving a gap when the slot is empty.
+      return el('span', { ref, style: { display: 'contents' } })
     }
     function TurnCost(props) {
       const config = props.useCost?.(s => s)?.state?.config
@@ -62,7 +64,7 @@
       const inActions = config?.turnCostPlacement === 'actions'
       const start = props.turn?.start?.seq, end = props.turn?.end?.seq
       const sessionId = props.sessionId
-      const ready = useSessionReady(props)
+      const ready = useSessionOpenState(props) === 'open'
       const pricingKey = ready ? turnPricingKey(config) : null
       useEffect(() => {
         const footer = inActions && details.current?.closest('[data-turn-tail]')
@@ -122,6 +124,7 @@
       const compact = inActions && target && require('react-dom').createPortal
       if (compact) return el('div', { ref: details, className: 'cm-note', style: open ? undefined : { position: 'absolute', width: 1, height: 1, pointerEvents: 'none' } },
         compact(el('button', { type: 'button', className: 'cm-turn-action', title, 'aria-label': label + amount, 'aria-expanded': open,
+          style: { order: 1, border: 0, background: 'var(--cm-turn-bg,transparent)', color: 'var(--dsw-alias-label-secondary,inherit)' },
           onClick: () => setOpen(!open) }, el(WalletIcon, { size: 12 }), ' ', amount.trim() || label), target), body)
       return el('div', { ref: details }, el('details', { className: 'cm-note', style: { fontSize: 12, marginTop: 6 },
         open, onToggle: event => { if (event.target === event.currentTarget) setOpen(event.currentTarget.open) } },
