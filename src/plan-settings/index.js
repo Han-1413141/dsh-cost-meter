@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const snapshots = Array.isArray(state.gatewayQuotas) ? state.gatewayQuotas : []
       const live = snapshots.find(q => q.id === s.id) ?? { id: s.id, status: 'off', accounts: [], unsupportedProviders: [] }
       const reasonText = useSuperGrokReason(s.type === 'supergrok' ? live.code : '', resolveLocale(config))
-      const agyLink = s.type === 'agy-link', clientOnly = agyLink || ['subscriptions', 'supergrok'].includes(s.type)
+      const agyLink = s.type === 'agy-link', agyAcp = s.type === 'antigravity-acp', clientOnly = agyLink || agyAcp || ['subscriptions', 'supergrok'].includes(s.type)
       const saved = config.gatewayQuotas?.sources?.find(source => source.id === s.id)
       const varName = clientOnly ? null : gatewayVarOf(saved ?? s, state.customVarStatus)
       const [open, setOpen] = useState(false)
@@ -206,7 +206,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             !clientOnly && el('label', { className: 'cm-check' },
               el('input', { type: 'checkbox', checked: s.allowInsecureHttp === true, onChange: e => patch({ allowInsecureHttp: e.target.checked }) }),
               el('span', null, t('customBalanceHttp'))),
-          !clientOnly && s.type !== 'magpie' && el('label', { className: 'cm-check' },
+          ((!clientOnly && s.type !== 'magpie') || agyAcp) && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
             el('span', null, t('gatewayOnlyGemini')))),
           s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, resolveLocale(config) === 'en' ? 'Using the first configured Magpie connector line and its credentials.' : '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。') : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),

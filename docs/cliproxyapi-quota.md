@@ -12,6 +12,12 @@ Management Key 存入 DSH 凭据库，账号邮箱在界面脱敏。非本机来
 
 勾选“只显示 Gemini 额度”可筛选该来源的 Antigravity 分组。WorkBuddy2API 与 dsh-xdpool 配置见[自定义余额](custom-balance-sources.md)。[CLIProxyAPI 项目](https://github.com/router-for-me/CLIProxyAPI)
 
+### Antigravity ACP（`dsh-bundle-antigravity-acp`）
+
+在「费用 → 额度」选择「添加 Antigravity ACP」，保存后即可按账号在侧栏和设置页查看通过官方 `agy` CLI 接入的 Antigravity 额度窗口、计数型余量及重置时间。勾选「只显示 Gemini 额度」可隐藏第三方模型分组。
+
+本来源仅在宿主进程内只读调用 `dsh-bundle-antigravity-acp` 注册的 `antigravity` 服务（`listAccounts` / `readQuota`），复用其官方 `agy usage --json` 路径与缓存，不直连 Google 接口，也不读取任何凭据文件。最多展示 16 个账号，当前账号排在首位，邮箱自动脱敏。
+
 ### Antigravity-Manager
 
 在“费用 → 额度”选择“添加 Antigravity-Manager”。同一台机器上的默认地址为 `http://127.0.0.1:8045`。使用远程实例时，填写实例地址并把主机及端口加入凭据白名单。保存来源后，展开卡片，点“编辑凭据”填写 Manager 的管理密码。如果 Manager 没有单独设置管理密码，使用它的代理 API Key。启用卡片后即可刷新。
@@ -35,6 +41,12 @@ The key is stored through DSH credentials, and account emails are masked. Non-lo
 Queries use the fixed management routes `/v0/management/auth-files`, `/v0/management/api-call` and `/v0/management/plugins/workbuddy/credits`. They read quotas without model calls or credit-consumption operations.
 
 “Show Gemini quotas only” filters Antigravity groups within that source. See [custom balances](custom-balance-sources.en.md) for WorkBuddy2API and dsh-xdpool configuration.
+
+### Antigravity ACP (`dsh-bundle-antigravity-acp`)
+
+Under **Cost → Quotas**, select **Add Antigravity ACP** and save to view per-account quota windows, count-based remainders and reset times from `dsh-bundle-antigravity-acp` in the sidebar and Settings. Enable **Show Gemini quotas only** to filter out non-Gemini groups.
+
+This source reads exclusively from the sibling Host Cordis service (`antigravity`, via `listAccounts` / `readQuota`), reusing its official `agy usage --json` path and cache without direct Google HTTP calls or credential access. Up to 16 accounts are shown, starting with the active account, with email labels masked.
 
 ### Antigravity-Manager
 
