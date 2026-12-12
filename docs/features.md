@@ -41,6 +41,8 @@
 
 套餐卡片显示可用窗口、用量百分比和重置时间；已启用的套餐缺少凭据或查询失败时保留状态及重试入口。支持 Codex / ChatGPT 订阅来源、OpenCode Go、Coding Plan 厂商和 WorkBuddy 积分。CLIProxyAPI 和 Antigravity-Manager 按账号展示额度，自定义余额可配置 HTTP 端点、凭据引用、响应提取规则和控制台链接。
 
+智谱 GLM Coding Plan 的默认账号可直接使用 DSH 为 `zai-coding-cn` 保存的 `ZAI_CODING_CN_API_KEY`，该密钥仅用于 `open.bigmodel.cn`。已有的 `ZAI_API_KEY` 优先。若各接口均拒绝该密钥，插件会尝试国内凭据并在成功后注明来源。单独添加的查询账号只使用自己的密钥。
+
 [厂商与凭据要求](model-and-plan-adaptation.md) · [余额凭据](balance-credentials.md) · [自定义余额](custom-balance-sources.md) · [网关配置](cliproxyapi-quota.md) · [SuperGrok](supergrok-quota.md)
 
 | 套餐额度窗口 | Codex / ChatGPT 来源 |

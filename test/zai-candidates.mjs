@@ -103,7 +103,8 @@ console.log('[ok] GLM: real HTTP bare gzip, bounded reads, per-candidate diagnos
 
 // Exercise the plugin's credential RPC, the actual HTTP request and public state together.
 const root = mkdtempSync(join(tmpdir(), 'cm-zai-credential-'))
-const names = ['DSH_HOME', 'USERPROFILE', 'HOME', 'ZAI_API_KEY', 'BIGMODEL_API_KEY', 'ZHIPU_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN']
+const cnRef = 'ZAI_CODING_CN_API_KEY'
+const names = ['DSH_HOME', 'USERPROFILE', 'HOME', 'ZAI_API_KEY', cnRef, 'BIGMODEL_API_KEY', 'ZHIPU_API_KEY', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN']
 const env = Object.fromEntries(names.map(name => [name, process.env[name]]))
 const secrets = new Map(), services = {}, listeners = new Map(), effects = [], attempts = []
 const cnKey = 'CN-fixture.secret', globalKey = 'GLOBAL-fixture.secret'
@@ -178,6 +179,77 @@ try {
   assert.equal(refreshed.ok, true, refreshed.message)
   assert.deepEqual(attempts.at(-2), ['cn', 'GET', globalKey])
   assert.deepEqual(attempts.at(-1), ['global', 'GET', globalKey])
+
+  // #671: DSH keeps zai-coding-cn separate from the international provider.
+  await credentials.unset('ZAI_API_KEY')
+  await credentials.set('BIGMODEL_API_KEY', globalKey)
+  await credentials.set(cnRef, cnKey)
+  attempts.length = 0
+  const domestic = await meter.refreshCodingPlan('zai')
+  assert.equal(domestic.ok, true, domestic.message)
+  assert.deepEqual(attempts, [['cn', 'GET', cnKey]])
+  const card = read.parse(stateSchema.parse(domestic.state)).codingPlans.zai
+  assert.equal(card.keyConfigured, true)
+  assert.equal(card.keySource, 'file')
+  assert.equal(card.windows.fiveHour.percent, 19)
+  assert.equal(secrets.has('ZAI_API_KEY'), false, 'reading the host credential leaves the plugin write target alone')
+  assert.equal(JSON.stringify(domestic.state).includes(cnKey), false)
+
+  const nativeRequests = []
+  globalThis.fetch = async (url, init) => {
+    const token = init.headers.authorization.replace(/^Bearer /, '')
+    nativeRequests.push([url, token])
+    if (token === cnKey) return Response.json(usage)
+    return urls.indexOf(url) < 4 ? Response.json({ code: 401 }) : new Response(null, { status: 401 })
+  }
+  await credentials.set(cnRef, 'expired-fixture.secret')
+  assert.equal((await meter.getLocalState()).codingPlans.zai.status, 'loading', 'rotation of the native ref invalidates cached usage')
+  const rejected = await meter.refreshCodingPlan('zai')
+  assert.equal(rejected.ok, false)
+  // The local state read warms the quota and the explicit refresh repeats it.
+  const endpoints = new Set(nativeRequests.map(([url]) => url))
+  assert.deepEqual([...endpoints], urls.filter(url => new URL(url).hostname === 'open.bigmodel.cn'))
+  assert.ok(nativeRequests.every(([, token]) => token === 'expired-fixture.secret'))
+  assert.doesNotMatch(JSON.stringify(rejected), /fixture\.secret/)
+
+  await credentials.set(cnRef, cnKey)
+  await credentials.set('ZAI_API_KEY', 'stale-fixture.secret')
+  nativeRequests.length = 0
+  const recovered = await meter.refreshCodingPlan('zai')
+  assert.equal(recovered.ok, true, recovered.message)
+  assert.match(recovered.state.codingPlans.zai.message, /zai-coding-cn/)
+  assert.deepEqual(nativeRequests.filter(([, token]) => token === cnKey), [[urls[0], cnKey]])
+  assert.doesNotMatch(JSON.stringify(recovered.state), /fixture\.secret/)
+
+  const authFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    nativeRequests.push([url, init.headers.authorization.replace(/^Bearer /, '')])
+    return new Response(null, { status: 503 })
+  }
+  nativeRequests.length = 0
+  assert.equal((await meter.refreshCodingPlan('zai')).ok, false)
+  assert.ok(nativeRequests.every(([, token]) => token === 'stale-fixture.secret'), 'an outage never switches credentials')
+  globalThis.fetch = authFetch
+
+  await credentials.unset('ZAI_API_KEY')
+  await credentials.unset('BIGMODEL_API_KEY')
+  await credentials.unset(cnRef)
+  process.env[cnRef] = cnKey
+  nativeRequests.length = 0
+  const fromEnv = await meter.refreshCodingPlan('zai')
+  assert.equal(fromEnv.ok, true, fromEnv.message)
+  assert.equal(fromEnv.state.codingPlans.zai.keySource, 'env')
+  assert.deepEqual(nativeRequests, [[urls[0], cnKey]])
+
+  const account = 'separate-account'
+  await meter.updateConfig({ queryAccounts: { 'codingPlans.zai': {
+    accounts: [{ id: account, label: 'Separate' }], selected: account, displayed: [account],
+  } } })
+  await credentials.set('DSH_COST_METER_ACCOUNT_CODINGPLANS_ZAI_SEPARATE_ACCOUNT', 'named-fixture.secret')
+  nativeRequests.length = 0
+  assert.equal((await meter.refreshCodingPlan('zai')).ok, false)
+  assert.ok(nativeRequests.length > 0 && nativeRequests.every(([, token]) => token === 'named-fixture.secret'),
+    'a named account never borrows the native default credential')
   assert.doesNotMatch(readFileSync(ledger, 'utf8'), /fixture\.secret/)
 } finally {
   releaseFirstRead()
@@ -188,4 +260,4 @@ try {
   assert.equal(dirname(resolve(root)), resolve(tmpdir()))
   rmSync(root, { recursive: true, force: true })
 }
-console.log('[ok] GLM credential RPC: saved Key, GET, both regions, credential rotation and public quota state')
+console.log('[ok] GLM credential RPC: saved keys, native zai-coding-cn, regional endpoints, rotation, authentication failures and public state')
