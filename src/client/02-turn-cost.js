@@ -62,7 +62,7 @@
       const inActions = config?.turnCostPlacement === 'actions'
       const start = props.turn?.start?.seq, end = props.turn?.end?.seq
       const sessionId = props.sessionId
-      const ready = useSessionReady(props)
+      const ready = useSessionOpenState(props) === 'open'
       const pricingKey = ready ? turnPricingKey(config) : null
       useEffect(() => {
         const footer = inActions && details.current?.closest('[data-turn-tail]')
