@@ -6,6 +6,8 @@ v1.9.111 将 [DSH 0.3.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/re
 
 在 Windows 和 Node.js 24.22.3 下，官方 RC 的版本检查拒绝 v1.9.110 的旧声明，接受新声明。验证覆盖 JSONL 和 SQLite 历史、会话恢复、子代理和撤回分支、团队与上下文费用，以及 Chromium 下脚本隔离与样式隔离的四种组合。
 
+使用官方 CLI 将打包的插件安装到独立 Web Profile，无需添加版本豁免。启动后两个 peer 均复用宿主模块，三次模拟调用共记录 300 个输入 token。桌面端验证了插件解包加载、上下文与每轮费用接口，未运行完整 Electron 外壳。
+
 ## DSH 0.3.0-alpha.1
 
 从 v1.9.109 起支持该预发布版。宿主 [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/apps/cli/package.json) 要求 Node.js `^24.22.3 || >=26.13.1`。
