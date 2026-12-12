@@ -18,18 +18,22 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const peerNames = ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-home-paths']
 const semver = req('semver')
 
-// Preserve the 0.2 floor and admit only the tested 0.3 prerelease.
+// Preserve the 0.2 floor and admit only the tested 0.3 prereleases.
 const alpha = '0.3.0-alpha.1'
+const rc = '0.3.0-rc.1'
 const admitted = [
   '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2',
   '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3',
-  '0.2.3-alpha.4', alpha, hostVersion,
+  '0.2.3-alpha.4', alpha, rc, hostVersion,
 ]
 const rejected = [
   '0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0',
-  '0.3.0-alpha.0', '0.3.0-alpha.2', '0.3.0-rc.1', '0.3.0', '0.4.0', '1.0.0',
+  '0.3.0-alpha.0', '0.3.0-alpha.2', '0.3.0-rc.0', '0.3.0-rc.2', '0.3.0', '0.4.0', '1.0.0',
 ]
 assert.equal(pkg.dsh.compatibility.dshReleases[alpha], 'compatible')
+assert.equal(pkg.dsh.compatibility.dshReleases[rc], 'compatible')
+const alphaOnly = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1' } }
+assert.equal(evaluatePluginCompatibility(alphaOnly, {}, rc).exempted, false, '#672: the v1.9.110 gate rejects the RC')
 const oldGate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0' } }
 assert.equal(evaluatePluginCompatibility(oldGate, {}, alpha).exempted, false)
 for (const version of admitted) assert.equal(evaluatePluginCompatibility(pkg, {}, version), undefined, `declared requirements admit ${version}`)
@@ -75,14 +79,14 @@ for (const version of rejected) {
 }
 
 // The host uses includePrerelease. npm and pnpm require an explicit alternative
-// for each supported 0.2 patch prerelease. The exact 0.3 pin works under both.
+// for each supported 0.2 patch prerelease. The exact 0.3 pins work under both.
 for (const version of admitted) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), true, `engines.dsh admits ${version} under the host semantics`)
 }
 for (const version of rejected) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), false, `engines.dsh rejects ${version} under the host semantics`)
 }
-for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1', alpha]) {
+for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1', alpha, rc]) {
   assert.equal(semver.satisfies(version, pkg.engines.dsh), true, `engines.dsh admits ${version} under npm's default semantics`)
 }
 for (const name of peerNames) {

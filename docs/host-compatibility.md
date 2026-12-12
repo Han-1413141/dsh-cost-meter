@@ -1,8 +1,14 @@
 # 宿主兼容验证
 
+## DSH 0.3.0-rc.1
+
+v1.9.111 将 [DSH 0.3.0-rc.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.1) 加入 `engines.dsh`、`dsh.compatibility.dsh`、`dshhub.compatibility.dsh` 和两个宿主模块的 peer 范围。DSH 0.2 的支持范围和 0.3.0-alpha.1 保持不变。宿主 [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.1/apps/cli/package.json) 要求 Node.js `^24.22.3 || >=26.13.1`。
+
+在 Windows 和 Node.js 24.22.3 下，官方 RC 的版本检查拒绝 v1.9.110 的旧声明，接受新声明。验证覆盖 JSONL 和 SQLite 历史、会话恢复、子代理和撤回分支、团队与上下文费用，以及 Chromium 下脚本隔离与样式隔离的四种组合。
+
 ## DSH 0.3.0-alpha.1
 
-`engines.dsh`、`dsh.compatibility.dsh` 和 `dshhub.compatibility.dsh` 均为 `>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1`。凭据库和主目录模块的 peer 范围也包含该预发布版。0.3 系列目前只开放这个版本。宿主 [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/apps/cli/package.json) 要求 Node.js `^24.22.3 || >=26.13.1`。
+从 v1.9.109 起支持该预发布版。宿主 [CLI](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-alpha.1/apps/cli/package.json) 要求 Node.js `^24.22.3 || >=26.13.1`。
 
 - 上下文费用和团队费用优先使用 `sessionProjections.getProjections()`，旧版仍使用 `snapshot()`。费用投影继续在 `sessionProjections` 注册，由新版宿主将状态交给 `sessionData` 管理。
 - 开启团队模式后，主会话从 `subagentCatalog` 读取可继续执行的队友。关闭“本会话费用包含子代理”时，只自动合计队友及其后代。旧版 `agentTeam.members` 名册仍可用。
