@@ -175,7 +175,30 @@ const base = {
   assert.equal(stale.accounts[0].windows.length, 3)
 }
 
-// 4. Unit checks for helpers
+// Upstream diagnostics may include identifiers or login URLs. Only local
+// messages should reach the browser, including when account discovery fails.
+{
+  const diagnostic = 'private-id user@example.invalid https://example.invalid/verify'
+  const reject = async () => { throw new Error(diagnostic) }
+  const listAccounts = async () => ({
+    accounts: [{ id: 'private-id', alias: 'private-id', ready: true }],
+    cliInstalled: true,
+  })
+  for (const service of [
+    { listAccounts: reject, readQuota: reject },
+    { listAccounts, readQuota: reject },
+    { listAccounts, readQuota: async () => ({
+      status: 'error', error: { code: 'verification-required', message: diagnostic },
+    }) },
+  ]) {
+    const result = await queryAntigravityAcpQuota({ get: () => service }, base, { source })
+    assert.equal(result.status, 'error')
+    assert.ok(result.message)
+    assert.doesNotMatch(JSON.stringify(result), /private-id|example\.invalid/)
+  }
+}
+
+// Unit checks for helpers
 assert.equal(maskAccountLabel('alice@gmail.com', 'Account 1'), 'a***@gmail.com')
 assert.equal(maskAccountLabel('Main Profile', 'Account 1'), 'Main Profile')
 assert.equal(maskAccountLabel('', 'Account 1'), 'Account 1')
