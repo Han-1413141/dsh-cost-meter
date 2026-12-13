@@ -421,7 +421,7 @@
     const gatewaySourceStatuses = new Set(['off', 'loading', 'ok', 'partial', 'stale', 'error'])
     // 六家网关 Provider 白名单与展示名(与服务端 lib/store.js 的 GATEWAY_PROVIDER_IDS 一致);
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
-    const GATEWAY_SOURCE_TYPES = ['agy-link', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
+    const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
     const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', workbuddy: 'WorkBuddy' }
     function parseGatewayQuota(v, path) {
@@ -3329,8 +3329,9 @@
       if (manual && !manualId) setManual(null)
       const refresh = useClickRefresh(api ? () => api.refreshGatewayQuota(source.id) : null)
       const agyLink = source.type === 'agy-link'
+      const agyAcp = source.type === 'antigravity-acp'
       const direction = agyLink ? 'remaining' : barDirectionOf(state.config, 'plan')
-      const maxRows = grouped ? Infinity : agyLink ? 10 : source.type === 'subscriptions' ? 6 : 4
+      const maxRows = grouped ? Infinity : agyLink || agyAcp ? 10 : source.type === 'subscriptions' ? 6 : 4
       const multi = !grouped && snapshot.accounts.length > 1
       const selectedIdx = snapshot.accounts.findIndex(a => a.id === (manualId ?? readGatewayAccountLS(source.id)))
       const manualIdx = manualId ? selectedIdx : -1
@@ -3338,7 +3339,7 @@
       const activeIdx = manualIdx >= 0 ? manualIdx : focusIdx >= 0 ? focusIdx : selectedIdx >= 0 ? selectedIdx : Math.max(0, snapshot.accounts.findIndex(a => a.windows.length > 0 || a.credits != null))
       const currentAccount = snapshot.accounts[activeIdx] ?? snapshot.accounts[0]
       const currentAccountName = currentAccount?.label || currentAccount?.id || ''
-      const prefix = account => multi && !agyLink ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
+      const prefix = account => multi && !agyLink && !agyAcp ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
       const accountsToRender = multi && currentAccount ? [currentAccount] : snapshot.accounts
       const rows = []
       for (const account of accountsToRender) {

@@ -27,7 +27,7 @@ const until = async predicate => {
   while (performance.now() < deadline) { if (predicate()) return; await wait(1) }
   throw new Error('fixture did not reach the expected request')
 }
-const fixture = async (config, fetchImpl, run) => {
+const fixture = async (config, fetchImpl, run, services = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'cm-cache-'))
   const previousHome = process.env.DSH_HOME, previousFetch = globalThis.fetch
   const cleanups = []
@@ -45,7 +45,7 @@ const fixture = async (config, fetchImpl, run) => {
       get: name => name === 'credentials' ? {
         describe: async () => ({ configured: true, source: 'env' }),
         resolve: async () => ({ value: 'TEST_CACHE_KEY' }), set: async () => {}, unset: async () => {},
-      } : undefined,
+      } : services[name],
       effect: fn => { const cleanup = fn(); if (typeof cleanup === 'function') cleanups.push(cleanup) },
       provide: (name, service) => { if (name === 'costMeter') api = service },
     })
@@ -115,6 +115,58 @@ await check('网关缓存复用与失败时保留上次成功额度', () => {
     assert.deepEqual(result.state.gatewayQuotas[0].accounts, first.gatewayQuotas[0].accounts)
     stateSchema.parse(result.state)
   })
+})
+
+await check('Antigravity ACP 只保留同一登录账号的临时失败额度', async () => {
+  const source = { ...gateway, type: 'antigravity-acp', baseURL: '', includeProviders: ['antigravity'] }
+  const system = { id: 'system', alias: 'System', email: 'one@example.invalid', ready: true }
+  let accounts = [system, { id: 'private-id', alias: 'Other', ready: true }]
+  let failureCode = ''
+  const reads = []
+  const antigravity = {
+    listAccounts: async () => ({ accounts, cliInstalled: true, activeAccountId: system.id }),
+    readQuota: async ({ accountId, force }) => {
+      reads.push({ accountId, force })
+      if (failureCode) return { status: 'error', error: { code: failureCode, message: 'one@example.invalid private-id' } }
+      return {
+        status: 'ok', updatedAt: '2026-12-13T00:00:00Z',
+        groups: [{ name: 'Gemini', buckets: [{ window: '5h', remainingFraction: 0.75 }] }],
+      }
+    },
+  }
+  const config = { gatewayQuotas: { sources: [source] } }
+  await fixture(config, () => assert.fail('ACP uses the host service'), async api => {
+    const refresh = async () => {
+      const { state } = await api.refreshGatewayQuota(source.id)
+      stateSchema.parse(state)
+      assert.doesNotMatch(JSON.stringify(state.gatewayQuotas), /one@example|private-id/)
+      return state.gatewayQuotas[0]
+    }
+    const first = (await api.getState()).gatewayQuotas[0]
+    assert.equal(first.status, 'ok')
+    assert.equal(first.accounts.length, 2)
+    await api.getState()
+    assert.equal(reads.length, 2)
+    accounts = [system]
+    failureCode = 'request-failed'
+    const stale = await refresh()
+    assert.deepEqual(reads.at(-1), { accountId: 'system', force: true })
+    assert.equal(stale.fetchedAt, first.fetchedAt)
+    assert.deepEqual(stale.accounts.map(a => a.status), ['stale'])
+    assert.equal(stale.accounts[0].windows[0].percent, 25)
+    failureCode = 'token-missing'
+    const loggedOut = await refresh()
+    assert.equal(loggedOut.status, 'error')
+    assert.deepEqual(loggedOut.accounts[0].windows, [])
+    assert.equal(loggedOut.fetchedAt, 0)
+    failureCode = ''
+    assert.equal((await refresh()).status, 'ok')
+    system.email = 'two@example.invalid'
+    failureCode = 'request-failed'
+    assert.deepEqual((await refresh()).accounts[0].windows, [])
+    accounts = []
+    assert.deepEqual((await refresh()).accounts, [])
+  }, { antigravity })
 })
 
 await check('网关首次并发读取共享在途请求', async () => {

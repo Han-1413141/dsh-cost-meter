@@ -95,14 +95,14 @@
       }
       const addGateway = (type = 'cliproxyapi') => {
         if (sources.length >= 4 || draft === null) return
-        const agyLink = type === 'agy-link', subs = type === 'subscriptions', manager = type === 'antigravity-manager', magpie = type === 'magpie', superGrok = type === 'supergrok'
-        const label = superGrok ? 'SuperGrok' : subs ? 'dsh-plugin-subscriptions' : agyLink ? 'Antigravity' : manager ? 'Antigravity-Manager' : magpie ? 'Magpie' : 'CLIProxyAPI'
-        const baseURL = agyLink || subs || superGrok ? '' : manager ? 'http://127.0.0.1:8045' : magpie ? '' : 'http://127.0.0.1:8317'
+        const agyLink = type === 'agy-link', agyAcp = type === 'antigravity-acp', subs = type === 'subscriptions', manager = type === 'antigravity-manager', magpie = type === 'magpie', superGrok = type === 'supergrok'
+        const label = superGrok ? 'SuperGrok' : subs ? 'dsh-plugin-subscriptions' : agyAcp ? 'Antigravity ACP' : agyLink ? 'Antigravity' : manager ? 'Antigravity-Manager' : magpie ? 'Magpie' : 'CLIProxyAPI'
+        const baseURL = agyLink || agyAcp || subs || superGrok ? '' : manager ? 'http://127.0.0.1:8045' : magpie ? '' : 'http://127.0.0.1:8317'
         setDraft({
           ...draft,
           gatewayQuotas: {
             ...(draft.gatewayQuotas ?? config.gatewayQuotas ?? {}),
-            sources: [...sources, { id: superGrok ? 'supergrok' : subs ? 'subscriptions' : agyLink ? 'agy-link' : 'gateway-' + Date.now().toString(36), type, label, baseURL, enabled: agyLink || subs || superGrok, display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink ? ['antigravity'] : magpie ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
+            sources: [...sources, { id: superGrok ? 'supergrok' : subs ? 'subscriptions' : agyAcp ? 'antigravity-acp' : agyLink ? 'agy-link' : 'gateway-' + Date.now().toString(36), type, label, baseURL, enabled: agyLink || agyAcp || subs || superGrok, display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink || agyAcp ? ['antigravity'] : magpie ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
           },
         })
       }
@@ -149,6 +149,7 @@
           el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, resolveLocale(config) === 'en' ? 'Add Magpie gateway' : '添加 Magpie 网关'),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('agy-link'), disabled: sources.length >= 4 || sources.some(source => source.type === 'agy-link') }, t('agyLinkQuotaAdd')),
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('antigravity-acp'), disabled: sources.length >= 4 || sources.some(source => source.type === 'antigravity-acp') }, t('antigravityAcpQuotaAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('subscriptions'), disabled: sources.length >= 4 || sources.some(source => source.type === 'subscriptions') }, t('subscriptionsQuotaAdd')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, resolveLocale(config) === 'en' ? 'Add native SuperGrok' : '添加原生 SuperGrok'),
           el('button', { className: 'cm-btn small', disabled: entries.length >= 8,
