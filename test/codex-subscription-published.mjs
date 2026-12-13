@@ -44,7 +44,13 @@ const requireHost = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES
 const { clientRequestSchema, HostConnectionService } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-client-connection')).href)
 let externalRequests = 0
 const unexpectedFetch = () => { externalRequests++; throw Error('unexpected external request') }
-const upstream = vm.runInNewContext(selected + '\n' + fn('readSubscriptionCredentials') + '\n' + constant('publicError') + '\n' + fn('createSubscriptionRpcHandler') +
+// 3.3.0 delegates usage RPCs to shared response and error helpers. Load only
+// those declarations for the new dispatcher, leaving older bundles unchanged.
+const rpcHandler = fn('createSubscriptionRpcHandler')
+const rpcHelpers = rpcHandler.includes('rpcAction(')
+  ? [constant('ok'), constant('USAGE_KNOWN_ERRORS'), constant('knownErrorMessage'), fn('rpcAction')]
+  : []
+const upstream = vm.runInNewContext([selected, fn('readSubscriptionCredentials'), constant('publicError'), ...rpcHelpers, rpcHandler].join('\n') +
   '\n({parseCodexUsage,createCodexUsageReader,createSubscriptionRpcHandler,registerSubscriptionTransport})',
   { Response, Request, URL, TextDecoder, clientRequestSchema, Error, Date, AbortSignal, AbortController, DOMException, structuredClone, fetch: unexpectedFetch })
 
