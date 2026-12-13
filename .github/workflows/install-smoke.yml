@@ -407,6 +407,11 @@ jobs:
           node test/next-host-install.mjs ".tmp-dsh-alpha/$archive"
           zod3=$(npm pack zod@3.25.76 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
           node test/typert-unpacked-profile.mjs ".tmp-dsh-alpha/$archive" ".tmp-dsh-alpha/$zod3"
+      - name: Verify Codex Subscription quota RPC with the 0.3 authentication registry
+        if: matrix.host == '0.3.0-rc.1'
+        run: |
+          archive=$(npm pack dsh-codex-subscription@3.3.0 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
+          DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-dsh-alpha/$archive" node test/codex-subscription-published.mjs
       - name: Verify team cost labels in the 0.3 session header and dock
         if: startsWith(matrix.host, '0.3.')
         run: |

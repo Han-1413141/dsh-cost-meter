@@ -41,7 +41,9 @@ const constant = name => {
 const selected = ['version', 'http-failure', 'credit-expiry', 'quota-cadence', 'shared-request', 'account-transition', 'usage', 'rpc-contract', 'subscription-transport'].map(region).join('\n')
 const hasAccessFailureMessages = selected.includes('isAccessFailureMessage')
 const requireHost = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__codex_published.cjs'))
-const { clientRequestSchema, HostConnectionService } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-client-connection')).href)
+const { clientRequestSchema, HostConnectionService, ConnectionAuthentication } = await import(
+  pathToFileURL(requireHost.resolve('@deepseek-ai/dsh-client-connection')).href
+)
 let externalRequests = 0
 const unexpectedFetch = () => { externalRequests++; throw Error('unexpected external request') }
 // 3.3.0 delegates usage RPCs to shared response and error helpers. Load only
@@ -154,9 +156,13 @@ if (hostTransport) {
   const { Context } = await import(pathToFileURL(requireHost.resolve('@deepseek-ai/cordis')).href)
   const host = new Context()
   let authenticated = false, hostReads = 0
-  const connection = new HostConnectionService(host, [], {
-    isAuthenticated: () => authenticated, authenticateApi: () => undefined,
-  })
+  // DSH 0.3 resolves its authentication registry from Cordis during construction.
+  // Older hosts take browser authentication as the third constructor argument.
+  const registry = typeof ConnectionAuthentication === 'function' ? new ConnectionAuthentication(host) : null
+  const connection = registry
+    ? new HostConnectionService(host, [])
+    : new HostConnectionService(host, [], { isAuthenticated: () => authenticated, authenticateApi: () => undefined })
+  registry?.register({ authenticate: () => authenticated ? connection.browserPeer : undefined })
   const actualHandler = upstream.createSubscriptionRpcHandler({ usageReader: { read: async () => {
     hostReads++; return upstream.parseCodexUsage({ rate_limit: { primary_window: { used_percent: 35, limit_window_seconds: 604800 } } })
   } } })
