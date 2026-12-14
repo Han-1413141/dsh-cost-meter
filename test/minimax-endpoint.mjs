@@ -40,7 +40,13 @@ for (const invalid of [null, 42, {}, 'http://localhost', '//www.minimax.cn', 'ww
   assert.equal(rejected.config, configured.config, '拒绝补丁不污染当前配置')
   assert.equal(sanitizeConfig({ codingPlans: { minimax: { enabled: true, baseUrl: invalid } } }).codingPlans.minimax.enabled, false, '非法磁盘 origin 禁用查询')
 }
-assert.equal(miniMaxEndpoints('')[0], 'https://www.minimax.cn/v1/token_plan/remains')
+const apiOrigin = 'https://api.minimaxi.com'
+const tokenPlanUrl = apiOrigin + '/v1/token_plan/remains'
+const legacyUrl = apiOrigin + '/v1/api/openplatform/coding_plan/remains'
+const percentUrl = apiOrigin + '/backend/account/token_plan/remains_percent'
+assert.equal(miniMaxEndpoints('')[0], tokenPlanUrl)
+assert.ok(miniMaxEndpoints('').includes(legacyUrl))
+assert.ok(miniMaxEndpoints('').includes(percentUrl))
 assert.deepEqual(miniMaxEndpoints(origin), [origin + '/v1/token_plan/remains', origin + '/v1/api/openplatform/coding_plan/remains'])
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 for (const endpoint of miniMaxEndpoints('')) assert.ok(pkg.dshhub.permissions.network.includes(new URL(endpoint).origin))
@@ -53,7 +59,7 @@ const cleanups = []
 const until = async predicate => { for (let i = 0; i < 300; i++) { if (await predicate()) return; await delay(10) } throw new Error('fixture wait timed out') }
 const calls = []
 const stubT = (_locale, code) => code
-let respond = async () => Response.json(payload(25))
+let respond
 globalThis.fetch = async (url, init) => {
   assert.equal(init.headers.authorization, 'Bearer TEST_MINIMAX_KEY')
   assert.equal(init.redirect, 'error', 'credentialed MiniMax requests cannot follow redirects')
@@ -61,9 +67,63 @@ globalThis.fetch = async (url, init) => {
   return respond(url, init)
 }
 try {
+  // #681: default discovery should succeed before touching the blocked www hosts.
+  respond = async url => {
+    assert.equal(url, tokenPlanUrl)
+    return Response.json({
+      base_resp: { status_code: 0 },
+      model_remains: [{ model_name: 'general', current_interval_remaining_percent: 99, current_weekly_remaining_percent: 83 }],
+    })
+  }
   let result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT)
-  assert.equal(result.endpoint, 'https://www.minimax.cn/v1/token_plan/remains')
-  assert.equal(result.windows['5h'].percent, 25)
+  assert.equal(result.endpoint, tokenPlanUrl)
+  assert.equal(calls.length, 1)
+  assert.equal(result.windows['5h'].percent, 1)
+  assert.equal(result.windows['7d'].percent, 17)
+
+  const rejectKey = code => ({ base_resp: { status_code: code, status_msg: 'PRIVATE upstream text TEST_MINIMAX_KEY' } })
+  for (const code of [2049, '1016', 1004]) {
+    const body = { ...payload(80), ...rejectKey(code) }
+    assert.equal(parseMiniMaxRemains(body), null, 'a rejected response cannot supply usage')
+    respond = async () => Response.json(body)
+    await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'zh', stubT, { baseUrl: origin }),
+      error => error.soft === true && error.message === 'miniMaxAuthFailed')
+  }
+  respond = async () => Response.json(rejectKey(1234))
+  await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'zh', stubT),
+    error => !error.soft && error.message === 'miniMaxApiError')
+  respond = async () => Response.json({ base_resp: { status_code: 0 } })
+  await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'zh', stubT), /codingPlanNoUsage/)
+
+  const diagnostic = (locale, code, vars) => [code, vars.origin, vars.code, vars.origins].filter(Boolean).join(' ')
+  respond = async url => {
+    if (new URL(url).hostname === 'www.minimax.io') return Response.json(rejectKey(2049))
+    throw new Error('PRIVATE transport error TEST_MINIMAX_KEY')
+  }
+  await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', diagnostic), error => {
+    assert.match(error.message, /miniMaxAuthFailed https:\/\/www\.minimax\.io 2049/)
+    assert.match(error.message, /miniMaxNetworkError https:\/\/api\.minimaxi\.com/)
+    assert.doesNotMatch(error.message, /codingPlanNoUsage|PRIVATE|TEST_MINIMAX_KEY/)
+    assert.equal(error.soft, false)
+    return true
+  })
+
+  respond = async url => url === legacyUrl ? Response.json(payload(45)) : Response.json(rejectKey(2049))
+  result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT)
+  assert.equal(result.endpoint, legacyUrl)
+  assert.equal(result.windows['5h'].percent, 45)
+  const percentRow = { current_interval_used_percent: '0%', current_weekly_used_percent: '17%' }
+  respond = async url => url === percentUrl
+    ? Response.json({ base_resp: { status_code: '0' }, model_remains: [percentRow] })
+    : new Response('', { status: 404 })
+  result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT)
+  assert.equal(result.endpoint, percentUrl)
+  assert.equal(result.windows['5h'].percent, 0)
+  assert.equal(result.windows['7d'].percent, 17)
+  assert.equal(parseMiniMaxRemains({ current_interval_used_percent: '0.6%' })['5h'].percent, 0.6)
+  assert.equal(parseMiniMaxRemains({ current_interval_used_percent: '101%' }), null)
+  assert.equal(parseMiniMaxRemains({ ...percentRow, current_interval_remaining_percent: 99 })['5h'].percent, 1)
+  assert.deepEqual(parseMiniMaxRemains({ ...percentRow, current_weekly_status: 3 })['7d'], unlimited)
   calls.length = 0
   respond = async url => url.endsWith('/v1/token_plan/remains') ? new Response('', { status: 404 }) : Response.json(payload(35))
   result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT, { baseUrl: origin })
@@ -81,9 +141,17 @@ try {
   respond = async () => new Response('x'.repeat(262145))
   await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT, { baseUrl: origin }))
   calls.length = 0
-  respond = async url => new URL(url).hostname === 'www.minimax.io' ? Response.json(payload(40)) : new Response('', { status: 401 })
+  respond = async url => new URL(url).hostname === 'www.minimax.io' ? Response.json(payload(40)) : Response.json(rejectKey(2049))
   result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT)
   assert.equal(result.endpoint, 'https://www.minimax.io/v1/token_plan/remains', '自动模式保留国际站回退')
+  respond = async url => new URL(url).hostname === 'www.minimax.cn' ? Response.json(payload(30)) : new Response('', { status: 401 })
+  result = await queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT)
+  assert.equal(result.endpoint, 'https://www.minimax.cn/v1/token_plan/remains', 'HTTP 401 后仍能查询原国内站')
+
+  calls.length = 0
+  respond = async () => { throw Object.assign(new Error('offline'), { code: 'ENOTFOUND' }) }
+  await assert.rejects(queryCodingPlan('minimax', 'TEST_MINIMAX_KEY', 'en', stubT, { baseUrl: apiOrigin }), /miniMaxNetworkError/)
+  assert.deepEqual([...new Set(calls.map(call => call.url))], [tokenPlanUrl], '域名解析失败后不再重试同域的其他路径')
 
   process.env.DSH_HOME = root
   process.env.MINIMAX_API_KEY = 'TEST_MINIMAX_KEY'
@@ -157,8 +225,14 @@ try {
   respond = async () => Response.json(payload(5))
   await api.updateConfig({ codingPlans: { minimax: { enabled: true, baseUrl: '' } } })
   result = await api.refreshCodingPlan('minimax')
-  assert.equal(calls.at(-1).url, 'https://www.minimax.cn/v1/token_plan/remains', '清空后恢复新官方域名')
+  assert.equal(calls.at(-1).url, tokenPlanUrl, '清空后恢复新官方域名')
   checkState(result.state)
+  respond = async () => Response.json(rejectKey(1016))
+  const rejectedKey = await api.refreshCodingPlan('minimax')
+  const message = rejectedKey.state.codingPlans.minimax.message
+  assert.match(message, /1016/)
+  assert.match(message, /api\.minimaxi\.com/)
+  assert.doesNotMatch(message, /PRIVATE|TEST_MINIMAX_KEY|API shape/)
   respond = async () => new Response('', { status: 503 })
   assert.equal((await api.refreshCodingPlan('minimax')).ok, false)
   const failedCalls = calls.length
