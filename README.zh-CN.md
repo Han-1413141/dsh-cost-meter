@@ -29,7 +29,7 @@
 
 ## 安装
 
-插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。支持 DSH 0.2 系列（从 0.2.0-rc.1 起）和 0.3 系列。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
+插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。DSH 最低版本为 0.2.0-rc.1，后续正式版和预发布版默认允许安装。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter

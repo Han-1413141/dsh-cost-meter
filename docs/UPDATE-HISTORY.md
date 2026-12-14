@@ -2,7 +2,7 @@
 
 ## v1.9.114（2026-12-14）—— 支持 DSH 0.3.0-rc.2，修复 MiniMax 和火山方舟额度查询
 
-- 修复 DSH 0.3.0-rc.2 拒绝安装或加载插件的问题。桌面端运行 `dsh plugin --profile desktop add dsh-cost-meter@latest` 后重启即可，无需版本豁免。安装条件覆盖 0.3 系列，实测版本单独记录。感谢 [@CaiYan12](https://github.com/CaiYan12) 在 [#683](https://github.com/Han-1413141/dsh-cost-meter/issues/683) 中核对版本范围并建议分开维护。
+- 修复 DSH 0.3.0-rc.2 拒绝安装或加载插件的问题。桌面端运行 `dsh plugin --profile desktop add dsh-cost-meter@latest` 后重启即可，无需版本豁免。DSH 版本不再设上限，新发布的正式版和预发布版默认允许安装。实测版本单独记录。感谢 [@CaiYan12](https://github.com/CaiYan12) 在 [#683](https://github.com/Han-1413141/dsh-cost-meter/issues/683) 中核对版本范围并建议分开维护。
 - MiniMax 自动查询优先使用 `api.minimaxi.com`，支持按剩余百分比和已用百分比读取 5 小时及每周额度。密钥被拒绝时显示对应站点和错误码，网络连接失败时列出无法访问的域名。感谢 [@ansellchen-boop](https://github.com/ansellchen-boop) 在 [#681](https://github.com/Han-1413141/dsh-cost-meter/issues/681) 中对比端点并提供脱敏样例。
 - 火山方舟会区分订阅已回收（`Reclaimed`）、没有生效的额度窗口、接口报错和无法识别的响应。报错时显示接口名称、错误码和经过过滤的说明。感谢 [@wzwei1990](https://github.com/wzwei1990) 在 [#682](https://github.com/Han-1413141/dsh-cost-meter/issues/682) 中定位错误提示并补充[实际响应](https://github.com/Han-1413141/dsh-cost-meter/issues/682#issuecomment-7696116079)。
 
