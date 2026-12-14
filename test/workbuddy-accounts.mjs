@@ -25,12 +25,14 @@ assert.deepEqual(sanitizeConfig(applyConfigPatch(old, { codingPlans: { workbuddy
 assert.ok(applyConfigPatch(old, { codingPlans: { workbuddy: { accountIds: ['bad'] } } }).errors.length)
 
 let cn = [{ id: 'a', accountName: 'Account A', selected: true, credits: 100, accessToken: 'SECRET' }, { id: 'b', accountName: 'Account B', selected: false, credits: 20 }]
-let global = [{ id: 'a', accountName: 'Account C', selected: true, credits: 0 }], failedRegion = false
+let global = [{ id: 'a', accountName: 'Account C', selected: true, credits: 0 }], failedRegion = false, deniedStatus = 0, connectorDenied = false
 const requests = []
 const server = createServer((req, res) => {
   requests.push({ path: req.url, method: req.method, authorization: req.headers.authorization })
-  res.setHeader('content-type', 'application/json')
   const url = new URL(req.url, 'http://localhost')
+  if (deniedStatus) { res.writeHead(deniedStatus); res.end('unauthorized'); return }
+  res.setHeader('content-type', 'application/json')
+  if (connectorDenied) { res.writeHead(403); res.end(JSON.stringify({ error: 'origin-not-trusted' })); return }
   if (url.pathname !== '/plugins/dsh-connect-workbuddy/account-credits') { res.writeHead(404); res.end('{}'); return }
   if (failedRegion && url.searchParams.get('region') === 'global') { res.writeHead(503); res.end('{}'); return }
   res.end(JSON.stringify({ accounts: url.searchParams.get('region') === 'cn' ? cn : global }))
@@ -70,6 +72,17 @@ try {
   const failure = await queryCodingPlan('workbuddy', { hostOrigin }, 'zh', (_, key) => key, { workbuddyConfig: { accountScope: 'all' } })
   assert.equal(failure.windows.balance.text, '—', 'partial data never appears as a complete balance')
   assert.equal(failure.workbuddy.incomplete, true)
+  failedRegion = false
+  for (const status of [401, 403]) {
+    deniedStatus = status
+    assert.equal(await fetchWorkBuddyAccounts(hostOrigin), null, 'host-auth denial on account routes is an unreadable source, not a multi-account answer')
+    assert.equal(await fetchWorkBuddyAccounts(hostOrigin, { accountSource: 'connect' }), null, 'explicit connector source falls back like an unregistered route')
+    await assert.rejects(fetchWorkBuddyAccounts(hostOrigin, { accountSource: 'xdpool' }), error => error.code === 'workbuddyConnectUnavailable')
+  }
+  deniedStatus = 0
+  connectorDenied = true
+  await assert.rejects(fetchWorkBuddyAccounts(hostOrigin), error => error.code === 'workbuddyConnectUnavailable', 'connector JSON 403 stays a failed source, not a missing one')
+  connectorDenied = false
   const persisted = readFileSync(path, 'utf8')
   assert.equal(persisted.includes('Account A'), false, 'no names are stored')
   writeFileSync(path, '{broken')
