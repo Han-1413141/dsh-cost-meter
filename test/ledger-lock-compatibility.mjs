@@ -1,6 +1,6 @@
 // #327: frozen old readers, real Windows processes, and deterministic unit cases.
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -90,8 +90,17 @@ if (process.argv[2] === '--holder') {
     }
     const stop = async () => { child.kill('SIGKILL'); await stopped; child = null }
     try {
+      // The frozen v1 reader caches null if Windows PowerShell takes more than
+      // two seconds to cold-start. Establish an independent reference first.
+      const shell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+      const startTicks = execFileSync(shell, [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `[System.Diagnostics.Process]::GetProcessById(${process.pid}).StartTime.ToUniversalTime().Ticks`,
+      ], { windowsHide: true, encoding: 'utf8', timeout: 15000 }).trim()
+      assert.match(startTicks, /^\d+$/)
       const ownNative = JSON.parse(oldOwner())
       assert.ok(ownNative.identity, 'real Windows native identity must be available')
+      assert.equal(ownNative.identity.start, startTicks)
       const nativePath = join(root, 'native-self.json')
       const selfOwner = plant(nativePath, process.pid, ownNative)
       assert.equal(staleLedgerLockOwner(selfOwner, process.pid), false)

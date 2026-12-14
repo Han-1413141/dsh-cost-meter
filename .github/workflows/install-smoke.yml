@@ -379,8 +379,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not ($config | Select-String 'name: dsh-cost-meter')) { exit 1 }
 
   macos-host-http:
-    # Match the macOS 26 / Apple Silicon host in #691.
-    runs-on: macos-26
+    # Keep macOS 26 HTTP coverage when the hosted arm64 pool is unavailable.
+    runs-on: macos-26-intel
     timeout-minutes: 12
     env:
       DSH_TEST_HOST_VERSION: 0.3.0-rc.2
