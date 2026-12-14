@@ -89,5 +89,53 @@ try {
   await assert.rejects(queryCodingPlan('workbuddy', key, 'en', t), e => e.soft && e.message === 'workbuddyConnectLoginFailed')
   connectRoutes.set(cn, { status: 'signed-out', accounts: [], selectionExplicit: false })
   await assert.rejects(queryCodingPlan('workbuddy', key, 'en', t), e => e.soft && e.message === 'workbuddyNotInstalled')
+  // DSH 0.3+ 只对已注册的具名路由要求鉴权：连接插件路由回 401/403，未注册的路由回 404。
+  // 无论只装了 dsh-workbuddy-connect，还是多个连接插件的路由都被拒绝，都应回退本地凭据直连计费。
+  const realFetch = globalThis.fetch
+  const localCredential = JSON.stringify({ accessToken: 'local-fixture', uid: 'u', domain: '' })
+  let billingCalls = 0, denyStatus = 401, denyAll = false, connectorDenied = false
+  const deniedHost = createServer((req, res) => {
+    const raw = req.url ?? ''
+    if (connectorDenied) {
+      res.writeHead(403, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'request-not-trusted' })); return
+    }
+    if (raw.startsWith('/plugins/dsh-workbuddy-connect/')
+      || denyAll && (raw.startsWith('/plugins/dsh-connect-workbuddy/') || raw.startsWith('/plugins/dsh-xdpool/'))) {
+      res.writeHead(denyStatus); res.end('unauthorized'); return
+    }
+    res.writeHead(404); res.end()
+  })
+  await new Promise(done => deniedHost.listen(0, '127.0.0.1', done))
+  const deniedOrigin = `http://127.0.0.1:${deniedHost.address().port}`
+  try {
+    globalThis.fetch = async url => {
+      assert.equal(String(url), 'https://www.codebuddy.cn/v2/billing/meter/get-user-resource')
+      billingCalls++
+      return new Response(JSON.stringify({ code: 0, data: { Response: { Data: { Accounts: [
+        { PackageName: '包', CycleCapacitySize: 100, CycleCapacityRemain: 42, CycleCapacityUsed: 58 },
+      ] } } } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    for (const all of [false, true]) {
+      denyAll = all
+      for (const denied of [401, 403]) {
+        denyStatus = denied
+        const fallback = await queryCodingPlan('workbuddy', { hostOrigin: deniedOrigin, readFile: () => localCredential }, 'en', t)
+        assert.equal(fallback.windows.balance.text, '42')
+      }
+    }
+    assert.equal(billingCalls, 4)
+    denyAll = true
+    denyStatus = 401
+    assert.equal(await fetchWorkBuddyConnectCredits(deniedOrigin), null, 'denied local routes are not connector failures')
+    await assert.rejects(queryCodingPlan('workbuddy', { hostOrigin: deniedOrigin, readFile: () => encrypted }, 'en', t), e => e.soft && e.message === 'workbuddyAuthEncrypted')
+    connectorDenied = true
+    await assert.rejects(fetchWorkBuddyConnectCredits(deniedOrigin), e => e.code === 'workbuddyConnectUnavailable')
+    await assert.rejects(queryCodingPlan('workbuddy', { hostOrigin: deniedOrigin, readFile: () => localCredential }, 'en', t),
+      e => e.soft && e.message === 'workbuddyConnectUnavailable', 'connector JSON 403 is not hidden by local fallback')
+  } finally {
+    globalThis.fetch = realFetch
+    deniedHost.closeAllConnections(); await new Promise(done => deniedHost.close(done))
+  }
   console.log('[ok] WorkBuddy connector: real loopback HTTP, encrypted-file fallback, CN/global, finite/zero/unlimited credits, sign-out authority, no credential/control-key forwarding, redirects and cancellation')
 } finally { server.closeAllConnections(); await new Promise(done => server.close(done)) }
