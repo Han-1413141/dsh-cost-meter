@@ -571,7 +571,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             el('input', { className: 'cm-input', 'aria-label': t('factoryOrg'), value: cfgEntry.orgId ?? '', onChange: e => setPlan('orgId', e.target.value) }))) : null,
         planId === 'minimax' ? el('div', { className: 'cm-field' },
           el('label', null, t('minimaxOrigin')),
-          el('input', { className: 'cm-input', type: 'url', value: cfgEntry.baseUrl ?? '', placeholder: 'https://www.minimax.cn',
+          el('input', { className: 'cm-input', type: 'url', value: cfgEntry.baseUrl ?? '', placeholder: 'https://api.minimaxi.com',
             'aria-label': t('minimaxOrigin'), onChange: e => setPlan('baseUrl', e.target.value) }),
           el('p', { className: 'cm-note' }, t('minimaxOriginNote'))) : null,
         planId === 'qwen' ? el('div', { className: 'cm-field' },

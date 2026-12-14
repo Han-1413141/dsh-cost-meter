@@ -42,8 +42,10 @@ try {
   writeFileSync(bootstrap, `import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 const req = createRequire(${JSON.stringify(hostPackage)})
-const { initProfile, PROFILE_TEMPLATES } = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-app-boot')).href)
-initProfile(${JSON.stringify(join(home, 'profiles', 'desktop'))}, PROFILE_TEMPLATES.web.bundles)
+const boot = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-app-boot')).href)
+const templates = boot.PROFILE_TEMPLATES ??
+  (await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-official-bundles')).href)).PROFILE_TEMPLATES
+boot.initProfile(${JSON.stringify(join(home, 'profiles', 'desktop'))}, templates.web.bundles)
 `)
   await run([bootstrap])
   await run([desktopCli, 'plugin', '--profile', 'desktop', 'add', tarball])

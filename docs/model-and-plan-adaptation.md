@@ -89,7 +89,7 @@
 |---|---|---|---|
 | Anthropic Claude Pro/Max | `api.anthropic.com/api/oauth/usage` | 5 小时 / 7 天窗口用量% | 端点存活(401);自动读 `~/.claude/.credentials.json` OAuth token |
 | Z.ai / 智谱 GLM Coding Plan | `api.z.ai` 与 `open.bigmodel.cn` 双端点 | 各窗口用量% | 端点存活(401);兼容 plans 数组与扁平窗口两种响应 |
-| MiniMax Token Plan | `www.minimax.cn` 优先，可配置 HTTPS 域名 | Token 余量% | 端点存活(1004 需 Authorization);旧计数制端点兼容回退 |
+| MiniMax Token Plan | 优先查询 `api.minimaxi.com`，可指定 HTTPS 域名 | 5 小时和每周已用百分比 | 无密钥请求返回 1004。支持百分比和旧版计数响应 |
 | Kimi / Moonshot | `api.moonshot.cn/v1/users/me/balance` | 人民币余额文本 | 端点存活(401);Kimi Code 订阅窗口存活(401),`api.kimi.com/coding/v1/usages` 经 `KIMI_CODING_API_KEY` 与 UA `KimiCLI/1.6` 可查本周/5h 配额(issue #53) |
 | OpenKodo | `api.openkodo.dev/api/plugin/usage` | 5 小时、7 天、月度已用比例及各自重置时间 | 以脱敏的 Lite 套餐响应验证，凭据为 `OPENKODO_API_KEY`。[接口说明](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins) |
 | Ollama Cloud | `ollama.com/api/balance` | 月度套餐及购买余额，旧套餐会话与周额度 | 官方响应示例回归，凭据为 `OLLAMA_API_KEY`。[接口说明](https://docs.ollama.com/api/balance) |

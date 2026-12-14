@@ -89,7 +89,7 @@ The "Coding Plan quotas" panel in Settings supports **19 vendors**, each with it
 |---|---|---|---|
 | Anthropic Claude Pro/Max | `api.anthropic.com/api/oauth/usage` | 5-hour / 7-day window usage % | endpoint alive (401); auto-reads the OAuth token from `~/.claude/.credentials.json` |
 | Z.ai / Zhipu GLM Coding Plan | `api.z.ai` and `open.bigmodel.cn` dual endpoints | per-window usage % | endpoints alive (401); handles both the `plans` array and flat-window responses |
-| MiniMax Token Plan | `www.minimax.cn` first; configurable HTTPS origin | remaining token % | endpoints alive (1004 requires Authorization); legacy count-based endpoint fallback |
+| MiniMax Token Plan | `api.minimaxi.com` first, configurable HTTPS origin | 5-hour and weekly usage percentages | Unauthenticated request returned 1004. Supports percentages and legacy counts |
 | Kimi / Moonshot | `api.moonshot.cn/v1/users/me/balance` | CNY balance text | endpoint alive (401); Kimi Code subscription windows alive (401), `api.kimi.com/coding/v1/usages` via `KIMI_CODING_API_KEY` + UA `KimiCLI/1.6` shows weekly/5h quotas (issue #53) |
 | OpenKodo | `api.openkodo.dev/api/plugin/usage` | Five-hour, seven-day and monthly usage with separate reset times | Tested with a redacted Lite response. Uses `OPENKODO_API_KEY`. [API documentation](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins) |
 | OpenRouter | `openrouter.ai/api/v1/credits` | prepaid credits used % | endpoint alive (401) |

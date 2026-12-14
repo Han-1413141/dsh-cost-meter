@@ -3,7 +3,7 @@
 <p align="center">Cost tracking and subscription quotas for DeepSeek Harness</p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.113-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.114-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -29,7 +29,7 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 ## Installation
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. It supports DSH 0.2.x starting at 0.2.0-rc.1, plus 0.3.0-alpha.1 and 0.3.0-rc.1. Both 0.3 builds require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. It supports DSH 0.2.x starting at 0.2.0-rc.1, and the 0.3.x series. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
@@ -43,20 +43,20 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer checks pnpm and Git and uses the `web` profile by default:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.113/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.114/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.113
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.114
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.113**: [release notes](docs/release-notes/v1.9.113.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.114**: [release notes](docs/release-notes/v1.9.114.md) · [troubleshooting](docs/install-troubleshooting.md)
 
 [OpenCode Go setup](docs/opencode-go-credentials.md) · [CommandCode provider and accounts](docs/commandcode-provider.md)
 

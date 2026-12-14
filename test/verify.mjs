@@ -1128,7 +1128,7 @@ const officialHosts = {
   factory: ['api.factory.ai'],
   anthropic: ['api.anthropic.com'],
   zai: ['api.z.ai', 'open.bigmodel.cn'],
-  minimax: ['www.minimax.cn', 'www.minimaxi.com', 'www.minimax.io'],
+  minimax: ['api.minimaxi.com', 'www.minimax.cn', 'www.minimaxi.com', 'www.minimax.io'],
   kimi: ['api.moonshot.cn', 'api.kimi.com'],
   openrouter: ['openrouter.ai'],
   siliconflow: ['api.siliconflow.cn'],
@@ -7076,6 +7076,7 @@ await import('./pricing-model-matching.mjs')
 await import('./provider-pricing-coverage.mjs')
 await import('./ollama-cloud-pricing.mjs')
 await import('./volcengine-pricing.mjs')
+await import('./volcengine-quota-errors.mjs')
 await import('./quota-placement.mjs')
 await import('./quota-strip-session.mjs')
 await import('./ollama-cloud-upgrade.mjs')
