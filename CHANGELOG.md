@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.9.113] - 2026-12-14
+
+- Antigravity ACP 的额度标签精简为 `Gemini · 7d`、`Claude/GPT · 5h` 等格式，方便在侧栏区分不同周期。上游尚未开始计时的窗口不再显示 1970 年的重置时间。
+- 在「设置 → 费用 → 额度」中切换「只显示 Gemini 额度」后，侧栏立即按缓存更新，无需重新查询。关闭筛选即可恢复全部分组。未登录时仍会显示登录提示。
+- 感谢 [@Rutarosha](https://github.com/Rutarosha) 在 [#678](https://github.com/Han-1413141/dsh-cost-meter/pull/678) 中贡献标签精简、重置时间过滤、额度缓存调整和回归测试。
+
 ## [1.9.112] - 2026-12-13
 
 - 在「设置 → 费用 → 额度」中选择「添加 Antigravity ACP」，保存后即可在侧栏和设置页查看各账号的剩余额度、用量比例和重置时间。最多显示 16 个账号，当前账号排在首位，可勾选「只显示 Gemini 额度」。感谢 [@Rutarosha](https://github.com/Rutarosha) 在 [#676](https://github.com/Han-1413141/dsh-cost-meter/pull/676) 中贡献额度读取、界面和测试。

@@ -70,6 +70,14 @@ const base = {
   stateSchema.shape.gatewayQuotas.parse([res])
 }
 
+// An empty account list carries the sign-in instructions, even with the filter enabled.
+{
+  const service = { listAccounts: async () => ({ accounts: [], cliInstalled: true }), readQuota: assert.fail }
+  const snapshot = await queryAntigravityAcpQuota({ get: () => service }, base, { source, locale: 'zh' })
+  const filtered = visibleAntigravityAcpQuota(snapshot, { ...source, antigravityOnlyGemini: true })
+  assert.match(filtered.message, /登录账号/)
+}
+
 // 3. Multi-account ordering, masking, percentage + count buckets, unready account skip, Gemini-only filter
 {
   const reset = '2026-12-13T08:00:00Z'
