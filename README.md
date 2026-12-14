@@ -29,7 +29,7 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 ## Installation
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. It supports DSH 0.2.x starting at 0.2.0-rc.1, and the 0.3.x series. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. DSH 0.2.0-rc.1 is the minimum version. Newer DSH releases and prereleases are accepted by default. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
