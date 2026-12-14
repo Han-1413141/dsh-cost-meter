@@ -1,5 +1,11 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.115（2026-12-14）—— 修复 DeepSeek Flash 人民币费用偏低和高峰时段同步
+
+- 修复 DeepSeek 价表切换币种时可能沿用原币种单价的问题。升级时，只有与另一币种内置模板完全一致的官方条目才会自动纠正。保留自定义单价、倍率和时段设置。
+- 修复自动汇率模式下人民币显示沿用美元汇率 1 的问题。保留手动汇率。同步官方价格时识别新版中文页面的工作日高峰时段，拒绝混用美元和人民币的价格数据。
+- 修复对新调用生效，已入账金额保持不变。需要核对旧记录时，请先确认受影响的渠道、模型和时间范围，再按[历史费用说明](https://github.com/Han-1413141/dsh-cost-meter/blob/v1.9.115/docs/model-history-repricing.md)处理。
+
 ## v1.9.114（2026-12-14）—— 支持 DSH 0.3.0-rc.2，修复 MiniMax 和火山方舟额度查询
 
 - 修复 DSH 0.3.0-rc.2 拒绝安装或加载插件的问题。桌面端运行 `dsh plugin --profile desktop add dsh-cost-meter@latest` 后重启即可，无需版本豁免。DSH 版本不再设上限，新发布的正式版和预发布版默认允许安装。实测版本单独记录。感谢 [@CaiYan12](https://github.com/CaiYan12) 在 [#683](https://github.com/Han-1413141/dsh-cost-meter/issues/683) 中核对版本范围并建议分开维护。
