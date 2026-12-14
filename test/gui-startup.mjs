@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/bootstrap.js'
@@ -67,6 +68,43 @@ try {
     applyGui(ctx, () => assert.fail('a legacy ledger must wait for the conversation'), dispatch)
     assert.equal(typeof services.get('costMeter').getLocalState, 'function')
     for (const dispose of effects.splice(0).reverse()) await dispose()
+  }
+  // #691: a profile check must not start the ledger, scan all installed
+  // packages or sit on the event loop while another process holds a lock.
+  services.set('profileContext', { name: 'desktop' })
+  let scans = 0
+  services.set('pluginManager', {
+    listBundles(options) {
+      assert.deepEqual(options?.names, ['dsh-context'])
+      scans++
+      return [{ name: 'dsh-context', enabled: true, version: '0.90.1' }]
+    },
+  })
+  await apply(ctx)
+  const desktop = services.get('costMeter')
+  const server = createServer((req, res) => { res.writeHead(401); res.end('unauthorized') })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  const lock = path + '.lock'
+  mkdirSync(lock)
+  try {
+    const peers = await Promise.all(Array.from({ length: 16 }, () => desktop.getContextIntegration()))
+    assert.ok(peers.every(peer => peer.compatible && peer.version === '0.90.1'))
+    assert.equal(scans, 1)
+    let settled = false
+    const reads = Promise.all([desktop.getLocalState(), desktop.getLocalState()]).finally(() => { settled = true })
+    reads.catch(() => {})
+    const response = await fetch('http://127.0.0.1:' + server.address().port, { signal: AbortSignal.timeout(3000) })
+    assert.equal(response.status, 401)
+    assert.equal(await response.text(), 'unauthorized')
+    assert.equal(settled, false, 'HTTP must return while both snapshots still wait for the lock')
+    rmdirSync(lock)
+    const snapshots = await reads
+    assert.equal(snapshots[0].today.calls, snapshots[1].today.calls)
+    assert.equal(scans, 1)
+  } finally {
+    if (existsSync(lock)) rmdirSync(lock)
+    server.closeAllConnections()
+    await new Promise(done => server.close(done))
   }
 } finally {
   for (const dispose of effects.reverse()) await dispose()

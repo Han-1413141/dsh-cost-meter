@@ -27,6 +27,10 @@ export async function apply(ctx) {
   const { Service } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href)
   const scoped = ctx.isolate('llm')
   const isolatedLlm = new Service(scoped, 'llm')
+  if (hostRequire('./package.json').version === '0.3.0-rc.2') {
+    const integrations = await Promise.all(Array.from({ length: 16 }, () => ctx.costMeter.getContextIntegration()))
+    assert.ok(integrations.every(peer => peer.reason === 'missing'), 'clean profile has no dsh-context')
+  }
   await ctx.costMeter.updateConfig({ hideOfficialBalance: true, goQuota: { enabled: false }, sidebarStyle: 'compact' })
   const before = await ctx.costMeter.getState()
   for (const sessionId of ['cm-probe-parent', 'cm-probe-child', undefined]) {

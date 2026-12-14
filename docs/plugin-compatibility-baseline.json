@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-13T05:42:40.500Z",
+  "recordedAt": "2026-12-14T15:11:29.405Z",
   "plugins": {
     "billion-context": {
       "version": "0.1.219",
@@ -39,7 +39,7 @@
       "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
-      "version": "3.3.0",
+      "version": "3.3.1",
       "signature": {
         "main": "./lib/index.js",
         "exports": {
@@ -50,7 +50,7 @@
           "./locale/*.json": "./locale/*.json"
         },
         "hostDependencies": {
-          "@deepseek-ai/cordis": "4.0.4 || 4.0.5-alpha.1 || 4.0.5-alpha.2 || 4.0.5 || 4.0.6-alpha.1 || 4.0.6-alpha.2 || 4.1.0 || ~4.2.0-alpha.1 || ~4.2.0-alpha.2 || ~4.2.0-alpha.3 || ~4.2.0-alpha.4",
+          "@deepseek-ai/cordis": "4.0.4 || 4.0.5-alpha.1 || 4.0.5-alpha.2 || 4.0.5 || 4.0.6-alpha.1 || 4.0.6-alpha.2 || 4.1.0 || ~4.2.0-alpha.1 || ~4.2.0-alpha.2 || ~4.2.0-alpha.3 || ~4.2.0-alpha.4 || ~4.2.0",
           "@deepseek-ai/dsh-api-remotes": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-client-connection": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-client-locale": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
@@ -66,7 +66,7 @@
           "@deepseek-ai/dsh-subagent-codex": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-tools": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-web": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
-          "@deepseek-ai/schemastery": "3.18.1 || ^3.18.2 || 3.18.6-alpha.1 || ~3.20.0-alpha.1"
+          "@deepseek-ai/schemastery": "3.18.1 || ^3.18.2 || 3.18.6-alpha.1 || ~3.20.0-alpha.1 || ~3.20.0"
         },
         "contracts": {
           "fields": [
@@ -82,8 +82,8 @@
           "createCodexUsageReader": "a44bf4acadbfabb6a734866d3651e10aba9e645445aee8e7dd3334ed57c4a3f7"
         }
       },
-      "interfaceHash": "f69947e737a43f4b9ef241a18a02afc03ce7aa43e14def13421e8d61a509b917",
-      "integrity": "sha512-Yqd/Kmf8An7HZLIQuYbUnV/Y8WcRjstd6KrgRl8Zmt+prJfV+VjbAIv+QSL50X8p6Eefa1AyBYrG2g1LOG0Ycg=="
+      "interfaceHash": "ef12a00c7536ea17df1b6ec34afd90672fca1c4ea41a6a6cc2c383eee57811a4",
+      "integrity": "sha512-Bxold4w/nR+dPnM78x9qlmURYxpbrYBYm1qAaNdp/FJQSyZxoWkBq8UvMUsJcvFxqA67Ox9cXDEKfwFOxOrZtQ=="
     },
     "dsh-codex-connect": {
       "version": "0.2.0-alpha.16",

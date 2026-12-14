@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.9.116] - 2026-12-14
+
+- 桌面端和 Web 端检查上下文集成时，只查询 `dsh-context`，同一时间的请求共享查询结果。首次读取账本遇到占用时，界面请求共同异步等待，宿主仍可响应 HTTP 请求。感谢 [@TenviLi](https://github.com/TenviLi) 在 [#691](https://github.com/Han-1413141/dsh-cost-meter/issues/691) 中提供 macOS 上的启停对照和 HTTP 记录。
+- DSH 0.3 拒绝访问 WorkBuddy 本机路由并返回非 JSON 的 401 或 403 时，自动模式继续尝试官方渠道。连接插件返回的业务错误和官方认证失败仍按原意显示。感谢 [@SternChiri](https://github.com/SternChiri) 在 [#692](https://github.com/Han-1413141/dsh-cost-meter/issues/692) 中定位问题，并在 [#693](https://github.com/Han-1413141/dsh-cost-meter/pull/693) 中提交修复和测试。
+- 已验证 `dsh-codex-subscription@3.3.1` 的额度读取和刷新，将该版本加入兼容性测试。版本变化由 `@github-actions[bot]` 在 [#689](https://github.com/Han-1413141/dsh-cost-meter/issues/689) 中报告。
+- 开发依赖升级至 DSH 0.3.0-rc.2 和 Cordis 4.2.0，运行时继续复用宿主模块。感谢 [@Unical-NB](https://github.com/Unical-NB) 在 [#688](https://github.com/Han-1413141/dsh-cost-meter/pull/688) 中更新依赖、锁文件和验证用例。
+
 ## [1.9.115] - 2026-12-14
 
 - 修复 DeepSeek 价表切换币种时可能沿用原币种单价的问题。升级时，只有与另一币种内置模板完全一致的官方条目才会自动纠正。保留自定义单价、倍率和时段设置。
