@@ -5912,7 +5912,8 @@ await import('./typert-codecs.mjs')
   writeFileSync(join(root81, 'storages', 'cost-meter', 'ledger.json'), JSON.stringify({
     version: 1,
     config: sanitizeConfig({ balance: { reconcile: true }, exchangeRate: 7.2 }),
-    balanceRef: { date: todayKey81, total: 100, granted: 1, topped: 99, currency: 'CNY', at: Date.now() - 3600_000, ledgerCost: 0 },
+    // 等首次刷新实际写入基准后，另一个账本实例才能追加费用。
+    balanceRef: null,
     days: {},
   }))
   process.env.DSH_HOME = root81
