@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { queryAntigravityAcpQuota, parseAntigravityAcpGroups, maskAccountLabel } from '../lib/antigravity-acp-quota.js'
-import { gatewaySourceUsesVar } from '../lib/gateway-quotas.js'
+import { queryAntigravityAcpQuota, parseAntigravityAcpGroups, maskAccountLabel, visibleAntigravityAcpQuota } from '../lib/antigravity-acp-quota.js'
+import { gatewaySourceFingerprint, gatewaySourceUsesVar } from '../lib/gateway-quotas.js'
 import { applyConfigPatch, sanitizeConfig } from '../lib/store.js'
 import { stateSchema } from '../lib/typert.host.js'
 
@@ -25,6 +25,11 @@ assert.equal(source.type, 'antigravity-acp')
 assert.equal(source.baseURL, '')
 assert.deepEqual(source.includeProviders, ['antigravity'])
 assert.equal(gatewaySourceUsesVar(source, 'ANY_VAR'), false)
+assert.equal(
+  gatewaySourceFingerprint(source, false),
+  gatewaySourceFingerprint({ ...source, antigravityOnlyGemini: true }, false),
+  'toggling antigravityOnlyGemini on antigravity-acp should keep the cached snapshot valid',
+)
 const patched = applyConfigPatch(sanitizeConfig({}), { gatewayQuotas: { sources: [source] } })
 assert.deepEqual(patched.errors ?? [], [])
 assert.equal((patched.config ?? patched).gatewayQuotas.sources[0].type, 'antigravity-acp')
@@ -131,6 +136,7 @@ const base = {
   assert.equal(active.plan, 'Google AI Pro')
   assert.equal(active.status, 'ok')
   assert.equal(active.windows.length, 3)
+  assert.deepEqual(active.windows.map(w => w.label), ['Gemini · 5h', 'Gemini · 7d', 'Claude/GPT · 24h'])
   assert.deepEqual(active.windows.slice(0, 2).map(w => [w.percent, w.periodHours]), [[25, 5], [40, 168]])
   assert.equal(active.windows[2].reading, '剩余 12')
   assert.equal(active.windows[2].percent, undefined)
@@ -151,6 +157,20 @@ const base = {
   })
   assert.equal(geminiOnly.accounts[0].windows.length, 2)
   assert.ok(geminiOnly.accounts[0].windows.every(w => w.scope === 'gemini'))
+
+  // Deferred Gemini-only filtering projects cached windows in memory without re-querying
+  const deferred = await queryAntigravityAcpQuota(ctx, base, {
+    source: { ...source, antigravityOnlyGemini: true },
+    locale: 'zh',
+    deferGeminiFilter: true,
+    now: () => 1700000000000,
+  })
+  assert.equal(deferred.accounts[0].windows.length, 3)
+  const filteredView = visibleAntigravityAcpQuota(deferred, { ...source, antigravityOnlyGemini: true }, 'zh')
+  stateSchema.shape.gatewayQuotas.parse([filteredView])
+  assert.deepEqual(filteredView.accounts[0].windows.map(w => w.label), ['Gemini · 5h', 'Gemini · 7d'])
+  const restoredView = visibleAntigravityAcpQuota(deferred, { ...source, antigravityOnlyGemini: false }, 'zh')
+  assert.equal(restoredView, deferred)
 
   // Stale fallback when readQuota fails transiently
   const failingCtx = {
@@ -173,6 +193,9 @@ const base = {
   assert.equal(stale.status, 'stale')
   assert.equal(stale.accounts[0].status, 'stale')
   assert.equal(stale.accounts[0].windows.length, 3)
+  const staleFiltered = visibleAntigravityAcpQuota(stale, { ...source, antigravityOnlyGemini: true }, 'zh')
+  assert.equal(staleFiltered.status, 'stale')
+  assert.deepEqual(staleFiltered.accounts[0].windows.map(w => w.label), ['Gemini · 5h', 'Gemini · 7d'])
 }
 
 // Upstream diagnostics may include identifiers or login URLs. Only local
@@ -203,5 +226,53 @@ assert.equal(maskAccountLabel('alice@gmail.com', 'Account 1'), 'a***@gmail.com')
 assert.equal(maskAccountLabel('Main Profile', 'Account 1'), 'Main Profile')
 assert.equal(maskAccountLabel('', 'Account 1'), 'Account 1')
 assert.equal(parseAntigravityAcpGroups([{ name: 'Other', buckets: [{ name: '5h', remainingPct: 50 }] }], { geminiOnly: true }).length, 0)
+const compactWindows = parseAntigravityAcpGroups([
+  {
+    name: 'Gemini Models',
+    buckets: [
+      { name: 'Weekly', window: 'weekly', remainingPct: 80, resetTime: '2026-12-20T05:48:41Z' },
+      { name: '5h', window: '5h', remainingPct: 75 },
+    ],
+  },
+  {
+    name: 'Claude and GPT Models',
+    buckets: [
+      { name: 'Weekly', window: 'weekly', remainingPct: 100, resetTime: '1970-01-01T00:00:00Z' },
+      { name: '5h', window: '5h', remainingPct: 100, resetTime: '1970-01-01T00:00:00.000Z' },
+    ],
+  },
+  {
+    name: '',
+    buckets: [{ name: '5h', window: '5h', remainingPct: 50 }],
+  },
+  {
+    name: 'Models',
+    buckets: [{ name: '5h', window: '5h', remainingPct: 50 }],
+  },
+], { locale: 'zh' })
+assert.deepEqual(
+  compactWindows.map(w => w.label),
+  ['Gemini · 7d', 'Gemini · 5h', 'Claude/GPT · 7d', 'Claude/GPT · 5h', 'Antigravity · 5h', 'Models · 5h'],
+)
+assert.equal(compactWindows[0].resetsAt, '2026-12-20T05:48:41.000Z')
+assert.equal(compactWindows[2].resetsAt, null, 'epoch-zero placeholder resetTime should be ignored')
+assert.equal(compactWindows[3].resetsAt, null, 'epoch-zero placeholder resetTime should be ignored')
+
+// Filtering out all windows of an account marks that account unknown while preserving schema validity
+{
+  const nonGeminiOnly = {
+    ...base,
+    status: 'ok',
+    accounts: [{
+      id: 'acc-1', provider: 'antigravity', label: 'Account 1', status: 'ok', message: '',
+      windows: [{ id: 'claude:0:0:5', label: 'Claude/GPT · 5h', percent: 10, resetsAt: null, periodHours: 5, scope: 'claude' }],
+    }],
+  }
+  const projected = visibleAntigravityAcpQuota(nonGeminiOnly, { ...source, antigravityOnlyGemini: true }, 'en')
+  stateSchema.shape.gatewayQuotas.parse([projected])
+  assert.equal(projected.status, 'partial')
+  assert.equal(projected.accounts[0].status, 'unknown')
+  assert.equal(projected.accounts[0].windows.length, 0)
+}
 
 console.log('[ok] antigravity-acp-quota: Host Cordis adapter, masking, percentage/count buckets, Gemini filter and stale fallback')

@@ -169,6 +169,52 @@ await check('Antigravity ACP 只保留同一登录账号的临时失败额度', 
   }, { antigravity })
 })
 
+await check('Antigravity ACP 切换只显示 Gemini 额度直接复用本地缓存', async () => {
+  const source = {
+    ...gateway,
+    type: 'antigravity-acp',
+    label: 'Antigravity ACP',
+    baseURL: '',
+    includeProviders: ['antigravity'],
+    allowedHosts: [],
+    allowInsecureHttp: false,
+    antigravityOnlyGemini: false,
+  }
+  const system = { id: 'system', alias: 'System', email: 'one@example.invalid', ready: true }
+  let readCalls = 0
+  const antigravity = {
+    listAccounts: async () => ({ accounts: [system], cliInstalled: true, activeAccountId: system.id }),
+    readQuota: async () => {
+      readCalls++
+      return {
+        status: 'ok', updatedAt: '2026-12-13T00:00:00Z',
+        groups: [
+          { name: 'Gemini Models', buckets: [{ window: 'weekly', remainingFraction: 0.8 }, { window: '5h', remainingFraction: 0.75 }] },
+          { name: 'Claude and GPT Models', buckets: [{ window: 'weekly', remainingFraction: 1 }, { window: '5h', remainingFraction: 1 }] },
+        ],
+      }
+    },
+  }
+  await fixture({ gatewayQuotas: { sources: [source] } }, () => assert.fail('ACP uses the host service'), async api => {
+    const first = (await api.getState()).gatewayQuotas[0]
+    assert.equal(first.status, 'ok')
+    assert.deepEqual(first.accounts[0].windows.map(w => w.label), ['Gemini · 7d', 'Gemini · 5h', 'Claude/GPT · 7d', 'Claude/GPT · 5h'])
+    assert.equal(readCalls, 1)
+
+    const onState = await api.updateConfig({ gatewayQuotas: { sources: [{ ...source, antigravityOnlyGemini: true }] } })
+    stateSchema.parse(onState)
+    assert.equal(onState.gatewayQuotas[0].status, 'ok')
+    assert.deepEqual(onState.gatewayQuotas[0].accounts[0].windows.map(w => w.label), ['Gemini · 7d', 'Gemini · 5h'])
+    assert.equal(readCalls, 1, '开启只显示 Gemini 额度不应重新触发额度查询')
+
+    const offState = await api.updateConfig({ gatewayQuotas: { sources: [{ ...source, antigravityOnlyGemini: false }] } })
+    stateSchema.parse(offState)
+    assert.equal(offState.gatewayQuotas[0].status, 'ok')
+    assert.deepEqual(offState.gatewayQuotas[0].accounts[0].windows.map(w => w.label), ['Gemini · 7d', 'Gemini · 5h', 'Claude/GPT · 7d', 'Claude/GPT · 5h'])
+    assert.equal(readCalls, 1, '关闭只显示 Gemini 额度应直接从缓存恢复全部窗口')
+  }, { antigravity })
+})
+
 await check('网关首次并发读取共享在途请求', async () => {
   const gate = deferred()
   let calls = 0
