@@ -40,6 +40,7 @@ const rc1Gate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.
 assert.equal(evaluatePluginCompatibility(rc1Gate, {}, rc2).exempted, false, 'v1.9.113 rejects DSH 0.3.0-rc.2 without an exemption')
 const alphaOnly = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1' } }
 assert.equal(evaluatePluginCompatibility(alphaOnly, {}, rc).exempted, false, '#672: the v1.9.110 gate rejects the RC')
+assert.equal(evaluatePluginCompatibility(alphaOnly, {}, rc2).exempted, false, '#686: v1.9.110 rejects DSH 0.3.0-rc.2 without an exemption')
 const oldGate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0' } }
 assert.equal(evaluatePluginCompatibility(oldGate, {}, alpha).exempted, false)
 for (const version of hostAdmitted) assert.equal(evaluatePluginCompatibility(pkg, {}, version), undefined, `declared requirements admit ${version}`)
