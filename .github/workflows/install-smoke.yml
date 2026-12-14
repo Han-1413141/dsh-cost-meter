@@ -379,7 +379,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not ($config | Select-String 'name: dsh-cost-meter')) { exit 1 }
 
   macos-host-http:
-    runs-on: macos-15
+    # Match the macOS 26 / Apple Silicon host in #691.
+    runs-on: macos-26
     timeout-minutes: 12
     env:
       DSH_TEST_HOST_VERSION: 0.3.0-rc.2
