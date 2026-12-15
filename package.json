@@ -31,7 +31,7 @@
       "platform": "web"
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 || >=0.3.0-0",
+      "dsh": "*",
       "dshReleases": {
         "0.2.0-rc.1": "compatible",
         "0.2.0-rc.2": "compatible",
@@ -67,7 +67,7 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 || >=0.3.0-0",
+      "dsh": "*",
       "node": ">=20"
     },
     "permissions": {
@@ -306,8 +306,8 @@
     "acorn": "8.15.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-credentials": ">=0.2.0-rc.1 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.2.0-rc.1 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0"
+    "@deepseek-ai/dsh-credentials": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0"
   },
   "repository": {
     "type": "git",
@@ -333,7 +333,7 @@
   "license": "MIT",
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 || >=0.3.0-0"
+    "dsh": "*"
   },
   "os": [
     "darwin",

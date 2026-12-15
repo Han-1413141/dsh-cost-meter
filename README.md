@@ -29,7 +29,7 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 ## Installation
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. DSH 0.2.0-rc.1 is the minimum version. Newer DSH releases and prereleases are accepted by default. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
@@ -40,7 +40,7 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 <details>
 <summary>Windows installer / pinned version</summary>
 
-The PowerShell installer checks pnpm and Git and uses the `web` profile by default:
+The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
 irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.117/install.ps1 | iex

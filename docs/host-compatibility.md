@@ -2,7 +2,7 @@
 
 ## DSH 0.3.0-rc.2
 
-从 v1.9.114 起，`engines.dsh`、两处商店兼容声明和两个宿主模块的 peer 依赖均不设版本上限。DSH 的版本检查包含预发布版，最低版本为 0.2.0-rc.1。npm 的默认规则需要单独声明已支持的预发布版本范围，因此保留相应的下限。单独的 `dshReleases` 表记录验证过的版本。[#683](https://github.com/Han-1413141/dsh-cost-meter/issues/683)
+从 v1.9.117 起，`engines.dsh` 和两处市场兼容声明统一为 `*`。DSH 按包含预发布版的规则判断。两个宿主模块的 peer 依赖允许所有正式版，并为 npm 单独声明已测试的预发布系列。`dshReleases` 只记录验证过的版本。[#683](https://github.com/Han-1413141/dsh-cost-meter/issues/683)
 
 在 Windows 上使用官方 [DSH 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2) 和 Node.js 24.22.3 验证，宿主拒绝 v1.9.113 的旧声明，接受新声明。官方 Windows Desktop 安装包解压后，其 CLI 将插件安装到独立的 Desktop Profile，未启用版本豁免。启动宿主后，两个 peer 复用宿主模块，模拟用量和余额凭据的保存、查询与清除均通过。
 

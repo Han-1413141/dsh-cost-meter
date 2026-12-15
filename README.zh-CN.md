@@ -29,7 +29,7 @@
 
 ## 安装
 
-插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。DSH 最低版本为 0.2.0-rc.1，后续正式版和预发布版默认允许安装。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
+插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
@@ -40,7 +40,7 @@ dsh plugin --profile web add dsh-cost-meter
 <details>
 <summary>Windows 一键安装 / 固定版本安装</summary>
 
-PowerShell 脚本自动检查 pnpm 和 Git，默认安装到 `web` Profile：
+按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
 irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.117/install.ps1 | iex

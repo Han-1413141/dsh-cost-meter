@@ -4,7 +4,23 @@
 
 市场卡片按目录收录的版本判断兼容性。「已安装」表示本机有这个插件，卡片上的版本号可能和已安装版本不同。刷新插件市场并核对版本号。v1.9.114 起已取消 DSH 版本上限，支持 0.3.0-rc.2。
 
-如目录仍停在旧版，可在终端运行 `dsh plugin --profile desktop add dsh-cost-meter@1.9.117`，再重启桌面端，无需给旧版添加版本豁免。
+如目录仍停在旧版，可使用下方的桌面端安装方法。v1.9.117 起插件不设 DSH 版本上下限，无需给旧版添加版本豁免。
+
+## Plugin Hub 报 plugin distribution incomplete
+
+在 [#701](https://github.com/Han-1413141/dsh-cost-meter/issues/701) 所用的 Plugin Hub 1.4.7 中，通用的 `plugin command failed` 也会显示为构建失败。先打开报错末尾路径中的 `pnpm.log`，查找前面的错误。
+
+- 若有 `installation rejected` 和旧版插件号，[pnpm 11 默认等待新版本发布满一天](https://pnpm.io/blog/releases/11.0)。按包名安装时可能选中旧版。Windows 可以使用[一键安装](install.md)，脚本查询 npm 当前稳定版，无需修改全局配置。
+- 若有 `codeload.github.com` 下载超时，使用 npm 安装可免去下载 GitHub 源码。使用 DSH 0.3.0-rc.2 的 Web 端时，请核对 `node -v` 是否符合宿主要求 `^24.22.3 || >=26.13.1`。
+
+在 PowerShell 中也可以直接安装当前稳定版。Desktop 请将 `web` 换成 `desktop` 并使用桌面端自带的 CLI。
+
+```powershell
+$release = Invoke-RestMethod https://registry.npmjs.org/dsh-cost-meter/latest
+if ($release.version -match '^[0-9]+[.][0-9]+[.][0-9]+$') {
+  dsh plugin --profile web add "dsh-cost-meter@$($release.version)"
+}
+```
 
 ## 发送消息时报 `this._def.shape is not a function`
 

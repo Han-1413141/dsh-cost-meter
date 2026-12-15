@@ -1,5 +1,5 @@
 // #195: exercise the real DSH admission check and startup bundle selection.
-// The declared floor is 0.2.0. DSH 0.2.1-rc.2 decides on engines.dsh and ignores
+// DSH 0.2.1-rc.2 decides on engines.dsh and ignores
 // peerDependencies whenever it is present (dsh-app-boot unmetRequirements), so both
 // admission paths and the handover between them are covered here.
 import assert from 'node:assert/strict'
@@ -18,7 +18,7 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 const peerNames = ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-home-paths']
 const semver = req('semver')
 
-// #683: keep the minimum DSH version and track tested builds separately.
+// A tested-build list is separate from admission, including on older hosts.
 const alpha = '0.3.0-alpha.1'
 const rc = '0.3.0-rc.1'
 const rc2 = '0.3.0-rc.2'
@@ -29,9 +29,9 @@ const admitted = [
   '0.4.0', '1.0.0', '2.3.4',
 ]
 const futurePrereleases = ['0.3.1-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1', '1.0.0-beta.2', '2.3.4-rc.5']
-const hostAdmitted = [...admitted, ...futurePrereleases]
-const rejected = [
-  '0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0',
+const hostAdmitted = [
+  ...admitted, ...futurePrereleases,
+  '0.0.0', '0.1.0', '0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0',
 ]
 assert.equal(pkg.dsh.compatibility.dshReleases[alpha], 'compatible')
 assert.equal(pkg.dsh.compatibility.dshReleases[rc], 'compatible')
@@ -44,16 +44,14 @@ assert.equal(evaluatePluginCompatibility(alphaOnly, {}, rc2).exempted, false, '#
 const oldGate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0' } }
 assert.equal(evaluatePluginCompatibility(oldGate, {}, alpha).exempted, false)
 for (const version of hostAdmitted) assert.equal(evaluatePluginCompatibility(pkg, {}, version), undefined, `declared requirements admit ${version}`)
-for (const version of rejected) assert.ok(evaluatePluginCompatibility(pkg, {}, version), `declared requirements exclude ${version}`)
 
 // 0.2.1 renamed the refusal field from `peers` to `requirements`; keep the lookup in one place.
 const refused = result => Object.keys(result.requirements ?? result.peers)
 
-// The store-facing ranges restate the runtime floor, and nothing reads them here, so an
-// unchecked copy would drift silently.
-assert.equal(typeof pkg.engines?.dsh, 'string', 'the manifest must declare engines.dsh as the admission gate')
+// Both stores and DSH must accept all hosts without a per-release allow list.
+assert.equal(pkg.engines?.dsh, '*')
 for (const [label, range] of [['dsh.compatibility.dsh', pkg.dsh.compatibility.dsh], ['dshhub.compatibility.dsh', pkg.dshhub.compatibility.dsh]]) {
-  assert.equal(range, pkg.engines.dsh, `${label} restates the engines.dsh floor`)
+  assert.equal(range, pkg.engines.dsh, `${label} matches engines.dsh`)
 }
 
 // engines.dsh decides alone: a rejecting peer pair cannot change the verdict while it is present.
@@ -64,12 +62,11 @@ for (const [label, manifest] of [
   ['engines.dsh with rejecting peers', { ...pkg, peerDependencies: belowFloorPeers }],
 ]) {
   assert.equal(evaluatePluginCompatibility(manifest, {}, hostVersion), undefined, `${label}: engines.dsh admits the running host`)
-  for (const version of rejected) {
-    const failure = evaluatePluginCompatibility(manifest, {}, version)
-    assert.ok(failure, `${label}: engines.dsh excludes ${version}`)
-    assert.deepEqual(refused(failure), ['engines.dsh'], `${label}: ${version} is refused by engines.dsh alone`)
-  }
+  for (const version of hostAdmitted) assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined)
 }
+
+// Verify the error field against the old restrictive manifest.
+assert.deepEqual(refused(evaluatePluginCompatibility(rc1Gate, {}, rc2)), ['engines.dsh'])
 
 // Without engines.dsh admission falls back to the peers, so that path stays covered too.
 const previous = { ...withoutEngines, peerDependencies: belowFloorPeers }
@@ -79,29 +76,19 @@ assert.equal(originalFailure.exempted, false, 'the pre-0.2 floor reproduces reje
 const peerOnly = { ...withoutEngines, peerDependencies: pkg.peerDependencies }
 // Earlier hosts decide by the peers alone. Keep both admission paths in sync.
 for (const version of hostAdmitted) {
-  assert.equal(evaluatePluginCompatibility(peerOnly, {}, version), undefined, `the declared peers admit ${version} on a peer-only host`)
-}
-for (const version of rejected) {
-  assert.ok(evaluatePluginCompatibility(peerOnly, {}, version), `the declared peers refuse ${version} on a peer-only host`)
+  assert.equal(evaluatePluginCompatibility(peerOnly, {}, version), undefined, 'peer-only DSH accepts ' + version)
+  assert.ok(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }))
+  if (!semver.prerelease(version)) assert.ok(semver.satisfies(version, pkg.engines.dsh))
 }
 
-// The host uses includePrerelease. npm and pnpm require an explicit alternative
-// for each supported 0.2 patch prerelease. The 0.3.0-0 lower bound covers its RCs.
-for (const version of hostAdmitted) {
-  assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), true, `engines.dsh admits ${version} under the host semantics`)
-}
-for (const version of rejected) {
-  assert.equal(semver.satisfies(version, pkg.engines.dsh, { includePrerelease: true }), false, `engines.dsh rejects ${version} under the host semantics`)
-}
-for (const version of ['0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1', alpha, rc, rc2, '0.3.0-rc.3', '0.3.0', '0.3.1']) {
-  assert.equal(semver.satisfies(version, pkg.engines.dsh), true, `engines.dsh admits ${version} under npm's default semantics`)
-}
+// npm excludes prereleases from "*". Keep the known RC lines as additional
+// peer alternatives while admitting every stable version, including 0.0.0.
 for (const name of peerNames) {
   const range = pkg.peerDependencies[name]
-  for (const version of admitted) assert.equal(semver.satisfies(version, range), true, `${name} admits ${version} under npm's default semantics`)
-  for (const version of rejected) assert.equal(semver.satisfies(version, range), false, `${name} excludes ${version} under npm semantics`)
+  for (const version of ['0.0.0', '0.1.0', ...admitted]) {
+    assert.ok(semver.satisfies(version, range), name + ' admits ' + version + ' under npm semantics')
+  }
 }
-assert.equal(semver.satisfies('0.2.3-alpha.3', pkg.engines.dsh), false, '0.2 patch prereleases still need explicit npm peer alternatives')
 
 const work = mkdtempSync(join(tmpdir(), 'cm-host-peers-'))
 try {
@@ -124,7 +111,7 @@ try {
       assert.ok(loaded.layers[0].patches.length > 0, 'startup includes the actual cost-meter bundle patch')
     }
   }
-  console.log('[ok] #195: real host admission via engines.dsh and peers, 0.2.0 floor boundaries and fixed bundle loading')
+  console.log('[ok] #195: real host admission via engines.dsh and peers, unrestricted DSH versions and fixed bundle loading')
 } finally {
   assert.equal(dirname(work), tmpdir())
   rmSync(work, { recursive: true, force: true })
