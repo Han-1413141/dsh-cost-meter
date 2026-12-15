@@ -152,12 +152,8 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   if (selected === 'strip-plans') controls.push(qwenQuotaUnit(), check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }),
     // 横条跟随当前会话(issue #661):只显示当前对话所用套餐的额度,预算横条不受影响。
     check(text('侧栏和输入框上方只显示当前对话所用套餐的额度', 'Only show the current session’s plan in the sidebar and above the composer'), config.quotaStrip?.followSession === true, value => nested('quotaStrip', { followSession: value }), { 'data-display-option': 'plan-follow-session' }))
-  if (selected === 'customBalance') controls = [quickHide(),
-    ...(config.customBalances ?? []).flatMap((entry, index) => entry.enabled ? [check(
-      '#' + (index + 1) + ' · ' + (text(entry.label, entry.labelEn) || entry.label || t('customBalanceTitle')),
-      !config.hideCustomBalance && ['both', 'sidebar'].includes(entry.display),
-      visible => set({ ...(visible ? { hideCustomBalance: false } : {}), customBalances: config.customBalances.map((item, i) =>
-        i === index ? { ...item, display: visible ? 'both' : 'settings' } : item) }))] : []),
+  const customKeys = Object.keys(registry ?? {}).filter(key => key.startsWith('customBalance'))
+  if (customKeys.includes(selected)) controls = [quickHide(),
     check(text('余额进度条（与官方余额共用）', 'Progress bar (shared with official balance)'), config.balance?.showProgressBar === true, value => nested('balance', { showProgressBar: value }), { 'data-display-option': 'balance-progress' }), direction('balance'),
     el('button', { type: 'button', className: 'cm-btn small', onClick: openQuota }, text('在额度页设置各来源 →', 'Configure sources in Quotas →'))]
   if (selected === 'plan') {
@@ -206,8 +202,8 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     balance: state.balance?.status !== 'ok' && !state.balanceAccounts?.some(account => account.status === 'ok'),
     go: config.goQuota?.enabled === false || state.goQuota?.status !== 'ok',
     plan: config.codingPlans?.[selectedPlan]?.enabled !== true || state.codingPlans?.[selectedPlan]?.status !== 'ok',
-    customBalance: !config.customBalances?.some((entry, index) => entry.enabled && ['both', 'sidebar'].includes(entry.display)
-      && state.customBalances?.some(snapshot => snapshot.index === index && snapshot.status === 'ok')),
+    ...Object.fromEntries(customKeys.map(key => [key, !state.customBalances?.some(snapshot =>
+      snapshot.index === Number(key.split(':')[1] ?? 0) && snapshot.status === 'ok')])),
     codex: state.displayPreviewCodex?.status !== 'ok',
   }
   let status = null
@@ -224,7 +220,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   }
   return el('aside', { className: 'cm-display-inspector cm-inspector-unified', 'data-component': selected ?? '', 'aria-label': text('外观与组件设置', 'Appearance and component settings') },
     field(text('调整组件', 'Customize'), el('select', { className: 'cm-input', value: selected ?? '', onChange: event => select(event.target.value) },
-      ...(region === 'sidebar' ? ['sessionList','budget','balance','today','peak','models','go','plan','customBalance','codex','localSavings'] : region === 'composer' ? ['strip-budget','strip-go','strip-plans','strip-codex','dock-cost','corner','models'] : ['session-header','badge','turn']).map(key => el('option', { key, value: key }, labels[key])))),
+      ...(region === 'sidebar' ? ['sessionList','budget','balance','today','peak','models','go','plan',...customKeys,'codex','localSavings'] : region === 'composer' ? ['strip-budget','strip-go','strip-plans','strip-codex','dock-cost','corner','models'] : ['session-header','badge','turn']).map(key => el('option', { key, value: key }, labels[key])))),
     selection ? el('div', { className: 'cm-inspector-visibility', title: scope }, check(text('显示此组件', 'Show this component'), selection.on, () => set(selection.patch), { 'data-display-toggle': selected })) : null,
     selected ? el('div', { className: 'cm-inspector-controls', key: selected, 'data-inspector': selected },
       status ? el('p', { className: 'cm-inspector-note cm-inspector-state' }, status) : null, ...controls) : null,

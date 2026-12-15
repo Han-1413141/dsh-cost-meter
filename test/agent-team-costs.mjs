@@ -108,4 +108,20 @@ const count = snapshotReads
 await assert.rejects(getSessionListCosts(ledger, ctx, { sessionIds: [''], period: 'total' }))
 assert.equal(snapshotReads, count, 'invalid queries are rejected before reading projections')
 assert.deepEqual(ledger, before, 'all display reads leave every daily/session ledger row unchanged')
+
+// #695. A DSH 0.3 live child can bill before it appears in listSessions().
+const live = { get: key => ({
+  sessions: { get: id => ({ id }) },
+  sessionQuery: { listSessions: async () => headers.filter(row => !['mate', 'nested'].includes(row.id)) },
+  sessionProjections: { getProjections: ({ id }) => ({ values: {
+    subagentCatalog: (id === 'lead' ? ['mate', 'mate', 'fork', 'foreign'] : id === 'mate' ? ['nested'] : []).map(id => ({ id })),
+  } }) },
+})[key] }
+const merged = { ...ledger, config: { ...ledger.config, includeSubagentCost: true } }
+assert.equal((await getSessionCost(ledger, live, 'lead')).subagentCount, 0)
+const snapshot = await getSessionCost(merged, live, 'lead')
+assert.equal(snapshot.subagentCount, 2)
+near(snapshot.subagents.cost, .21590655)
+near((await getSessionListCosts(merged, live, { sessionIds: ['lead'], period: 'total' }))[0].cost, .33780214)
+assert.deepEqual(ledger, before)
 console.log('[ok] #420: durable/wire team projections, badge/statistics/details/list parity, nested agents, fork isolation, cached reads and unchanged ledger')

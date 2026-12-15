@@ -2,6 +2,12 @@
 
 在「设置 → 费用 → 额度 → 千问 Qwen Token Plan」展开卡片，启用后将「额度来源」切换为「官方 CLI」「百炼 CLI」或「阿里云 AccessKey」。默认仍为「本地估算」，已有配置无需迁移。
 
+## 本地估算（#698）
+
+按[实际套餐](https://help.aliyun.com/zh/model-studio/token-plan-personal-overview)选择月度 Credits 或手填额度，并填写[订阅起始日期](https://help.aliyun.com/zh/model-studio/token-plan-usage-quota)。升级后会保留原来的额度。若旧值为 500,000，请按当前套餐核对。
+
+没有起始日期时仅显示自然月用量。缺少额度或模型抵扣率时，卡片会提示缺少的内容，暂不显示月度百分比。本地估算只统计本机账本中归为订阅的用量，跨设备用量请切换到官方查询。
+
 ## 阿里云 AccessKey（#666）
 
 中国站个人版用户可以选择「阿里云 AccessKey」，直接查询额度，无需安装或登录 CLI。选择其他来源时，千问卡不会发起这项查询。

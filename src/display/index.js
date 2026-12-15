@@ -132,6 +132,16 @@ window.__ModuleLoader__.load({
       const planOn = ['both', 'sidebar'].includes(planConfig.display ?? (selectedPlan === 'minimax' ? 'both' : 'settings'))
       registry.plan = { on: planOn, patch: { codingPlans: { ...config.codingPlans, [selectedPlan]: { ...planConfig, sidebarAfterSuccess: false, display: planOn ? 'settings' : 'both' } } } }
       registry.customBalance = { on: config.hideCustomBalance !== true, patch: { hideCustomBalance: config.hideCustomBalance !== true } }
+      for (const [index, entry] of (config.customBalances ?? []).entries()) {
+        if (!entry.enabled) continue
+        const key = index ? 'customBalance:' + index : 'customBalance'
+        labels[key] = '#' + (index + 1) + ' · ' + (text(entry.label, entry.labelEn) || entry.label || t('customBalanceTitle'))
+        const on = !config.hideCustomBalance && ['both', 'sidebar'].includes(entry.display)
+        registry[key] = { on, patch: {
+          ...(!on ? { hideCustomBalance: false } : {}),
+          customBalances: config.customBalances.map((row, i) => i === index ? { ...row, display: on ? 'settings' : 'both' } : row),
+        } }
+      }
       registry.codex = { on: config.codexQuotaEnabled === true && config.codexQuotaSidebar !== false, patch: config.codexQuotaEnabled === true && config.codexQuotaSidebar !== false ? { codexQuotaSidebar: false } : { codexQuotaEnabled: true, codexQuotaSidebar: true } }
       registry.sessionList = { on: config.sessionListCosts === true, patch: { sessionListCosts: config.sessionListCosts !== true } }
       registry.localSavings = { on: config.localSavings?.enabled === true, patch: { localSavings: { ...config.localSavings, enabled: config.localSavings?.enabled !== true } } }
@@ -190,7 +200,7 @@ window.__ModuleLoader__.load({
       const scene = region === 'sidebar' ?
         el(SidebarPreview, { renderSidebar: renderPreviewSidebar, config: previewData.config, selected, selectedPlan, select, labels, examples,
           displayConfig: config, visibility: { balance: balanceOn, budget: registry.budget.on, today: todayOn,
-            go: registry.go.on, peak: registry.peak.on, models: registry.models.on, plan: planOn, customBalance: registry.customBalance.on, codex: registry.codex.on, localSavings: registry.localSavings.on },
+            go: registry.go.on, peak: registry.peak.on, models: registry.models.on, plan: planOn, ...Object.fromEntries(Object.keys(registry).filter(key => key.startsWith('customBalance')).map(key => [key, registry[key].on])), codex: registry.codex.on, localSavings: registry.localSavings.on },
           onOrder: order => { if (Object.hasOwn(config, 'sidebarOrder')) set({ sidebarOrder: order }) },
           listPreview: item('sessionList', labels.sessionList, config.sessionListCosts === true, registry.sessionList.patch,
             el('div', { style: { display: 'flex', alignItems: 'center', gap: 12, padding: 8 } }, el('span', { style: { flex: 1 } }, text('整理项目计划', 'Organize the project plan')),

@@ -5,8 +5,28 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { apply, runStartupImports, __testProjection } from '../lib/index.js'
 import { Ledger, sanitizeConfig, applyConfigPatch, localDayKey } from '../lib/store.js'
-import { qwenTokenPlanWindows, QWEN_TOKEN_PLAN_PROVIDER_IDS } from '../lib/coding-plans.js'
+import { qwenPlanPeriod, qwenTokenPlanWindows, QWEN_TOKEN_PLAN_PROVIDER_IDS } from '../lib/coding-plans.js'
 import { billingClassOf, planProviderIdOf, enabledPlanSetOf } from '../lib/plan-billing.js'
+// #698: each month returns to the original day, including after February.
+{
+  const current = new Date(2026, 2, 30, 12).getTime()
+  const plans = qwenPlanPeriod(current, '2026-01-31')
+  assert.equal(plans.fromKey, '2026-02-28')
+  assert.equal(plans.resetsAt, new Date(2026, 2, 31).toISOString())
+  assert.equal(qwenPlanPeriod(new Date(2026, 2, 31).getTime(), '2026-01-31').fromKey, '2026-03-31')
+  assert.equal(qwenPlanPeriod(current, '2026-02-31').resetsAt, '')
+  const plan = { planStart: '2026-01-31', planCredits: 200000, rates: { model: { input: 1000, cachedInput: 50, output: 2000 } } }
+  const day = { byProviderModel: { 'qwen-token-plan-cn:model': { input: 8e6 }, 'dashscope:model': { input: 8e6 } } }
+  const days = { '2026-02-27': day, '2026-02-28': day }
+  const result = qwenTokenPlanWindows(days, plan, current)
+  assert.equal(result.used, 8000)
+  assert.equal(result.windows.monthly.percent, 4)
+  assert.equal(result.resetsAt, plans.resetsAt)
+  const missing = qwenTokenPlanWindows(days, { ...plan, rates: {} }, current)
+  assert.equal(missing.windows.monthly, undefined)
+  assert.match(missing.windows.credits.text, /Missing rates/)
+}
+
 // #108/#109 的历史回归固定使用 2026-08 原始价表；九月改价另有边界/升级测试。
 import { AUGUST_PRICE_TABLE as DEFAULT_PRICE_TABLE, AUGUST_PRICE_TABLE_CNY as DEFAULT_PRICE_TABLE_CNY, DEFAULT_PRICE_TABLE as CURRENT_PRICE_TABLE, costOf, providerPriceEntryFor, repairDefaultPeakPrice } from '../lib/pricing.js'
 import { recomputeLedgerPricingBasis } from '../lib/backfill.js'
@@ -175,19 +195,20 @@ try {
     inject() {}, provide: (name, value) => { provided[name] = value }, logger: console,
     get: key => key === 'settings' ? { get: () => ({}) } : undefined,
   })
-  await provided.costMeter.updateConfig({ hideOfficialBalance: true, planBilling: { providers: { qwen: 'plan' } }, goQuota: { enabled: false }, codingPlans: { qwen: { enabled: true, rates: { 'qwen3.8-flash': { input: 100, cachedInput: 10, output: 200 } } } } })
+  await provided.costMeter.updateConfig({ hideOfficialBalance: true, planBilling: { providers: { qwen: 'plan' } }, goQuota: { enabled: false }, codingPlans: { qwen: { enabled: true, planCredits: 200000, planStart: '2026-01-01', rates: { 'qwen3.8-flash': { input: 100, cachedInput: 10, output: 200 } } } } })
   assert.ok((await provided.costMeter.getState()).config.prices.default.peak, '启动注册服务前修正默认峰价，无需等待延迟回填')
-  for (const provider of ['qianwen', 'qianwen-tokenplan']) {
+  for (const provider of ['qianwen', 'qwen-token-plan-cn']) {
     for await (const chunk of streamHandler({ provider, model: 'qwen3.8-flash', sessionId: provider }, () => (async function* () {
       yield { type: 'usage', usage: { inputTokens: 1e6, outputTokens: 0 } }
     })())) assert.equal(chunk.type, 'usage')
   }
   const serviceState = await provided.costMeter.getState()
   assert.equal(serviceState.today.calls, 2)
-  assert.equal(serviceState.codingPlans.qwen.windows.credits.text, '100 / 500,000 Credits (est.)', '真实服务只统计订阅渠道')
-  await provided.costMeter.updateConfig({ planBilling: { models: { 'qianwen-tokenplan:qwen3.8-flash': 'api' } } })
+  assert.equal(serviceState.codingPlans.qwen.windows.credits.text, '100 / 200,000 Credits (est.)', '真实服务只统计订阅渠道')
+  assert.equal(serviceState.codingPlans.qwen.windows.monthly.percent, 0.1)
+  await provided.costMeter.updateConfig({ planBilling: { models: { 'qwen-token-plan-cn:qwen3.8-flash': 'api' } } })
   const excluded = await provided.costMeter.getState()
-  assert.equal(excluded.codingPlans.qwen.windows.credits.text, '0 / 500,000 Credits (est.)', '真实服务立即遵守显式 API 覆盖')
+  assert.equal(excluded.codingPlans.qwen.windows.credits.text, '0 / 200,000 Credits (est.)', '真实服务立即遵守显式 API 覆盖')
 } finally {
   for (const dispose of cleanup.reverse()) await dispose()
   if (previousHome === undefined) delete process.env.DSH_HOME

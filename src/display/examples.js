@@ -12,13 +12,15 @@ function displayPreviewData(state, config, examples, selected, planId = 'minimax
     'deepseek:deepseek-v4-pro': bucket(todayCost * .3, 16000, 2000, 48000, 4),
     'openai:gpt-5': bucket(todayCost * .1, 8000, 1200, 16000, 2),
   } }
+  const balances = config.customBalances ?? []
+  const sampleBalance = { status: 'ok', remaining: 68, spend: 32, maxBudget: 100, unit: 'USD', fetchedAt: 0 }
   const previewConfig = { ...config, sidebar: true, hideOfficialBalance: false, hideCustomBalance: false, hideBudget: false, hideTodayCost: false,
     balance: { ...config.balance, display: 'both', budgetCap: config.balance?.budgetCap ?? 100 },
     budget: { ...config.budget, enabled: true, amount },
     goQuota: { ...config.goQuota, enabled: true, display: 'both' },
     sidebarModels: { ...config.sidebarModels, enabled: true }, peakEnabled: true, peakNotice: true,
     codingPlans: { [planId]: { ...config.codingPlans?.[planId], enabled: true, display: 'both' } },
-    customBalances: [], customBalance: { ...config.customBalance, enabled: selected === 'customBalance', display: 'both' },
+    customBalances: balances.map(row => ({ ...row, display: 'both' })), customBalance: { ...config.customBalance, enabled: selected === 'customBalance', display: 'both' },
     codexQuotaEnabled: selected === 'codex', codexQuotaSidebar: true, gatewayQuotas: { sources: [] } }
   const dayKey = new Date().toISOString().slice(0, 10)
   return { config: previewConfig, state: {
@@ -30,7 +32,7 @@ function displayPreviewData(state, config, examples, selected, planId = 'minimax
     balance: { status: 'ok', totalBalance: 68, grantedBalance: 8, toppedUpBalance: 60, currency: config.currency ?? 'CNY', fetchedAt: 0 },
     goQuota: { status: 'ok', rolling: { percent: 24 }, weekly: { percent: 18 }, monthly: { percent: 12 }, fetchedAt: 0 },
     codingPlans: { [planId]: { status: 'ok', windows: { '5h': { percent: 35 }, weekly: { percent: 62 } }, fetchedAt: 0 } },
-    customBalances: [], customBalance: { status: 'ok', remaining: 68, spend: 32, maxBudget: 100, unit: 'USD', fetchedAt: 0 },
+    customBalances: balances.map((_, index) => ({ ...sampleBalance, index })), customBalance: sampleBalance,
     displayPreviewCodex: { status: 'ok', windows: Object.fromEntries(['five', 'weekly'].filter(key => codexWindows[key]).map(key => [key, {
       percent: key === 'five' ? 35 : 42, resetsAt: new Date(Date.now() + (key === 'five' ? 3 : 7 * 24) * 3600000).toISOString(),
     }])), fetchedAt: 0 }, gatewayQuotas: { sources: [] },

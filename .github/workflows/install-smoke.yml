@@ -548,6 +548,10 @@ jobs:
           mkdir -p .tmp-market-host
           cp test/fixtures/install-host/package.json .tmp-market-host/package.json
           npm install --prefix .tmp-market-host --ignore-scripts --no-audit --no-fund
+      - name: Check discovery against dshmarket's release comparator
+        run: |
+          npm install --prefix .tmp-market-card --ignore-scripts --legacy-peer-deps --no-audit --no-fund dshmarket@1.88.2
+          node test/market-discovery.mjs .tmp-market-card
       - name: Verify hot installation without restarting the host
         run: |
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-market-host/node_modules"

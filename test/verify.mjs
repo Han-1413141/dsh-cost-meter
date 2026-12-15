@@ -5650,16 +5650,16 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // qwen3.8:未命中输入 1M + cacheWrite 1M(并入未命中)= 2M × 60 + 缓存读 2M × 6 + 输出 1M × 60 = 192。
   assert.ok(Math.abs(r13.used - 192) < 1e-9, '抵扣表折算(未命中并入 cacheWrite,归一模型合并):' + r13.used)
   assert.equal(r13.byModel['qwen38maxpreview'], r13.used, 'byModel 键为归一模型名')
-  assert.ok(r13.windows.monthly.percent < 1, '百分比窗口按月度总额折算(192/500000 舍入为 0)')
-  assert.ok(typeof r13.windows.credits.text === 'string' && r13.windows.credits.text.startsWith('192 /'), 'Credits 文本窗口含已用值')
+  assert.equal(r13.windows.monthly, undefined, '未填订阅日期时不推算重置日，也不以自然月冒充订阅月')
+  assert.ok(typeof r13.windows.credits.text === 'string' && r13.windows.credits.text.startsWith('192 '), 'Credits 文本窗口含已用值')
   // 覆盖优先:把 qwen3.8-max-preview 改为全 1 费率 → 5M(未命中 2M + 输出 1M + 缓存读 2M)。
   const r13b = qwenTokenPlanWindows(days13, {
     planCredits: 500000,
     rates: { qwen38maxpreview: { input: 1, cachedInput: 1, output: 1 } },
   }, now13)
   assert.ok(Math.abs(r13b.used - 5) < 1e-9, '用户覆盖抵扣率优先于内置表:' + r13b.used)
-  // 非法额度 → null;缺省 planCredits 钳到 500000。
-  assert.equal(qwenTokenPlanWindows(days13, { planCredits: 0 }, now13), null, '非法 planCredits 返回 null')
+  // 非法额度不推算套餐上限。
+  assert.equal(qwenTokenPlanWindows(days13, { planCredits: 0 }, now13).percent, null, '未配置额度仅显示已用量')
   assert.equal(qwenTokenPlanWindows(days13, { planCredits: -5 }, now13), null, '负数 planCredits 返回 null')
   // 周期窗口:planStart 锚日只统计锚月内的天(远期日期不计)。
   const days13c = {
@@ -5684,7 +5684,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     worsemodel: 'nope',
   } } } })
   const q13 = dirty13.codingPlans.qwen
-  assert.equal(q13.planCredits, 500000, '非法 planCredits 回落默认 500000')
+  assert.equal(q13.planCredits, 0, '未配置有效额度时不虚构套餐上限')
   assert.equal(q13.planStart, '', '非法 planStart 回落空串')
   assert.deepEqual(Object.keys(q13.rates), ['qwen38maxpreview'], '非法抵扣率条目剔除,合法保留')
   assert.deepEqual(q13.rates.qwen38maxpreview, { input: 1, cachedInput: 1, output: 1 }, '合法覆盖三费率完整保留')
@@ -5721,8 +5721,8 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     const state13 = await provided13.costMeter.getState()
     assert.ok(state13.codingPlans.qwen !== undefined, '快照含 qwen 条目')
     assert.equal(state13.codingPlans.qwen.status, 'off', '未启用时状态 off')
-    assert.equal(state13.codingPlans.qwen.planCredits, 500000, '本地计量配置透传到快照')
-    const stateEn13 = await provided13.costMeter.updateConfig({ codingPlans: { qwen: { enabled: true, display: 'settings', refreshMinutes: 15, apiKey: '', planCredits: 500000, planStart: '', rates: {} } } })
+    assert.equal(state13.codingPlans.qwen.planCredits, undefined, '快照不下发未经用户选择的额度')
+    const stateEn13 = await provided13.costMeter.updateConfig({ codingPlans: { qwen: { enabled: true, display: 'settings', refreshMinutes: 15, apiKey: '', planCredits: 200000, planStart: '2026-07-15', rates: {} } } })
     assert.equal(stateEn13.codingPlans.qwen.status, 'ok', '启用且额度合法时状态 ok')
     assert.ok(stateEn13.codingPlans.qwen.windows.monthly !== undefined && stateEn13.codingPlans.qwen.windows.credits !== undefined, '千问窗口(月度百分比 + Credits 文本)下发')
     const codec13 = TYPERT.invocations.find(i => i.method === 'getState').result.schema.safeParse(JSON.parse(JSON.stringify(stateEn13)))
