@@ -140,7 +140,9 @@ try {
     get: key => key === 'settings' ? { get: () => ({}) } : undefined,
   })
   await provided.costMeter.updateConfig({ hideOfficialBalance: true, planBilling: { providers: { qwen: 'plan' } }, goQuota: { enabled: false },
-    codingPlans: { qwen: { enabled: true, monthlyFee: 199, rates: { 'qwen3.8-flash': { input: 100, cachedInput: 10, output: 200 } } } } })
+    codingPlans: { qwen: { enabled: true, monthlyFee: 199,
+      planCredits: 200000, planStart: new Date().toLocaleDateString('sv-SE'),
+      rates: { 'qwen3.8-flash': { input: 100, cachedInput: 10, output: 200 } } } } })
   // qianwen-tokenplan 是千问订阅渠道别名(按量渠道 qianwen 不计入套餐额度);6000 万输入 token = 6000 Credits。
   for await (const chunk of streamHandler({ provider: 'qianwen-tokenplan', model: 'qwen3.8-flash', sessionId: 'fee-session' }, () => (async function* () {
     yield { type: 'usage', usage: { inputTokens: 60e6, outputTokens: 0 } }
