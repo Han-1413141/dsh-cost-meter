@@ -13,28 +13,28 @@ pnpm --version
 
 Node.js 20 请改用 `npm install -g pnpm@10`。版本要求见 [pnpm 官方安装说明](https://pnpm.io/installation)。
 
-**npm 包名安装**(已发布到 npm registry,始终跟随最新版本;无需 git):
+**按 npm 包名安装**（无需 Git，具体版本由 pnpm 选择）
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
 ```
 
-**PowerShell 一键脚本**(复制整行粘贴回车;自动补齐 pnpm、自动探测 git,无需克隆仓库;安装链**固定到发布 tag `v1.9.89`**,建议先下载审阅再运行):
+**PowerShell 一键脚本**默认查询 npm 当前稳定版，适用于 pnpm 按包名选到旧版或 GitHub 下载超时的情况。已下载的脚本可以直接重跑。传入 `-Rev` 时才固定 Git tag 或提交。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.89/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.117/install.ps1 | iex
 ```
 
-**或直接命令行**(机器上需已有 pnpm 与 git;同样固定到 tag):
+**指定 Git tag 安装**（可选，需 pnpm 与 Git）
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.89
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.117
 ```
 
 没有 git 时可用 GitHub tag 打包直链:
 
 ```sh
-dsh plugin --profile web add https://github.com/Han-1413141/dsh-cost-meter/archive/refs/tags/v1.9.89.tar.gz
+dsh plugin --profile web add https://github.com/Han-1413141/dsh-cost-meter/archive/refs/tags/v1.9.117.tar.gz
 ```
 
 安装后**重启** `dsh web`(插件行、Typert 清单与客户端 bundle 均在启动时扫描):

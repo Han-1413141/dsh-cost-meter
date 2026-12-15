@@ -107,6 +107,9 @@ const base = sanitizeConfig({ locale: 'en', currency: 'USD', symbol: '$', exchan
   sidebar: false, hideTodayCost: true, hideOfficialBalance: true, goQuota: { enabled: false },
   budget: { enabled: false }, peakEnabled: false, corner: { enabled: false } })
 const e = environment(), t = e.ui.makeT('en')
+const incomplete = { credits: { text: '— Credits (est.) · Missing rates' } }
+assert.deepEqual(Array.from(e.ui.codingPlanWindowEntries(incomplete, 'qwen', { qwenQuotaUnit: 'percent' }),
+  ([name]) => name), ['credits'], '#698: keep the explanation when no percentage can be calculated')
 const unorderedWindows = { monthly: { percent: 18 }, weekly: { percent: 46 }, daily: { percent: 0 }, fiveHour: { percent: 14 } }
 assert.deepEqual(Array.from(e.ui.codingPlanWindowEntries(unorderedWindows, 'kimi'), ([name]) => name), ['fiveHour', 'daily', 'weekly', 'monthly'])
 assert.deepEqual(Array.from(e.ui.codingPlanWindowEntries(unorderedWindows, 'volcengine'), ([name, win]) => [name, win.percent]), [['fiveHour', 14], ['weekly', 46], ['monthly', 18]], 'cached daily windows are omitted only for Volcano Coding Plan')

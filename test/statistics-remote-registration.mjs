@@ -193,6 +193,9 @@ try {
     assert.equal(loadCalls, 3, 'failed download, rejected duplicate, then one successful lazy load')
     for (let i = 0; i < 3; i++) assert.equal(await first.api.loadStatistics(), Page)
     const api = Page({ state, sessionId: 'selected' }).props.api
+    await api.saveSubagentCost(true)
+    assert.equal(state.config.includeSubagentCost, true)
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/updateConfig', { patch: { includeSubagentCost: true } }])
     await api.saveStatisticsBasis('plan')
     assert.equal(state.config.statisticsBasis, 'plan')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/updateConfig', { patch: { statisticsBasis: 'plan' } }])

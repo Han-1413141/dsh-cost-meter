@@ -1,5 +1,14 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.117（2026-12-15）—— 新增 OpenKodo 余额和子代理费用开关，修复千问额度与多条余额排序
+
+- 插件不再限制 DSH 版本。Windows 一键安装脚本默认查询 npm 当前稳定版，指定 `-Rev` 时才使用 GitHub。新增 Windows 下 DSH 0.3.0-rc.2 的市场安装测试。感谢 [@qys](https://github.com/Han-1413141/dsh-cost-meter/issues/701) 提供 Plugin Hub 1.4.7 在 Web 端的安装命令和错误摘要。
+- 插件市场显示 v1.9.112 时会按旧版要求判断兼容性。国内和全球目录现已收录兼容 DSH 0.3.0-rc.2 的 v1.9.116。新增市场兼容性测试和[安装排障说明](https://github.com/Han-1413141/dsh-cost-meter/blob/v1.9.117/docs/install-troubleshooting.md)。感谢 [@HS-bruce](https://github.com/Han-1413141/dsh-cost-meter/issues/696) 提出适配需求、[@zjiabao](https://github.com/Han-1413141/dsh-cost-meter/issues/696#issuecomment-7720990385) 提醒更新，以及 [@Su-1003](https://github.com/Han-1413141/dsh-cost-meter/issues/696#issuecomment-7726850831) 提供 Windows 11 安装报错和新版兼容声明。
+- 会话费用明细可直接切换「计入子代理」。开启后，正在运行的子代理及其下级费用也计入主会话，保留原有开关设置。感谢 [@zjiabao](https://github.com/Han-1413141/dsh-cost-meter/issues/695) 提出在输入框下方查看合计费用的需求。
+- OpenKodo 额度卡增加美元余额，保留 5 小时、周和月额度。感谢 [@kongxiangyiren](https://github.com/Han-1413141/dsh-cost-meter/pull/697) 提交功能和测试。
+- 千问 Token Plan 本地估算支持选择套餐或手填额度，按订阅起始日计算周期，识别 `qwen-token-plan-cn`。缺少额度、日期或抵扣率时显示提示。旧配置保留原值，请核对套餐和日期。感谢 [@BayMaxBHL](https://github.com/Han-1413141/dsh-cost-meter/issues/698) 反馈额度显示 0% 和重置日期问题。
+- 多条自定义余额可以分别点击、拖动排序和隐藏。感谢 [@Oinling](https://github.com/Han-1413141/dsh-cost-meter/issues/699) 定位到多条余额共用同一个显示标识。
+
 ## v1.9.116（2026-12-14）—— 修复桌面启动阻塞和 WorkBuddy 额度误报
 
 - 桌面端和 Web 端检查上下文集成时，只查询 `dsh-context`，同一时间的请求共享查询结果。首次读取账本遇到占用时，界面请求共同异步等待，宿主仍可响应 HTTP 请求。感谢 [@TenviLi](https://github.com/TenviLi) 在 [#691](https://github.com/Han-1413141/dsh-cost-meter/issues/691) 中提供 macOS 上的启停对照和 HTTP 记录。

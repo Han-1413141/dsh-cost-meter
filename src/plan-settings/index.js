@@ -464,6 +464,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       // 千问抵扣率编辑(#103):三项未填齐时保留本地草稿,完整后才自动保存。
       // 空行属于编辑状态,不能放进自动保存的 rates:服务端会清除空费率。
+      const qwenPlans = [[20000, 'Lite'], [45000, 'Essential'], [80000, 'Standard'], [200000, 'Pro']]
+      const qwenEnglish = resolveLocale(config) === 'en'
       const [qwenNewRateModel, setQwenNewRateModel] = useState('')
       const [qwenRateDrafts, setQwenRateDrafts] = useState({})
       const ratesDraftOf = entry => (entry?.rates !== null && typeof entry?.rates === 'object' && !Array.isArray(entry.rates) ? entry.rates : {})
@@ -633,9 +635,15 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           ? el(Fragment, null,
             el('div', { className: 'cm-field' },
               el('label', null, t(planId === 'qwen' ? 'qwenPlanCreditsLabel' : 'scnetPlanCreditsLabel')),
+              planId === 'qwen' ? el('select', {
+                className: 'cm-input', 'aria-label': qwenEnglish ? 'Qwen personal plan' : '千问个人版套餐',
+                value: qwenPlans.some(([credits]) => credits === cfgEntry.planCredits) ? cfgEntry.planCredits : '',
+                onChange: event => setPlan('planCredits', Number(event.target.value)),
+              }, el('option', { value: '' }, qwenEnglish ? 'Choose a plan or enter a custom quota' : '选择套餐或填写实际额度'),
+              ...qwenPlans.map(([credits, name]) => el('option', { key: credits, value: credits }, name + ' · ' + credits.toLocaleString('en-US')))) : null,
               el('input', {
-                className: 'cm-input', type: 'number', min: '1', step: '1000',
-                value: typeof cfgEntry.planCredits === 'number' && Number.isFinite(cfgEntry.planCredits) && cfgEntry.planCredits > 0 ? cfgEntry.planCredits : (planId === 'qwen' ? 500000 : 240000),
+                className: 'cm-input', type: 'number', min: '1', step: '1',
+                value: typeof cfgEntry.planCredits === 'number' && Number.isFinite(cfgEntry.planCredits) && cfgEntry.planCredits > 0 ? cfgEntry.planCredits : (planId === 'qwen' ? '' : 240000),
                 onChange: event => {
                   const n = Number(event.target.value)
                   if (Number.isFinite(n) && n > 0) setPlan('planCredits', Math.floor(n))
@@ -648,6 +656,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 value: typeof cfgEntry.planStart === 'string' ? cfgEntry.planStart : '',
                 onChange: event => setPlan('planStart', event.target.value),
               })),
+            planId === 'qwen' && (!cfgEntry.planStart || !cfgEntry.planCredits) ? el('p', { className: 'cm-note' },
+              qwenEnglish ? 'Enter the quota and subscription date from My subscriptions. Without a date, only calendar-month usage is shown. For account-wide usage, choose an official source.'
+                : '请按「我的订阅」填写本期额度和订阅起始日。未填日期时仅显示本月用量。要核对账号全部用量，可切换官方来源。') : null,
             // 千问抵扣率覆盖(issue #78):模型名 + 输入/缓存读/输出三费率(每百万
             // token 抵扣的 Credits);留空用内置表,改指模型按新表折算。
             planId === 'qwen' ? el(Fragment, null,

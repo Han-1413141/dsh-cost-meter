@@ -355,18 +355,31 @@ jobs:
 
   marketplace-git-install:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: 0.2.2-alpha.3
+            node: 22
+          - host: 0.3.0-rc.2
+            node: 24.22.3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - name: Install reported DSH host and pnpm
         shell: pwsh
         run: |
           npm install -g pnpm@11.21.0
           New-Item -ItemType Directory -Path .tmp-next-host -Force | Out-Null
-          Copy-Item test/fixtures/next-host/package.json .tmp-next-host/package.json
-          npm install --prefix .tmp-next-host --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ matrix.host }}' -eq '0.2.2-alpha.3') {
+            Copy-Item test/fixtures/next-host/package.json .tmp-next-host/package.json
+            npm install --prefix .tmp-next-host --no-audit --no-fund
+          } else {
+            npm install --prefix .tmp-next-host --no-audit --no-fund '@deepseek-ai/dsh@${{ matrix.host }}'
+          }
       - name: Install through the Plugin Hub Git URL
         shell: pwsh
         env:
@@ -548,6 +561,10 @@ jobs:
           mkdir -p .tmp-market-host
           cp test/fixtures/install-host/package.json .tmp-market-host/package.json
           npm install --prefix .tmp-market-host --ignore-scripts --no-audit --no-fund
+      - name: Check discovery against dshmarket's release comparator
+        run: |
+          npm install --prefix .tmp-market-card --ignore-scripts --legacy-peer-deps --no-audit --no-fund dshmarket@1.88.2
+          node test/market-discovery.mjs .tmp-market-card
       - name: Verify hot installation without restarting the host
         run: |
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-market-host/node_modules"

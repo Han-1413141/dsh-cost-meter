@@ -223,7 +223,7 @@ try {
   await api.refreshGoQuota()
   const goPair = stateCheck((await api.refreshCodingPlan('go@' + b)).state).goQuota
   assert.equal(goPair.rolling.percent, 11); assert.equal(goPair.accountQuotas[0].windows.rolling.percent, 22)
-  const local = { id: 'local-001', label: 'Qwen 2', provider: 'my-qwen-account', enabled: true, planCredits: 1000, planStart: '' }
+  const local = { id: 'local-001', label: 'Qwen 2', provider: 'my-qwen-account', enabled: true, planCredits: 1000, planStart: dayKey }
   await api.updateConfig({ codingPlans: { qwen: { enabled: true, display: 'both', localAccounts: [local] } } })
   const localResult = await api.refreshCodingPlan('qwen@local-001')
   assert.ok(localResult.ok, localResult.message)

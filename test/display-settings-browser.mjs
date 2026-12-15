@@ -25,6 +25,47 @@ const modules = resolve(process.env.DSH_TEST_UI_MODULES ?? '.tmp-pr240-host/node
 const req = createRequire(join(modules, '__display.cjs'))
 const { chromium } = req('playwright-core')
 const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync)
+async function checkCustomBalanceOrder(page) {
+  const previous = await page.evaluate(() => {
+    const { customBalances, sidebarOrder, balance, hideCustomBalance } = window.current()
+    return { customBalances, sidebarOrder, balance, hideCustomBalance }
+  })
+  await page.evaluate(async () => {
+    const config = window.current()
+    window.setFixtureState({ customBalances: [0, 1].map(index => ({
+      index, status: 'ok', remaining: 24 + index, maxBudget: 100, unit: 'USD', fetchedAt: Date.now(),
+    })) })
+    await window.configure({
+      customBalances: ['Kimi', 'Qwen'].map(label => ({
+        ...config.customBalance, label, enabled: true, display: 'both',
+        request: { ...config.customBalance.request, url: 'https://example.com/balance' },
+      })),
+      balance: { ...config.balance, showProgressBar: false }, hideCustomBalance: false, sidebarOrder: ['customBalance', 'today'],
+    })
+    window.remount()
+  })
+  await page.getByRole('tab', { name: '显示', exact: true }).click()
+  const target = key => page.locator('.cm-preview .cm-sidebar-target[data-cm-order-key="' + key + '"]')
+  const examples = page.getByRole('checkbox', { name: '使用示例数据', exact: true })
+  const original = await examples.isChecked()
+  for (const demo of [true, false]) {
+    await examples.setChecked(demo)
+    await target('customBalance:1').click()
+    assert.equal(await target('customBalance:1').getAttribute('aria-pressed'), 'true')
+    assert.equal(await target('customBalance').getAttribute('aria-pressed'), 'false')
+    assert.equal(await page.locator('[data-inspector="customBalance:1"]').count(), 1)
+  }
+  await target('customBalance:1').dragTo(target('customBalance'), { targetPosition: { x: 10, y: 2 } })
+  await page.waitForFunction(() => window.current().sidebarOrder[0] === 'customBalance:1')
+  await page.waitForFunction(() => document.querySelector('#actual-sidebar [data-cm-display^=customBalance]')?.dataset.cmDisplay === 'customBalance:1')
+  await page.locator('[data-display-toggle="customBalance:1"]').click()
+  await page.waitForFunction(() => window.current().customBalances[1].display === 'settings')
+  assert.equal(await page.evaluate(() => window.current().customBalances[0].display), 'both')
+  await examples.setChecked(original)
+  await page.evaluate(async previous => { await window.configure(previous); window.setFixtureState({customBalances: []}); window.remount() }, previous)
+  console.log('[ok] #699: second balance click, drag, visibility and order in example and live previews')
+}
+
 const output = resolve('.tmp-display-review'); mkdirSync(output, { recursive: true })
 let saved = sanitizeConfig({ locale: 'zh', exchangeRate: 1, currency: 'CNY', symbol: '¥', sidebarSimple: false, budget: { enabled: true, amount: 100 },
   sidebarModels: { enabled: true }, goQuota: { enabled: false }, quotaStrip: { enabled: true, budget: true, go: false, plans: true }, peakEnabled: true, peakNotice: true })
@@ -106,7 +147,7 @@ const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } })
 await page.clock.setFixedTime(new Date('2026-10-16T04:30:00Z'))
 page.setDefaultTimeout(15000)
 const errors = [], external = [], previewQueries = []
-page.on('pageerror', error => errors.push(String(error)))
+page.on('pageerror', error => errors.push(error.stack ?? String(error)))
 await page.route('**/*', route => {
   if (new URL(route.request().url()).origin !== new URL(url).origin) { external.push(route.request().url()); return route.abort() }
   if (new URL(route.request().url()).pathname.startsWith('/plugins/')) previewQueries.push(route.request().url())
@@ -119,7 +160,9 @@ await page.exposeFunction('saveConfig', patch => {
 })
 try {
   await page.goto(url)
-  if (process.argv.includes('--quota-sidebar-only')) {
+  if (process.argv.includes('--custom-order-only')) {
+    await checkCustomBalanceOrder(page)
+  } else if (process.argv.includes('--quota-sidebar-only')) {
     const sidebar = page.locator('#actual-sidebar')
     await page.getByRole('tab', { name: '额度', exact: true }).click()
     const card = page.locator('[data-quota-plan="zai"]')
@@ -269,6 +312,7 @@ try {
   await checkPlanGauges(page, output)
   await checkInlineBalance(page, output)
   await checkSidebarTextOnly(page, output)
+  await checkCustomBalanceOrder(page)
   await checkTodayAndOrder(page, output)
   await checkLocalSavings(page, output)
   const region=async name=>page.getByRole('tab',{name,exact:true}).click()

@@ -1425,6 +1425,21 @@ window.__ModuleLoader__.load({
         open ? el(FeeDialog, { title: text('导出费用记录', 'Export cost records'), text, compact: true, onClose: () => setOpen(false) }, el(ExportForm, { api, query, text, onClose: () => setOpen(false) })) : null)
     }
 
+    function SubagentCostSwitch({ api, enabled, text }) {
+      const [saving, setSaving] = useState(false), [error, setError] = useState('')
+      const toggle = async () => {
+        setSaving(true)
+        setError('')
+        try { await api.saveSubagentCost(!enabled) }
+        catch { setError(text('未能保存，点击重试', 'Could not save. Try again.')) }
+        finally { setSaving(false) }
+      }
+      return el(Fragment, null, button(enabled ? text('已含子代理', 'Subagents included') : text('计入子代理', 'Include subagents'), toggle, {
+        'aria-pressed': enabled, disabled: saving,
+        title: text('同时调整输入框下方的会话费用，已入账金额不变', 'Also updates the composer total. Recorded costs stay unchanged.'),
+      }), error ? errorNotice(error) : null)
+    }
+
     function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale, contextIntegration }) {
       const text = (zh, en) => (resolveLocale ? resolveLocale(state.config) : state.config.locale) === 'en' ? en : zh
       const [revision, setRevision] = useState(0), preference = useStatisticsBasis(state.config, api, text), { basis } = preference
@@ -1434,7 +1449,9 @@ window.__ModuleLoader__.load({
       return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, !sheet?.managed && el('style', null, css),
         compressionBillingNotice(text, state.billionContext),
         el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, formatTokens, text, overview: true,
-          actions: el(Fragment, null, el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
+          actions: el(Fragment, null,
+            el(SubagentCostSwitch, { api, enabled: state.config.includeSubagentCost === true, text }),
+            el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
           el(ContextCosts, { key: sessionId, api, sessionId, revision: refreshKey, money, text, compact: true, expanded: true })),
         el('details', { className: 'cm-session-options' }, el('summary', null, text('显示与联动设置', 'Display and integration settings')),
           el('div', { className: 'cm-stat-controls' }, el('label', null, text('计费口径', 'Cost basis'), el('select', { value: basis, disabled: preference.saving, onChange: event => preference.choose(event.target.value) }, ...[['api', text('API 费用', 'API cost')], ['plan', text('Plan 等值', 'Plan equivalent')], ['total', text('API + Plan 等值', 'API + Plan equivalent')]].map(([value, label]) => el('option', { key: value, value }, label))))),
@@ -1544,6 +1561,11 @@ window.__ModuleLoader__.load({
         return ({ getBillingExport: parseExport, getBillingStatistics: parseStatistics, getSessionBilling: parseDetail, getTurnInspection: parseInspection, getCallInspection: parseCallInspection, getContextCosts: parseContextCosts, getSessionTrajectory: parseTrajectory }[method])(result.value)
       }]))
       api.timeoutMessage = timeoutMessage
+      api.saveSubagentCost = async includeSubagentCost => {
+        const result = await remote.updateConfig({ includeSubagentCost })
+        if (!result?.ok || result.value?.config?.includeSubagentCost !== includeSubagentCost) throw new Error('Session cost setting failed')
+        source?.set?.({ status: 'ready', error: null, state: result.value })
+      }
       api.saveStatisticsBasis = async statisticsBasis => {
         const result = await remote.updateConfig({ statisticsBasis })
         if (!result?.ok || result.value?.config?.statisticsBasis !== statisticsBasis) throw new Error('Cost basis setting failed')

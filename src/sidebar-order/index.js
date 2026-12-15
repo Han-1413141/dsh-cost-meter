@@ -59,7 +59,7 @@ window.__ModuleLoader__.load({
         const alignTodayBalance = root => {
           const cards = [...root.children].filter(node => node.dataset.cmDisplay)
           const today = cards.find(node => node.dataset.cmDisplay === 'today')
-          const balance = cards.find(node => node.dataset.cmDisplay === 'balance') ?? cards.find(node => node.dataset.cmDisplay === 'customBalance')
+          const balance = cards.find(node => node.dataset.cmDisplay === 'balance') ?? cards.find(node => node.dataset.cmDisplay.startsWith('customBalance'))
           const enabled = root.classList.contains('same-line') && !root.classList.contains('rail') && today && balance
           const toggle = (node, name, on) => { if (node.classList.contains(name) !== on) node.classList.toggle(name, on) }
           toggle(root, 'cm-inline-ready', !!enabled)
