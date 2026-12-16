@@ -953,9 +953,15 @@ window.__ModuleLoader__.load({
           el('div', null, [item.sessionId, item.date, item.model].filter(Boolean).join(' · ')),
           el('div', null, reasons[item.reason]),
           ...item.fields.map(field => el('div', { key: field.field }, `${field.field}: ${en ? 'ledger' : '账本'} ${field.ledger} − ${en ? 'log' : '日志'} ${field.log} = ${field.ledger - field.log}`)))))) : null
-      const models = useMemo(() => [...new Set([state.today, state.month, ...(state.history ?? [])]
-        .flatMap(day => Object.keys(day?.byProviderModel ?? {})))].filter(key => key.indexOf(':') > 0).sort(), [state.today, state.month, state.history])
-      const options = useMemo(() => [{ value: '', label: allLabel }, ...models.map(key => ({ value: key, label: key }))], [models, allLabel])
+      const models = useMemo(() => [...new Set([
+        ...[state.today, state.month, state.total, ...(state.history ?? [])].flatMap(day => Object.keys(day?.byProviderModel ?? {})),
+        ...runs.flatMap(run => (run.skippedDetails ?? []).map(detail => detail.model)),
+      ])].filter(key => typeof key === 'string' && key.indexOf(':') > 0).sort(), [state.today, state.month, state.total, state.history, runs])
+      // 侧栏显示名用于查找，原始键仍是提交值；同一显示名下不同渠道也各有独立选项、不会混淆。
+      const options = useMemo(() => [{ value: '', label: allLabel }, ...models.map(key => {
+        const sidebar = typeof state.modelLabels?.[key] === 'string' ? state.modelLabels[key].trim() : ''
+        return { value: key, label: sidebar && sidebar !== key ? sidebar + ' · ' + key : key }
+      })], [models, allLabel, state.modelLabels])
       const refresh = () => rpc('getRepricingHistory').then(value => { setRuns(historySchema.parse(value)); setError('') }).catch(e => setError(String(e.message ?? e)))
       useEffect(() => { let active = true; rpc('getRepricingHistory').then(value => { if (active) setRuns(historySchema.parse(value)) }, e => { if (active) setError(String(e.message ?? e)) }); return () => { active = false } }, [rpc])
       const run = async () => {
