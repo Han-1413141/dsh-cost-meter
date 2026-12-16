@@ -180,7 +180,10 @@ const expectedTotal = (93400 * RATES.input + 12340 * RATES.output + 1936394 * RA
 const expectedMissing = (TARGET_MISSING[0] * RATES.input + TARGET_MISSING[1] * RATES.output + TARGET_MISSING[2] * RATES.cacheRead) / 1e6
 
 let ledger, reopened
+// These timestamps span midnight UTC but belong to a single billing day in the original profile.
+const originalTimeZone = process.env.TZ
 try {
+  process.env.TZ = 'Asia/Shanghai'
   const targetRecords = buildTargetRecords(), longRecords = buildLongRecords()
   writeSession(TARGET, targetRecords)
   writeSession(LONG, longRecords)
@@ -230,13 +233,14 @@ try {
     'a failure record excludes its report request')
 
   const seededAt = Date.parse('2026-12-16T04:00:00Z')
-  const seededHeader = { type: 'session', id: 'seeded', version: 4, createdAt: seededAt, isSeeded: true, seedLength: 3 }
+  const seededHeader = { type: 'session', id: 'seeded', version: 4, createdAt: seededAt, isSeeded: true, seedLength: 4 }
   const seededRecords = [seededHeader,
     timelineRequest('report-seeded', 0, seededAt + 10, { sessionId: 'seeded' }), timelineReport('report-seeded', 1, seededAt + 11),
-    { type: 'session/title-llm-request', seq: 2, time: seededAt + 12, data: { route: { provider: PROVIDER, model: MODEL } } },
-    { type: 'session/title-llm-request', seq: 3, time: seededAt + 20, data: { route: { provider: PROVIDER, model: MODEL } } },
-    timelineRequest('report-own', 4, seededAt + 21, { sessionId: 'seeded' }),
-    { ...timelineReport('report-own', 5, seededAt + 22), data: { version: 1, sessionId: 'seeded', report: { id: 'report-own', source: 'model' } } },
+    { type: 'plugin:timeline/failure', seq: 2, time: seededAt + 12, data: { id: 'report-own' } },
+    { type: 'session/title-llm-request', seq: 3, time: seededAt + 13, data: { route: { provider: PROVIDER, model: MODEL } } },
+    { type: 'session/title-llm-request', seq: 4, time: seededAt + 20, data: { route: { provider: PROVIDER, model: MODEL } } },
+    timelineRequest('report-own', 5, seededAt + 21, { sessionId: 'seeded' }),
+    { ...timelineReport('report-own', 6, seededAt + 22), data: { version: 1, sessionId: 'seeded', report: { id: 'report-own', source: 'model' } } },
   ]
   const seededMissing = new Map()
   replaySessionRecords(seededRecords, pricedConfig, null, false, seededMissing)
@@ -351,5 +355,7 @@ try {
 } finally {
   try { ledger?.close() } catch {}
   try { reopened?.close() } catch {}
+  if (originalTimeZone === undefined) delete process.env.TZ
+  else process.env.TZ = originalTimeZone
   rmSync(root, { recursive: true, force: true })
 }
