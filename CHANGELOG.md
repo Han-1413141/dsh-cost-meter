@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 修复 Antigravity ACP 额度查询出现临时失败或 `stale` 降级后被缓存锁满整个刷新周期的问题：非正常结果改用最长 60 秒的短冷却自动重试，既避免高频轮询重复拉起子进程，也能在网络或登录态恢复后尽快自动刷新。
+
 ## [1.9.118] - 2026-12-16
 
 - 已验证 [DSH 0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3) 的插件加载、会话恢复、团队费用和界面隔离。开发依赖同步至 RC.3 和 Cordis 4.2.1，运行时复用宿主模块。

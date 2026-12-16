@@ -215,6 +215,76 @@ await check('Antigravity ACP 切换只显示 Gemini 额度直接复用本地缓�
   }, { antigravity })
 })
 
+await check('Antigravity ACP 失败与 stale 状态使用短冷却自动恢复，不锁满整个刷新周期', async () => {
+  const source = { ...gateway, type: 'antigravity-acp', baseURL: '', includeProviders: ['antigravity'], refreshMinutes: 15 }
+  let ready = false
+  let failQuota = false
+  let listCalls = 0
+  let readCalls = 0
+  const antigravity = {
+    listAccounts: async () => {
+      listCalls++
+      return {
+        accounts: [{ id: 'primary', alias: 'System', email: 'one@example.invalid', ready }],
+        cliInstalled: true,
+        activeAccountId: 'primary',
+      }
+    },
+    readQuota: async () => {
+      readCalls++
+      if (failQuota) return { status: 'error', error: { code: 'request-failed', message: 'EOF' } }
+      return {
+        status: 'ok', updatedAt: '2026-12-13T00:00:00Z',
+        groups: [{ name: 'Gemini Models', buckets: [{ window: '5h', remainingFraction: 0.8 }] }],
+      }
+    },
+  }
+  const realNow = Date.now
+  let fakeNow = 1_700_000_000_000
+  Date.now = () => fakeNow
+  try {
+    await fixture({ gatewayQuotas: { sources: [source] } }, () => assert.fail('ACP uses the host service'), async api => {
+      // 1. 首次查询失败（error）：60s 冷却内轮询不重复拉起查询
+      const err1 = (await api.getState()).gatewayQuotas[0]
+      assert.equal(err1.status, 'error')
+      assert.equal(listCalls, 1)
+      fakeNow += 30_000
+      const err2 = (await api.getState()).gatewayQuotas[0]
+      assert.equal(err2.status, 'error')
+      assert.equal(listCalls, 1, '短冷却期内不重复触发上游探测')
+
+      // 2. 60s 冷却到期后自动重试恢复 ok（无需等待 15 分钟）
+      fakeNow += 30_000
+      ready = true
+      const recovered = (await api.getState()).gatewayQuotas[0]
+      assert.equal(recovered.status, 'ok')
+      assert.equal(listCalls, 2)
+      assert.equal(readCalls, 1)
+
+      // 3. ok 状态仍遵守完整 15 分钟缓存
+      fakeNow += 60_000
+      assert.equal((await api.getState()).gatewayQuotas[0].status, 'ok')
+      assert.equal(listCalls, 2)
+
+      // 4. 临时失败进入 stale 后同样在 60s 冷却后自动重试恢复
+      failQuota = true
+      const stale = (await api.refreshGatewayQuota(source.id)).state.gatewayQuotas[0]
+      assert.equal(stale.status, 'stale')
+      assert.equal(readCalls, 2)
+      fakeNow += 30_000
+      assert.equal((await api.getState()).gatewayQuotas[0].status, 'stale')
+      assert.equal(readCalls, 2)
+      fakeNow += 30_000
+      failQuota = false
+      const backToOk = (await api.getState()).gatewayQuotas[0]
+      assert.equal(backToOk.status, 'ok')
+      assert.equal(readCalls, 3)
+    }, { antigravity })
+  } finally {
+    Date.now = realNow
+  }
+})
+
 await check('网关首次并发读取共享在途请求', async () => {
   const gate = deferred()
   let calls = 0
