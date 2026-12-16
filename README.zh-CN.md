@@ -3,7 +3,7 @@
 <p align="center">DeepSeek Harness 费用统计与订阅额度插件</p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.117-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.118-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -31,7 +31,7 @@
 
 已启用却提示「未运行」或版本不兼容，请看[原位升级方法](docs/install-troubleshooting.md#已启用却显示未运行提示与当前-dsh-版本不兼容)。桌面端与 Web 端需要分别更新。
 
-插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
+插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1、0.3.0-rc.2 和 0.3.0-rc.3，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
@@ -45,20 +45,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.117/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.118/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.117
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.118
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.117**：[更新说明](docs/release-notes/v1.9.117.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.118**：[更新说明](docs/release-notes/v1.9.118.md) · [安装排障](docs/install-troubleshooting.md)
 
 [OpenCode Go 额度设置](docs/opencode-go-credentials.md) · [CommandCode 模型与账号设置](docs/commandcode-provider.md)
 

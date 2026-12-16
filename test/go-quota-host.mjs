@@ -28,7 +28,7 @@ try {
   const RemoteAccess = Gateway.inject?.includes('remoteAccess') ? (await imp('@deepseek-ai/dsh-api-remote-access')).default : null
   const storage = join(work, 'storages', 'cost-meter'); mkdirSync(storage, { recursive: true })
   const ledger = join(storage, 'ledger.json')
-  writeFileSync(ledger, JSON.stringify({ version: 1, days: {}, config: { locale: 'en', balance: { display: 'off' }, goQuota: { enabled: true, display: 'both' } } }))
+  writeFileSync(ledger, JSON.stringify({ version: 1, days: {}, config: { locale: 'en', balance: { display: 'off' }, goQuota: { enabled: true, useCliLogin: true, display: 'both' } } }))
   writeFileSync(join(work, 'package.json'), '{"type":"module"}')
   const anchor = pathToFileURL(join(work, 'package.json')).href
   host = new Context(); host.baseUrl = anchor

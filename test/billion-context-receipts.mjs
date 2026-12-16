@@ -1,3 +1,4 @@
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
@@ -12,7 +13,7 @@ const root = fs.mkdtempSync(join(tmpdir(), 'cm-billion-receipt-')), previousHome
 process.env.DSH_HOME = root
 const effects = [], rename = fs.renameSync
 const ledger = new Ledger(sanitizeConfig({ peakEnabled: false, prices: { providers: { fixture: { models: { main: { cacheMiss: 2, output: 8 } } } } } }), {}, join(root, 'storages/cost-meter/ledger.json'))
-const bridge = installBillionContextBilling({ effect: fn => effects.push(fn()), on() {}, get() {} }, ledger)
+const bridge = installBillionContextBilling({ effect: fn => effects.push(fn()), on() {}, get: key => key === 'loader' ? billionLoader : undefined }, ledger)
 let release, pending, denied = 0
 try {
   const scope = bridge.createScope({ sessionId: 'receipt-retry', provider: 'fixture', model: 'main' }, Date.now())

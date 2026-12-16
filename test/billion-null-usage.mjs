@@ -1,4 +1,5 @@
 // #382: actual producer, stream wrapper, durable journals and Ledger; no network.
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, readdirSync, rmSync } from 'node:fs'
@@ -19,7 +20,7 @@ async function fixture(test) {
   const home = mkdtempSync(join(tmpdir(), 'cm-null-usage-')), saved = process.env.DSH_HOME
   process.env.DSH_HOME = home
   const effects = [], listeners = new Map(), path = join(home, 'storages/cost-meter/ledger.json')
-  const ctx = { effect: fn => effects.push(fn()), on: (key, fn) => listeners.set(key, fn), get: key => key === 'sessions'
+  const ctx = { effect: fn => effects.push(fn()), on: (key, fn) => listeners.set(key, fn), get: key => key === 'loader' ? billionLoader : key === 'sessions'
     ? { get: () => ({ snapshotEvents: () => [{ type: 'step/start', data: { turn: 1, step: 1 } }] }) } : undefined }
   let ledger = new Ledger(config, {}, path), bridge = installBillionContextBilling(ctx, ledger), hostCalls = 0
   const h = { path, home, get ledger() { return ledger }, get bridge() { return bridge }, get hostCalls() { return hostCalls },

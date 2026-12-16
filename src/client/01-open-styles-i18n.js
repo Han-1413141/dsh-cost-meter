@@ -591,7 +591,7 @@ window.__ModuleLoader__.load({
         goQuotaFetchedAt: '更新于 {time}',
         goQuotaDisplayLabel: 'Go 额度显示位置',
         goQuotaRefreshIntervalLabel: 'Go 额度刷新间隔(分钟)',
-        goQuotaKeyLabel: 'OpenCode Go API Key(可选,留空自动发现)',
+        goQuotaKeyLabel: 'OpenCode Go API Key（可选）',
         goMainLabel: 'Go 额度主档位',
         goDetailLabel: 'Go 图框详细信息',
         // 密钥凭据库(v1.6.8)
@@ -1122,7 +1122,7 @@ window.__ModuleLoader__.load({
         goQuotaFetchedAt: 'Updated {time}',
         goQuotaDisplayLabel: 'Go quota display position',
         goQuotaRefreshIntervalLabel: 'Go quota refresh interval (minutes)',
-        goQuotaKeyLabel: 'OpenCode Go API key (optional; empty = auto-detect)',
+        goQuotaKeyLabel: 'OpenCode Go API key (optional)',
         goMainLabel: 'Go quota primary window',
         goDetailLabel: 'Go box details',
         // 密钥凭据库(v1.6.8)

@@ -18,7 +18,7 @@ try {
   process.env.XDG_CONFIG_HOME = join(root, 'config')
   const storage = join(root, 'storages', 'cost-meter')
   mkdirSync(storage, { recursive: true })
-  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: { goQuota: { enabled: true, display: 'both' } }, days: {} }))
+  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: { goQuota: { enabled: true, useCliLogin: true, display: 'both' } }, days: {} }))
   let providers = {}, native = {}
   let settingsThrows = false, modern = false
   const ref = value => ({ [Symbol.for('cosmokit.volatile.write')]: true, get: () => value })

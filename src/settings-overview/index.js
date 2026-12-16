@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
         cards.push(section('balance', t('accountBalance'), status(live,
           el('div', { className: 'cm-card-value cm-num' }, live?.totalBalance == null ? '—' : h.formatBalanceMoney(live.totalBalance, config, live.currency)))))
       }
-      if (config.goQuota?.enabled !== false && config.goQuota?.display !== 'off') {
+      if (config.goQuota?.enabled === true && config.goQuota?.display !== 'off') {
         const live = state.goQuota
         for (const row of live?.accountQuotas ?? []) cards.push(section('go@' + row.accountId, t('goQuotaTitle') + ' · ' + row.accountLabel, status(row, windows(row.windows, 'go'))))
         cards.push(section('go', [t('goQuotaTitle'), live?.accountLabel].filter(Boolean).join(' · '), status(live, windows({

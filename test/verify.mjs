@@ -3577,7 +3577,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     mkdirSync(join(home, 'storages', 'cost-meter'), { recursive: true })
     writeFileSync(join(home, 'storages', 'cost-meter', 'ledger.json'), JSON.stringify({
       version: 1,
-      config: { goQuota: { apiKey: 'sk-go-e2e' } },
+      config: { goQuota: { enabled: true, apiKey: 'sk-go-e2e' } },
       days: {},
     }))
     process.env.DSH_HOME = home
@@ -4517,11 +4517,11 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
       'zen:gpt-5.6-luna': { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 1, cost: 0.1 },
     } },
   }
-  const autoCfg = sanitizeConfig({}) // openrouter/siliconflow 显式 api;其余 auto
+  const autoCfg = sanitizeConfig({ goQuota: { enabled: true } }) // openrouter/siliconflow 显式 api;其余 auto
   assert.deepEqual(
     suggestPlanAutoClasses(autoDays, autoCfg),
     ['minimax'],
-    'auto+未启用的已用厂商进入归类建议(minimax;go 因 goQuota 默认启用无需归类)',
+    'auto+未启用的已用厂商进入归类建议(minimax;go 已开启额度查询，无需归类)',
   )
   assert.equal(suggestPlanAutoClasses(autoDays, sanitizeConfig({ codingPlans: { minimax: { enabled: true } } })).includes('minimax'), false, '额度查询已启用的厂商无需归类')
   const explicitCfg = sanitizeConfig({})
@@ -4679,8 +4679,8 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
 
   // ── 10.18) 一致性重建 + 路由归类 + 「含 Plan 总额」开关(v1.6.0)──
   // 路由判定:provider 空/'deepseek' 且模型属第三方目录 → 按 go 归类。
-  const rtCfg = sanitizeConfig({})
-  const rtEnabled = enabledPlanSetOf(rtCfg) // goQuota 默认开 → 含 go
+  const rtCfg = sanitizeConfig({ goQuota: { enabled: true } })
+  const rtEnabled = enabledPlanSetOf(rtCfg)
   assert.equal(billingClassOf('deepseek', 'minimax-m3', rtCfg.planBilling, rtEnabled, catalogPrices), 'plan', 'deepseek 渠道第三方模型(minimax-m3)按路由归 go')
   assert.equal(billingClassOf('', 'gpt-5.6-luna', rtCfg.planBilling, rtEnabled, catalogPrices), 'plan', '空 provider + luna 按路由归 go')
   assert.equal(billingClassOf('deepseek', 'minimax-m3', rtCfg.planBilling, new Set(), catalogPrices), 'api', 'go 未启用时路由调用回落 api')
@@ -4795,7 +4795,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // DSH 0.3 的宿主模块要求 Cordis 4.2；开发回归显式锁定同一代，
   // 避免传递解析回旧 Cordis，或升级宿主后漏改 workspace 年龄排除表。
   const cordis = pkg.devDependencies['@deepseek-ai/cordis']
-  assert.equal(cordis, '4.2.0', '开发回归显式锁定 DSH 0.3 使用的 Cordis 4.2.0')
+  assert.equal(cordis, '4.2.1', '开发回归显式锁定 DSH 0.3.0-rc.3 使用的 Cordis 4.2.1')
   assert.ok(wsYaml.includes(`'@deepseek-ai/cordis@${cordis}'`), `workspace 排除表与锁版一致(@deepseek-ai/cordis@${cordis})`)
   assert.ok(wsYaml.includes(`esbuild@${String(pkg.devDependencies.esbuild ?? '').replace(/^\^/, '')}`), 'workspace 排除表包含 esbuild 当前开发版')
   console.log('[ok] 生产依赖精确锁版门禁(#72 防回归)通过')
@@ -7140,10 +7140,12 @@ await import('./billion-context-billing.mjs')
 await import('./billion-context-compatibility.mjs')
 await import('./billion-context-history-cache.mjs')
 {
-  // This fixture instruments fs/timers; keep it out of other tests' process.
-  const peerTest = spawnSync(process.execPath, ['test/billion-context-peer.mjs'], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })
-  assert.equal(peerTest.status, 0, peerTest.stderr || peerTest.stdout)
-  console.log(peerTest.stdout.trim())
+  // These fixtures instrument process globals and require a clean module cache.
+  for (const file of ['test/billion-context-peer.mjs', 'test/optional-integrations.mjs']) {
+    const result = spawnSync(process.execPath, [file], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr || result.stdout)
+    console.log(result.stdout.trim())
+  }
 }
 await import('./billion-context-auto.mjs')
 await import('./billion-context-receipts.mjs')

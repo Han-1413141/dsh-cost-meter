@@ -151,11 +151,11 @@ try {
   Date.now = originalNow
   assert.equal(opens, timerOpens, '72 simulated idle seconds cause no peer manifest reads')
   assert.equal(scans, 0, 'all 24 actual timer callbacks avoid the full host inventory')
-  entries = []; await bridge.refreshPeer(true)
+  entries = []; events.get('plugin-manager/changed')(); await bridge.refreshPeer(true)
   assert.equal(bridge.status().detected, false)
   assert.equal(bridge.status().version, '')
   const scope = bridge.createScope({ sessionId: 'no-peer', provider: 'fixture', model: 'main' }, Date.now())
-  assert.equal(await scope.finish({ input: 10, output: 2 }), false, 'host billing remains eligible with no discovered peer')
+  assert.equal(scope, undefined, 'ordinary host billing needs no proxy scope after removal')
   assert.equal(scans, 0, 'no listBundles fallback, including invalid manifests, hot changes and errors')
   assert.equal(maxActive, 1, 'target discovery reads at most one file concurrently')
   console.log(JSON.stringify({ check: 'billion-context peer discovery', unrelatedPackages: 328, coldManifestOpens: coldOpens,

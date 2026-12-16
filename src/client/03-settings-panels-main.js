@@ -778,7 +778,7 @@
       const [open, setOpen] = useState(false)
       const goQuota = state.goQuota ?? {}
       const config = state.config
-      const enabled = draft?.goQuota?.enabled ?? config.goQuota?.enabled ?? true
+      const enabled = draft?.goQuota?.enabled ?? config.goQuota?.enabled ?? false
       const setGoQuota = (field, value) => {
         if (draft === null) return
         setDraft({ ...draft, goQuota: { ...(draft.goQuota ?? config.goQuota), [field]: value } })

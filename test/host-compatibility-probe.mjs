@@ -27,7 +27,7 @@ export async function apply(ctx) {
   const { Service } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href)
   const scoped = ctx.isolate('llm')
   const isolatedLlm = new Service(scoped, 'llm')
-  if (hostRequire('./package.json').version === '0.3.0-rc.2') {
+  if (['0.3.0-rc.2', '0.3.0-rc.3'].includes(hostRequire('./package.json').version)) {
     const integrations = await Promise.all(Array.from({ length: 16 }, () => ctx.costMeter.getContextIntegration()))
     assert.ok(integrations.every(peer => peer.reason === 'missing'), 'clean profile has no dsh-context')
   }

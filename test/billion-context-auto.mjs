@@ -1,3 +1,4 @@
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import childProcess, { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -22,7 +23,7 @@ const json = (res, value, status = 200) => { res.writeHead(status, { 'content-ty
 const price = { cacheMiss: 2, output: 8, cacheHit: .5, cacheWrite: 3 }
 const config = sanitizeConfig({ peakEnabled: false, prices: { providers: { fixture: { models: { main: price } }, '127.0.0.1': { models: { main: price, summary: price } } } } })
 const ledger = new Ledger(config, {}, join(root, 'storages/cost-meter/ledger.json'))
-const ctx = { effect: fn => effects.push(fn()), on() {}, get() {} }
+const ctx = { effect: fn => effects.push(fn()), on() {}, get: key => key === 'loader' ? billionLoader : undefined }
 let bridge = installBillionContextBilling(ctx, ledger)
 const proxySource = `
 import { createServer } from 'node:http';

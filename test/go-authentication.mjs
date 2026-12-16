@@ -17,7 +17,7 @@ try {
   for (const n of names) delete process.env[n]
   Object.assign(process.env, { DSH_HOME: root, USERPROFILE: root, HOME: root, XDG_CONFIG_HOME: join(root, 'config') })
   const storage = join(root, 'storages', 'cost-meter'); mkdirSync(storage, { recursive: true })
-  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: { locale: 'zh', balance: { display: 'off' }, goQuota: { enabled: true, display: 'both' } }, days: {} }))
+  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: { locale: 'zh', balance: { display: 'off' }, goQuota: { enabled: true, useCliLogin: true, display: 'both' } }, days: {} }))
   const credentials = {
     resolve: async ref => values.has(String(ref)) ? { value: values.get(String(ref)), source: 'file' } : undefined,
     describe: async ref => ({ configured: values.has(String(ref)), source: 'file' }),

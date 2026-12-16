@@ -6,10 +6,10 @@ allowBuilds:
 # DSH-owned modules are peers supplied by the host. Pinning
 # avoids version drift but does not bypass the user's minimum-release-age policy.
 minimumReleaseAgeExclude:
-  - '@deepseek-ai/cordis@4.2.0'
-  - '@deepseek-ai/cosmokit@1.10.0'
-  - '@deepseek-ai/dsh-home-paths@0.3.0-rc.2'
-  - '@deepseek-ai/dsh-brand@0.3.0-rc.2'
-  - '@deepseek-ai/dsh-credentials@0.3.0-rc.2'
+  - '@deepseek-ai/cordis@4.2.1'
+  - '@deepseek-ai/cosmokit@1.10.1'
+  - '@deepseek-ai/dsh-home-paths@0.3.0-rc.3'
+  - '@deepseek-ai/dsh-brand@0.3.0-rc.3'
+  - '@deepseek-ai/dsh-credentials@0.3.0-rc.3'
   - 'esbuild@0.28.2'
-  - '@deepseek-ai/dsh-launch-environment@0.3.0-rc.2'
+  - '@deepseek-ai/dsh-launch-environment@0.3.0-rc.3'

@@ -1,5 +1,13 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.118（2026-12-16）—— 适配 DSH 0.3.0-rc.3，新增 GPT-6.3 Astra 定价，修复 Timeline 历史重算
+
+- 已验证 [DSH 0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3) 的插件加载、会话恢复、团队费用和界面隔离。开发依赖同步至 RC.3 和 Cordis 4.2.1，运行时复用宿主模块。
+- 新安装默认关闭 OpenCode Go 额度查询。使用 OpenCode CLI 登录时，请在「设置 → 费用 → 额度 → OpenCode Go」开启查询，勾选「允许使用 OpenCode CLI 登录信息」并保存。升级后也需要单独勾选。只有当前配置中发现 billion-context 时，插件才会监听代理启动和 HTTP 请求。感谢 [@gengwg](https://github.com/Han-1413141/dsh-cost-meter/issues/706) 报告两项默认行为并提出修改建议。
+- 新增 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) Standard 定价。每百万 Token 的输入、缓存读取、30 分钟缓存写入、输出分别为 8、0.40、10、40 美元。输入超过 272,000 Token 时，整次请求分别按 16、0.80、20、60 美元计费。升级只补缺失价目，保留手动定价。感谢 [@zqcing678](https://github.com/Han-1413141/dsh-cost-meter/pull/704) 提交定价、迁移和测试。
+- 手动重算可识别 Timeline 模型报告。仅当缺失调用数与账本相符且单价和汇率能确定时补算。会话概览显示账本与明细的差额，重算时可按侧栏名称搜索。感谢 [@zqcing678](https://github.com/Han-1413141/dsh-cost-meter/pull/705) 提供复现、修复和测试。
+- 已验证 `dsh-codex-subscription@3.3.3` 的额度查询、刷新和账号切换。版本变化由 `@github-actions[bot]` 在 [#702](https://github.com/Han-1413141/dsh-cost-meter/issues/702) 中报告。
+
 ## v1.9.117（2026-12-15）—— 新增 OpenKodo 余额和子代理费用开关，修复千问额度与多条余额排序
 
 - 插件不再限制 DSH 版本。Windows 一键安装脚本默认查询 npm 当前稳定版，指定 `-Rev` 时才使用 GitHub。新增 Windows 下 DSH 0.3.0-rc.2 的市场安装测试。感谢 [@qys](https://github.com/Han-1413141/dsh-cost-meter/issues/701) 提供 Plugin Hub 1.4.7 在 Web 端的安装命令和错误摘要。
