@@ -29,6 +29,8 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 ## Installation
 
+If the enabled plugin shows “Not running” with a version warning, [update the affected profile](docs/install.en.md#repair-an-incompatible-installation). Desktop and Web have separate installations.
+
 The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1 and 0.3.0-rc.2) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
 
 ```sh
