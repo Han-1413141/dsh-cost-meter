@@ -1,10 +1,11 @@
 // Runs in its own process: neither plugin nor its dependencies are preloaded.
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
 import { syncBuiltinESMExports } from 'node:module'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, symlinkSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -27,12 +28,17 @@ childProcess.spawn = function (command, args, options) {
   return child
 }
 syncBuiltinESMExports()
-const ctx = { get: key => services.get(key), provide: (key, value) => services.set(key, value),
+const ctx = { get: key => key === 'loader' ? billionLoader : services.get(key), provide: (key, value) => services.set(key, value),
   effect(fn, label) { const cleanup = fn(); effects.push(cleanup); if (label === 'cost-meter: public price requests') cleanup?.() },
   on() {}, inject() {}, tools: { register() {} }, commands: { register() {} },
   agents: { currentInitiator: () => ({ session: { id: 'cold', header: {} } }) } }
 let native
 try {
+  process.env.DSH_PROFILE_DIR = join(root, 'profiles', 'web')
+  const modules = join(process.env.DSH_PROFILE_DIR, 'node_modules')
+  mkdirSync(modules, { recursive: true })
+  const nativeRoot = resolve(dirname(process.argv[2]), '../..')
+  symlinkSync(nativeRoot, join(modules, 'billion-context'), process.platform === 'win32' ? 'junction' : 'dir')
   const paths = [pathToFileURL(resolve(process.argv[2])), new URL('../lib/bootstrap.js', import.meta.url)]
   if (process.argv.includes('cost-first')) paths.reverse()
   await Promise.all(paths.map(async url => { const mod = await import(url.href); if (mod.name === 'bili-native') native = mod; await mod.apply(ctx) }))

@@ -39,7 +39,7 @@
       "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
-      "version": "3.3.1",
+      "version": "3.3.3",
       "signature": {
         "main": "./lib/index.js",
         "exports": {

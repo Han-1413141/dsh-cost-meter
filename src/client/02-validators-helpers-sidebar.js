@@ -283,7 +283,8 @@
           ...(Object.hasOwn(v.balance ?? {}, 'clickHintSeen') ? { clickHintSeen: v.balance?.clickHintSeen === true } : {}),
         },
         goQuota: {
-          enabled: v.goQuota?.enabled !== false,
+          enabled: v.goQuota?.enabled === true,
+          useCliLogin: v.goQuota?.useCliLogin === true,
           ...(v.goQuota?.settingsHidden === true ? { settingsHidden: true } : {}),
           ...(typeof v.goQuota?.showInComposer === 'boolean' ? { showInComposer: v.goQuota.showInComposer } : {}),
           display: oneOf(v.goQuota?.display, ['sidebar', 'settings', 'off'], 'both'),
@@ -2401,7 +2402,7 @@
       const t = makeT(resolveLocale(config))
       const corner = config.corner ?? { enabled: false, goRolling: true, goWeekly: true, goMonthly: true, budget: true }
       const goQuota = state.goQuota
-      const goOk = config?.goQuota?.enabled !== false && goQuota?.status === 'ok'
+      const goOk = config?.goQuota?.enabled === true && goQuota?.status === 'ok'
       const pctOf = win => (win !== null && typeof win?.percent === 'number')
         ? Math.round(Math.max(0, Math.min(100, win.percent)))
         : null
@@ -3537,7 +3538,7 @@
       }
       // Go chip:主窗口一档(与右下角 chips 的主窗口口径一致)。
       if (quotaInComposer(config.goQuota, strip, 'go')) for (const goQuota of [state.goQuota, ...(state.goQuota?.accountQuotas ?? []).map(row => ({ ...row, ...row.windows }))]) {
-        if (config?.goQuota?.enabled !== false && goQuota?.status === 'ok') {
+        if (config?.goQuota?.enabled === true && goQuota?.status === 'ok') {
           const mainKey = config.goQuota.main === 'weekly' || config.goQuota.main === 'monthly' ? config.goQuota.main : 'rolling'
           const win = mainKey === 'rolling' ? goQuota.rolling : mainKey === 'weekly' ? goQuota.weekly : goQuota.monthly
           if (win !== null && typeof win === 'object' && typeof win.percent === 'number') {
@@ -3884,7 +3885,7 @@
       // 侧栏已从当前会话读取模型。设置预览和没有模型的页面保留完整列表。
       const planId = !preview && config.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, config) : undefined
       const showPlan = id => planId === undefined || id === planId
-      const goOk = showPlan('go') && (config.goQuota?.enabled !== false)
+      const goOk = showPlan('go') && (config.goQuota?.enabled === true)
         && (config.goQuota?.display === 'sidebar' || config.goQuota?.display === 'both')
         && state.goQuota?.status === 'ok' && state.goQuota?.[goMainKey] !== null
       // Coding Plan 按启用与显示位置展示；尚未查询或失败时保留原因和重试入口。

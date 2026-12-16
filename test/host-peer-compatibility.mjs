@@ -22,10 +22,11 @@ const semver = req('semver')
 const alpha = '0.3.0-alpha.1'
 const rc = '0.3.0-rc.1'
 const rc2 = '0.3.0-rc.2'
+const rc3 = '0.3.0-rc.3'
 const admitted = [
   '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2',
   '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3',
-  '0.2.3-alpha.4', alpha, rc, rc2, '0.3.0-rc.3', '0.3.0', '0.3.1', hostVersion,
+  '0.2.3-alpha.4', alpha, rc, rc2, rc3, '0.3.0-rc.4', '0.3.0', '0.3.1', hostVersion,
   '0.4.0', '1.0.0', '2.3.4',
 ]
 const futurePrereleases = ['0.3.1-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1', '1.0.0-beta.2', '2.3.4-rc.5']
@@ -36,6 +37,7 @@ const hostAdmitted = [
 assert.equal(pkg.dsh.compatibility.dshReleases[alpha], 'compatible')
 assert.equal(pkg.dsh.compatibility.dshReleases[rc], 'compatible')
 assert.equal(pkg.dsh.compatibility.dshReleases[rc2], 'compatible')
+assert.equal(pkg.dsh.compatibility.dshReleases[rc3], 'compatible')
 const rc1Gate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1' } }
 assert.equal(evaluatePluginCompatibility(rc1Gate, {}, rc2).exempted, false, 'v1.9.113 rejects DSH 0.3.0-rc.2 without an exemption')
 const alphaOnly = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1' } }

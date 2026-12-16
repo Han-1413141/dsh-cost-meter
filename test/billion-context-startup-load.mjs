@@ -1,3 +1,4 @@
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
@@ -30,7 +31,7 @@ try {
   }
   Date.now = () => clock
   apply({
-    get: name => name === 'sessions' ? { get: () => ({ snapshotEvents() { snapshots++; return [] } }) } : undefined,
+    get: name => name === 'loader' ? billionLoader : name === 'sessions' ? { get: () => ({ snapshotEvents() { snapshots++; return [] } }) } : undefined,
     provide: (name, service) => { if (name === 'costMeter') meter = service },
     on() {}, inject() {}, effect(fn) { cleanups.push(fn()) },
   })

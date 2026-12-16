@@ -1,3 +1,4 @@
+import { billionLoader } from './fixtures/billion-loader.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync, existsSync } from 'node:fs'
@@ -28,7 +29,7 @@ for (const { id } of headers) hostEvents.set(id, [
   { type: 'turn/start', seq: 1, time: at + 1, data: { turn: 1 } },
   { type: 'step/start', seq: 2, time: at + 2, data: { turn: 1, step: 1 } },
 ])
-const ctx = { effect: factory => effects.push(factory()), on: (name, handler) => { listeners.set(name, handler) }, get: name => name === 'sessions'
+const ctx = { effect: factory => effects.push(factory()), on: (name, handler) => { listeners.set(name, handler) }, get: name => name === 'loader' ? billionLoader : name === 'sessions'
   ? { get: id => ({ header: { id, createdAt: at - 1 }, snapshotEvents: () => hostEvents.get(id) ?? [] }) }
   : name === 'sessionQuery' ? { listSessions: async () => headers } : undefined }
 const listen = server => new Promise(resolve => { servers.push(server); server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port)) })

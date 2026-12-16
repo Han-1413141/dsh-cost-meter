@@ -168,7 +168,12 @@ const detail = { found: true, cost: .0002, apiCost: .0002, rows: [row], calls: [
   kinds: [{ ...stat.totals, kind: 'model', cost: .0002, apiCost: .0002, calls: 51, unpriced: false }],
   turns: [{ ...stat.totals, turn: 3, cost: .0002, apiCost: .0002, calls: 51, unpriced: false }], totalTurns: 26, turnOffset: 0 }
 detailRequests[0].resolve(detail); await flush()
-assert.match(text(detailOwner.tree), /Ledger and available details differ/)
+const detailNote = nodes(detailOwner.tree).find(n => n.props['data-billing-detail-mismatch'])
+assert.equal(nodes(detailOwner.tree).filter(n => n.props['data-billing-detail-mismatch']).length, 1, 'detail mismatch note renders once')
+assert.match(text(detailNote), /Recorded ledger and replayable details differ \(basis: API cost\)/)
+assert.match(text(detailNote), /ledger \$0\.000100 \/ 50 calls; replayable details \$0\.000200 \/ 51 calls/)
+assert.match(text(detailNote), /cost difference \(replayable details − ledger\) \+\$0\.000100/)
+assert.match(text(detailNote), /call count difference \(replayable details − ledger\) \+1/)
 assert.match(text(detailOwner.tree), /Uncached input 100 \$0.000200 100.0%/)
 assert.match(text(detailOwner.tree), /Cost by call type/)
 assert.match(text(detailOwner.tree), /Cost by turn/)
@@ -204,6 +209,51 @@ detailOwner.props = { ...detailOwner.props, revision: 1 }; detailOwner.render()
 detailRequests.at(-1).resolve({ found: false }); await flush()
 assert.match(text(detailOwner.tree), /missing details do not mean zero cost/)
 detailOwner.dispose()
+// Overview shows the same ledger-vs-replay difference once, with the active basis named,
+// and does not invent per-call costs or guess a cause.
+{
+  const replay = { cost: 2.013645692, apiCost: 0.072358092 }
+  const ledger = { cost: 2.087715692, apiCost: 0.072358092 }
+  const overviewDetail = { found: true, ...stat.totals, ...replay, rows: [row], calls: [call], totalCalls: 58, offset: 0,
+    recorded: { ...stat.totals, ...ledger, calls: 66 }, kinds: [], turns: [], totalTurns: 0, turnOffset: 0,
+    stepShares: { cost: [], calls: [] }, callShares: [], agents: [] }
+  const cleanDetail = { ...overviewDetail, recorded: { ...overviewDetail.recorded, ...replay, calls: 58 } }
+  const labels = { api: ['API 费用', 'API cost'], plan: ['Plan 等值', 'Plan equivalent'], total: ['API + Plan 等值', 'API + Plan equivalent'] }
+  const amounts = { api: [0.072358092, 0.072358092, 0], plan: [1.9412876, 2.0153576, -0.07407000000000013], total: [replay.cost, ledger.cost, -0.07407000000000013] }
+  for (const locale of ['zh', 'en']) for (const basis of ['api', 'plan', 'total']) {
+    const requests = []
+    const overviewOwner = mount(ui.SessionDetail, { api: { getSessionBilling: query => new Promise(resolve => requests.push({ query, resolve })) },
+      query: { from: '', to: '', provider: '', model: '', sessionId: 's1', basis, offset: 0 }, revision: 0,
+      money: props.formatMoneyUsd, formatTokens: props.formatTokens, text: (zh, en) => locale === 'en' ? en : zh, overview: true })
+    requests.at(-1).resolve(overviewDetail); await flush()
+    const note = nodes(overviewOwner.tree).find(n => n.props['data-billing-detail-mismatch'])
+    assert.ok(note, `${locale}/${basis}: overview renders the mismatch note`)
+    assert.equal(nodes(overviewOwner.tree).filter(n => n.props['data-billing-detail-mismatch']).length, 1, `${locale}/${basis}: no duplicate note`)
+    const textValue = text(note)
+    const [zhLabel, enLabel] = labels[basis]
+    assert.ok(textValue.includes(locale === 'en' ? enLabel : zhLabel), `${locale}/${basis}: active basis is named`)
+    const [detailAmount, recordedAmount] = amounts[basis]
+    assert.ok(textValue.includes('$' + detailAmount.toFixed(6)), `${locale}/${basis}: replayable detail amount shown`)
+    assert.ok(textValue.includes('$' + recordedAmount.toFixed(6)), `${locale}/${basis}: ledger recorded amount shown`)
+    assert.ok(textValue.includes(locale === 'en' ? '66 calls' : '66 次') && textValue.includes(locale === 'en' ? '58 calls' : '58 次'), `${locale}/${basis}: both call totals shown`)
+    if (basis === 'api') {
+      assert.ok(textValue.includes(locale === 'en' ? 'cost difference' : '费用差额') && textValue.includes('$0.000000'), `${locale}/${basis}: zero API cost difference is explicit`)
+      assert.ok(textValue.includes(locale === 'en' ? 'call count difference' : '调用次数差') && textValue.includes('−8'), `${locale}/${basis}: call count difference is shown despite equal API cost`)
+    } else assert.ok(textValue.includes('−$0.074070'), `${locale}/${basis}: negative replay-minus-ledger amount difference shown`)
+    assert.doesNotMatch(textValue, /missing|缺少|日志|log|cause|原因/i, `${locale}/${basis}: note does not attribute a cause`)
+    assert.equal(nodes(overviewOwner.tree).filter(n => n.props.role === 'alert').length, 0, `${locale}/${basis}: note is not an error`)
+    overviewOwner.dispose()
+  }
+  for (const basis of ['api', 'plan', 'total']) {
+    const requests = []
+    const cleanOwner = mount(ui.SessionDetail, { api: { getSessionBilling: query => new Promise(resolve => requests.push({ query, resolve })) },
+      query: { from: '', to: '', provider: '', model: '', sessionId: 's1', basis, offset: 0 }, revision: 0,
+      money: props.formatMoneyUsd, formatTokens: props.formatTokens, text: (zh, en) => en, overview: true })
+    requests.at(-1).resolve(cleanDetail); await flush()
+    assert.equal(nodes(cleanOwner.tree).filter(n => n.props['data-billing-detail-mismatch']).length, 0, `${basis}: no note when ledger equals replay`)
+    cleanOwner.dispose()
+  }
+}
 const inspectionRequests = []
 const inspectionOwner = mount(ui.TurnInspection, { api: { getTurnInspection: query => new Promise((resolve, reject) => inspectionRequests.push({ query, resolve, reject })) }, sessionId: 's1', turn: 3, revision: 0, text: (zh, en) => en })
 assert.equal(inspectionRequests[0].query.turn, 3)

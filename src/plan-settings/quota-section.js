@@ -1,4 +1,5 @@
-    function GoConnection({ state }) {
+    function GoConnection({ state, draft, setDraft }) {
+      const settings = draft?.goQuota ?? state.config.goQuota
       const quota = state.goQuota ?? {}
       const en = resolveLocale(state.config) === 'en'
       const group = state.config.queryAccounts?.goQuota
@@ -10,6 +11,13 @@
       })[quota.keySource] || (en ? 'DSH credential store' : 'DSH 凭据库')
       return el('fieldset', { className: 'cm-field' },
         el('legend', null, en ? 'OpenCode Go connection' : 'OpenCode Go 连接'),
+        el('label', { className: 'cm-check' },
+          el('input', { type: 'checkbox', checked: settings?.useCliLogin === true, disabled: !draft,
+            onChange: event => setDraft({ ...draft, goQuota: { ...settings, useCliLogin: event.target.checked } }) }),
+          en ? 'Allow OpenCode CLI login data' : '允许使用 OpenCode CLI 登录信息'),
+        el('p', { className: 'cm-note' }, en
+          ? 'When quota checks are on and the default account has no DSH or environment key, read OPENCODE_AUTH_CONTENT or auth.json and send the Go key to opencode.ai for quota checks.'
+          : '开启额度查询后，如果默认账号没有宿主凭据或环境变量密钥，插件会读取 OPENCODE_AUTH_CONTENT 或 auth.json，使用其中的 Go 密钥向 opencode.ai 查询额度。'),
         el('p', null, account, ' · ', quota.keyConfigured ? [source, quota.keyRef].filter(Boolean).join(' · ') : en ? 'No credential found' : '未找到凭据'),
         el('p', null, quota.lastSuccessAt
           ? (en ? 'Last successful quota check: ' : '上次成功查询额度：') + new Date(quota.lastSuccessAt).toLocaleString()
@@ -128,7 +136,7 @@
       const cardOf = item => {
         const shared = { key: item.key, state, api, t, draft, setDraft, onHide: draft ? () => setHidden(item, true) : undefined }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
-        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state }), accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
+        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }), accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })
         return el(CustomBalanceEntryPanel, { ...shared, entry: entries[item.index], index: item.index, canRemove: true,
           sidebarHidden: base.hideCustomBalance, onPatch: (patch, showSidebar) => setEntry(item.index, patch, showSidebar),

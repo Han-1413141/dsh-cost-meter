@@ -1223,7 +1223,13 @@ window.__ModuleLoader__.load({
         return { bucket, tokens: rows.reduce((n, r) => n + r.tokens, 0), requests: rows.reduce((n, r) => n + (r.requests ?? 0), 0), cost: rows.reduce((n, r) => n + r.cost, 0), unpriced: rows.some(r => !r.priced) }
       })
       const cost = amount(detail, basis), recorded = amount(detail.recorded, basis)
-      const mismatch = Math.abs(cost - recorded) > Math.max(1e-8, Math.abs(recorded) * 1e-8) || detail.totalCalls !== detail.recorded.calls
+      const costDelta = cost - recorded
+      const amountDiffers = Math.abs(costDelta) > Math.max(1e-8, Math.abs(recorded) * 1e-8)
+      const callsDelta = detail.totalCalls - detail.recorded.calls
+      const mismatch = amountDiffers || callsDelta !== 0
+      const basisLabel = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
+      const signedMoney = value => (value > 0 ? '+' : value < 0 ? '−' : '') + money(Math.abs(value))
+      const signedCalls = value => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString()
       const unknown = parts.some(row => row.unpriced)
       const shareLabel = unknown ? text('已知费用占比', 'Known cost share') : text('费用占比', 'Cost share')
       const selectCall = row => setCallPopup(row)
@@ -1277,7 +1283,12 @@ window.__ModuleLoader__.load({
         !overview ? children : view === 'context' ? el('details', { className: 'cm-stat-secondary' }, el('summary', { style: { padding: '8px 0' } }, text('上下文费用参考', 'Context cost reference')), children) : null,
         !overview ? el('div', { className: 'cm-stat-panel-head' }, el('h3', null, overview ? text('已发生费用 · 调用明细', 'Recorded costs · call details') : text('单对话费用明细', 'Conversation cost details')), el('span', { className: 'cm-stat-sub' }, (detail.agents?.length ?? 0) > 1 ? text('包含子代理及其后代', 'Includes subagents and their descendants') : text('本会话自身的调用', 'Own conversation calls'))) : null,
         staleError,
-        !overview && mismatch ? el('p', { className: 'cm-stat-note' }, text('账本与可用明细不同：账本 ', 'Ledger and available details differ: ledger ') + money(recorded) + ' / ' + detail.recorded.calls + text(' 次；明细 ', ' calls; details ') + money(cost) + ' / ' + detail.totalCalls + text(' 次。', ' calls.')) : null,
+        mismatch ? el('p', { className: 'cm-stat-note', 'data-billing-detail-mismatch': true },
+          text('账本记录与可回放明细不同（口径：', 'Recorded ledger and replayable details differ (basis: ') + basisLabel + text('）：账本 ', '): ledger ')
+          + money(recorded) + ' / ' + detail.recorded.calls + text(' 次；可回放明细 ', ' calls; replayable details ') + money(cost) + ' / ' + detail.totalCalls + text(' 次', ' calls')
+          + text('；费用差额（可回放明细 − 账本） ', '; cost difference (replayable details − ledger) ') + (amountDiffers ? signedMoney(costDelta) : money(0))
+          + (callsDelta !== 0 ? text('；调用次数差（可回放明细 − 账本） ', '; call count difference (replayable details − ledger) ') + signedCalls(callsDelta) : '')
+          + text('。', '.')) : null,
         (!overview || view === 'calls') && (detail.agents?.length ?? 0) > 1 ? summaryTable(text('主会话与子代理 · 账本费用', 'Main conversation and subagents · ledger costs'), detail.agents, row => agentName(row.id)) : null,
         !overview ? el('div', { className: 'cm-plan cm-spend' },
           unknown ? el('p', { className: 'cm-plan-sub' }, text('存在未定价调用', 'Some calls are unpriced')) : null,

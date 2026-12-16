@@ -4,7 +4,7 @@
 
 从 1.9.34 起，费用设置的「用量 → 计费历史存储」显示 billion-context 辅助文件的数量、大小，以及最早、最新修改时间。左下角设置和插件详情页共用此入口。
 
-“启用 billion-context 辅助计量”默认开启。关闭后，新请求仅使用宿主计费，已有请求可以完成，历史分片仍按保留时间整理。配置键为 `billionContextEnabled`。
+“启用 billion-context 辅助计量”默认开启。仅在当前配置中发现 billion-context 时，插件才监听代理启动和 HTTP 请求。未安装时，普通模型调用直接使用宿主计费。关闭后，新请求仅使用宿主计费，已有请求可以完成，历史分片仍按保留时间整理。配置键为 `billionContextEnabled`。
 
 默认保留最近 **7 天**的原始辅助文件；可以选择 **30 天**，或「全部保留」关闭自动清理。后台每小时检查一次，每次最多处理 10,000 个符合条件的文件。保留时间之内的记录（正在使用、尚未完成）一律不动，无法解析的文件也会保留。
 
@@ -39,7 +39,7 @@ dsh-cost-meter clean --ledger /path/to/ledger.json --older-than 7d --dry-run
 
 Open **Cost settings → Usage → Billing history storage** from either Settings or the plugin details page. The panel shows file counts, bytes, and oldest/newest modification times for streams, request receipts and compressed archives.
 
-The **Enable billion-context auxiliary measurement** switch (`billionContextEnabled`) is on by default. Turn it off to use host billing for new requests. In-flight requests can finish and retention still applies to existing files.
+The **Enable billion-context auxiliary measurement** switch (`billionContextEnabled`) is on by default. The process and HTTP hooks are installed only when the current profile has billion-context. Turn it off to use host billing for new requests. In-flight requests can finish and retention still applies to existing files.
 
 Original auxiliary files are retained for **7 days** by default. Choose **30 days** or **Keep all** to disable cleanup. Hourly maintenance processes up to 10,000 eligible files per run. Records inside the retention window — active or unfinished — are left untouched, and unreadable files are always retained. Completed streams with resolved billing coverage are compressed in batches of up to 256 records; the archive is written and synced before unchanged originals are removed. Expired, completed request receipts are removed. After the retention period, reservations without receipts and unfinished streams without recent requests or pending receipts can be removed. Completed v1 records without coverage are reconciled against the call journals before archival. Unrecognized formats are kept. Ledger totals, calls, historical details and replay metadata remain available.
 

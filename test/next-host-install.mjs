@@ -62,7 +62,7 @@ try {
   assert.ok(Object.values(proof.sharedHostModules).every(Boolean))
   assert.equal(proof.syntheticCalls, 3)
   assert.equal(proof.syntheticInputTokens, 300)
-  if (hostVersion === '0.3.0-rc.2') await assertHostHttp(port, 'web')
+  if (['0.3.0-rc.2', '0.3.0-rc.3'].includes(hostVersion)) await assertHostHttp(port, 'web')
   console.log('[ok] #195: real CLI install, bundle graph, Web startup, shared host peers and synthetic billing', JSON.stringify(proof))
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {
