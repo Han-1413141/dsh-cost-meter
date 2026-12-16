@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 新增 OpenAI `gpt-6.3-astra` 内置 Standard 定价：输入 $8、输出 $40、缓存命中 $0.40，含 30 分钟缓存写入；超过 272,000 输入 Token 时整个请求按长上下文档计费，输入 $16、输出 $60、缓存命中 $0.80、缓存写入 $20。升级会补齐缺失的价目，保留手动价格和历史金额。
+
 ## [1.9.117] - 2026-12-15
 
 - 插件不再限制 DSH 版本。Windows 一键安装脚本默认查询 npm 当前稳定版，指定 `-Rev` 时才使用 GitHub。新增 Windows 下 DSH 0.3.0-rc.2 的市场安装测试。感谢 [@qys](https://github.com/Han-1413141/dsh-cost-meter/issues/701) 提供 Plugin Hub 1.4.7 在 Web 端的安装命令和错误摘要。

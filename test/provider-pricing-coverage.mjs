@@ -33,7 +33,7 @@ for (const [provider, table] of Object.entries(VERIFIED_PROVIDER_PRICES)) {
     assert.ok(normalized, `${provider}:${id} has a valid catalog row`)
     assert.equal(providerPriceEntryFor(provider, id, config.prices, { mode: 'exact' }).priced, raw.unpriced !== true, `${provider}:${id} exact mounted price`)
     assert.match(raw.sourceUrl, /^https:\/\//)
-    assert.ok(['2026-10-03', '2026-10-15', '2026-10-16', '2026-10-28', '2026-11-05', '2026-11-25', '2026-12-07'].includes(raw.checkedAt))
+    assert.ok(['2026-10-03', '2026-10-15', '2026-10-16', '2026-10-28', '2026-11-05', '2026-11-25', '2026-12-07', '2026-12-16'].includes(raw.checkedAt))
     if (raw.unpriced !== true) for (const value of [normalized.cacheHit, normalized.cacheMiss, normalized.output]) assert.ok(Number.isFinite(value) && value >= 0)
   }
 }
@@ -42,6 +42,7 @@ assert.ok(Object.values(catalog).flatMap(f => Object.values(f).flatMap(Object.ke
 
 // New issue #224 models and official cache-write/full-input context tiers.
 const expected = [
+  ['openai', 'gpt-6.3-astra', 8, 0.4, 10, 40],
   ['openai', 'gpt-6.2-sol', 2, 0.1, 2.5, 10],
   ['openai', 'gpt-6.2-astra', 8, 0.4, 10, 40],
   ['openai', 'gpt-6-sol', 2, 0.2, 2.5, 10],
@@ -65,16 +66,17 @@ near(costOf({ input: 100000, cacheRead: 100000, cacheWrite: 72000, output: 1000 
 near(costOf({ input: 100000, cacheRead: 100000, cacheWrite: 72001, output: 1000 }, sol, now), 0.795005)
 near(costOf({ input: 272000, output: 1000000 }, sol, now), 10.544, 'output does not affect OpenAI input threshold')
 
-for (const [id, shortCost, longCost] of [
-  ['gpt-6.2-sol', 0.4, 0.795005],
-  ['gpt-6.2-astra', 1.6, 3.18002],
+for (const [id, shortCost, longCost, family] of [
+  ['gpt-6.2-sol', 0.4, 0.795005, 'GPT-6.2'],
+  ['gpt-6.2-astra', 1.6, 3.18002, 'GPT-6.2'],
+  ['gpt-6.3-astra', 1.6, 3.18002, 'GPT-6.3'],
 ]) {
   const { entry } = providerPriceEntryFor('openai', id, config.prices)
   const tokens = { input: 100000, cacheRead: 100000, cacheWrite: 72000, output: 1000 }
   near(costOf(tokens, entry, now), shortCost)
   near(costOf({ ...tokens, cacheWrite: 72001 }, entry, now), longCost)
   assert.equal(entry.longContext.aboveInputTokens, 272000)
-  assert.equal(catalog.openai['GPT-6.2'][id].sourceUrl, `https://developers.openai.com/api/docs/models/${id}`)
+  assert.equal(catalog.openai[family][id].sourceUrl, `https://developers.openai.com/api/docs/models/${id}`)
 }
 
 // Same model, separate direct/Zen/Go routes; hourly cache storage is not cache writes.
@@ -260,6 +262,7 @@ const decemberUpgrade = { prices: { providers: {
 upgradeDecemberProviderPrices(decemberUpgrade)
 assert.equal(decemberUpgrade.prices.providers.openai.models['gpt-5.6-sol'].input, 5)
 assert.equal(decemberUpgrade.prices.providers.openai.models['gpt-6.2-astra'], undefined)
+assert.equal(decemberUpgrade.prices.providers.openai.models['gpt-6.3-astra'], undefined, 'GPT-6.3 entry requires its own one-time migration')
 assert.deepEqual(decemberUpgrade.prices.providers.stepfun.models, { 'Step-5': { unpriced: true }, 'step-5-preview': manual })
 const routerCarbon = parseOpenRouterModels({ data: [{ id: 'google/gemini-4-carbon', pricing: {
   prompt: '0.000004', input_cache_read: '0.0000002', input_cache_write: '0.000000375', completion: '0.00002',
