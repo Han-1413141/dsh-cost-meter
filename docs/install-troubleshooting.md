@@ -1,5 +1,23 @@
 # 安装失败与禁用状态
 
+## 已启用却显示未运行，提示与当前 DSH 版本不兼容
+
+DSH 启动时检查当前环境里已安装的插件。更新 DSH 或刷新市场不会替换旧插件。桌面端和 Web 端各有一份安装，更新一端不会改变另一端。
+
+保存正在进行的工作，完全退出报错的那一端。在终端中**只执行对应的一行**，然后重启并查看「设置 → 费用」。以下版本已在 DSH 0.3.0-rc.2 上验证能从 v1.9.113 原位升级，不需要卸载、清除账本或添加版本豁免。
+
+```sh
+# 桌面端，使用应用自带的 dsh 命令
+dsh plugin --profile desktop add dsh-cost-meter@1.9.117
+
+# Web 端
+dsh plugin --profile web add dsh-cost-meter@1.9.117
+```
+
+Windows 也可下载仓库里的 [install.ps1](../install.ps1)，在文件所在目录执行 `powershell -NoProfile -File .\install.ps1 -Repair`。它自动选择唯一已安装的环境，查询 npm 当前稳定版，更新后核对安装版本和注册记录。两端均有安装时加上 `-Profile desktop` 或 `-Profile web`。开发目录链接会保留。
+
+仍然报错时，请提供修复输出中的环境、修复后版本、DSH 要求和实际运行的 DSH 版本。若已经显示 `DSH 要求 *`，先核对是否重启了同一环境，以及启动时使用的 `DSH_HOME`。无需提供密钥、账号和完整日志。
+
 ## 插件市场显示 v1.9.112，提示与 DSH 0.3.0-rc.2 不兼容
 
 市场卡片按目录收录的版本判断兼容性。「已安装」表示本机有这个插件，卡片上的版本号可能和已安装版本不同。刷新插件市场并核对版本号。v1.9.114 起已取消 DSH 版本上限，支持 0.3.0-rc.2。
@@ -51,7 +69,7 @@ Windows Desktop 0.2.0-rc.2 的实际应用运行时已完成隔离验证：自�
 
 DSH Desktop 0.2.0-rc.2 在 `pnpm add` 成功后，通过 `package.json` 的依赖声明变化判断安装目标。重复添加相同 Git 地址时，依赖字符串不变，宿主的回退判断只支持 npm 包名，因而报 `ambiguous-install`。它会恢复旧清单和锁文件，但已写入的插件文件可能是新版，所以仅查看插件文件版本不足以确认安装完成。`${NPM_TOKEN}` 警告不是这项错误的原因，公开包安装不需要 npm 发布令牌。
 
-在插件安装页面选择 **npm 包**，填写 `dsh-cost-meter`。已有 Git 安装也可按上方 Desktop CLI 命令改为正式 npm 包，成功后完全退出并重新打开 Desktop。`install.ps1 -Profile desktop` 默认使用相同的固定 npm 版本；显式 `-Rev` 仍用于指定 Git 提交或 tag。这是绕过宿主重复 Git 安装识别缺陷的安装路径，不会修改 Desktop 自身代码；继续在旧版宿主中重复提交相同 Git 地址仍会触发原问题。
+在插件安装页面选择 **npm 包**，填写 `dsh-cost-meter`。已有 Git 安装也可按上方 Desktop CLI 命令改为正式 npm 包，成功后完全退出并重新打开 Desktop。`install.ps1 -Profile desktop` 默认查询当前 npm 稳定版；显式 `-Rev` 仍用于指定 Git 提交或 tag。这是绕过宿主重复 Git 安装识别缺陷的安装路径，不会修改 Desktop 自身代码；继续在旧版宿主中重复提交相同 Git 地址仍会触发原问题。
 
 ## 安装失败：先读取实际错误
 
@@ -105,7 +123,7 @@ minimumReleaseAgeExclude:
   - '<报错中的包名>@<版本>'
 ```
 
-DSH 最低版本为 0.2.0-rc.1，不设上限。DSH 0.3.0-rc.2 需要插件 v1.9.114 或更高版本，0.3.0-rc.1 需要 v1.9.111 或更高版本。桌面端运行 `dsh plugin --profile desktop add dsh-cost-meter@latest` 后重启宿主，无需添加版本豁免。以上 0.3 版本均要求 Node.js `^24.22.3 || >=26.13.1`。验证环境及各版本记录见[兼容记录](host-compatibility.md)。
+v1.9.117 起插件不限制 DSH 版本。DSH 0.3.0-rc.2 需要插件 v1.9.114 或更高版本，0.3.0-rc.1 需要 v1.9.111 或更高版本。桌面端运行 `dsh plugin --profile desktop add dsh-cost-meter@latest` 后重启宿主，无需添加版本豁免。以上 0.3 版本均要求 Node.js `^24.22.3 || >=26.13.1`。验证环境及各版本记录见[兼容记录](host-compatibility.md)。
 
 如果插件市场仅显示 `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`，这行信息无法指出失败的包或命令。请打开所指的 `pnpm.log`，反馈其中第一条实际错误；分享前删去凭据及私人路径。DSH `0.2.0-rc.1` 的 Git 地址和 npm 包名安装已在隔离 Windows 环境通过；特定机器上的失败仍需要该机器的诊断日志。
 
@@ -207,7 +225,7 @@ minimumReleaseAgeExclude:
   - '<name@version from the error>'
 ```
 
-The minimum DSH version is 0.2.0-rc.1, with no upper limit. DSH 0.3.0-rc.2 requires plugin v1.9.114 or later. For 0.3.0-rc.1, use v1.9.111 or later. On Desktop, run `dsh plugin --profile desktop add dsh-cost-meter@latest` and restart DSH. No compatibility exemption is needed. These 0.3 builds require Node.js `^24.22.3 || >=26.13.1`. See the [compatibility record](host-compatibility.md) for the test environments and results.
+Since v1.9.117 the plugin accepts every DSH version. DSH 0.3.0-rc.2 requires plugin v1.9.114 or later. For 0.3.0-rc.1, use v1.9.111 or later. On Desktop, run `dsh plugin --profile desktop add dsh-cost-meter@latest` and restart DSH. No compatibility exemption is needed. These 0.3 builds require Node.js `^24.22.3 || >=26.13.1`. See the [compatibility record](host-compatibility.md) for the test environments and results.
 
 If Plugin Hub reports only `diagnostics: .../.plugin-manager/logs/operation-.../pnpm.log`, that line does not identify the failed package or command. Open the named `pnpm.log` and include the first actual error when reporting the failure; remove credentials and private paths before sharing it. Git URL and npm-name installation on DSH `0.2.0-rc.1` are covered by isolated Windows checks, but an individual machine's failure still requires its diagnostic log.
 

@@ -29,6 +29,8 @@
 
 ## 安装
 
+已启用却提示「未运行」或版本不兼容，请看[原位升级方法](docs/install-troubleshooting.md#已启用却显示未运行提示与当前-dsh-版本不兼容)。桌面端与 Web 端需要分别更新。
+
 插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1 和 0.3.0-rc.2，均要求 Node.js `^24.22.3 || >=26.13.1`。[宿主兼容记录](docs/host-compatibility.md)
 
 ```sh
