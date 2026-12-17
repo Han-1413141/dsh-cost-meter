@@ -116,6 +116,7 @@
   "files": [
     "docs/web-request-fees.md",
     "docs/host-price-calculators.md",
+    "docs/host-compatibility.md",
     "docs/release-notes/v1.9.120.md",
     "docs/release-notes/v1.9.119.md",
     "docs/release-notes/v1.9.118.md",
