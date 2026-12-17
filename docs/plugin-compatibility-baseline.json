@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-14T15:11:29.405Z",
+  "recordedAt": "2026-12-17T06:10:53.847Z",
   "plugins": {
     "billion-context": {
       "version": "0.1.219",
@@ -39,7 +39,7 @@
       "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
-      "version": "3.3.3",
+      "version": "3.4.0",
       "signature": {
         "main": "./lib/index.js",
         "exports": {
@@ -50,7 +50,7 @@
           "./locale/*.json": "./locale/*.json"
         },
         "hostDependencies": {
-          "@deepseek-ai/cordis": "4.0.4 || 4.0.5-alpha.1 || 4.0.5-alpha.2 || 4.0.5 || 4.0.6-alpha.1 || 4.0.6-alpha.2 || 4.1.0 || ~4.2.0-alpha.1 || ~4.2.0-alpha.2 || ~4.2.0-alpha.3 || ~4.2.0-alpha.4 || ~4.2.0",
+          "@deepseek-ai/cordis": "4.0.4 || 4.0.5-alpha.1 || 4.0.5-alpha.2 || 4.0.5 || 4.0.6-alpha.1 || 4.0.6-alpha.2 || 4.1.0 || ~4.2.0-alpha.1 || ~4.2.0-alpha.2 || ~4.2.0-alpha.3 || ~4.2.0-alpha.4 || ~4.2.0 || ~4.2.1",
           "@deepseek-ai/dsh-api-remotes": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-client-connection": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
           "@deepseek-ai/dsh-client-locale": "0.1.7-rc.2 || 0.2.0-rc.1 || 0.2.0-rc.2 || 0.2.1-alpha.1 || 0.2.1-alpha.2 || 0.2.1-alpha.3 || 0.2.1-alpha.4 || 0.2.1-alpha.5 || 0.2.1-rc.1 || 0.2.1-rc.2 || 0.2.1-rc.3 || 0.2.1-rc.4 || 0.2.1-rc.5 || 0.2.2-alpha.2 || 0.2.2-alpha.3 || >=0.2.2-rc.1 <0.2.3-0 || >=0.2.3-alpha.2 <0.2.4-0 || >=0.3.0-alpha.1 <0.3.1-0 || >=0.2.1-alpha.1 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0",
@@ -78,12 +78,12 @@
         "functions": {
           "registerSubscriptionTransport": "bc8cd28620c0c117e12eaf0e6e82bf2454951091a3a6beaa560acf0e363160d4",
           "createSubscriptionRpcHandler": "8217fbb170ba43e568cf339598715203d4ff6f6976dbd1c34c5529c30020b2ed",
-          "parseCodexUsage": "58fc2ad7f948cb0a478b530eb512bfa6ec15c54d6c6c5f994e71532094bcb955",
-          "createCodexUsageReader": "a44bf4acadbfabb6a734866d3651e10aba9e645445aee8e7dd3334ed57c4a3f7"
+          "parseCodexUsage": "cbb6efa50b7d0cdc9d0b260128f4e7b83f06ea17b43e3320b7d126e85f32150b",
+          "createCodexUsageReader": "0488cc7e4dde4902bc4bcb700ec24dd06d23163bec43a0962e5bd1e727878541"
         }
       },
-      "interfaceHash": "ef12a00c7536ea17df1b6ec34afd90672fca1c4ea41a6a6cc2c383eee57811a4",
-      "integrity": "sha512-Bxold4w/nR+dPnM78x9qlmURYxpbrYBYm1qAaNdp/FJQSyZxoWkBq8UvMUsJcvFxqA67Ox9cXDEKfwFOxOrZtQ=="
+      "interfaceHash": "b5ae847d5036908f80945c78c225a7157013ee5d23ebd7387015a2e629e76ae3",
+      "integrity": "sha512-djvw6mSRCFyhqZpc231i6m1ypAuzh1ltcnzMBmTuFxmiH3iw3wxsoqcZu+T1CBo3cCQp89AfuoQJqOuW/Ue2TQ=="
     },
     "dsh-codex-connect": {
       "version": "0.2.0-alpha.16",
