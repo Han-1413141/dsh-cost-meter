@@ -1,5 +1,10 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.120（2026-12-17）—— 适配 DSH 0.3.0-rc.4
+
+- 将 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4) 加入已验证的宿主版本，保留原有安装范围。已验证插件加载、会话恢复、团队费用、额度刷新和界面隔离。
+- 新增 Bash 调用省略 `description` 时的计费测试。在 JSONL 和 SQLite 会话中，这类调用均归入「命令执行」，同一步的模型用量只计费一次。费用列表不显示命令正文，展开调用明细可以查看原始参数。
+
 ## v1.9.119（2026-12-17）—— 修复 DeepSeek 网页搜索费用统计和 Antigravity ACP 额度刷新
 
 - DeepSeek 网页搜索费用现在可以从今日费用、月度与累计、预算中分别排除。进入「设置 → 费用 → 价格 → 模型定价」，搜索 `deepseek-official`，在搜索辅助模型、搜索 API、服务端搜索或网页抓取记录下展开「计入统计」。感谢 [@wayiven](https://github.com/Han-1413141/dsh-cost-meter/issues/709) 提供复现步骤、费用明细并定位模型目录过滤问题。

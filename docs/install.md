@@ -22,19 +22,19 @@ dsh plugin --profile web add dsh-cost-meter
 **PowerShell 一键脚本**默认查询 npm 当前稳定版，适用于 pnpm 按包名选到旧版或 GitHub 下载超时的情况。已下载的脚本可以直接重跑。传入 `-Rev` 时才固定 Git tag 或提交。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.119/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.120/install.ps1 | iex
 ```
 
 **指定 Git tag 安装**（可选，需 pnpm 与 Git）
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.119
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.120
 ```
 
 没有 git 时可用 GitHub tag 打包直链:
 
 ```sh
-dsh plugin --profile web add https://github.com/Han-1413141/dsh-cost-meter/archive/refs/tags/v1.9.119.tar.gz
+dsh plugin --profile web add https://github.com/Han-1413141/dsh-cost-meter/archive/refs/tags/v1.9.120.tar.gz
 ```
 
 安装后**重启** `dsh web`(插件行、Typert 清单与客户端 bundle 均在启动时扫描):
