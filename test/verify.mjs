@@ -4789,13 +4789,13 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     assert.equal(pkg.dependencies[name], undefined, `${name} 由宿主提供，不打包独立生产副本(#106)`)
     assert.equal(typeof pkg.peerDependencies[name], 'string', `${name} 声明宿主 peer 契约`)
     const pinned = pkg.devDependencies[name]
-    assert.match(pinned, /^\d+\.\d+\.\d+-rc\.\d+$/, `${name} 开发回归仍精确锁版`)
+    assert.equal(pinned, '0.3.0-rc.4', `${name} 开发依赖与当前验证的 DSH 版本一致`)
     assert.ok(wsYaml.includes(`'${name}@${pinned}'`), `workspace 排除表与锁版一致(${name}@${pinned})`)
   }
   // DSH 0.3 的宿主模块要求 Cordis 4.2；开发回归显式锁定同一代，
   // 避免传递解析回旧 Cordis，或升级宿主后漏改 workspace 年龄排除表。
   const cordis = pkg.devDependencies['@deepseek-ai/cordis']
-  assert.equal(cordis, '4.2.1', '开发回归显式锁定 DSH 0.3.0-rc.3 使用的 Cordis 4.2.1')
+  assert.equal(cordis, '4.2.1', '开发回归显式锁定 DSH 0.3 使用的 Cordis 4.2.1')
   assert.ok(wsYaml.includes(`'@deepseek-ai/cordis@${cordis}'`), `workspace 排除表与锁版一致(@deepseek-ai/cordis@${cordis})`)
   assert.ok(wsYaml.includes(`esbuild@${String(pkg.devDependencies.esbuild ?? '').replace(/^\^/, '')}`), 'workspace 排除表包含 esbuild 当前开发版')
   console.log('[ok] 生产依赖精确锁版门禁(#72 防回归)通过')

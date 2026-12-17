@@ -8,8 +8,8 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@deepseek-ai/cordis@4.2.1'
   - '@deepseek-ai/cosmokit@1.10.1'
-  - '@deepseek-ai/dsh-home-paths@0.3.0-rc.3'
-  - '@deepseek-ai/dsh-brand@0.3.0-rc.3'
-  - '@deepseek-ai/dsh-credentials@0.3.0-rc.3'
+  - '@deepseek-ai/dsh-home-paths@0.3.0-rc.4'
+  - '@deepseek-ai/dsh-brand@0.3.0-rc.4'
+  - '@deepseek-ai/dsh-credentials@0.3.0-rc.4'
   - 'esbuild@0.28.2'
-  - '@deepseek-ai/dsh-launch-environment@0.3.0-rc.3'
+  - '@deepseek-ai/dsh-launch-environment@0.3.0-rc.4'

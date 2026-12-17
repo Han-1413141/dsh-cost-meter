@@ -1,5 +1,11 @@
 # 宿主兼容验证
 
+## DSH 0.3.0-rc.4
+
+已安装 v1.9.119 的用户可以直接升级到 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4)。该版本允许 Bash 调用省略 `description`。插件按工具名将 `bash` 归入命令执行，按模型用量计费。JSONL 和 SQLite 回放测试均确认，同一步只计费一次，费用列表不含命令正文，展开调用明细可查看原始参数。
+
+在 Windows 和 Node.js 24.22.3 下，使用官方 CLI 将 npm 上的 `dsh-cost-meter@1.9.119` 安装到独立 Web Profile。宿主正常启动并响应 HTTP 请求，插件复用宿主的凭据和路径模块。三次模拟调用共记录 300 个输入 Token。会话恢复、分叉、上下文费用、团队费用及 Chromium 的四种脚本与样式隔离组合均通过。额度测试使用 `dsh-codex-subscription@3.4.0` 和模拟响应。桌面端验证了解包加载及费用接口，未启动完整 Electron 应用。
+
 ## DSH 0.3.0-rc.3
 
 v1.9.118 使用官方 [DSH 0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3) 和 Node.js 24.22.3 验证。开发依赖更新至 RC.3 和 Cordis 4.2.1，保留原有 DSH 安装范围。

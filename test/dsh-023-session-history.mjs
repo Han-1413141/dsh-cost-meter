@@ -8,6 +8,8 @@ import { importLegacyHistory, listSessionLogs, readSessionRecordsAsync, recomput
 import { __testProjection, runStartupImports } from '../lib/index.js'
 import { createSessionRecordSource, probeSessionStorage } from '../lib/session-storage-compat.js'
 import { Ledger, localDayKey, sanitizeConfig } from '../lib/store.js'
+import { getCallInspection } from '../lib/call-inspection.js'
+import { getSessionTrajectory } from '../lib/trajectory.js'
 import { sessionUsageRecords, turnCostFromRecords } from '../lib/turn-cost.js'
 
 const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__history_test.cjs'))
@@ -20,7 +22,7 @@ const work = await mkdtemp(join(tmpdir(), 'cm-dsh-023-'))
 const at = Date.parse('2026-11-20T08:00:00Z'), date = localDayKey(at)
 const config = sanitizeConfig({ prices: { models: { mock: { cacheHit: 1, cacheMiss: 10, output: 20 } } } })
 
-function turnLog(turn, start, input) {
+function turnLog(turn, start, input, toolEvents = []) {
   const text = { type: 'text', text: 'hello' }
   const events = [
     { type: 'turn/start', data: { turn } },
@@ -36,6 +38,7 @@ function turnLog(turn, start, input) {
         { type: 'chunk', time: at, chunk: { type: 'finish', reason: { kind: 'stop' } } },
       ],
     } },
+    ...toolEvents,
     { type: 'step/end', data: { turn, step: 1 } },
     { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } },
   ]
@@ -75,7 +78,20 @@ async function checkBackend(backend) {
       try { await handle.append(events); await handle.flush() } finally { await handle.close() }
     }
     await save('parent', parent, false)
-    await save('child', child, true)
+    // DSH 0.3.0-rc.4 accepts Bash calls with only a command. Persist the
+    // raw arguments so both storage backends exercise the same billing path.
+    const command = 'printf PRIVATE-COMMAND'
+    const bash = { turn: 2, step: 1, callId: 'bash-1', name: 'bash', arguments: JSON.stringify({ command }) }
+    const childWithBash = turnLog(2, 7, 20, [
+      { type: 'tool/call', data: bash },
+      { type: 'tool/result', surfaceOp: 'append', data: { turn: 2, step: 1, message: {
+        id: 'result-1', role: 'tool', toolCallId: bash.callId, source: { kind: 'tool', callId: bash.callId },
+        content: [{ type: 'text', text: 'PRIVATE-COMMAND' }],
+      } } },
+    ])
+    const assistant = childWithBash.find(event => event.type === 'assistant/message')
+    assistant.data.message.content.push({ type: 'tool-call', id: bash.callId, name: bash.name, arguments: bash.arguments })
+    await save('child', childWithBash, true)
     if (!legacyStore) {
       // In DSH 0.3 the state map lives in sessionData. Read the same stored
       // fork through the new registry and the plugin's history importer.
@@ -96,9 +112,20 @@ async function checkBackend(backend) {
     }
     const detail = await sessionUsageRecords(ctx, 'child', ledger.path)
     assert.equal(turnCostFromRecords(detail, config, 0, 5).inherited, true)
-    const own = turnCostFromRecords(detail, config, 7, 12)
+    const own = turnCostFromRecords(detail, config, 7, childWithBash.at(-1).seq)
     assert.equal(own.calls.length, 1)
     assert.equal(own.rows.find(row => row.bucket === 'input').tokens, 20)
+
+    const trajectory = await getSessionTrajectory(ledger, ctx, { sessionId: 'child' })
+    assert.equal(trajectory.totalCalls, 1, 'the tool does not add a second model charge')
+    assert.equal(trajectory.cost, own.cost)
+    assert.equal(trajectory.steps[0].operationKey, 'command')
+    assert.deepEqual(trajectory.steps[0].tools, ['bash'])
+    assert.doesNotMatch(JSON.stringify(trajectory), /PRIVATE-COMMAND/)
+    const inspection = await getCallInspection(ctx, { sessionId: 'child', seq: assistant.seq, atMs: assistant.time })
+    assert.equal(inspection.totalTools, 1)
+    assert.equal(inspection.tools[0].arguments, bash.arguments)
+    assert.equal(inspection.tools[0].status, 'complete')
 
     if (backend === 'jsonl') {
       let coldObservations = 0
@@ -255,7 +282,7 @@ try {
   assert.equal(turnCostFromRecords([{ ...header, isSeeded: false }, ...parent, restart], config, 0, 5).calls.length, 1)
   const skewed = nested.map(row => row.seq >= 14 ? { ...row, time: at - 1 } : row)
   assert.equal(replaySessionRecords(skewed, config).days[date]['mock:mock'].input, 5)
-  console.log('[ok] DSH v4 JSONL and SQLite history, inherited turns, ledger upgrades, nested forks and restarts')
+  console.log('[ok] DSH v4 JSONL and SQLite history, Bash without description, inherited turns, ledger upgrades, nested forks and restarts')
 } finally {
   await rm(work, { recursive: true, maxRetries: 5, retryDelay: 200 })
 }

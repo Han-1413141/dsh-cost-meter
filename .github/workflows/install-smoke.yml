@@ -363,7 +363,7 @@ jobs:
         include:
           - host: 0.2.2-alpha.3
             node: 22
-          - host: 0.3.0-rc.3
+          - host: 0.3.0-rc.4
             node: 24.22.3
     steps:
       - uses: actions/checkout@v7
@@ -398,7 +398,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 12
     env:
-      DSH_TEST_HOST_VERSION: 0.3.0-rc.3
+      DSH_TEST_HOST_VERSION: 0.3.0-rc.4
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -419,7 +419,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3]
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4]
     env:
       DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
