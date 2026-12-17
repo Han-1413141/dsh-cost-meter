@@ -1,5 +1,11 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.119（2026-12-17）—— 修复 DeepSeek 网页搜索费用统计和 Antigravity ACP 额度刷新
+
+- DeepSeek 网页搜索费用现在可以从今日费用、月度与累计、预算中分别排除。进入「设置 → 费用 → 价格 → 模型定价」，搜索 `deepseek-official`，在搜索辅助模型、搜索 API、服务端搜索或网页抓取记录下展开「计入统计」。感谢 [@wayiven](https://github.com/Han-1413141/dsh-cost-meter/issues/709) 提供复现步骤、费用明细并定位模型目录过滤问题。
+- Antigravity ACP 额度查询失败或返回过期数据时，缓存最长保留 60 秒，之后再次查询即可重试。正常结果仍按原先设置的刷新间隔更新。感谢 [@Rutarosha](https://github.com/Han-1413141/dsh-cost-meter/pull/708) 提交修复和回归测试。
+- 已验证 `dsh-codex-subscription@3.4.0` 的额度读取、刷新和账号切换。附加模型额度和 Chat Pass 不影响 Codex 五小时及每周额度的显示。接口变化由 `@github-actions[bot]` 在 [#710](https://github.com/Han-1413141/dsh-cost-meter/issues/710) 中报告。
+
 ## v1.9.118（2026-12-16）—— 适配 DSH 0.3.0-rc.3，新增 GPT-6.3 Astra 定价，修复 Timeline 历史重算
 
 - 已验证 [DSH 0.3.0-rc.3](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.3) 的插件加载、会话恢复、团队费用和界面隔离。开发依赖同步至 RC.3 和 Cordis 4.2.1，运行时复用宿主模块。
