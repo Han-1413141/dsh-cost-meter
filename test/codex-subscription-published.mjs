@@ -52,9 +52,14 @@ const rpcHandler = fn('createSubscriptionRpcHandler')
 const rpcHelpers = rpcHandler.includes('rpcAction(')
   ? [constant('ok'), constant('USAGE_KNOWN_ERRORS'), constant('knownErrorMessage'), fn('rpcAction')]
   : []
-const upstream = vm.runInNewContext([selected, fn('readSubscriptionCredentials'), constant('publicError'), ...rpcHelpers, rpcHandler].join('\n') +
+// 3.4.0 derives one optional request header from the host's access token.
+const usesFedrampHeaders = fn('createCodexUsageReader').includes('fedrampHeaders(')
+const headerHelpers = usesFedrampHeaders
+  ? ['decodeJwtPayload', 'isFedrampAccessToken', 'fedrampHeaders'].map(fn)
+  : []
+const upstream = vm.runInNewContext([selected, ...headerHelpers, fn('readSubscriptionCredentials'), constant('publicError'), ...rpcHelpers, rpcHandler].join('\n') +
   '\n({parseCodexUsage,createCodexUsageReader,createSubscriptionRpcHandler,registerSubscriptionTransport})',
-  { Response, Request, URL, TextDecoder, clientRequestSchema, Error, Date, AbortSignal, AbortController, DOMException, structuredClone, fetch: unexpectedFetch })
+  { Response, Request, URL, TextDecoder, Buffer, clientRequestSchema, Error, Date, AbortSignal, AbortController, DOMException, structuredClone, fetch: unexpectedFetch })
 
 const ownSource = readFileSync(new URL('../src/client/02-validators-helpers-sidebar.js', import.meta.url), 'utf8')
 const ownFunction = name => {
@@ -101,6 +106,22 @@ try {
   assert.equal(both.five.percent, 42); assert.equal(both.weekly.percent, 17)
   assert.equal(both.five.resetsAt, new Date(1792341600000).toISOString())
   assert.deepEqual(reads, [false, true], 'manual refresh reaches the published RPC handler')
+  if (pkg.version === '3.4.0') {
+    payload = {
+      plan_type: 'pro_2', rate_limit: { ...payload.rate_limit, allowed: false },
+      rate_limit_reached_type: { kind: 'usage_limit' },
+      additional_rate_limits: [{ ...payload.additional_rate_limits[0], normal_model_slug: 'other-model' }],
+      chatpass: { windows: [{ used_percent: 98, limit_window_seconds: 18000, reset_after_seconds: 30 }] },
+      spend_control: { individual_limit: { unit: 'usd', limit: '20', used: '10', remaining_percent: 50 } },
+    }
+    const parsed = upstream.parseCodexUsage(payload, 1792341000000)
+    assert.equal(parsed.ordinaryUsageAllowed, false)
+    assert.equal(parsed.rateLimitReachedType, 'usage_limit')
+    assert.equal(parsed.rateLimits[1].normalModelSlug, 'other-model')
+    assert.equal(parsed.chatPass.windows[0].resetsAt, 1792341030)
+    assert.equal(parsed.individualLimit.unit, 'usd')
+    assert.deepEqual(plain(await client.fetchCodexSubscription(false)), both, 'extra limits and chat pass never replace Codex windows')
+  }
   for (const message of ['ChatGPT subscription is not signed in', 'ChatGPT sign-in needs to be renewed', 'private fixture bearer must not be exposed']) {
     payload = new Error(message)
     assert.equal(await client.fetchCodexSubscription(false), null, 'auth/read errors permit the existing auto fallback')
@@ -213,6 +234,21 @@ const makeReader = (overrides = {}) => upstream.createCodexUsageReader({
   readCredential: async () => credential('a'), now: () => NOW,
   fetch: unexpectedFetch, ...overrides,
 })
+if (usesFedrampHeaders) {
+  const claims = { 'https://api.openai.com/auth': { chatgpt_account_is_fedramp: true } }
+  const access = 'fixture.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.fixture'
+  const reader = makeReader({
+    getAuth: async () => ({ auth: { apiKey: access } }),
+    readCredential: async () => ({ ...credential('a'), access }),
+    fetch: async (_url, init) => {
+      assert.equal(init.headers['x-openai-fedramp'], 'true')
+      return Response.json(quota(25))
+    },
+  })
+  const result = await upstream.createSubscriptionRpcHandler({ usageReader: reader })('usage', {}, signal)
+  assert.equal(result.value.rateLimits[0].windows[0].remainingPercent, 75)
+  assert.doesNotMatch(JSON.stringify(result), /fixture|fedramp|authorization/i)
+}
 let clock = NOW, account = 'a', hostRequests = 0
 const authenticatedRead = makeReader({
   getAuth: async () => ({ auth: { apiKey: credential(account).access } }),
@@ -223,6 +259,7 @@ const authenticatedRead = makeReader({
     assert.equal(init.method, 'GET'); assert.equal(init.redirect, 'error')
     assert.equal(init.headers.authorization, 'Bearer ' + credential(account).access)
     assert.equal(init.headers['chatgpt-account-id'], credential(account).accountId)
+    assert.equal(init.headers['x-openai-fedramp'], undefined)
     assert.equal(init.headers['cache-control'], 'no-store')
     return Response.json(quota(account === 'a' ? 17 : 83))
   },

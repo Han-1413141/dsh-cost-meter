@@ -7,7 +7,8 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
-import { sanitizeConfig, zeroDay } from '../lib/store.js'
+import { applyConfigPatch, sanitizeConfig, zeroDay } from '../lib/store.js'
+import { modelStatisticsAggregate } from '../lib/model-statistics.js'
 import { normalizePrice, tierFor } from '../lib/pricing.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 
@@ -32,6 +33,12 @@ const day = { ...zeroDay('2026-10-12'), byProviderModel: {
   'deepseek:deepseek-v4-flash': { input: 1, output: 1, calls: 1, cost: .001 },
 } }
 const initialState = { ourFreeModel: { enabled: true }, config: sanitizeConfig({ locale: 'zh' }), today: day, month: day, total: day, history: [], balance: {} }
+const searchBuckets = {
+  'deepseek-official:deepseek-v4-flash': { calls: 80, costCny: 1.7019, apiCostCny: 1.7019 },
+  'deepseek-official:deepseek-search-api': { calls: 28, costCny: .14, apiCostCny: .14 },
+  'deepseek-official:deepseek-search-server': { calls: 82, costCny: 0, apiCostCny: 0 },
+}
+const searchDay = { ...day, calls: 190, costCny: 1.8419, apiCostCny: 1.8419, byProviderModel: searchBuckets }
 initialState.config.prices.custom ??= {}
 initialState.config.prices.custom['fixture:legacy-template'] = { currency: 'USD', billingMode: 'flat', cacheHit: .02, cacheMiss: 1, output: 4,
   offPeak: { cacheHit: .02, cacheMiss: 1, output: 4 }, peak: { cacheHit: .04, cacheMiss: 2, output: 8 } }
@@ -44,6 +51,10 @@ ${client}
 ${readSource('lib/client.pricing.js')}
 const {CostSection,parseConfig}=window.costUI.preview;
 const state=${literal(initialState)};state.config=parseConfig(state.config,'config');
+if(new URLSearchParams(location.search).has('web')){
+  state.total=${literal(searchDay)};
+  state.modelDirectory={providers:['deepseek-official'],missingModels:Object.keys(state.total.byProviderModel)};
+}
 if(new URLSearchParams(location.search).has('many'))state.today.byProviderModel=state.month.byProviderModel=Object.fromEntries(Array.from({length:500},(_,i)=>['channel:model-'+i,{calls:1,input:1,output:1,cost:0}]));
 window.patches=[];window.reprices=[];window.historyReads=0;
 const pricing=window.priceUI.mount({effect:fn=>fn(),get:key=>key==='remote'?{$mount:async()=>()=>{}}:{getRepricingHistory:async()=>{window.historyReads++;return ({ok:true,value:window.reprices.map((item,i)=>({at:1792050000000+i,before:1,after:2,days:1,sessions:1,skipped:0,...(typeof item==='object'?{model:item.model,skipped:1,skippedDetails:[{sessionId:'1fb3107d',date:'2026-11-15',model:item.model,reason:'usage',fields:[{field:'input',ledger:210789,log:210195},{field:'output',ledger:31779,log:31767},{field:'calls',ledger:85,log:84}]}]}:{})}))})},repriceHistory:async confirmed=>{window.reprices.push(confirmed);return {ok:true,value:{ok:true,message:'已重算，原金额已保留。'}}},repriceModelHistory:async (confirmed,model)=>{window.reprices.push({confirmed,model});return {ok:true,value:{ok:true,message:'单模型重算完成，其他模型保持不变。'}}}}});
@@ -355,6 +366,46 @@ try {
   }
   await page.locator('.cm-free-model input').check()
   await page.waitForFunction(() => window.patches.some(patch => patch.priceOverrides?.['our-free-model:*'] === '__free__' && patch.priceOverrides?.['our-free-model-region:*'] === '__free__'))
+  // #709: the search helper and request fees are absent from the chat model directory.
+  await page.goto(url + '?web=1')
+  await page.getByRole('tab', { name: '价格', exact: true }).click()
+  const findModel = page.getByRole('searchbox', { name: '查找已用模型' })
+  for (const key of Object.keys(searchBuckets)) {
+    await findModel.fill(key.split(':')[1])
+    const details = page.locator('[data-model-statistics="' + key + '"]')
+    await details.locator('summary').click()
+    assert.equal(await page.locator('.cm-match-row').count(), 1)
+    assert.equal(await page.locator('.cm-model-edit,.cm-model-current,.cm-model-columns').count(), 0)
+    for (const scope of ['今日费用', '月度与累计', '预算']) {
+      await details.getByLabel(key + ' · ' + scope, { exact: true }).uncheck()
+    }
+  }
+  await page.waitForFunction(() => window.patches.at(-1)?.modelStatistics?.['deepseek-official:deepseek-search-server']?.budget === false)
+  const patch = await page.evaluate(() => window.patches.at(-1))
+  assert.deepEqual(Object.keys(patch), ['modelStatistics'])
+  const saved = applyConfigPatch(initialState.config, patch)
+  assert.deepEqual(saved.errors, [])
+  for (const scope of ['today', 'summary', 'budget']) {
+    const aggregate = modelStatisticsAggregate(searchDay, saved.config, scope)
+    assert.ok(aggregate.costCny < 1e-10, 'all ¥1.8419 in search fees can be excluded')
+    assert.ok(aggregate.apiCostCny < 1e-10, 'the API-only budget also excludes search fees')
+    assert.equal(aggregate.calls, 0, 'free server requests also follow the switch')
+    assert.equal(aggregate.byProviderModel, searchBuckets)
+  }
+  await findModel.fill('deepseek-official')
+  await page.evaluate(() => window.updateAvailability({ providers: [], missingModels: [] }))
+  await page.waitForFunction(() => document.querySelectorAll('[data-model-statistics]').length === 3)
+  const request = page.locator('[data-model-statistics="deepseek-official:deepseek-search-api"]')
+  await request.locator('summary').click()
+  await request.getByLabel('deepseek-official:deepseek-search-api · 今日费用').check()
+  await page.waitForFunction(() => window.patches.at(-1).modelStatistics['deepseek-official:deepseek-search-api'].today)
+  const restored = await page.evaluate(() => window.patches.at(-1))
+  assert.ok(Math.abs(modelStatisticsAggregate(searchDay, restored, 'today').costCny - .14) < 1e-10)
+  assert.ok(modelStatisticsAggregate(searchDay, restored, 'summary').costCny < 1e-10)
+  await page.evaluate(() => window.updateAvailability({ providers: ['deepseek-official'], missingModels: [] }))
+  await page.locator('[data-model-key="deepseek-official:deepseek-v4-flash"] .cm-model-edit').waitFor()
+  assert.equal(await page.locator('.cm-model-edit').count(), 1, 'only a listed token model gets a price editor')
+  assert.equal(await page.locator('[data-model-statistics]').count(), 3, 'the same key is never rendered twice')
   await page.goto(url)
   await page.getByRole('tab', { name: '价格', exact: true }).click()
   await page.locator('.cm-match-row').first().waitFor()

@@ -91,7 +91,13 @@ window.__ModuleLoader__.load({
       && ['usage', 'auxiliaryUsage', 'dynamicQuote', 'ledgerModelMissing', 'logModelMissing', 'dayModelMissing', 'logMissing'].includes(row.reason)
       && Array.isArray(row.fields) && row.fields.every(item => ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'calls'].includes(item?.field)
         && Number.isFinite(item.ledger) && item.ledger >= 0 && Number.isFinite(item.log) && item.log >= 0)
-    const isRequestKey = key => ['deepseek-official:deepseek-web-search', 'deepseek-official:deepseek-web-fetch', 'deepseek-official:deepseek-search-api', 'deepseek-official:deepseek-fetch-api', 'deepseek-official:deepseek-search-server'].includes(key)
+    const webRequests = new Map([
+      ['deepseek-official:deepseek-web-search', ['网页搜索', 'Web search']],
+      ['deepseek-official:deepseek-web-fetch', ['网页抓取', 'Web fetch']],
+      ['deepseek-official:deepseek-search-api', ['搜索 API', 'Search API']],
+      ['deepseek-official:deepseek-fetch-api', ['抓取 API', 'Fetch API']],
+      ['deepseek-official:deepseek-search-server', ['服务端搜索', 'Server search']],
+    ])
     const historySchema = { parse: value => {
       if (!Array.isArray(value) || !value.every(row => runFields.every(key => Number.isFinite(row?.[key]) && row[key] >= 0) && (row.model === undefined || typeof row.model === 'string')
         && (row.skippedDetails === undefined || Array.isArray(row.skippedDetails) && row.skippedDetails.every(validDetail)))) throw new Error('Invalid recalculation history')
@@ -558,13 +564,24 @@ window.__ModuleLoader__.load({
             ...Object.fromEntries(Object.keys(statistics).map(key => [key, null])) }), [state.total?.byProviderModel, state.month?.byProviderModel, state.today?.byProviderModel, statistics])
           // Price-source changes never move a model between parent sections or remount its editor.
           const availability = state.modelDirectory
-          const rows = useMemo(() => [...new Set([...Object.keys(byProvider), ...Object.keys(overrides)])]
-            .filter(key => {
-              if (dismissed.includes(key) || isRequestKey(key) || ['our-free-model:*', 'our-free-model-region:*'].includes(key)) return false
-              if (!Array.isArray(availability?.providers)) return true
+          const rows = useMemo(() => {
+            const keys = new Set([...Object.keys(byProvider), ...Object.keys(overrides)])
+            const providers = Array.isArray(availability?.providers) ? new Set(availability.providers) : null
+            const missing = new Set(availability?.missingModels)
+            const hidden = new Set(dismissed)
+            const result = []
+            for (const key of [...keys].sort()) {
+              if (key === 'our-free-model:*' || key === 'our-free-model-region:*') continue
               const provider = key.slice(0, key.indexOf(':'))
-              return availability.providers.includes(provider) && !availability.missingModels?.includes(key)
-            }).sort(), [byProvider, overrides, dismissed, availability])
+              const listed = !providers || (providers.has(provider) && !missing.has(key))
+              const statisticsOnly = webRequests.has(key) || !listed || hidden.has(key)
+              // Native search records the response model under deepseek-official,
+              // independently of the host's chat model and provider directory.
+              if (statisticsOnly && (provider !== 'deepseek-official' || !Object.hasOwn(byProvider, key))) continue
+              result.push({ key, statisticsOnly })
+            }
+            return result
+          }, [byProvider, overrides, dismissed, availability])
           useLayoutEffect(() => {
             const editor = rowNodes.current.get(customTarget.current)?.querySelector('.cm-custom-price')
             if (!editor) return
@@ -601,10 +618,38 @@ window.__ModuleLoader__.load({
             setDraft({ ...draft, priceOverrides: next, priceMatchDismissed: [...new Set([...dismissed, key])] })
           }
           const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-          const filter = keys => keys.filter(key => words.every(word => (key + ' ' + prettyProviderKey(key)).toLowerCase().includes(word)))
-          const matched = filter(rows), total = matched.length
+          const matched = rows.filter(({ key }) => words.every(word =>
+            [key, prettyProviderKey(key), ...(webRequests.get(key) ?? [])].join(' ').toLowerCase().includes(word)))
+          const total = matched.length
           const visible = matched.slice(0, limit)
-          const row = key => {
+          const countLabel = matched.some(({ key }) => webRequests.has(key))
+            ? (en ? `${total} entries` : `${total} 项`)
+            : (en ? `${total} models` : `${total} 个模型`)
+          const statisticsControls = (key, label) => {
+            const included = statisticScopes.filter(([scope]) => statistics[key]?.[scope] !== false)
+            const setStatistics = (scope, checked) => {
+              if (!draft) return
+              const next = { ...statistics, [key]: { today: true, summary: true, budget: true, ...statistics[key], [scope]: checked } }
+              if (Object.values(next[key]).every(Boolean)) delete next[key]
+              setDraft({ ...draft, modelStatistics: next })
+            }
+            return el('details', { className: 'cm-model-statistics', 'data-model-statistics': key },
+              el('summary', null, en ? 'Include in statistics' : '计入统计', included.length === 3 ? null : el('span', { className: 'cm-note' }, included.map(([, zh, english]) => en ? english : zh).join(' · ') || (en ? 'None' : '均不计入'))),
+              el('div', { className: 'cm-model-statistics-options' }, ...statisticScopes.map(([scope, zh, english]) => el('label', { key: scope, className: 'cm-check' },
+                el('input', { type: 'checkbox', checked: statistics[key]?.[scope] !== false, 'aria-label': label + ' · ' + (en ? english : zh), onChange: event => setStatistics(scope, event.target.checked) }), en ? english : zh))))
+          }
+          const row = ({ key, statisticsOnly }) => {
+            if (statisticsOnly) {
+              const request = webRequests.get(key)
+              const badge = request ? request[en ? 1 : 0] + (en ? ' · Per request' : ' · 按次记录') : (en ? 'Statistics only' : '仅设置统计范围')
+              return el('div', { key, className: 'cm-match-row', 'data-model-key': key },
+                el('div', { className: 'cm-model-identity' },
+                  el('strong', null, key.slice(key.indexOf(':') + 1)),
+                  el('span', { className: 'cm-model-meta' },
+                    el('span', { className: 'cm-model-provider' }, 'deepseek-official'),
+                    el('span', { className: 'cm-model-badge' }, badge))),
+                statisticsControls(key, key))
+            }
             const label = prettyProviderKey(key), split = label.indexOf(':'), source = overrides[key]
             const open = expanded === key, mode = sourceModes[key] ?? (source === '__custom__' ? 'custom' : source === '__local__' ? 'local' : source ? 'catalog' : 'auto')
             const sep = key.indexOf(':'), resolved = resolveClientPrice(sep > 0 ? key.slice(0, sep) : 'deepseek', sep > 0 ? key.slice(sep + 1) : key, { ...config, ...draft })
@@ -613,13 +658,6 @@ window.__ModuleLoader__.load({
               if (next === 'custom') customTarget.current = key
               setSourceModes({ ...sourceModes, [key]: next })
               if (next !== 'catalog') setOverride(key, next === 'custom' ? '__custom__' : next === 'local' ? '__local__' : '')
-            }
-            const included = statisticScopes.filter(([scope]) => statistics[key]?.[scope] !== false)
-            const setStatistics = (scope, checked) => {
-              if (!draft) return
-              const next = { ...statistics, [key]: { today: true, summary: true, budget: true, ...statistics[key], [scope]: checked } }
-              if (Object.values(next[key]).every(Boolean)) delete next[key]
-              setDraft({ ...draft, modelStatistics: next })
             }
             const badge = automatic ? (en ? 'Automatic' : '自动匹配') : source === '__custom__' ? (en ? 'Custom price' : '自定义价格') : source === '__local__' ? (en ? 'Local · free' : '本地 · 零费用') : source ? (en ? 'Price table' : '指定价格表') : (en ? 'Needs a price' : '待设置价格')
             return el('div', { key, className: 'cm-match-row', 'data-model-key': key, 'data-open': open,
@@ -631,10 +669,7 @@ window.__ModuleLoader__.load({
                 el('div', { className: 'cm-model-current', title: en ? 'Effective rates per 1M tokens, including multipliers' : '每百万 Token 实际单价，已含倍率' },
                   el(RateSummary, { entry: resolved.entry, currency: resolved.currency, priceEditor, locale, local: source === '__local__' })),
                 el('button', { type: 'button', className: 'cm-btn small cm-model-edit', 'aria-expanded': open, 'aria-label': label + (en ? ' · Set price' : ' · 设置价格'), onClick: () => setExpanded(open ? null : key) }, open ? (en ? 'Collapse' : '收起') : (en ? 'Set price' : '设置价格'))),
-              el('details', { className: 'cm-model-statistics', 'data-model-statistics': key },
-                el('summary', null, en ? 'Include in statistics' : '计入统计', included.length === 3 ? null : el('span', { className: 'cm-note' }, included.map(([, zh, english]) => en ? english : zh).join(' · ') || (en ? 'None' : '均不计入'))),
-                el('div', { className: 'cm-model-statistics-options' }, ...statisticScopes.map(([scope, zh, english]) => el('label', { key: scope, className: 'cm-check' },
-                  el('input', { type: 'checkbox', checked: statistics[key]?.[scope] !== false, 'aria-label': label + ' · ' + (en ? english : zh), onChange: event => setStatistics(scope, event.target.checked) }), en ? english : zh)))),
+              statisticsControls(key, label),
               open ? el('div', { className: 'cm-model-editor' },
                 el('div', { className: 'cm-source-choices', role: 'group', 'aria-label': en ? 'Price source' : '价格来源' },
                   ...[['auto', '自动匹配', 'Automatic'], ['catalog', '价格表', 'Price table'], ['custom', '自定义', 'Custom'], ['local', '本地', 'Local']].map(([id, zh, english]) => el('button', { key: id, type: 'button', className: 'cm-source-choice' + (mode === id ? ' active' : ''), 'aria-pressed': mode === id, onClick: () => choose(id) }, en ? english : zh))),
@@ -652,9 +687,9 @@ window.__ModuleLoader__.load({
             el(OurFreeModelSettings, { state, draft, setDraft, locale }),
             el('div', { className: 'cm-model-toolbar' },
               el('input', { type: 'search', className: 'cm-input', value: query, placeholder: en ? 'Find a model or channel…' : '查找模型或渠道…', 'aria-label': en ? 'Find configured models' : '查找已用模型', onChange: event => { setQuery(event.target.value); setLimit(24) }, onKeyDown: event => { if (event.key === 'Escape') { setQuery(''); setLimit(24); event.stopPropagation() } } }),
-              el('span', { className: 'cm-note', role: 'status' }, en ? `${total} models` : `${total} 个模型`)),
+              el('span', { className: 'cm-note', role: 'status' }, countLabel)),
             visible.length ? el('div', { className: 'cm-model-list' },
-              el('div', { className: 'cm-model-columns', 'aria-hidden': true }, el('span', null, en ? 'Model / channel' : '模型 / 渠道'),
+              visible.some(item => !item.statisticsOnly) && el('div', { className: 'cm-model-columns', 'aria-hidden': true }, el('span', null, en ? 'Model / channel' : '模型 / 渠道'),
                 el('span', { className: 'cm-rate-summary' }, ...[en ? 'Input' : '输入', en ? 'Cached input' : '缓存读取', en ? 'Output' : '输出'].map(label => el('span', { key: label }, label))),
                 el('span', { title: en ? 'Per 1M tokens' : '每百万 Token' }, '/ 1M tok')),
               ...visible.map(row)) : null,
