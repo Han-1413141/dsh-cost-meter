@@ -147,11 +147,12 @@ const query = (routes, locale = 'en') => queryOpenDesignQuota(key, locale, messa
   assert.match(error.message, /identities/)
 }
 
-// 11. missing workspace ID stays a soft configuration error that never opens a connection.
+// 11. a malformed workspace ID stays a soft configuration error that never opens a connection.
+// A blank ID is valid and resolves through /workspaces/current instead.
 {
   let requests = 0
   const fetchImpl = async () => { requests++; throw Error('no request expected') }
-  await assert.rejects(queryOpenDesignQuota(key, 'en', message, { workspaceId: '', fetchImpl }), { soft: true, code: OPEN_DESIGN_QUOTA_FAILURES.invalidRequest })
+  await assert.rejects(queryOpenDesignQuota(key, 'en', message, { workspaceId: '../other', fetchImpl }), { soft: true, code: OPEN_DESIGN_QUOTA_FAILURES.invalidRequest })
   assert.equal(requests, 0)
 }
 

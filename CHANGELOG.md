@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- 修复 OpenDesign 原生多账号的工作区归属：Control Key 的工作区 ID 可留空并自动解析；命名账号无论作为当前查询账号还是额外额度卡，都只读取自己的活动工作区，一键授权不再覆盖默认账号的工作区。中英文额度说明同步更新，并补充双账号、跨工作区的回归测试。
+
 ## [1.9.120] - 2026-12-17
 
 - 将 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4) 加入已验证的宿主版本，保留原有安装范围。已验证插件加载、会话恢复、团队费用、额度刷新和界面隔离。
