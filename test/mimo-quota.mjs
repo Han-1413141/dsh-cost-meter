@@ -30,7 +30,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 assert.ok(CODING_PLAN_PROVIDER_IDS.includes('mimo'))
 assert.equal(CODING_PLAN_PROVIDERS.mimo.credentialEnvs[0], 'MIMO_COOKIE')
 assert.deepEqual(CODING_PLAN_ENDPOINTS.mimo, [MIMO_ENDPOINTS.usage])
-for (const url of Object.values(MIMO_ENDPOINTS)) assert.match(url, /^https:\/\/platform\.xiaomimimo\.com\/api\/v1\//)
+for (const url of Object.values(MIMO_ENDPOINTS)) assert.match(url, /^https:\/\/mimo\.mi\.com\/platform\/api\/v1\//)
 assert.ok(MIMO_TOKEN_PLAN_PROVIDER_IDS.includes('xiaomi-token-plan-cn'))
 assert.ok(SECRET_TARGETS.includes('codingPlans.mimo'))
 assert.equal(secretRefOf('codingPlans.mimo'), 'MIMO_COOKIE')
@@ -40,6 +40,10 @@ const cookie = 'serviceToken="abc"; xiaomichatbot_ph="p"; api-platform_serviceTo
 assert.equal(normalizeMimoCookie(cookie), cookie)
 assert.equal(normalizeMimoCookie('Cookie: ' + cookie), cookie)
 assert.equal(normalizeMimoCookie(`"${cookie}"`), cookie)
+const newConsoleCookie = 'mimo-mi-st_serviceToken="st"; userId=123; mimo-mi-st_slh="s"'
+assert.equal(normalizeMimoCookie(newConsoleCookie), newConsoleCookie) // 新控制台字段名
+assert.equal(normalizeMimoCookie('mimo-mi-st_serviceToken=""; userId=123'), null)
+assert.equal(normalizeMimoCookie('mimo-mi-st_serviceToken="st"; x=1'), null)
 assert.equal(normalizeMimoCookie('api-platform_serviceToken="st"; x=1'), null) // 缺 userId
 assert.equal(normalizeMimoCookie('userId=123'), null) // 缺 serviceToken 族
 assert.equal(normalizeMimoCookie(''), null)
@@ -143,7 +147,7 @@ for (const key of ['codingPlanMimo:', 'mimoWindowPlan', 'mimoWindowCompensation'
 }
 const panelsSrc = readFileSync(resolve(root, 'src/client/03-settings-panels-main.js'), 'utf8') + readFileSync(resolve(root, 'src/plan-settings/index.js'), 'utf8')
 assert.ok(panelsSrc.includes("{ id: 'mimo', labelKey: 'codingPlanMimo' }"))
-assert.ok(panelsSrc.includes('Cookie (platform.xiaomimimo.com)'))
+assert.ok(panelsSrc.includes('Cookie (mimo.mi.com/platform)'))
 const sidebarSrc = readFileSync(resolve(root, 'src/client/02-validators-helpers-sidebar.js'), 'utf8')
 assert.ok(sidebarSrc.includes('xiaomi-token-plan-cn')) // PLAN_PROVIDER_ALIASES_LOCAL 镜像
 assert.ok(sidebarSrc.includes("mimo: 'MiMo'")) // 额度横条短标签
