@@ -3137,23 +3137,23 @@
         return [{ ...view, key, short, name: t(label), reset, win }]
       })
       if (!views.length) return null
-      const level = views.some(v => v.pct >= 100) ? 'over' : views.some(v => v.pct >= 80) ? 'warn' : 'ok'
       const detail = [
         t('codexQuotaTitle'),
         ...views.map(view => view.name + ' · ' + view.text + (view.reset ? ' · ' + miniMaxResetText(view.win, t) : '')),
         snap.fetchedAt > 0 ? t('goQuotaFetchedAt', { time: new Date(snap.fetchedAt).toLocaleTimeString() }) : null,
         ...clickRefreshTipLines(t, refresh),
       ].filter(Boolean).join('\n')
-      const body = el(Fragment, null,
+      const timeline = wide !== false && state.config.sidebarStyle === 'compact' && !state.config.sidebarSimple && props.api?.loadCodex
+      const body = timeline ? el(BillingStatistics, { ...props, load: timeline, view: 'timeline', views }) : el(Fragment, null,
         el('div', { className: 'cm-bbox-head cm-codex-head' },
           el('div', { className: 'cm-mm-title' }, t('codexQuotaTitle')),
           el('div', { className: 'cm-codex-resets' }, ...views.filter(view => view.reset).map(view =>
             el('span', { key: view.key, className: 'cm-mm-reset' }, (views.length > 1 ? view.short + ' · ' : '') + view.reset)))),
         ...views.map(view => view.row))
-      const rail = el(Fragment, null, ...views.map(view => el('div', { className: 'cm-bbox-rail cm-num' }, view.text)))
+      const rail = el(Fragment, null, ...views.map(view => el('div', { key: view.key, className: 'cm-bbox-rail cm-num cm-mm-row ' + view.level }, el('span', { className: 'cm-bbox-pct' }, view.text))))
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
         el('div', {
-          ...hoverProps, 'data-cm-display': 'codex', className: 'cm-bbox cm-mm clickable' + (level === 'ok' ? '' : ' ' + level)
+          ...hoverProps, 'data-cm-display': 'codex', className: 'cm-bbox cm-mm clickable'
             + (wide === false ? ' rail' : '') + (refresh.busy ? ' busy' : ''),
           ...clickableRefreshProps(refresh.busy, refresh.run),
         },
