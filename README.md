@@ -1,12 +1,12 @@
-<h1 align="center">dsh-cost-meter · DeepSeek Harness costs and quotas</h1>
+<h1 align="center">dsh-cost-meter · DeepSeek Harness 费用与额度插件</h1>
 
 <p align="center">
-  <strong>English</strong> | <a href="README.zh-CN.md">简体中文</a><br>
-  A DSH plugin for tracking costs, checking official account balances and viewing usage limits for nearly every plan type.
+  <strong>简体中文</strong> | <a href="README.en.md">English</a><br>
+  面向 DSH 的几乎全种类套餐额度显示、官方余额显示及费用统计插件。
 </p>
 
 <p align="center">
-  <img src="docs/promo.en.png" alt="dsh-cost-meter costs, balances and subscription quotas at a glance" width="100%">
+  <img src="docs/promo.png" alt="dsh-cost-meter 费用、余额与套餐额度一览" width="100%">
 </p>
 
 <p align="center">
@@ -15,146 +15,148 @@
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/actions/workflows/dshq.yml"><img src="https://github.com/Han-1413141/dsh-cost-meter/actions/workflows/dshq.yml/badge.svg?branch=master" alt="dshq" height="20"></a><br>
-  <strong>Track costs and tokens by conversation, model and call</strong><br>
-  <em>Quotas for nearly every plan type in DSH · Account&nbsp;balances</em><br>
-  <em>Billing statistics · Spending history · Cost treemap · Usage heatmaps · Peak pricing alerts · Budgets</em><br>
-  <a href="#screenshots--walkthrough">Screenshots</a> · <a href="#installation">Install</a> · <a href="#feature-overview">Features</a> · <a href="#documentation">Docs</a> · <a href="#community">Community</a>
+  <strong>按会话、模型和调用查看费用与 Token 用量</strong><br>
+  <em>在 DSH 中查看几乎所有类型的套餐额度 · 余额显示</em><br>
+  <em>计费统计&ensp;·&ensp;历史统计&ensp;·&ensp;花费占用图&ensp;·&ensp;用量热图&ensp;·&ensp;峰谷提醒&ensp;·&ensp;预算</em><br>
+  <a href="#图文演示">图文演示</a> · <a href="#安装">安装</a> · <a href="#功能总览">功能总览</a> · <a href="#文档">文档</a> · <a href="#交流与反馈">交流与反馈</a>
 </p>
 
-## Sponsor
+## 赞助商
 
-[<img src="docs/sponsors/modelgo.webp" alt="Project sponsor ModelGo offers 50% off DeepSeek V4.1 Flash 1214" width="100%">][modelgo-sponsor]
+[<img src="docs/sponsors/modelgo.webp" alt="项目赞助商 ModelGo，DeepSeek V4.1 Flash 1214 享 5 折" width="100%">][modelgo-sponsor]
 
-[ModelGo][modelgo-sponsor] is a multi-model API gateway compatible with the OpenAI and Anthropic APIs. Use one API key to access DeepSeek, Claude, GPT and Gemini in tools such as Claude Code, Codex and Cursor. The dashboard shows costs per request and lets you set workspace budgets and spending limits for individual keys.
+[ModelGo][modelgo-sponsor] 是一站式大模型 API 聚合平台，兼容 OpenAI 和 Anthropic 接口。使用一个 API Key，即可在 Claude Code、Codex、Cursor 等工具中调用 DeepSeek、Claude、GPT 和 Gemini。你可以在控制台逐笔核对调用费用，为工作区设置预算，为每个 API Key 设置消费上限。
 
-**[Sign up][modelgo-sponsor] · Get 50% off DeepSeek V4.1 Flash 1214**
+**[注册体验][modelgo-sponsor] · 享 5 折 DeepSeek V4.1 Flash 1214**
 
 [modelgo-sponsor]: https://modelgo.ai/zh?utm_source=dsh-cost-meter&utm_medium=sponsorship&utm_campaign=github&utm_adgroup=readme
 
 ---
 
-## Screenshots & walkthrough
+## 图文演示
 
-[![DeepSeek Harness desktop showing the account balance, turn cost and Codex quotas](docs/images/conversation-light.png)](docs/images/conversation-light.png)
+[![DeepSeek Harness 桌面端会话，显示账户余额、本轮费用与 Codex 套餐额度](docs/images/conversation-light.png)](docs/images/conversation-light.png)
 
-<p align="center"><sub>The sidebar and composer show the remaining five-hour and weekly Codex quotas. This screenshot uses sample data.</sub></p>
+<p align="center"><sub>侧栏和输入框上方同步显示 Codex 的 5 小时和每周剩余额度。截图使用示例数据。</sub></p>
 
-### Main views
+### 主要界面
 
-| Cost trends and model ranking | Conversation cost distribution |
+| 费用趋势与模型排行 | 单个会话费用分布 |
 |---|---|
-| [![Cost trends](docs/images/statistics.png)](docs/images/statistics.png) | [![Conversation treemap](docs/images/treemap.png)](docs/images/treemap.png) |
+| [![费用趋势与模型排行](docs/images/statistics.png)](docs/images/statistics.png) | [![会话费用矩形图](docs/images/treemap.png)](docs/images/treemap.png) |
 
-| Subscription quotas and balances | Display settings and interactive preview |
+| 套餐额度与余额 | 显示设置与交互预览 |
 |---|---|
-| [![Quotas and balances](docs/images/quotas.png)](docs/images/quotas.png) | [![Display settings](docs/images/display.png)](docs/images/display.png) |
+| [![套餐额度与余额](docs/images/quotas.png)](docs/images/quotas.png) | [![显示设置与交互预览](docs/images/display.png)](docs/images/display.png) |
 
-Select an image for full resolution. [More views: call details, prices, history, dark themes and mobile](docs/features.en.md).
+点击图片查看大图。[更多界面：调用详情、价格、历史、深色与手机端](docs/features.md)
 
-### Sidebar layouts
+### 侧栏布局
 
-Switch layouts under **Settings → Cost → Display → Sidebar → Sidebar layout**. Each screenshot uses the same example balance, quota and usage.
+在 **设置 → 费用 → 显示 → 侧栏 → 侧栏布局** 中切换。各张截图使用同一组示例余额、套餐额度和用量。
 
-| Standard | Compact |
+| 标准 | 紧凑 |
 |:---:|:---:|
-| <a href="docs/images/sidebar-standard-en.png"><img src="docs/images/sidebar-standard-en.png" width="200" alt="Standard sidebar with stacked quota rows"></a> | <a href="docs/images/sidebar-compact-en.png"><img src="docs/images/sidebar-compact-en.png" width="200" alt="Compact sidebar with two-column quota rows"></a> |
+| <a href="docs/images/sidebar-standard-zh.png"><img src="docs/images/sidebar-standard-zh.png" width="200" alt="标准布局，套餐额度纵向排列"></a> | <a href="docs/images/sidebar-compact-zh.png"><img src="docs/images/sidebar-compact-zh.png" width="200" alt="紧凑布局，套餐额度两列排列"></a> |
 
-| Simple | Combined card |
+| 简洁 | 合并卡片 |
 |:---:|:---:|
-| <a href="docs/images/sidebar-simple-en.png"><img src="docs/images/sidebar-simple-en.png" width="200" alt="Simple sidebar with shorter rows"></a> | <a href="docs/images/sidebar-summary-en.png"><img src="docs/images/sidebar-summary-en.png" width="200" alt="Combined sidebar card with usage, balance and pricing period"></a> |
+| <a href="docs/images/sidebar-simple-zh.png"><img src="docs/images/sidebar-simple-zh.png" width="200" alt="简洁布局，以短行显示用量和额度"></a> | <a href="docs/images/sidebar-summary-zh.png"><img src="docs/images/sidebar-summary-zh.png" width="200" alt="合并卡片布局，同一张卡片显示用量、余额和峰谷时段"></a> |
 
-### Icons layout
+### 图标布局
 
-The DeepSeek icon shows the balance and the current pricing period. Select it to open the details.
+DeepSeek 图标显示余额和当前计价时段，点击可展开明细。
 
-| Off-peak | Peak | Open during peak |
+| 平价时段 | 高峰时段 | 高峰时段展开余额 |
 |:---:|:---:|:---:|
-| [![DeepSeek icon with a blue ring during off-peak hours](docs/images/sidebar-icons-deepseek-off-peak.png)](docs/images/sidebar-icons-deepseek-off-peak.png) | [![DeepSeek icon with an orange ring during peak hours](docs/images/sidebar-icons-deepseek-peak.png)](docs/images/sidebar-icons-deepseek-peak.png) | [![DeepSeek icon open, showing the balance and the next pricing change](docs/images/sidebar-icons-deepseek-open.png)](docs/images/sidebar-icons-deepseek-open.png) |
+| [![平价时段的 DeepSeek 蓝色圆环图标](docs/images/sidebar-icons-deepseek-off-peak.png)](docs/images/sidebar-icons-deepseek-off-peak.png) | [![高峰时段的 DeepSeek 橙色圆环图标](docs/images/sidebar-icons-deepseek-peak.png)](docs/images/sidebar-icons-deepseek-peak.png) | [![展开 DeepSeek 图标，显示余额和下次切换时段](docs/images/sidebar-icons-deepseek-open.png)](docs/images/sidebar-icons-deepseek-open.png) |
 
-Thanks to [@chanyuenpang](https://github.com/chanyuenpang) for proposing and implementing the Icons sidebar layout.
+感谢 [@chanyuenpang](https://github.com/chanyuenpang) 提出并实现侧栏图标布局。
 
-## Installation
+## 安装
 
-If the enabled plugin shows “Not running” with a version warning, [update the affected profile](docs/install.en.md#repair-an-incompatible-installation). Desktop and Web have separate installations.
+已启用却提示「未运行」或版本不兼容，请看[原位升级方法](docs/install-troubleshooting.md#已启用却显示未运行提示与当前-dsh-版本不兼容)。桌面端与 Web 端需要分别更新。
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5) require Node.js `^24.22.3 || >=26.13.1`. DSH 0.4.0-alpha.1 passed [compatibility tests against upstream source](docs/host-compatibility.md).
+插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 和 0.3.0-rc.5，均要求 Node.js `^24.22.3 || >=26.13.1`。0.4.0-alpha.1 已通过[源码兼容测试](docs/host-compatibility.md)。
 
-Search for `Kimi K3.2Flash` under **Pricing → Price tables** to see USD and CNY rates. See the [December model coverage and pricing notes](docs/provider-pricing-2026-12.md) for sources and billing units.
+在「价格 → 参考价格表」中搜索 `Kimi K3.2Flash` 可查看人民币和美元报价。查看[本月新增模型、报价来源与计费范围](docs/provider-pricing-2026-12.md)。
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
 ```
 
-Restart `dsh web` after installation or updates. **Desktop** uses its bundled CLI and the `desktop` profile; follow the [Desktop guide](docs/install-troubleshooting.md#desktop-安装与更新).
+安装或更新后重启 `dsh web`。**Desktop** 使用应用自带 CLI 和 `desktop` Profile，见 [Desktop 安装与更新](docs/install-troubleshooting.md#desktop-安装与更新)。
 
 <details>
-<summary>Windows installer / pinned version</summary>
+<summary>Windows 一键安装 / 固定版本安装</summary>
 
-The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
+按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
 irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.123/install.ps1 | iex
 ```
 
-Install a pinned Git tag:
+固定 Git tag 安装：
 
 ```sh
 dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 ```
 
-See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
+更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-Current release **v1.9.123**: [release notes](docs/release-notes/v1.9.123.md) · [troubleshooting](docs/install-troubleshooting.md)
+当前版本 **v1.9.123**：[更新说明](docs/release-notes/v1.9.123.md) · [安装排障](docs/install-troubleshooting.md)
 
-[OpenCode Go setup](docs/opencode-go-credentials.md) · [CommandCode provider and accounts](docs/commandcode-provider.md)
+[OpenCode Go 额度设置](docs/opencode-go-credentials.md) · [CommandCode 模型与账号设置](docs/commandcode-provider.md)
 
-Under **Settings → Cost → Quotas**, enable **OpenKodo** and enter its API key or set `OPENKODO_API_KEY`. The quota card shows five-hour, seven-day and monthly usage, each with its own reset time. [OpenKodo API](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins)
+在「设置 → 费用 → 额度」启用 **OpenKodo** 并填写 API Key，也可设置环境变量 `OPENKODO_API_KEY`。额度卡显示 5 小时、7 天和月度用量，以及各自的重置时间。[OpenKodo 官方接口](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins)
 
-Enable **Ollama Cloud** under **Settings → Cost → Quotas** and enter your API key or set OLLAMA_API_KEY in the host environment. Current plans show monthly credits and purchased balances. Legacy plans show session and weekly limits. Select **Hide** on any channel card to move it into **Hidden quotas** at the bottom of the page. Restore it there at any time. Queries and sidebar placement keep their existing settings. [Ollama balance API](https://docs.ollama.com/api/balance)
+在「设置 → 费用 → 额度」启用 **Ollama Cloud**，填写 API Key，或在宿主设置 OLLAMA_API_KEY。新版套餐显示月度额度和购买余额，旧套餐显示会话及周额度。每张渠道卡上的「隐藏」可将它收进页面底部的「已隐藏的额度」，展开后可逐个恢复。隐藏卡片会保留原有查询和侧栏设置。[Ollama 余额接口](https://docs.ollama.com/api/balance)
 
-Add and enable a Magpie gateway on the same page to view quota windows and balances by provider and account.
+在同一页添加并启用 Magpie 网关，可按提供商和账号查看额度。
 
-## Feature overview
+## 功能总览
 
-- **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
-- **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.
-- **Quotas and balances**: Codex / ChatGPT, OpenCode Go, MiniMax, Claude, GLM, Kimi, Qianwen, MiMo, OpenDesign and other plans, plus CLIProxyAPI multi-account quotas and custom HTTP balance sources.
-- **Multi-provider pricing**: Automatic model matching, editable rates and multipliers, and peak/off-peak tiers. Sync DeepSeek official prices and the OpenRouter catalog; separate API charges from Plan equivalents.
-- **Budgets and pricing alerts**: Daily, monthly, cumulative or custom-date budgets. Peak/off-peak schedules and countdowns, with popup and system notifications before a change.
-- **Display and history**: Configure sidebar cards, composer entries, quota strips and turn costs. Chinese/English UI, dark themes and mobile layouts; historical imports, retention and storage controls.
+- **费用明细**：输入区、标题栏和每轮回复显示费用；展开查看单价、Token、输入内容及工具结果。支持父子代理费用归属。
+- **费用统计**：按日期、渠道和模型筛选，查看趋势、模型排行、缓存命中率与 Token 热图；导出单个或全部会话记录；单独查看本地模型的 API 等值费用。
+- **套餐额度**：支持 Codex / ChatGPT、OpenCode Go、MiniMax、Claude、GLM、Kimi、千问、MiMo、OpenDesign 等；提供 CLIProxyAPI 多账号额度及自定义 HTTP 余额查询。
+- **模型定价**：自动匹配模型价格，编辑单价、倍率及峰谷档位；同步 DeepSeek 官方价格和 OpenRouter 目录。API 与 Plan 分开统计。
+- **预算提醒**：按日、月、累计或自定义日期设预算；显示峰谷时段和倒计时，支持切换前弹窗与系统通知。
+- **显示与历史**：自定义侧栏、输入区、额度横条和每轮费用；支持中英双语、深色主题和手机端。可导入历史、设置保留范围及管理存储。
 
-See [features and screenshots](docs/features.en.md) for entry points and [model and plan support](docs/model-and-plan-adaptation.en.md) for providers and credentials.
+功能入口和配置见[功能与截图](docs/features.md)；厂商、模型及凭据要求见[适配说明](docs/model-and-plan-adaptation.md)。
 
-## Documentation
+## 文档
 
-| Topic | Guides |
+| 主题 | 文档 |
 |---|---|
-| Setup and use | [Install, update and uninstall](docs/install.en.md) · [Troubleshooting](docs/install-troubleshooting.md) · [Display settings](docs/display-settings.md) |
-| Statistics and billing | [Billing rules](docs/billing.en.md) · [Statistics and details](docs/billing-statistics.md#english) · [Models and plans](docs/model-and-plan-adaptation.en.md) · [Peak schedules](docs/provider-peak-schedules.md) |
-| Balances and quotas | [Credentials](docs/balance-credentials.md) · [Custom balances](docs/custom-balance-sources.en.md) · [Gateway quotas](docs/cliproxyapi-quota.md) · [SuperGrok](docs/supergrok-quota.md#english) · [Plan estimates](docs/token-plan-stats.md#english) |
-| History and storage | [Retention and cleanup](docs/pricing-history-storage.md) · [Repricing](docs/model-history-repricing.md) · [External usage](docs/external-usage.md) · [Ledger recovery](docs/ledger-lock-recovery.md#english) |
-| Development | [Architecture and development](docs/architecture.en.md) · [Contributing](CONTRIBUTING.md) · [Host compatibility](docs/host-compatibility.md) |
-| Releases | [Update history](docs/UPDATE-HISTORY.md) · [CHANGELOG](CHANGELOG.md) |
+| 安装与使用 | [安装、更新、卸载](docs/install.md) · [安装排障](docs/install-troubleshooting.md) · [显示设置](docs/display-settings.md) |
+| 统计与计费 | [计费规则](docs/billing.md) · [统计与明细](docs/billing-statistics.md#简体中文) · [模型定价与适配](docs/model-and-plan-adaptation.md) · [峰谷时段](docs/provider-peak-schedules.md) |
+| 余额与套餐 | [凭据来源](docs/balance-credentials.md) · [自定义余额](docs/custom-balance-sources.md) · [网关额度](docs/cliproxyapi-quota.md) · [SuperGrok](docs/supergrok-quota.md) · [套餐用量估算](docs/token-plan-stats.md) |
+| 历史与存储 | [保留与清理](docs/pricing-history-storage.md) · [历史重定价](docs/model-history-repricing.md) · [外部用量](docs/external-usage.md) · [账本恢复](docs/ledger-lock-recovery.md#简体中文) |
+| 开发与贡献 | [架构与开发](docs/architecture.md) · [贡献指南](CONTRIBUTING.md) · [宿主兼容](docs/host-compatibility.md) |
+| 版本记录 | [更新历史](docs/UPDATE-HISTORY.md) · [CHANGELOG](CHANGELOG.md) |
 
-## Community
+<a name="community"></a>
 
-[Open an issue](https://github.com/Han-1413141/dsh-cost-meter/issues) with plugin and host versions, reproduction steps and relevant logs. The WeChat group is available for usage questions and feature discussions.
+## 交流与反馈
+
+[提交 issue](https://github.com/Han-1413141/dsh-cost-meter/issues) 时请附插件版本、宿主版本、复现步骤和相关日志。使用交流与功能讨论可加入微信群。
 
 <p align="center">
-  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="WeChat community QR code" width="280"></a>
+  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="微信交流群二维码" width="280"></a>
 </p>
 
-## Contributors
+## 贡献者
 
-Thanks to everyone who contributes reports, ideas, documentation and code.
+感谢社区的问题报告、功能建议、文档和代码贡献。
 
 <a href="https://github.com/Han-1413141/dsh-cost-meter/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Han-1413141/dsh-cost-meter" alt="Contributors">
 </a>
 
-## Star History
+## Star 增长记录
 
 <a href="https://www.star-history.com/?repos=han-1413141%2Fdsh-cost-meter&type=timeline&legend=bottom-right">
  <picture>

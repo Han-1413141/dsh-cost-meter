@@ -1,7 +1,7 @@
 <h1 align="center">dsh-cost-meter · DeepSeek Harness 费用与额度插件</h1>
 
 <p align="center">
-  <strong>简体中文</strong> | <a href="README.md">English</a><br>
+  <strong>简体中文</strong> | <a href="README.en.md">English</a><br>
   面向 DSH 的几乎全种类套餐额度显示、官方余额显示及费用统计插件。
 </p>
 
@@ -137,6 +137,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 | 历史与存储 | [保留与清理](docs/pricing-history-storage.md) · [历史重定价](docs/model-history-repricing.md) · [外部用量](docs/external-usage.md) · [账本恢复](docs/ledger-lock-recovery.md#简体中文) |
 | 开发与贡献 | [架构与开发](docs/architecture.md) · [贡献指南](CONTRIBUTING.md) · [宿主兼容](docs/host-compatibility.md) |
 | 版本记录 | [更新历史](docs/UPDATE-HISTORY.md) · [CHANGELOG](CHANGELOG.md) |
+
+<a name="community"></a>
 
 ## 交流与反馈
 

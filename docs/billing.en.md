@@ -1,6 +1,6 @@
 # Billing rules and storage
 
-[简体中文](billing.md) · [Home](../README.md)
+[简体中文](billing.md) · [Home](../README.en.md)
 
 ## Cost sources
 

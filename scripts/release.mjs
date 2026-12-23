@@ -9,7 +9,7 @@
  *                                           并在 UPDATE-HISTORY 缺小节时自动补一版(不发布)
  *
  * 检查项:
- *   1. 版本号五处对齐:package.json / install.ps1(3 处)/ README.md / README.zh-CN.md(徽章 + 安装行 ×2);
+ *   1. 检查 package.json、install.ps1、中文首页及中英文 README 的版本号。
  *   2. CHANGELOG.md 有 `## [版本] - 日期` 小节;
  *   3. docs/UPDATE-HISTORY.md 有 `## v版本(日期)` 小节(缺则 --regen-notes 可自动补);
  *   4. 工作树干净、在 master、与 origin/master 同步(正式发版时)。
@@ -40,12 +40,12 @@ const TAG = 'v' + V
 if (!/^v\d+\.\d+\.\d+$/.test(TAG)) fail(`package.json 版本号「${V}」不是规范的 x.y.z,拒绝发版`)
 log(`▶ 版本:${V}(tag ${TAG})  模式:${DRY ? 'DRY 干跑' : REGEN ? '仅生成发布素材' : '正式发版'}\n`)
 
-// ── 1. 五处版本对齐 ──────────────────────────────────────────────────────
+// ── 1. 版本对齐 ──────────────────────────────────────────────────────
 const read = f => readFileSync(join(repoRoot, f), 'utf8')
 const align = [
   ['install.ps1', 3, [TAG, `${TAG}/install.ps1`, `'${TAG}'`]],
-  ['README.md', 3, [`version-${V}`, `${TAG}/install.ps1`, `#${TAG}`]],
-  ['README.zh-CN.md', 3, [`version-${V}`, `${TAG}/install.ps1`, `#${TAG}`]],
+  ...['README.md', 'README.zh-CN.md', 'README.en.md'].map(file =>
+    [file, 3, [`version-${V}`, `${TAG}/install.ps1`, `#${TAG}`]]),
 ]
 for (const [file, , needles] of align) {
   const text = read(file)
@@ -57,9 +57,9 @@ for (const [file, , needles] of align) {
 // install.ps1 中旧版本残留(出现 v1.x.y 但不是当前 TAG)最常见,单独点名:
 for (const [file] of align) {
   const stale = [...read(file).matchAll(/v\d+\.\d+\.\d+/g)].map(m => m[0]).filter(v => v !== TAG)
-  if (stale.length) fail(`${file} 残留旧版本号:${[...new Set(stale)].join(', ')}(CHANGELOG/UPDATE-HISTORY 除外,此三文件不应有)`)
+  if (stale.length) fail(`${file} 残留旧版本号 ${[...new Set(stale)].join(', ')}`)
 }
-log(failures ? '' : '✓ 五处版本引用对齐(install.ps1 / README.md / README.zh-CN.md)')
+log(failures ? '' : '✓ install.ps1、中文首页及中英文 README 的版本引用一致')
 
 // ── 2. CHANGELOG 小节 ────────────────────────────────────────────────────
 const changelog = read('CHANGELOG.md')
