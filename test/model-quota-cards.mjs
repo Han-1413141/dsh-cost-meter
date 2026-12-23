@@ -73,6 +73,9 @@ function environment(fetchImpl = async () => ({ ok: false })) {
         assert.ok(loops++ < 20, 'hook harness 不应产生同步渲染循环')
         owner.cursor = 0; owner.effects = []; owner.dirty = false
         current = owner; owner.tree = render(owner.props); current = null
+        for (const tab of nodes(owner.tree).filter(n => n.props?.role === 'tab' && n.props.ref)) {
+          tab.props.ref.current = { ownerDocument: doc, getClientRects: () => doc.hidden ? [] : [{}] }
+        }
         for (const effect of owner.effects) effect()
       } while (owner.dirty)
       return owner.tree
@@ -245,9 +248,71 @@ for (const position of ['first', 'afterBalance', 'last']) {
     : ['BalanceRowContent', 'BudgetBoxContent', 'SidebarModelCosts'])
 }
 
+// 首次打开费用设置只提示一次，不写插件配置。没打开额度就关闭也不再提示。
+for (const visit of [true, false]) {
+  const env = environment()
+  const snapshot = { state: null }
+  const props = { useCost: () => snapshot, api: { updateConfig: () => assert.fail('unexpected config write') } }
+  const page = env.mount(env.ui.CostSection, props)
+  const hinted = tree => nodes(tree).filter(n => n.props?.['data-cm-quota-hint'] !== undefined)
+  assert.equal(env.storage.size, 0)
+  snapshot.state = { ...state, config: base }
+  page.render()
+  assert.deepEqual(hinted(page.tree).map(n => textOf(n)), [t('tabQuotas')])
+  snapshot.state = { ...snapshot.state }
+  page.render()
+  assert.equal(hinted(page.tree).length, 1)
+  if (visit) {
+    btn(page.tree, t('tabQuotas')).props.onClick()
+    await env.flush()
+    assert.equal(hinted(page.tree).length, 0)
+    btn(page.tree, t('tabOverview')).props.onClick()
+    await env.flush()
+    assert.equal(hinted(page.tree).length, 0)
+  }
+  page.dispose()
+  assert.equal(hinted(env.mount(env.ui.CostSection, props).tree).length, 0)
+  assert.equal(env.storage.get('dsh-cost-meter:modelgo-quota-seen'), '1')
+  assert.equal(env.requests.length, 0)
+  env.dispose()
+}
+
 // 额度顺序和卡片身份：不因启用重排、删除前一项而丢失后一项编辑状态。
 const gateways = [0, 1].map(i => ({ id: 'gw-' + i, label: 'Gateway ' + i, enabled: false, display: 'both', type: 'cliproxyapi', baseURL: 'http://127.0.0.1:8317' }))
 const balances = [0, 1].map(i => ({ label: 'Balance ' + i, enabled: false, display: 'both', request: { url: 'https://example.com/balance' }, extract: { remaining: 'balance' } }))
+{
+  const opened = []
+  const config = { ...base, codingPlans: { modelgo: { enabled: true }, zai: { enabled: true } },
+    gatewayQuotas: { sources: [{ ...gateways[0], enabled: true }, { ...gateways[1], type: 'subscriptions', enabled: true }] },
+    customBalances: [{ ...balances[0], enabled: true, channels: ['llm-TWO'] }, { ...balances[1], enabled: true, channels: ['opencode-go'] }] }
+  const modelDirectory = { providers: ['one', 'two', 'relay', 'opencode-go'], missingModels: [],
+    selection: { provider: 'one', model: 'long-model' },
+    routes: { 'plan:modelgo': ['llm-One'], 'gateway:gw-0': ['relay'], 'custom:0': ['two'] },
+    priceModels: ['opencode-go:long-model', 'relay:vendor/model:latest'] }
+  const panel = e.mount(e.ui.QuotasSection, { state: { ...state, config, modelDirectory }, draft: config, api: {}, t,
+    openPrice: key => opened.push(key), visibleSessionId: () => 'active',
+    useSessions: select => select({ projectionsBySession: { active: { values: { modelSelection: { next: { provider: 'one', model: 'small' } } } } } }) })
+  const all = withClass(panel.tree, 'cm-quota-list')[0].children.flat()
+  const action = key => all.find(card => card.props.key === key).props.priceAction
+  for (const id of ['plan-zai', 'plan-openrouter', 'go', 'gw-gw-1']) assert.equal(action(id), undefined)
+  const mount = id => e.mount(action(id).type, action(id).props)
+  const button = card => withClass(card.tree, 'cm-rate-open')[0].props
+  const sponsor = mount('plan-modelgo')
+  button(sponsor).onClick()
+  const menu = withClass(sponsor.tree, 'cm-rate-model')[0]
+  assert.equal(menu.props.value, 'one:small')
+  assert.equal(menu.children.length, 2)
+  menu.props.onChange({ target: { value: 'one:long-model' } })
+  await e.flush()
+  button(sponsor).onClick()
+  const linked = mount('cb-0'), unknown = mount('cb-1'), gateway = mount('gw-gw-0')
+  button(linked).onClick()
+  button(gateway).onClick()
+  assert.equal(button(unknown).disabled, true)
+  button(unknown).onClick()
+  assert.deepEqual(opened, ['one:small', 'one:long-model', 'two:long-model', 'relay:vendor/model:latest'])
+  for (const node of [sponsor, linked, unknown, gateway, panel]) node.dispose()
+}
 let draft = sanitizeConfig({ ...base, gatewayQuotas: { sources: gateways }, customBalances: balances })
 let writes = 0
 const quotaState = { ...state, config: draft }
@@ -255,9 +320,37 @@ const quotaProps = () => ({ state: quotaState, draft, setDraft: v => { draft = v
 const quota = e.mount(e.ui.QuotasSection, quotaProps())
 const cards = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
 const keys = () => cards().map(n => n.props.key)
-assert.deepEqual(keys(), ['gw-gw-0', 'gw-gw-1', 'go', ...e.ui.CODING_PLAN_ROWS.map(r => 'plan-' + r.id), 'cb-0', 'cb-1'])
+const otherPlanKeys = e.ui.CODING_PLAN_ROWS.filter(r => r.id !== 'modelgo').map(r => 'plan-' + r.id)
+assert.deepEqual(keys(), ['plan-modelgo', 'gw-gw-0', 'gw-gw-1', 'go', ...otherPlanKeys, 'cb-0', 'cb-1'])
+const sponsor = e.mount(e.ui.PlanQuotaCard, cards()[0].props)
+assert.match(textOf(sponsor.tree.props.heading), /ModelGo.*Sponsored/)
+const offerNode = sponsor.tree.props.statusNode.children[0]
+const offer = offerNode.type(offerNode.props)
+assert.match(textOf(offer), /DeepSeek V4\.1 Flash 1214.*50% off/)
+const offerLink = nodes(offer).find(n => n.type === 'a')
+assert.equal(offerLink.props.href, 'https://modelgo.ai/zh?utm_source=dsh-cost-meter&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=quota')
+assert.equal(offerLink.props.target, '_blank')
+assert.match(offerLink.props.rel, /sponsored noopener noreferrer/)
+assert.equal(sponsor.tree.props.enabled, false)
+assert.equal(e.requests.length, 0)
 assert.equal(writes, 0, '显示和排序不写配置')
-const hiddenKeys = ['gw-gw-0', 'go', 'plan-ollama-cloud', 'cb-1']
+{
+  const changes = []
+  const connection = sponsor.tree.props.configNode.children[0]
+  const editor = e.mount(connection.type, { ...connection.props, setPlan: (...args) => changes.push(args) })
+  const tenantInput = () => nodes(editor.tree).find(n => n.type === 'input' && n.props.type === 'text')
+  tenantInput().props.onChange({ target: { value: 'team/bad' } })
+  await e.flush()
+  tenantInput().props.onBlur()
+  assert.equal(tenantInput().props['aria-invalid'], true)
+  tenantInput().props.onChange({ target: { value: ' tnt_team ' } })
+  await e.flush()
+  assert.deepEqual(changes, [], 'invalid and partial tenant IDs stay out of shared autosave')
+  tenantInput().props.onBlur()
+  assert.deepEqual(changes, [['tenantId', 'tnt_team']])
+  editor.dispose()
+}
+const hiddenKeys = ['plan-modelgo', 'gw-gw-0', 'go', 'plan-ollama-cloud', 'cb-1']
 const visibleConfig = draft
 for (const key of hiddenKeys) {
   cards().find(node => node.props.key === key).props.onHide()
@@ -270,25 +363,29 @@ draft = plain(e.ui.parseConfig(savedHidden.config, 'config'))
 quota.render(quotaProps())
 const hiddenGroup = () => nodes(quota.tree).find(n => n.type === 'details' && n.props.className === 'cm-quota-hidden')
 assert.ok(hiddenGroup() && !hiddenGroup().props.open, 'hidden quotas start collapsed after reopening settings')
-assert.equal(nodes(hiddenGroup()).filter(n => n.type === 'button').length, 4)
+assert.equal(nodes(hiddenGroup()).filter(n => n.type === 'button').length, hiddenKeys.length)
 for (const key of hiddenKeys) {
-  nodes(hiddenGroup()).find(n => n.type === 'button').props.onClick()
+  const row = nodes(hiddenGroup()).find(n => n.props.key === key)
+  nodes(row).find(n => n.type === 'button').props.onClick()
   quota.render(quotaProps())
   assert.ok(keys().includes(key), 'restored quota ' + key)
 }
 assert.equal(hiddenGroup(), undefined)
 const restored = applyConfigPatch(savedHidden.config, draft).config
+assert.equal(restored.codingPlans.modelgo.settingsHidden, undefined)
 for (const [row, before] of [[restored.goQuota, visibleConfig.goQuota], [restored.codingPlans['ollama-cloud'], visibleConfig.codingPlans['ollama-cloud']],
   [restored.gatewayQuotas.sources[0], visibleConfig.gatewayQuotas.sources[0]], [restored.customBalances[1], visibleConfig.customBalances[1]]]) {
   assert.ok(!row.settingsHidden); assert.equal(row.enabled, before.enabled); assert.equal(row.display, before.display)
 }
-const gateway = e.mount(e.ui.PlanQuotaCard, cards()[1].props)
+const gateway = e.mount(e.ui.PlanQuotaCard, cards().find(n => n.props.key === 'gw-gw-1').props)
 gateway.tree.props.onToggleOpen(); await e.flush()
 assert.equal(gateway.tree.props.open, true)
 const beforeExpand = writes
 gateway.tree.props.onToggle(true)
 quota.render(quotaProps())
 assert.equal(keys()[0], 'gw-gw-1', '勾选后自动置顶')
+assert.equal(keys()[1], 'plan-modelgo', 'ModelGo 只排在未启用项最前面')
+assert.deepEqual(keys().slice(2, 4), ['gw-gw-0', 'go'])
 gateway.render(cards()[0].props)
 assert.equal(gateway.tree.props.open, true, '启用排序后保留自身展开状态')
 assert.equal(writes, beforeExpand + 1, '展开不写配置，只有启用动作保存')

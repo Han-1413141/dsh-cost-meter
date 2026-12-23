@@ -3,6 +3,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     const sheet = defineStyles?.(() => accountEditorCss)
   const { createElement: el, useState, useEffect, useRef, Fragment } = require('react')
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
+  const modelGoLogo = /* MODELGO_LOGO_SOURCE */ null
+  const modelGoUrl = 'https://modelgo.ai/zh?utm_source=dsh-cost-meter&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=quota'
   // 内置余额站点登录模板(与宿主 lib/balance-login-sites.js 同源,构建期注入):
   // 设置页据此判断这条余额卡能不能「填账号密码点一下就登录」,避免前后端各写一份站点表。
   /* BALANCE_LOGIN_SITES_SOURCE */
@@ -15,6 +17,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-cred-row>.cm-field{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:0}
       @media (max-width:560px){.cm-cred-row{grid-template-columns:minmax(0,1fr)}.cm-cred-row>.cm-field{margin-top:2px}}
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
+      .cm-quota-intro>.cm-btn{white-space:nowrap}
+      .cm-quota-intro>.cm-note{flex:1 1 210px}
+      .cm-quota-intro{margin-bottom:5px}
+      .cm-quota-recovery{margin:4px 0 8px}
       .cm-quota-hidden{margin-top:16px}.cm-quota-hidden>summary{cursor:pointer}.cm-quota-hidden>.cm-budget-head{padding:6px 0;justify-content:space-between}
       .cm-account-editor{gap:14px}
       .cm-account-select{gap:4px}
@@ -24,6 +30,50 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-account-actions button{flex:none}
       .cm-account-visible{display:flex;flex-wrap:wrap;gap:6px 14px;min-width:0;margin:0;padding:7px 10px 10px}
       .cm-account-visible label{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+      .cm-quota-card[data-quota-plan=modelgo]{
+        --cm-mg-green:color-mix(in srgb,#06ba82 58%,var(--dsw-alias-label-primary));
+        --cm-mg-link:color-mix(in srgb,var(--dsw-alias-link,#4176e6) 83%,var(--dsw-alias-label-primary));
+        border-color:color-mix(in srgb,#12b59a 24%,var(--dsw-alias-border-l1));
+        background-image:linear-gradient(105deg,rgba(39,123,242,.035),rgba(19,193,140,.055));
+        container:cm-modelgo / inline-size
+      }
+      [data-quota-plan=modelgo]>.cm-budget-head{flex-wrap:wrap}
+      [data-quota-plan=modelgo] .cm-quota-name{flex:1 0 max-content}
+      .cm-mg-name,.cm-mg-offer,.cm-mg-deal,.cm-mg-brand{display:flex;align-items:center;gap:6px}
+      .cm-mg-name{flex-wrap:wrap}
+      .cm-mg-brand{white-space:nowrap}
+      .cm-mg-sponsor{font-size:11px;line-height:16px;font-weight:400;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l3);border-radius:5px;padding:0 5px}
+      .cm-mg-offer{flex-wrap:wrap;gap:5px 10px;line-height:20px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .cm-mg-deal{color:var(--dsw-alias-label-primary);flex-wrap:wrap;gap:4px 7px;font-weight:500}
+      .cm-mg-deal::before{content:"";height:11px;width:1px;background:var(--dsw-alias-border-l3);margin-right:3px}
+      .cm-mg-deal strong{white-space:nowrap;color:var(--cm-mg-green);background:rgba(12,195,130,.12);padding:0 6px;border-radius:5px;font-weight:650}
+      .cm-mg-offer a{margin-left:auto;white-space:nowrap;text-decoration:none;color:var(--cm-mg-link);font-weight:500}
+      .cm-mg-offer a:hover,.cm-mg-offer a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+      .cm-quota-rate{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .cm-quota-rate>.cm-rate-model{flex:1 1 148px;min-width:0;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+      .cm-quota-rate select.cm-rate-model{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:5px 6px}
+      .cm-quota-rate .cm-btn.cm-rate-open{--accent:var(--cm-mg-green,var(--dsw-alias-state-business-primary));margin-left:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:500;line-height:20px;padding:3px 9px;border-radius:8px;color:color-mix(in srgb,var(--accent) 80%,var(--dsw-alias-label-primary));background:color-mix(in srgb,var(--accent) 7%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent)}
+      .cm-quota-rate .cm-btn.cm-rate-open:hover:enabled{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+      .cm-quota-rate .cm-rate-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .cm-quota-rate .cm-rate-open:disabled{opacity:.58}
+      [data-quota-plan=modelgo] .cm-collapse-body{margin-top:2px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
+      .cm-mg-credentials{display:flex;flex-direction:column;gap:6px}
+      .cm-mg-credentials .cm-hint{line-height:1.6;overflow-wrap:anywhere}
+      .cm-mg-credentials>.cm-field{flex-flow:row wrap;align-items:center;gap:8px}
+      .cm-mg-credentials form{flex:1 0 100%}
+      [data-quota-plan=modelgo] .cm-input{min-width:0;max-width:100%;box-sizing:border-box}
+      @container cm-modelgo (max-width:455px){
+        .cm-mg-deal{order:1;width:100%}
+        .cm-mg-deal::before{display:none}
+      }
+      @container cm-modelgo (max-width:390px){
+        [data-quota-plan=modelgo] .cm-quota-name:has(+.cm-quota-sidebar),[data-quota-plan=modelgo] .cm-quota-name:has(.cm-mg-name[lang=en]){flex-basis:calc(100% - 36px)}
+        [data-quota-plan=modelgo]>.cm-budget-head{justify-content:flex-start}
+        [data-quota-plan=modelgo]>.cm-budget-head>.cm-btn:first-of-type{margin-left:auto}
+      }
+      @container cm-modelgo (max-width:280px){
+        [data-quota-plan=modelgo] .cm-quota-name{flex-basis:calc(100% - 36px)}
+      }
     `
   return { mount(helpers) {
     const { formatTokens, collapseHeader, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
@@ -191,7 +241,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(value.unit) || t('credits')), value.used == null && value.limit == null ? el('span', { className: 'cm-bbox-pct cm-num' }, value.remaining == null ? '—' : (value.unit === 'USD' ? '$' + value.remaining : rem(value.remaining))) : el(Fragment, null, el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(value.remaining)))), (value.packages ?? []).map(pkgRow))
       const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, s.type === 'magpie' && a.windows.some(w => w.creditRemaining != null) ? null : credits(a.credits), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
       return el(QuotaCard, {
-        onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }),
+        onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
         statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')),
@@ -438,12 +488,59 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         msg?.text && el('p', { className: 'cm-note' }, msg.text))
     }
 
+    function ModelGoOffer({ en }) {
+      return el('div', { className: 'cm-mg-offer' },
+        el('span', null, en ? 'Multi-model API gateway' : '大模型 API 聚合平台'),
+        el('span', { className: 'cm-mg-deal' },
+          el('span', null, 'DeepSeek V4.1 Flash 1214'),
+          el('strong', null, en ? '50% off' : '享 5 折')),
+        el('a', { href: modelGoUrl, target: '_blank', rel: 'sponsored noopener noreferrer',
+          'aria-label': en ? 'Try ModelGo (sponsor)' : '立即体验 ModelGo（赞助）' },
+          en ? 'Try ModelGo' : '立即体验', el('span', { 'aria-hidden': true }, ' ↗')))
+    }
+
+    function ModelGoConnection({ en, live, t, api, tenantId, setPlan }) {
+      // Keep partial IDs out of autosave and avoid querying a tenant per keystroke.
+      const [editing, setEditing] = useState(null)
+      const tenant = editing ?? tenantId ?? ''
+      const id = tenant.trim()
+      const invalid = !/^[A-Za-z0-9._:-]{0,128}$/.test(id) || /^(?:mgpat_|sk-)/i.test(id)
+      const commit = () => {
+        if (invalid || editing === null) return
+        setEditing(null)
+        if (id !== (tenantId ?? '')) setPlan('tenantId', id)
+      }
+      return el(Fragment, null,
+        el('div', { className: 'cm-mg-credentials' },
+          el('strong', null, en ? 'Personal access token' : '个人访问令牌'),
+          el('span', { className: 'cm-hint' }, en
+            ? 'Create an Access Token in ModelGo Console → Personal settings → Security & sign-in. It has account management permissions. The plugin only queries balances.'
+            : '在 ModelGo 控制台的「个人设置 → 安全与登录」中创建 Access Token。令牌具有账号管理权限，插件仅用它查询余额。'),
+          el(CredentialField, { target: 'codingPlans.modelgo', configured: live.keyConfigured === true,
+            source: live.keySource, t, api, hideHint: true, placeholder: 'mgpat_…' })),
+        el('label', { className: 'cm-field' },
+          en ? 'Tenant ID (optional)' : '租户 ID（选填）',
+          el('input', { className: 'cm-input', type: 'text', value: tenant, autoComplete: 'off', 'aria-invalid': invalid,
+            placeholder: en ? 'Defaults to your personal or only tenant' : '默认查询个人租户或唯一可用的租户',
+            onChange: e => setEditing(e.target.value), onBlur: commit,
+            onKeyDown: e => {
+              if (e.nativeEvent?.isComposing) return
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+              if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) }
+            } }),
+          invalid && el('span', { className: 'cm-hint', role: 'alert' }, en
+            ? 'Invalid tenant ID. The previous setting is still in use.'
+            : '租户 ID 格式无效，仍使用原设置。')))
+    }
+
     function PlanQuotaCard(props) {
       const { state, api, t, draft, setDraft, planId, labelKey } = props
       const config = state.config
       const plansState = state.codingPlans ?? {}
       const cfgEntry = draft?.codingPlans?.[planId] ?? config.codingPlans?.[planId] ?? {}
       const live = plansState[planId] ?? { status: 'off', message: '', fetchedAt: 0, windows: {} }
+      const modelGo = planId === 'modelgo'
+      const en = resolveLocale(config) === 'en'
       const enabled = cfgEntry.enabled === true
       const [open, setOpen] = useState(props.targeted === true)
       const loginRequired = planId === 'qwen' && config.codingPlans?.qwen?.quotaSource === 'bailian'
@@ -542,6 +639,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               ? el('p', { className: 'cm-note' }, live.message)
               : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried'))
       const configNode = el(Fragment, null,
+        modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
         ['qwen', 'scnet'].includes(planId) ? el(LocalPlanAccounts, { config: cfgEntry, setPlan, state }) : null,
         ['workbuddy', 'trae'].includes(planId) ? el('label', { className: 'cm-field' }, el('input', { type: 'checkbox', checked: cfgEntry.showAccountQuotas === true,
           onChange: e => setPlan('showAccountQuotas', e.target.checked) }), resolveLocale(config) === 'en' ? 'Show each account reported by the connector' : '分别显示连接插件提供的各账号额度') : null,
@@ -614,7 +712,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           el('span', { className: 'cm-hint' }, (resolveLocale(state.config) === 'en' ? 'Choose the sidebar, settings, the area above the input box, or a combination. Individual placement overrides strip defaults.' : '可单独选择侧栏、设置页或输入框上方，也可同时显示。单家位置优先于横条默认设置。'))),
         // 月费与币种(issue #662):选填,清空即删除;填写后卡片显示已用/满额回本倍数。
         // SCNet / Factory 没有百分比额度估算,不提供月费输入。
-        planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
+        !modelGo && planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
           el('div', { className: 'cm-field' },
             el('label', null, resolveLocale(config) === 'en' ? 'Monthly fee' : '月费'),
             el('div', { className: 'cm-buttons' },
@@ -692,7 +790,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               : null,
             el('p', { className: 'cm-note' }, t(planId === 'qwen' ? 'qwenLocalNote' : 'scnetLocalNote')))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
-          : planId === 'qwen' ? null : planId === 'volcengine-agent'
+          : planId === 'qwen' || modelGo ? null : planId === 'volcengine-agent'
             ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))
           : planId === 'volcengine'
             ? el(Fragment, null,
@@ -743,11 +841,18 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
-        planId, targeted: props.targeted,
+        planId, targeted: props.targeted, priceAction: props.priceAction,
+        heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
+          el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
+          el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,
         name: t(labelKey), enabled, saved: config.codingPlans?.[planId], busy, open, errorMsg: msg?.text === live.message ? null : msg,
-        statusNode: el(Fragment, null, feeNode, live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
-          ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
-        onToggle: value => setPlan('enabled', value),
+        statusNode: modelGo ? el(Fragment, null, el(ModelGoOffer, { en }), enabled && statusNode)
+          : el(Fragment, null, feeNode, live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
+            ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
+        onToggle: value => {
+          if (modelGo && value && !live.keyConfigured) setOpen(true)
+          setPlan('enabled', value)
+        },
         onRefresh: doRefresh,
         onLogin: doRefresh,
         loginRequired,
@@ -916,7 +1021,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
 
     function QuotaSettingsCard(props) {
       if (props.mode === 'plan-stats') return el(PlanStatsPanel, props)
-      if (props.mode === 'quotas') return el(QuotasSection, props)
+      if (props.mode === 'quotas') return el(Fragment, null,
+        !sheet?.managed && el('style', { ref: sheet?.track }, accountEditorCss), el(QuotasSection, props))
       if (props.mode === 'add-fireworks') return el('button', { type: 'button', className: 'cm-btn small', disabled: props.disabled,
         onClick: () => props.onAdd({ adapter: 'fireworks', enabled: false, label: 'Fireworks.ai', labelEn: 'Fireworks.ai', unit: 'USD', display: 'both', refreshMinutes: 15,
             dashboardUrl: 'https://app.fireworks.ai/account/billing', channels: ['fireworks'], allowedHosts: ['api.fireworks.ai'],

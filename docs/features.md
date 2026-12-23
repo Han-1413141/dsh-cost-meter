@@ -10,10 +10,7 @@
 
 [计费统计与调用明细](billing-statistics.md#简体中文) · [上下文费用](context-costs-design.md)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/conversation-dark.png">
-  <img src="images/conversation-light.png" alt="会话费用、套餐额度与账户余额" width="1280">
-</picture>
+[![DeepSeek Harness 桌面端会话，显示账户余额、本轮费用与 Codex 套餐额度](images/conversation-light.png)](images/conversation-light.png)
 
 | 会话费用分布 | 父子代理费用归属 |
 | --- | --- |

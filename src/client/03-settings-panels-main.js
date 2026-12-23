@@ -528,7 +528,7 @@
           el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', 'aria-label': t('enable') + ': ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) })),
           el('div', { className: 'cm-quota-name' },
-            expandable ? collapseHeader(open === true, onToggleOpen, name) : el('h3', { className: 'cm-h' }, name)),
+            expandable ? collapseHeader(open === true, onToggleOpen, props.heading ?? name) : el('h3', { className: 'cm-h' }, name)),
           enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
             el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
               'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
@@ -543,7 +543,7 @@
             disabled: busy === true || enabled !== true || saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true,
             title: enabled !== true ? t('quotaEnableFirst') : saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true ? t('quotaRefreshReady') : loginRequired ? t('loginCodingPlan') : t('refresh'),
           }, buttonText)),
-        statusNode,
+        statusNode, props.priceAction,
         expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
         errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
     }
@@ -666,6 +666,7 @@
       { id: 'commandcode', labelKey: 'codingPlanCommandcode' },
       { id: 'ollama-cloud', labelKey: 'Ollama Cloud' },
       { id: 'openkodo', labelKey: 'OpenKodo' },
+      { id: 'modelgo', labelKey: 'ModelGo' },
       { id: 'clinepass', labelKey: 'codingPlanClinepass' },
       { id: 'scnet', labelKey: 'codingPlanScnet' },
       { id: 'volcengine', labelKey: 'codingPlanVolcengine' },
@@ -805,6 +806,8 @@
           formatCustomBalanceMoney, CODING_PLAN_ROWS, UsagePanel, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
+    // 只提示这次新增的额度。两个设置入口共用标记，存储不可用时在本次加载内去重。
+    let quotaHintSeen = false
     function CostSection(props) {
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const api = props.api
@@ -817,6 +820,7 @@
       const [busy, setBusy] = useState(false)
       // 只渲染当前价格分区；模型定价为首屏，价格表和同步操作按需挂载。
       const [pricingView, setPricingView] = useState('models')
+      const [priceTarget, setPriceTarget] = useState(null)
       // 设置页当前标签(issue #29):概览/额度/用量/价格/显示;仅切可见分区,不拆配置与保存逻辑。
       const [activeTab, setTab] = useState('overview')
       const commandPlan = state?.config?.codingPlans?.commandcode
@@ -824,6 +828,7 @@
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
       const hiddenTab = activeTab === 'codex' && !codexInstalled || activeTab === 'commandcode' && !showCommandCode
       const tab = hiddenTab ? 'overview' : activeTab === 'export' ? 'statistics' : activeTab
+      useEffect(() => { if (tab !== 'pricing' || pricingView !== 'models') setPriceTarget(null) }, [tab, pricingView])
       useEffect(() => { if (hiddenTab) setTab('overview') }, [hiddenTab])
       const [quotaTarget, setQuotaTarget] = useState(null)
       useEffect(() => {
@@ -920,6 +925,39 @@
       const locale = resolveLocale({ ...(draft ?? state?.config), activeLocale: costStore?.locale })
       const t = makeT(locale)
 
+      const quotaTab = useRef(null)
+      const [quotaHint, setQuotaHint] = useState(false)
+      const viewingQuotas = tab === 'quotas'
+      useEffect(() => {
+        if (viewingQuotas) setQuotaHint(false)
+        const node = quotaTab.current
+        if (!node || quotaHintSeen) return
+        const key = 'dsh-cost-meter:modelgo-quota-seen'
+        const doc = node.ownerDocument
+        let observer
+        const stop = () => {
+          observer?.disconnect()
+          doc.removeEventListener('visibilitychange', show)
+        }
+        const show = () => {
+          if (doc.hidden || !node.getClientRects().length) return
+          stop()
+          if (quotaHintSeen) return
+          quotaHintSeen = true
+          try {
+            if (window.localStorage.getItem(key)) return
+            window.localStorage.setItem(key, '1')
+          } catch {}
+          if (!viewingQuotas) setQuotaHint(true)
+        }
+        doc.addEventListener('visibilitychange', show)
+        if (typeof IntersectionObserver === 'function') {
+          observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) show() })
+          observer.observe(node)
+        } else show()
+        return stop
+      }, [state !== null, viewingQuotas])
+
       if (costStore === undefined || state === null) {
         return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
@@ -1006,6 +1044,8 @@
             tabItems.map(([id, label]) => el('button', {
               key: id, type: 'button', role: 'tab', 'aria-selected': String(tab === id),
               className: 'cm-tab' + (tab === id ? ' active' : ''),
+              ref: id === 'quotas' ? quotaTab : undefined,
+              'data-cm-quota-hint': id === 'quotas' && !viewingQuotas && quotaHint ? '' : undefined,
               onMouseEnter: () => warmTab(id),
               onFocus: () => warmTab(id),
               onClick: () => setTab(id),
@@ -1089,7 +1129,9 @@
           : null)
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
-        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget })
+        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
+          useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
+          openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,
         // ── 用量:热图、按模型统计、历史、按会话统计、历史数据操作 ──
         tab === 'usage' ? el(Fragment, { key: 'usage' },
@@ -1166,7 +1208,7 @@
           [['models', '模型定价', 'Model pricing'], ['catalog', '参考价格表', 'Price tables'], ['tools', '同步与规则', 'Sync & rules']].map(([key, zh, en]) => el('button', { key, id: 'cm-pricing-' + key, type: 'button', role: 'tab', 'aria-selected': pricingView === key, 'aria-controls': 'cm-pricing-panel', tabIndex: pricingView === key ? 0 : -1, className: 'cm-pricing-nav-item' + (pricingView === key ? ' active' : ''), onClick: () => setPricingView(key), onKeyDown: event => { const keys = ['models', 'catalog', 'tools']; const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (step) { event.preventDefault(); const next = keys[(keys.indexOf(key) + step + 3) % 3]; setPricingView(next); event.currentTarget.parentElement.querySelector('#cm-pricing-' + next)?.focus() } } }, locale === 'en' ? en : zh))),
         el('div', { id: 'cm-pricing-panel', className: 'cm-pricing-content', role: 'tabpanel', 'aria-labelledby': 'cm-pricing-' + pricingView },
         pricingView === 'models' ?
-        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'matching', draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor: { priceFactor, priceMultiplierSettings, priceAt } }) : null,
+        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'matching', draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceTarget, setPriceTarget, priceEditor: { priceFactor, priceMultiplierSettings, priceAt } }) : null,
         // 参考价格表：只在此分区挂载；未直接显示的模型保留在厂商分组。
         pricingView === 'catalog' ? el('div', { className: 'cm-pricing-catalog' },
           el('h3', { className: 'cm-h' }, t('priceTableTitle')),

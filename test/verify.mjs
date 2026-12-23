@@ -246,7 +246,7 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
   assert.ok(!clientSrc.includes("sources.length > 1 ? el('button'"), 'gateway 删除来源按钮不再按数量门控(单来源可删)')
   // 额度区统一后(四类卡片共用 QuotaCard 外壳),折叠头部由 collapseHeader 统一产出;
   // 原先网关来源卡自带的 collapseHeader(open, () => toggleSource(s.id)) 调用形式随之外移。
-  assert.ok(/collapseHeader\(open === true, onToggleOpen, name\)/.test(clientSrc), 'gateway 来源卡片标题行走折叠头部(统一外壳经 collapseHeader 产出)')
+  assert.ok(clientSrc.includes('collapseHeader(open === true, onToggleOpen, props.heading ?? name)'), '额度卡片通过统一折叠头部展示名称或带标记的标题')
   assert.ok(clientSrc.includes("gatewaySourceFetchedAt: '抓取于 {time}'"), 'gatewaySourceFetchedAt 中文文案存在')
   assert.ok(clientSrc.includes("gatewaySourceFetchedAt: 'fetched {time}'"), 'gatewaySourceFetchedAt 英文文案存在')
   console.log('[ok] 网关额度设置 UI 回归(单来源可删 + 折叠标题行 + fetchedAt 文案)通过')
@@ -1136,6 +1136,7 @@ const officialHosts = {
   'ollama-cloud': ['ollama.com'],
   clinepass: ['api.cline.bot'],
   openkodo: ['api.openkodo.dev'],
+  modelgo: ['modelgo-web-api.modelgo.ai'],
   scnet: [],
   volcengine: ['open.volcengineapi.com'],
   'volcengine-agent': ['open.volcengineapi.com'],
@@ -7026,6 +7027,7 @@ await import('./tokenrhythm-balance.mjs')
 await import('./gateway-retry.mjs')
 await import('./gateway-magpie.mjs')
 await import('./openkodo-quota.mjs')
+await import('./modelgo-balance.mjs')
 await import('./cache-lifecycle.mjs')
 await import('./core-boundaries.mjs')
 await import('./go-credentials.mjs')
@@ -7033,6 +7035,7 @@ await import('./go-authentication.mjs')
 await import('./commandcode-auth.mjs')
 await import('./commandcode-monthly.mjs')
 await import('./model-labels.mjs')
+await import('./quota-price-routes.mjs')
 await import('./session-list-costs.mjs')
 await import('./balance-credentials.mjs')
 await import('./account-balance.mjs')

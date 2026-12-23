@@ -11,6 +11,14 @@ window.__ModuleLoader__.load({
       text += '.cm-price-row{display:grid;grid-template-columns:52px repeat(4,minmax(0,1fr));gap:8px;align-items:center}'
       text += '.cm-price-row span{font-size:12px;color:var(--dsw-alias-label-tertiary)}'
       text += '.cm-price-row input{width:100%;min-width:0;box-sizing:border-box;padding:6px 5px}'
+      text += `
+        .cm-channel-factor{display:grid;gap:8px;padding:12px;margin:4px 0;background:var(--dsw-alias-bg-layer-1);border-radius:10px}
+        .cm-channel-rate,.cm-channel-rate label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+        .cm-channel-rate label{font-size:13px;font-weight:500;margin-right:auto}
+        .cm-channel-rate .cm-factor-input{box-sizing:border-box;min-width:0;width:100px;padding:6px 9px;font-variant-numeric:tabular-nums}
+        .cm-channel-rate .cm-btn:enabled{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-inverted)}
+        .cm-channel-factor .cm-hint{line-height:1.6;color:var(--dsw-alias-label-secondary)}
+      `
       text += '.cm-price-multiplier{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;font-size:12px;color:var(--dsw-alias-label-tertiary)}'
       text += '.cm-price-multiplier label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}.cm-price-multiplier input{margin:0;accent-color:var(--dsw-alias-brand-primary,#4d6bfe)}'
       text += '.cm-price-row input[aria-invalid=true]{border-color:#d64c4c}'
@@ -560,7 +568,47 @@ window.__ModuleLoader__.load({
         el('p', { className: 'cm-hint' }, en ? 'Future calls through this plugin cost 0; tokens are still counted. Historical costs and other providers stay unchanged.' : '仅此插件后续调用记为免费，Token 照常统计；历史费用和其他渠道不变。'))
     }
 
-    function Matching({ state, draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor }) {
+    function ChannelMultiplier({ label, entry, en, apply }) {
+      const input = useRef(null)
+      const [edit, setEdit] = useState(null)
+      const [saved, setSaved] = useState(false)
+      const current = entry?.multiplier ?? 1
+      const mixed = entry?.separateMultipliers && Object.values(entry.multipliers ?? {}).some(value => value !== current)
+      const value = edit ?? (mixed ? '' : String(current))
+      const factor = Number(value)
+      const invalid = value.trim() !== '' && (!Number.isFinite(factor) || factor < 0 ||
+        [entry, ...(entry?.rateHistory ?? [])].some(row => [row, row?.peak, row?.offPeak, row?.legacyBase, row?.longContext]
+          .some(tier => rateFields.some(field => !Number.isFinite((rawRate(tier, field) ?? 0) * factor)))))
+      const ready = value.trim() !== '' && !invalid && (mixed || factor !== current)
+      const confirm = () => {
+        if (!ready) return
+        apply(factor)
+        setEdit(null)
+        setSaved(true)
+      }
+      useLayoutEffect(() => {
+        input.current?.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+        input.current?.focus({ preventScroll: true })
+        input.current?.select()
+      }, [label])
+      return el('div', { className: 'cm-channel-factor' },
+        el('div', { className: 'cm-channel-rate' },
+          el('label', null, en ? 'API multiplier' : 'API 倍率', el('span', { 'aria-hidden': true }, '×'),
+            el('input', { ref: input, type: 'number', min: 0, step: 'any', className: 'cm-input cm-factor-input', value,
+              placeholder: en ? 'Mixed' : '各项不同', 'aria-label': label + (en ? ' · API multiplier' : ' · API 倍率'), 'aria-invalid': invalid,
+              onChange: event => { setEdit(event.target.value); setSaved(false) },
+              onKeyDown: event => {
+                if (event.key === 'Enter') { event.preventDefault(); confirm() }
+                if (event.key === 'Escape') { event.stopPropagation(); setEdit(null) }
+              } })),
+          el('button', { type: 'button', className: 'cm-btn small', disabled: !ready, onClick: confirm },
+            saved && !ready ? (en ? 'Applied' : '已应用') : (en ? 'Apply' : '应用倍率'))),
+        el('span', { className: 'cm-hint', role: 'status' }, invalid ? (en ? 'Enter a valid non-negative multiplier.' : '请输入有效的非负倍率。')
+          : mixed ? (en ? 'Applying one multiplier replaces separate rate and tier multipliers for this model.' : '应用后会替换此模型各项单价和时段的独立倍率。')
+          : (en ? 'Applies to all rates for this model on this channel only. Use 0.5 for half price.' : '仅调整此渠道下该模型的全部单价，包含峰谷时段。5 折填 0.5。')))
+    }
+
+    function Matching({ state, draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor, priceTarget, setPriceTarget }) {
       const [query, setQuery] = useState(''), [limit, setLimit] = useState(24)
       const [expanded, setExpanded] = useState(null), [sourceModes, setSourceModes] = useState({})
       const rowNodes = useRef(new Map()), customTarget = useRef(null)
@@ -598,6 +646,12 @@ window.__ModuleLoader__.load({
             return result
           }, [byProvider, overrides, dismissed, availability])
           useLayoutEffect(() => {
+            const target = rowNodes.current.get(priceTarget)
+            if (!target || target.querySelector('.cm-channel-factor')) return
+            target.scrollIntoView?.({ block: 'center', inline: 'nearest' })
+            target.querySelector('.cm-model-edit')?.focus({ preventScroll: true })
+          }, [priceTarget])
+          useLayoutEffect(() => {
             const editor = rowNodes.current.get(customTarget.current)?.querySelector('.cm-custom-price')
             if (!editor) return
             customTarget.current = null
@@ -612,17 +666,23 @@ window.__ModuleLoader__.load({
     ...Object.entries(pricesNow.providers ?? {}).flatMap(([p, table]) =>
       Object.keys(table?.models ?? {}).map(id => ({ value: p + ':' + id, label: p + ' · ' + id }))),
   ], [pricesNow.models, pricesNow.providers, locale, t])
-          const setOverride = (key, value) => {
+          const setOverride = (key, value, multiplier) => {
             if (draft === null) return
             const next = { ...(draft.priceOverrides ?? {}) }
             if (value === '') delete next[key]
             else next[key] = value
-            if (value === '__custom__' && !pricesNow.custom?.[key]) {
+            if (value === '__custom__' && (!pricesNow.custom?.[key] || multiplier !== undefined)) {
               const split = key.indexOf(':'), resolved = resolveClientPrice(key.slice(0, split), key.slice(split + 1), { ...config, ...draft })
               const entry = resolved.entry ?? {}, custom = { ...entry, currency: resolved.currency ?? 'USD', billingMode: entry.billingMode === 'utc-peak' ? 'utc-peak' : resolved.billingMode ?? 'flat', ...priceEditor?.priceMultiplierSettings(entry),
                 cacheMiss: entry.cacheMiss ?? entry.input ?? 0, cacheHit: entry.cacheHit ?? entry.cachedInput ?? entry.cacheMiss ?? entry.input ?? 0, output: entry.output ?? 0,
                 ...(entry.cacheWrite !== undefined ? { cacheWrite: entry.cacheWrite } : {}), ...(entry.reasoning !== undefined ? { reasoning: entry.reasoning } : {}) }
               delete custom.unpriced
+              if (multiplier !== undefined) {
+                // Overlay the original unit prices once. Never mutate a shared catalog entry.
+                custom.multiplier = multiplier
+                delete custom.separateMultipliers
+                delete custom.multipliers
+              }
               setDraft({ ...draft, priceOverrides: next, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: custom } } })
             } else setDraft({ ...draft, priceOverrides: next })
           }
@@ -684,6 +744,12 @@ window.__ModuleLoader__.load({
                 el('div', { className: 'cm-model-current', title: en ? 'Effective rates per 1M tokens, including multipliers' : '每百万 Token 实际单价，已含倍率' },
                   el(RateSummary, { entry: resolved.entry, currency: resolved.currency, priceEditor, locale, local: source === '__local__' })),
                 el('button', { type: 'button', className: 'cm-btn small cm-model-edit', 'aria-expanded': open, 'aria-label': label + (en ? ' · Set price' : ' · 设置价格'), onClick: () => setExpanded(open ? null : key) }, open ? (en ? 'Collapse' : '收起') : (en ? 'Set price' : '设置价格'))),
+              priceTarget === key && (resolved.priced && resolved.entry && !resolved.local && !zeroCustomPrice(resolved.entry)
+                ? el(ChannelMultiplier, { key, label: key, entry: resolved.entry, en, apply: multiplier => {
+                    setSourceModes({ ...sourceModes, [key]: 'custom' })
+                    setOverride(key, '__custom__', multiplier)
+                  } })
+                : el('p', { className: 'cm-note' }, en ? 'Set a non-zero price for this model before applying a multiplier.' : '请先为该模型设置非零单价，再应用倍率。')),
               statisticsControls(key, label),
               open ? el('div', { className: 'cm-model-editor' },
                 el('div', { className: 'cm-source-choices', role: 'group', 'aria-label': en ? 'Price source' : '价格来源' },
@@ -700,6 +766,11 @@ window.__ModuleLoader__.load({
                 mode === 'local' ? el('p', { className: 'cm-source-explanation' }, en ? 'Tokens are tracked; new calls have zero API cost.' : '保留 Token 统计，后续调用的 API 费用记为 0。') : null,
                 automatic ? null : el('button', { type: 'button', className: 'cm-model-dismiss', title: t('removePriceMatchHint'), onClick: () => dismissMatch(key) }, t('overrideRemove'))) : null)
           }
+          if (priceTarget) return el('div', { className: 'cm-model-matching' },
+            el('div', { className: 'cm-model-toolbar' },
+              el('strong', null, en ? 'Channel pricing' : '渠道模型定价'),
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setExpanded(null); setPriceTarget(null) } }, en ? 'All models' : '查看全部模型')),
+            el('div', { className: 'cm-model-list' }, row({ key: priceTarget })))
           return el('div', { className: 'cm-model-matching' },
             el(OurFreeModelSettings, { state, draft, setDraft, locale }),
             el('div', { className: 'cm-model-toolbar' },

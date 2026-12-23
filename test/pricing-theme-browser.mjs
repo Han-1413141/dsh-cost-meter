@@ -46,11 +46,23 @@ const code = `
 import React from ${literal(req.resolve('react'))};
 import {createRoot} from ${literal(req.resolve('react-dom/client'))};
 import {createPortal} from ${literal(req.resolve('react-dom'))};
-window.__ModuleLoader__={load:mod=>{const value=mod.factory(name=>name==='react'?React:name==='react-dom'?{createPortal}:{Tooltip:({children})=>children});if(mod.chunk==='client.pricing.js')window.priceUI=value;else window.costUI=value}};
+const modules = {};
+const loadModule = name=>name==='react'?React:name==='react-dom'?{createPortal}:{Tooltip:({children})=>children};
+loadModule.async = async path=>modules[path.slice(2)];
+window.__ModuleLoader__={load:mod=>{
+  const value=modules[mod.chunk]=mod.factory(loadModule);
+  if(mod.chunk==='client.pricing.js')window.priceUI=value;
+  else if(mod.chunk!=='client.plan-accounts.js')window.costUI=value;
+}};
 ${client}
 ${readSource('lib/client.pricing.js')}
+${readSource('lib/client.plan-accounts.js')}
 const {CostSection,parseConfig}=window.costUI.preview;
 const state=${literal(initialState)};state.config=parseConfig(state.config,'config');
+if(new URLSearchParams(location.search).has('relay')){
+  state.config.customBalances=[{enabled:true,label:'Relay',channels:['relay'],display:'settings',request:{url:'https://relay.example/balance'},extract:{remaining:'balance'}}];
+  state.modelDirectory={providers:['relay','deepseek'],routes:{'custom:0':['relay']},priceModels:['relay:unknown','relay:deepseek-v4-flash'],selection:{provider:'relay',model:'deepseek-v4-flash'}};
+}
 if(new URLSearchParams(location.search).has('web')){
   state.total=${literal(searchDay)};
   state.modelDirectory={providers:['deepseek-official'],missingModels:Object.keys(state.total.byProviderModel)};
@@ -448,6 +460,32 @@ try {
   assert.equal(checkboxLayout.display, 'flex')
   assert.ok(checkboxLayout.width < 24, 'peak-pricing checkbox keeps its native width')
   await peakEditor.screenshot({ path: join(output, 'custom-peak-prices.png') })
+  if (!baseline) {
+    await page.goto(url + '?relay=1')
+    const quota = page.getByRole('tab', { name: '额度', exact: true })
+    await quota.click()
+    const shortcut = page.locator('.cm-rate-open')
+    await shortcut.click()
+    const input = page.locator('.cm-channel-factor input')
+    await input.waitFor()
+    assert.equal(await page.locator('.cm-match-row').getAttribute('data-model-key'), 'relay:deepseek-v4-flash')
+    assert.ok(await input.evaluate(node => document.activeElement === node))
+    await input.fill('-1')
+    assert.ok(await page.locator('.cm-channel-rate button').isDisabled())
+    assert.equal(await page.evaluate(() => window.patches.length), 0)
+    await input.fill('0.5')
+    await input.press('Enter')
+    await page.waitForFunction(() => window.patches.some(p => p.prices?.custom?.['relay:deepseek-v4-flash']?.multiplier === .5))
+    assert.deepEqual(await page.evaluate(() => window.patches.find(p => p.priceOverrides).priceOverrides), { 'relay:deepseek-v4-flash': '__custom__' })
+    await quota.click()
+    await page.locator('select.cm-rate-model').selectOption('relay:unknown')
+    await shortcut.click()
+    const unknownTarget = page.locator('[data-model-key="relay:unknown"] .cm-model-edit')
+    await unknownTarget.waitFor()
+    assert.ok(await unknownTarget.evaluate(node => document.activeElement === node))
+    assert.equal(await input.count(), 0)
+    assert.deepEqual(await page.evaluate(() => window.reprices), [])
+  }
   assert.deepEqual(external, [], 'theme test sends no external requests')
   assert.deepEqual(errors, [], 'settings render without browser errors')
   writeFileSync(join(output, 'report.json'), JSON.stringify({ checks, baseline, errors, external }, null, 2) + '\n')
