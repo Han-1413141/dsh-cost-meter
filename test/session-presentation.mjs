@@ -48,6 +48,10 @@ const ctx = { get: key => key === 'sessions' ? sessions : key === 'sessionQuery'
 const row = id => ({ id, title: 'Old', at: headers.get(id).createdAt, calls: 1, input: 10, output: 5, cacheRead: 1, cacheWrite: 0, reasoning: 0, cost: 1, apiCost: 0.6 })
 const today = { date: '2026-10-20', sessions: ['sub', 'nested', 'late', 'b', 'b-child', 'b2', 'b3', 'other', 'unknown'].map(row) }
 const saved = structuredClone(today)
+const noSessions = { get() {}, get sessions() { throw Error('sessions without inject') } }
+const offline = await todaySessionRows(today, config, noSessions)
+assert.equal(offline.length, today.sessions.length, 'missing Cordis injection preserves ledger rows')
+assert.equal(offline[0].title, 'Old')
 const rows = await todaySessionRows(today, config, ctx)
 assert.equal(rows.reduce((n, row) => n + row.cost, 0), 9)
 assert.equal(rows.find(r => r.id === 'parent').calls, 3)
