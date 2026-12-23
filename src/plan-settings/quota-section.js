@@ -124,6 +124,11 @@
         ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, config: entry,
           name: '#' + (index + 1) + ' · ' + (resolveCustomBalanceLabel(entry, locale) || t('customBalanceTitle')) })),
       ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true }))
+      // 仅提升未启用的赞助项，启用后沿用所有来源的原有排序。
+      const visible = sortQuotaCards(items.filter(item => !item.config?.settingsHidden))
+      const sponsor = visible.findIndex(item => item.planId === 'modelgo' && !item.enabled)
+      const firstDisabled = visible.findIndex(item => !item.enabled)
+      if (sponsor > firstDisabled) visible.splice(firstDisabled, 0, ...visible.splice(sponsor, 1))
       const setHidden = (item, settingsHidden) => {
         if (!draft) return
         const next = { ...item.config, settingsHidden }
@@ -144,14 +149,14 @@
         })
       }
       return el('div', null,
-        el('div', { className: 'cm-budget-head' }, el('p', { className: 'cm-note' }, t('quotaSectionNote')),
+        el('div', { className: 'cm-budget-head cm-quota-intro' }, el('p', { className: 'cm-note' }, t('quotaSectionNote')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay'))),
         el('label', { className: 'cm-check', title: t('translateGatewayQuotaLabelsHint') },
           el('input', { type: 'checkbox', checked: base.translateGatewayQuotaLabels !== false,
             onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
           t('translateGatewayQuotaLabels')),
         el(QuotaSettingsCard, { mode: 'recovery', api, sources, entries, removed, restore, locale: resolveLocale(config) }),
-        el('div', { className: 'cm-quota-list' }, sortQuotaCards(items.filter(item => !item.config?.settingsHidden)).map(cardOf)),
+        el('div', { className: 'cm-quota-list' }, visible.map(cardOf)),
         el('div', { className: 'cm-buttons' },
           el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),

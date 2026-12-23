@@ -83,7 +83,11 @@ Price sources: cross-checked against each direct vendor's official API prices an
 
 ## 2. Coding Plan quota adaptation
 
-The "Coding Plan quotas" panel in Settings supports **19 vendors**, each with its own enable switch / key / manual refresh / progress bars and reset times, plus a per-vendor **display position** (sidebar card / Settings page / both / off, default Settings page; v1.5.26); official domains are used by default; MiniMax supports a [custom trusted HTTPS origin](minimax-quota-endpoint.md#english). The discovery chain is: panel key → DSH credential store → environment variables → CLI login fallback.
+Under **Settings → Cost → Quotas**, enable, configure and refresh each plan or balance independently. Select a name to choose where it appears in the sidebar, settings, above the composer or in multiple locations. Supported plans also show progress bars and reset times. Queries use official domains by default. MiniMax supports a [custom trusted HTTPS origin](minimax-quota-endpoint.md#english).
+
+DSH stores credentials saved through the panel. The plugin checks the credential store first, then the corresponding environment variables. Some providers can also use an existing CLI session.
+
+**ModelGo (project sponsor)** is off by default. Enable it and select **Edit credential** to save a [personal access token](https://modelgo.ai/docs/public-api/overview) starting with `mgpat_`, or set `MODELGO_ACCESS_TOKEN` on the host. The token has account management permissions. The plugin uses it only to read balances. Model API keys cannot access this endpoint. For multiple tenants, the plugin shows your personal balance by default. Enter a tenant ID to select a business account. The offer link opens separately. Local cost estimates do not automatically apply the promotion.
 
 | Vendor | Endpoint | Shown as | Verified status |
 |---|---|---|---|
@@ -94,6 +98,7 @@ The "Coding Plan quotas" panel in Settings supports **19 vendors**, each with it
 | OpenKodo | `api.openkodo.dev/api/plugin/usage` | Five-hour, seven-day and monthly usage with separate reset times | Tested with a redacted Lite response. Uses `OPENKODO_API_KEY`. [API documentation](https://openkodo.dev/docs/api#subscription-usage-for-quota-plugins) |
 | OpenRouter | `openrouter.ai/api/v1/credits` | prepaid credits used % | endpoint alive (401) |
 | SiliconFlow | `api.siliconflow.cn/v1/user/info` | account balance text | endpoint alive (30014) |
+| ModelGo | [Tenant balance API](https://modelgo.ai/docs/public-api/balance) | Available balance for one tenant in CNY or USD | Tested with simulated single-tenant, multi-tenant and error responses. No live account test. |
 | CommandCode | `api.commandcode.ai/alpha/billing/credits` | 5-hour/weekly window used % + monthly credits balance text | endpoint alive (401; issue #30); credential `COMMANDCODE_API_KEY` (`user_*`) |
 | Cline Pass | `api.cline.bot/api/v1/users/me/plan/usage-limits` | 5-hour / weekly / monthly windows used % + reset times | endpoint alive (401; verified 2026-10); credential `CLINE_PASS_API_KEY` (`sk_*`); `percentUsed` is already a used percentage |
 | SCNet Token Plan | — (no API endpoint; local metering) | monthly credits used % + usage text | the platform only offers `sk-tp-` inference endpoints; usage is console-only — estimated locally via the official deduction table |

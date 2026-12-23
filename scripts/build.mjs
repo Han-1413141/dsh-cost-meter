@@ -302,6 +302,8 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'comm
   if (chunk === 'subscriptions-quota' || chunk === 'codex') source = source.replace('/* SUBSCRIPTIONS_QUOTA_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/subscriptions-quota.js'), 'utf8').replace(/^export /gm, ''))
   if (chunk === 'pricing') source = source.replace('/* PEAK_PANEL_SOURCE */', readFileSync(resolve(projectRoot, 'src/pricing/peak-panel.js'), 'utf8'))
   if (chunk === 'plan-accounts') {
+    const logo = readFileSync(resolve(projectRoot, 'src/plan-settings/modelgo.svg')).toString('base64')
+    source = source.replace('/* MODELGO_LOGO_SOURCE */ null', () => javascriptLiteral('data:image/svg+xml;base64,' + logo))
     source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))
     const headerFilter = readFileSync(resolve(projectRoot, 'lib/secret-headers.js'), 'utf8').replace('export function', 'function')
     source = source.replace('/* SECRET_HEADER_FILTER */', () => headerFilter)

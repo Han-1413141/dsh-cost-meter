@@ -10,10 +10,7 @@ Composer, header and turn cost entries have independent switches. Open a convers
 
 [Statistics and call details](billing-statistics.md#english) · [Context costs](context-costs-design.md)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/conversation-dark.png">
-  <img src="images/conversation-light.png" alt="Conversation costs, plan quotas and account balance" width="1280">
-</picture>
+[![DeepSeek Harness desktop showing the account balance, turn cost and Codex quotas](images/conversation-light.png)](images/conversation-light.png)
 
 | Conversation distribution | Parent/subagent ownership |
 | --- | --- |

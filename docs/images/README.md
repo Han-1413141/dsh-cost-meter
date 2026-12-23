@@ -1,8 +1,8 @@
 # 界面截图 / UI screenshots
 
-会话和功能截图选自 2026-10-25 的项目配图库，由实际界面组件和示例数据生成。金额、账户余额、套餐百分比和会话内容用于展示功能。当前安装与功能说明以文档正文为准。
+`conversation-light.png` 截自运行 dsh-cost-meter 的 DeepSeek Harness 桌面端 0.3.0-rc.4。会话内容、费用、余额和 Codex 额度均为示例数据。其余会话和功能截图选自 2026-10-25 的项目配图库，由实际界面组件和示例数据生成。当前安装与功能说明以文档正文为准。
 
-The conversation and feature images come from the project's 2026-10-25 screenshot collection, rendered with application components and sample data. Amounts, balances, quota percentages and conversation content are examples.
+`conversation-light.png` was captured in DeepSeek Harness desktop 0.3.0-rc.4 running dsh-cost-meter. The conversation, costs, balance and Codex quotas are sample data. The other conversation and feature screenshots come from the project's 2026-10-25 collection, rendered with application components and sample data.
 
 各侧栏布局截图来自 DeepSeek Harness Web，使用同一组示例数据。`sidebar-icons-deepseek-*.png` 取自维护者提供的合并后演示图。[PR #548](https://github.com/Han-1413141/dsh-cost-meter/pull/548)
 

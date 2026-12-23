@@ -528,7 +528,7 @@
           el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', 'aria-label': t('enable') + ': ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) })),
           el('div', { className: 'cm-quota-name' },
-            expandable ? collapseHeader(open === true, onToggleOpen, name) : el('h3', { className: 'cm-h' }, name)),
+            expandable ? collapseHeader(open === true, onToggleOpen, props.heading ?? name) : el('h3', { className: 'cm-h' }, name)),
           enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
             el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
               'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
@@ -666,6 +666,7 @@
       { id: 'commandcode', labelKey: 'codingPlanCommandcode' },
       { id: 'ollama-cloud', labelKey: 'Ollama Cloud' },
       { id: 'openkodo', labelKey: 'OpenKodo' },
+      { id: 'modelgo', labelKey: 'ModelGo' },
       { id: 'clinepass', labelKey: 'codingPlanClinepass' },
       { id: 'scnet', labelKey: 'codingPlanScnet' },
       { id: 'volcengine', labelKey: 'codingPlanVolcengine' },
@@ -805,6 +806,8 @@
           formatCustomBalanceMoney, CODING_PLAN_ROWS, UsagePanel, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
+    // 只提示这次新增的额度。两个设置入口共用标记，存储不可用时在本次加载内去重。
+    let quotaHintSeen = false
     function CostSection(props) {
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const api = props.api
@@ -920,6 +923,39 @@
       const locale = resolveLocale({ ...(draft ?? state?.config), activeLocale: costStore?.locale })
       const t = makeT(locale)
 
+      const quotaTab = useRef(null)
+      const [quotaHint, setQuotaHint] = useState(false)
+      const viewingQuotas = tab === 'quotas'
+      useEffect(() => {
+        if (viewingQuotas) setQuotaHint(false)
+        const node = quotaTab.current
+        if (!node || quotaHintSeen) return
+        const key = 'dsh-cost-meter:modelgo-quota-seen'
+        const doc = node.ownerDocument
+        let observer
+        const stop = () => {
+          observer?.disconnect()
+          doc.removeEventListener('visibilitychange', show)
+        }
+        const show = () => {
+          if (doc.hidden || !node.getClientRects().length) return
+          stop()
+          if (quotaHintSeen) return
+          quotaHintSeen = true
+          try {
+            if (window.localStorage.getItem(key)) return
+            window.localStorage.setItem(key, '1')
+          } catch {}
+          if (!viewingQuotas) setQuotaHint(true)
+        }
+        doc.addEventListener('visibilitychange', show)
+        if (typeof IntersectionObserver === 'function') {
+          observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) show() })
+          observer.observe(node)
+        } else show()
+        return stop
+      }, [state !== null, viewingQuotas])
+
       if (costStore === undefined || state === null) {
         return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
@@ -1006,6 +1042,8 @@
             tabItems.map(([id, label]) => el('button', {
               key: id, type: 'button', role: 'tab', 'aria-selected': String(tab === id),
               className: 'cm-tab' + (tab === id ? ' active' : ''),
+              ref: id === 'quotas' ? quotaTab : undefined,
+              'data-cm-quota-hint': id === 'quotas' && !viewingQuotas && quotaHint ? '' : undefined,
               onMouseEnter: () => warmTab(id),
               onFocus: () => warmTab(id),
               onClick: () => setTab(id),
