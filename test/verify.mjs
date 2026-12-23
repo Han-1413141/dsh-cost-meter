@@ -1140,7 +1140,7 @@ const officialHosts = {
   volcengine: ['open.volcengineapi.com'],
   'volcengine-agent': ['open.volcengineapi.com'],
   qwen: [],
-  mimo: ['platform.xiaomimimo.com'],
+  mimo: ['mimo.mi.com'],
   'baidu-coding': ['console.bce.baidu.com'],
 }
 for (const id of CODING_PLAN_PROVIDER_IDS) {

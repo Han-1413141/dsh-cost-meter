@@ -51,7 +51,7 @@ try {
   const meter = services.costMeter
 
   // 1) 存 Cookie(CredentialField 同路径);目标必须被凭据库受理。
-  const cookie = 'serviceToken="abc"; api-platform_serviceToken="st"; userId=123'
+  const cookie = 'mimo-mi-st_serviceToken="st"; userId=123'
   const saved = await meter.setCredential('codingPlans.mimo', cookie)
   assert.equal(saved.ok, true, 'setCredential 应受理 codingPlans.mimo:' + saved.message)
 
@@ -74,7 +74,7 @@ try {
   const fetches = []
   globalThis.fetch = async (url, init) => {
     // Startup catalog refreshes are independent of the three MiMo requests.
-    if (new URL(String(url)).hostname !== 'platform.xiaomimimo.com') throw Error('No external fetch allowed')
+    if (new URL(String(url)).hostname !== 'mimo.mi.com') throw Error('No external fetch allowed')
     fetches.push({ url: String(url), cookie: init?.headers?.cookie })
     const hit = String(url).includes('tokenPlan/usage') ? fixture['tokenPlan/usage']
       : String(url).includes('tokenPlan/detail') ? fixture['tokenPlan/detail'] : fixture.balance
@@ -82,7 +82,7 @@ try {
   }
   const refreshed = await meter.refreshCodingPlan('mimo')
   assert.equal(refreshed.ok, true, 'refreshCodingPlan 应成功:' + refreshed.message)
-  assert.equal(fetches.length, 3, '用量/详情/余额三端点各查一次')
+  assert.deepEqual(fetches.map(call => call.url).sort(), ['balance', 'tokenPlan/detail', 'tokenPlan/usage'].map(path => `https://mimo.mi.com/platform/api/v1/${path}`), '用量/详情/余额三端点各查一次')
   for (const call of fetches) assert.equal(call.cookie, cookie, 'Cookie 须经请求头发出:' + call.url)
   const live = await meter.getState()
   const win = live.codingPlans.mimo.windows

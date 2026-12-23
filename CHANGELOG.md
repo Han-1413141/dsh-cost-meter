@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- 小米 MiMo Token Plan 额度查询改用新控制台 `mimo.mi.com/platform`，可识别新 Cookie 字段 `mimo-mi-st_serviceToken`。旧控制台已跳转到新地址，旧字段名仍可保存。感谢 [@ChengFPL7882](https://github.com/Han-1413141/dsh-cost-meter/issues/724) 报告问题、定位代码并验证三个新端点。
+
 ## [1.9.120] - 2026-12-17
 
 - 将 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4) 加入已验证的宿主版本，保留原有安装范围。已验证插件加载、会话恢复、团队费用、额度刷新和界面隔离。
