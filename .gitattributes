@@ -5,3 +5,4 @@
 *.json text eol=lf
 *.md text eol=lf
 *.png binary
+src/plan-settings/modelgo.svg text eol=lf
