@@ -96,7 +96,7 @@ for (const [id, aliases] of Object.entries(PLAN_PROVIDER_ALIASES)) {
       const expected = ['openrouter', 'anthropic', 'minimax', 'stepfun', 'codex'].includes(alias) ? null : id
       assert.equal(planProviderIdOf(provider, routedPlansConfig.planBilling, model), expected, provider + ':' + model)
       assert.equal(ui.planProviderIdOfLocal(provider, routedPlansConfig, model), expected, 'client: ' + provider + ':' + model)
-      assertBilling(provider, model, routedPlansConfig, expected === null || id === 'siliconflow' ? 'api' : 'plan')
+      assertBilling(provider, model, routedPlansConfig, expected === null || ['siliconflow', 'tokenplus'].includes(id) ? 'api' : 'plan')
     }
   }
 }

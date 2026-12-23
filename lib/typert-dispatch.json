@@ -545,6 +545,13 @@
           "source": "json",
           "acceptsUndefined": true,
           "codec": "dsh-cost-meter#DisplayCurrency"
+        },
+        {
+          "name": "includeExtras",
+          "wire": "includeExtras",
+          "source": "json",
+          "acceptsUndefined": true,
+          "codec": "dsh-cost-meter#IncludeExtras"
         }
       ],
       "result": "dsh-cost-meter#TurnCost"
@@ -943,7 +950,7 @@
           {
             "kind": "method",
             "name": "getTurnCost",
-            "signature": "getTurnCost(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency): TurnCost",
+            "signature": "getTurnCost(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency, includeExtras?: boolean): TurnCost",
             "summary": "读取已完成轮次的分项用量与估算费用。Read recorded usage and estimated costs for a completed turn."
           },
           {

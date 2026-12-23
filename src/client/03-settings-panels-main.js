@@ -123,7 +123,7 @@
             el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
             el('th', { className: 'num' }, t('colCost')))),
           el('tbody', null, sessions.map(session => el('tr', { key: session.id },
-            sessionCell(session, showId, t),
+            sessionCell(session, showId, t, state.config),
             el('td', { className: 'num' }, String(session.calls)),
             el('td', { className: 'num' }, formatTokens(session.input)),
             el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
@@ -131,15 +131,17 @@
             el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config)))))))
     }
 
-    /** 会话单元格:标题为主行(未命名回落短 id),showId 时附显等宽短 id;悬停看完整标题与 id。 */
-    function sessionCell(session, showId, t) {
-      const rawTitle = typeof session.title === 'string' ? session.title.trim() : ''
-      const shortId = String(session.id).slice(0, 14) + '…'
-      const main = rawTitle.length > 0 ? rawTitle : shortId
-      const tooltip = rawTitle.length > 0 ? rawTitle + ' · ' + session.id : session.id
-      return el('td', { title: tooltip },
-        el('div', { className: 'cm-sess-title' + (rawTitle.length === 0 ? ' cm-sess-id' : '') }, main),
-        showId && rawTitle.length > 0 ? el('div', { className: 'cm-sess-id' }, shortId) : null)
+    function sessionCell(session, showId, t, config) {
+      const title = session.title?.trim()
+      const time = at => at ? new Date(at).toLocaleString() : ''
+      const label = title && title !== session.id ? title : [t('untitledSession'), time(session.at)].filter(Boolean).join(' · ')
+      if (session.runs) return el('td', null,
+        el('details', null, el('summary', { style: { cursor: 'pointer' } }, label + ' · ' + session.runs.length + ' ' + t('taskRuns')),
+          session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
+            [time(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
+      return el('td', { title: label + ' · ' + session.id },
+        el('div', { className: 'cm-sess-title' }, (session.agent ? t(session.unclassified ? 'unclassifiedAgent' : 'agentLabel') + ' · ' : '') + label),
+        showId ? el('div', { className: 'cm-sess-id' }, String(session.id).slice(0, 14) + '…') : null)
     }
 
     // ── 预算面板(设置页顶部) ──────────────────────────────────────────────
@@ -670,6 +672,7 @@
       // 火山 Agent Plan 与 Coding Plan 是同一账号下的两份订阅,额度接口不同,各占一张卡(issue #660)。
       { id: 'volcengine-agent', labelKey: 'codingPlanVolcengineAgent' },
       { id: 'qwen', labelKey: 'codingPlanQwen' },
+      { id: 'tokenplus', labelKey: 'codingPlanTokenPlus' },
       { id: 'mimo', labelKey: 'codingPlanMimo' },
       { id: 'baidu-coding', labelKey: 'codingPlanBaidu' },
       { id: 'workbuddy', labelKey: 'wbT' },
@@ -1459,7 +1462,7 @@
         getDaySessions: async date => call('getDaySessions', [date]),
         // 跨全部日期的会话排行(issue #22 不分日期视角):支持费用/时间升降序与实时顺序。
         getSessionCost: async id => call('getSessionCost', [id]),
-        getTurnCost: async (id, start, end) => call('getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency]),
+        getTurnCost: async (id, start, end, extras = false) => call('getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency, extras]),
         getTopSessions: async (limit, sort, dir) => call('getTopSessions', [limit, sort, dir]),
         refreshBalance: async () => receive(costMeter.refreshBalance(), 'rpcBalanceFailed'),
         refreshGoQuota: async () => receive(costMeter.refreshGoQuota()),

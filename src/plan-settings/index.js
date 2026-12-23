@@ -724,14 +724,20 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 ? 'Enable this plan or save an account key to show the CommandCode tab in Cost settings.'
                 : '启用此计划或为任一账号保存密钥后，「设置 → 费用」会显示 CommandCode 标签。'),
               el('div', { className: 'cm-field' },
-                el('label', null, planId === 'baidu-coding' ? 'Cookie (console.bce.baidu.com)' : planId === 'mimo' ? 'Cookie (mimo.mi.com/platform)' : planId === 'factory' ? 'Factory Token' : planId === 'opendesign' ? 'OpenDesign Cookie / Control Key' : t(planId === 'zai' ? 'zaiPlanKeyLabel' : 'codingPlanKeyLabel'))),
+                el('label', null, planId === 'tokenplus' ? 'Cookie (www.tokenplus.cn)' : planId === 'baidu-coding' ? 'Cookie (console.bce.baidu.com)' : planId === 'mimo' ? 'Cookie (mimo.mi.com/platform)' : planId === 'factory' ? 'Factory Token' : planId === 'opendesign' ? 'OpenDesign Cookie / Control Key' : t(planId === 'zai' ? 'zaiPlanKeyLabel' : 'codingPlanKeyLabel'))),
               el(AccountCredentialField, { state, draft, setDraft,
                 target: 'codingPlans.' + planId,
                 configured: live.keyConfigured === true,
                 source: live.keySource,
                 t, api,
-                placeholder: planId === 'ollama-cloud' ? 'OLLAMA_API_KEY' : planId === 'baidu-coding' ? 'BAIDU_QIANFAN_COOKIE' : planId === 'mimo' ? 'mimo-mi-st_serviceToken=…; userId=…' : planId === 'openkodo' ? 'OPENKODO_API_KEY' : planId === 'factory' ? 'FACTORY_API_KEY' : planId === 'opendesign' ? 'Cookie: name=value; … / vela_ctrl_…' : 'sk-…',
+                placeholder: planId === 'tokenplus' ? 'TOKENPLUS_COOKIE' : planId === 'ollama-cloud' ? 'OLLAMA_API_KEY' : planId === 'baidu-coding' ? 'BAIDU_QIANFAN_COOKIE' : planId === 'mimo' ? 'mimo-mi-st_serviceToken=…; userId=…' : planId === 'openkodo' ? 'OPENKODO_API_KEY' : planId === 'factory' ? 'FACTORY_API_KEY' : planId === 'opendesign' ? 'Cookie: name=value; … / vela_ctrl_…' : 'sk-…',
               }),
+              planId === 'tokenplus' && el('p', { className: 'cm-note' },
+                el('a', { href: 'https://www.tokenplus.cn/account/recharge', target: '_blank', rel: 'noopener noreferrer' },
+                  resolveLocale(state.config) === 'en' ? 'Open console ↗' : '打开控制台 ↗'),
+                resolveLocale(state.config) === 'en'
+                  ? ' Sign in, open F12 → Network and copy the full Cookie request header from a portal/api/v1/ request. Estimated funds combine cash and vouchers without counting vouchers twice. The total adds estimated spending.'
+                  : ' 登录后按 F12 打开网络面板，从 portal/api/v1/ 请求头复制完整 Cookie。插件根据余额、现金和可用券估算有效额度，加上已用金额得到总额度。'),
               planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, resolveLocale(state.config) === 'en'
                 ? 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.'
                 : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))

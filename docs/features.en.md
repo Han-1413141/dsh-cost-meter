@@ -25,6 +25,10 @@ Composer, header and turn cost entries have independent switches. Open a convers
 
 ## Statistics, budgets and exports
 
+Today’s sessions and rankings use current session titles. Enable subagent costs to roll ordinary subagent usage into the parent in both views. Expand the Mnemon idle review group to inspect individual runs. To group other plugins, enter one `prefix=label` rule per line under Background task owner ID prefixes in Display settings, for example `daily-review-owner-=Daily review`.
+
+Expand Turn cost for separate subagent and background charges. Background runs are matched by start time to the most recent main turn in the same workspace. They may be unrelated. The latest open turn refreshes about every eight seconds. These extras appear only in the expanded total and are never written back to the ledger.
+
 Filter costs by date, provider and model. Inspect API charges, Plan equivalents, cache hit rates, token composition and model rankings. Budgets cover today, the current month, all time or custom dates and warn at configured thresholds. Export cost records for one or all retained conversations as CSV summaries, per-call CSV or JSON.
 
 [Statistics and exports](billing-statistics.md#english) · [Billing rules](billing.en.md)

@@ -8,7 +8,7 @@ import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 // 仅在测试 VM 中暴露闭包函数，不在发布 bundle 中增加测试接口。
 const dir = new URL('../src/client/', import.meta.url)
 const source = withCustomBalanceEditor(readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, dir), 'utf8')).join(''))
-const code = source.replace('exports.apply = apply', 'exports.test = { QuotasSection, CustomBalanceEntryPanel, CustomBalanceEntryRow, CustomBalanceEntryBox, customBalanceUnitOf, formatCustomBalanceMoney, segmentsForCustomBalance, customBalanceDetailText, parseConfig, makeT, fixedAmount }; exports.apply = apply')
+const code = source.replace('exports.apply = apply', 'exports.test = { customBalanceAmount, QuotasSection, CustomBalanceEntryPanel, CustomBalanceEntryRow, CustomBalanceEntryBox, customBalanceUnitOf, formatCustomBalanceMoney, segmentsForCustomBalance, customBalanceDetailText, parseConfig, makeT, fixedAmount }; exports.apply = apply')
 let factory
 let slots = []
 let cursor = 0
@@ -28,6 +28,9 @@ function verifyCreditsUI() {
   const live = { status: 'ok', unit: 'CREDITS', remaining: 0.125, spend: 1.875, maxBudget: 2, fetchedAt: 0 }
   const state = { config, today: { cost: 1000 }, customBalance: live }
   assert.equal(ui.formatCustomBalanceMoney(live.remaining, config, live, entry), '0.125 Credits')
+  assert.equal(ui.customBalanceAmount(live, config, entry), '0.125 Credits / 2 Credits')
+  assert.equal(ui.customBalanceAmount({ ...live, maxBudget: null }, config, entry), '0.125 Credits')
+  assert.equal(ui.customBalanceAmount(live, config, entry, { hidden: true }), '••••')
   const segments = ui.segmentsForCustomBalance(state, config, live, entry)
   assert.equal(segments.cap, 2, '积分上限来自接口，不借用全局货币预算')
   assert.equal(segments.todayPct, 0, '美元消费不转换为积分')

@@ -93,6 +93,23 @@
         } else void read()
         return () => { active = false; observer?.disconnect() }
       }, [sessionId, start, end, pricingKey])
+      const [extras, setExtras] = useState(null)
+      const canShowExtras = !!value && !value.inherited && typeof props.api.loadSettingsOverview === 'function'
+      useEffect(() => {
+        setExtras(null)
+        if (!open || !canShowExtras || !sessionId || start == null || end == null || pricingKey === null) return
+        let active = true, timer
+        const update = async () => {
+          try {
+            const data = (await props.api.getTurnCost(sessionId, start, end, true)).extras
+            if (!active) return
+            setExtras(data)
+            if (data?.live) timer = setTimeout(update, 8000)
+          } catch { if (active) setExtras({ unavailable: true }) }
+        }
+        void update()
+        return () => { active = false; clearTimeout(timer) }
+      }, [open, canShowExtras, sessionId, start, end, pricingKey, config?.backgroundTaskRules])
       if (pricingKey === null || start == null || end == null) return null
       const en = resolveLocale(config) === 'en'
       const names = en ? { input: 'Input', output: 'Output', cacheRead: 'Cache read', cacheWrite: 'Cache write', reasoning: 'Reasoning' } : { input: '输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入', reasoning: '推理' }
@@ -112,7 +129,7 @@
       const amount = value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
         : value?.found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(displayCostOf(value, config), config) : money(displayCostOf(value, config))) + (value.rows.some(r => !r.priced) ? (en ? ' + unpriced usage' : ' + 未定价用量') : '') : value?.inherited ? (en ? ' · inherited history' : ' · 继承历史') : error ? ' ⚠' : ''
       const label = en ? 'Turn cost' : '本轮费用'
-      const body = open && (error ? el('div', { role: 'alert' }, error) : !value ? (en ? 'Loading…' : '加载中…') : !value.found ? value.inherited ? (en ? 'Inherited usage is not billed again in this conversation.' : '继承的历史用量不在本会话重复计费。') : (en ? 'Complete usage records unavailable' : '没有完整用量记录') :
+      const mainBody = open && (error ? el('div', { role: 'alert' }, error) : !value ? (en ? 'Loading…' : '加载中…') : !value.found ? value.inherited ? (en ? 'Inherited usage is not billed again in this conversation.' : '继承的历史用量不在本会话重复计费。') : (en ? 'Complete usage records unavailable' : '没有完整用量记录') :
           el(Fragment, null, el('p', null, en ? 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.' : '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。'),
             el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (en ? ' (equivalent)' : '（等值）')),
             value.rows.map(rowView),
@@ -121,6 +138,8 @@
                 el('summary', { title: call.provider + ':' + call.model, style: { cursor: 'pointer', overflowWrap: 'anywhere' } }, '#' + (i + 1) + ' ' + kinds[call.kind] + ' · ' + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleTimeString() + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? '≈ ' + money(call.cost) : (en ? 'price unavailable' : '未配置价格')) + (call.longContext ? (en ? ' · long context' : ' · 长上下文价格') : '')),
                 call.metering ? el('p', null, 'billion-context · ' + call.metering.upstream + (call.metering.attempt > 1 ? (en ? ' · Retry ' : ' · 重试 ') + call.metering.attempt : '') + (!call.metering.complete ? (en ? ' · partial usage' : ' · 用量回执不完整') : '')) : null,
                 call.rows.map(rowView))))))
+      const body = el(Fragment, null, mainBody, open && extras && canShowExtras
+        ? el(BillingStatistics, { api: props.api, load: props.api.loadSettingsOverview, view: 'extras', value, extras, en, money, rowView, quiet: true }) : null)
       const compact = inActions && target && require('react-dom').createPortal
       if (compact) return el('div', { ref: details, className: 'cm-note', style: open ? undefined : { position: 'absolute', width: 1, height: 1, pointerEvents: 'none' } },
         compact(el('button', { type: 'button', className: 'cm-turn-action', title, 'aria-label': label + amount, 'aria-expanded': open,

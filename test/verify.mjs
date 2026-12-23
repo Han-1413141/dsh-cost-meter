@@ -1141,6 +1141,7 @@ const officialHosts = {
   'volcengine-agent': ['open.volcengineapi.com'],
   qwen: [],
   mimo: ['mimo.mi.com'],
+  tokenplus: ['www.tokenplus.cn'],
   'baidu-coding': ['console.bce.baidu.com'],
 }
 for (const id of CODING_PLAN_PROVIDER_IDS) {
@@ -7098,6 +7099,7 @@ await import('./native-search-billing.mjs')
 await import('./native-search-fetch.mjs')
 await import('./external-usage.mjs')
 await import('./turn-cost.mjs')
+await import('./session-presentation.mjs')
 await import('./billing-history.mjs')
 await import('./pricing-history-performance.mjs')
 await import('./price-multiplier.mjs')
@@ -7129,6 +7131,7 @@ await import('./workbuddy-accounts.mjs')
 await import('./workbuddy-xdpool.mjs')
 await import('./workbuddy-host.mjs')
 await import('./mimo-enable-flow.mjs')
+await import('./tokenplus.mjs')
 await import('./mimo-v26-pricing.mjs')
 await import('./host-locale.mjs')
 await import('./host-locale-client.mjs')

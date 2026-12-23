@@ -34,6 +34,8 @@
 
 千问 Token Plan 的本地 Credits 统计归属千问套餐的 Plan 调用。保留 `qwen`、`qwen-tokenplan` 等订阅别名，自定义渠道也可在「按模型统计 → 计费方式」选择千问套餐，或使用明确的厂商名与套餐特征自动识别。显式 API 调用不计；`qianwen` 按量渠道不会仅因同名模型自动归入。模型不在抵扣表中时需补充三项费率。
 
+TokenPlus 用户可在「设置 → 费用 → 额度」保存 www.tokenplus.cn 的登录 Cookie，或在 DSH 主机设置 `TOKENPLUS_COOKIE`。只使用 `tokflow_session` 查询当前账号的资金和代金券。可用额度和已用金额按资金、充值与有效代金券估算。代金券查询失败时仅显示资金接口余额，登录失效时需重新复制 Cookie。
+
 百度千帆 Token Plan 个人版现已支持[通过控制台 Cookie 查询额度](baidu-token-plan.md)，分别显示积分制和 Token 制用量。在百度额度卡片保存 Cookie，或在 DSH 主机配置 `BAIDU_QIANFAN_COOKIE`。
 
 小米 MiMo Token Plan 的额度查询使用**控制台 Cookie**(而非 API Key):登录 `mimo.mi.com/platform` 后按 F12 →「网络」→ 找到 `balanceAlertConfig` 请求,把请求头 `cookie` 整段粘贴进「设置 → 费用 → 额度」的 MiMo 卡片(需含 `mimo-mi-st_serviceToken` 与 `userId`,DSH 凭据库以 `MIMO_COOKIE` 托管)。卡片显示套餐/补偿积分窗口与周期截止重置(北京时间)及余额行。控制台 Cookie 过期后，按卡片提示重新复制。此控制台查询不接受 Token Plan 推理专用 Key(`tp-*` / `ttp-*`)。本地套餐统计按自然月汇总；补偿积分和余额只展示查询结果，不用无法区分归属的本地调用估算。

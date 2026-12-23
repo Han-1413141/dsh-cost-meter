@@ -296,6 +296,12 @@ window.__ModuleLoader__.load({
             ...['includeSubagentCost', 'codexQuotaEnabled', 'codexQuotaSidebar', 'codexQuotaStrip'].map(key => el('label', { key, className: 'cm-check' },
               el('input', { type: 'checkbox', checked: draft?.[key] === true, onChange: event => setField(key, event.target.checked) }),
               el('span', null, t(key)))),
+            el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+              text('后台任务的父会话 ID 前缀', 'Background task owner ID prefixes'),
+              el('textarea', { className: 'cm-input', rows: 3, maxLength: 4096, placeholder: 'example-owner-=Example',
+                value: draft?.backgroundTaskRules ?? '', onChange: event => setField('backgroundTaskRules', event.target.value) }),
+              el('span', { className: 'cm-note' }, text('每行填写“前缀=名称”。只匹配子代理的空白父会话。内置 Mnemon 空闲复盘规则，留空即可使用。',
+                'Enter prefix=label, one per line. Only subagents of empty owners match. Mnemon idle review is built in.'))),
             USAGE_POSITION_SWITCHABLE
               ? el('div', { className: 'cm-field' },
                   el('label', null, text('Token 用量统计位置', 'Token usage stats position')),

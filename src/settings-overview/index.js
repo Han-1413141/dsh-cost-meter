@@ -3,7 +3,7 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.settings-overview.js',
   factory: require => {
-    const { createElement: el, Fragment, useState, useRef } = require('react')
+    const { createElement: el, Fragment, useState, useRef, useEffect } = require('react')
 
     function Overview({ state, snapshot, helpers: h, resolveLocale, formatMoneyUsd, formatTokens }) {
       const config = state?.config ?? { activeLocale: snapshot?.locale }
@@ -125,7 +125,7 @@ window.__ModuleLoader__.load({
           }))
       }
       const sessionRows = sessions => sessions.map(session => el('tr', { key: session.id },
-        sessionCell(session, state.config?.showSessionId === true, t),
+        sessionCell(session, state.config?.showSessionId === true, t, state.config),
         el('td', { className: 'num' }, String(session.calls)),
         el('td', { className: 'num' }, formatTokens(session.input)),
         el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
@@ -197,13 +197,11 @@ window.__ModuleLoader__.load({
             setBusy(false)
           })
       }
-      const toggle = () => {
-        setOpen(o => {
-          const next = !o
-          if (next && rows === null && !busy) load(limit, sortMode)
-          return next
-        })
-      }
+      const toggle = () => setOpen(previous => !previous)
+      useEffect(() => {
+        if (open) load(limit, sortMode)
+        return () => { seqRef.current++ }
+      }, [open, state.config.includeSubagentCost, state.config.backgroundTaskRules])
       const changeLimit = n => {
         setLimit(n)
         if (open || rows !== null) load(n, sortMode)
@@ -243,7 +241,7 @@ window.__ModuleLoader__.load({
                       el('th', { className: 'num' }, t('colCost')))),
                     el('tbody', null, rows.map(session => el('tr', { key: session.date + ':' + session.id },
                       el('td', null, session.date),
-                      sessionCell(session, state.config?.showSessionId === true, t),
+                      sessionCell(session, state.config?.showSessionId === true, t, state.config),
                       el('td', { className: 'num' }, String(session.calls)),
                       el('td', { className: 'num' }, formatTokens(session.input)),
                       el('td', { className: 'num' }, formatTokens((session.cacheRead ?? 0) + (session.cacheWrite ?? 0))),
@@ -252,7 +250,35 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+    function TurnExtras({ value, extras, en, money, rowView }) {
+      const { agents, background, until, live, unavailable, incomplete } = extras
+      const text = (zh, english) => en ? english : zh
+      const agentName = text('子代理任务', 'Subagents')
+      const backgroundName = text('后台自治任务', 'Background tasks')
+      const section = (group, heading, isBackground) => {
+        if (!group?.calls) return null
+        return el('details', { style: { marginBlock: 8 } },
+          el('summary', { style: { cursor: 'pointer' } },
+            heading + text('（另计）', ' (additional)') + ' ≈ ' + money(group.cost) + ' · ' + group.count
+              + (isBackground ? text(' 次运行', ' runs') : text(' 个任务', ' tasks')) + ' / ' + group.calls + text(' 次调用', ' calls')),
+          el('p', null, 'API ≈ ' + money(group.apiCost) + ' · Plan ≈ ' + money(group.cost - group.apiCost) + text('（等值）', ' (equivalent)')),
+          group.types?.map(type => el('p', { key: type.label }, type.label + ' · ' + type.count + text(' 次运行', ' runs'))),
+          group.rows.map(rowView))
+      }
+      const hasCosts = agents?.calls || background?.calls
+      return el('div', { 'data-cm-turn-extras': true },
+        section(agents, agentName, false), section(background, backgroundName, true),
+        background && el('p', null, text('按同工作区内的启动时间归属，可能与本轮无关。统计至 ', 'Grouped by start time in this workspace. These runs may be unrelated. Through ')
+          + new Date(until).toLocaleString() + (live ? text(' · 可能继续增加', ' · may increase') : '')),
+        (unavailable || incomplete) && el('p', { role: 'status' }, text('部分任务记录不可用。', 'Some task records are unavailable.')),
+        hasCosts ? el('div', null,
+          el('strong', null, text('本轮总计（含 Plan 等值）', 'Turn total incl. Plan equivalent') + ' ≈ ' + money(value.cost + (agents?.cost ?? 0) + (background?.cost ?? 0))),
+          el('p', null, [text('主对话 ', 'Main ') + money(value.cost), agents && agentName + ' ' + money(agents.cost),
+            background && backgroundName + ' ' + money(background.cost)].filter(Boolean).join(' · '))) : null)
+    }
+
     function SettingsOverview(props) {
+      if (props.view === 'extras') return el(TurnExtras, props)
       const Page = props.view === 'history' ? HistoryPanel : props.view === 'rank' ? SessionRankPanel : Overview
       return el(Page, props)
     }

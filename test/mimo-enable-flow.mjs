@@ -14,7 +14,7 @@ import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
 import { Ledger } from '../lib/store.js'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-mimo-flow-'))
-const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE']
+const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE', 'TOKENPLUS_COOKIE']
 const savedEnv = Object.fromEntries(envNames.map(n => [n, process.env[n]]))
 const originalFetch = globalThis.fetch
 const cleanups = []
@@ -105,8 +105,28 @@ try {
   assert.equal(expired.ok, false, '401 应报失败')
   assert.match(expired.message, /登录态已过期|login has expired/, '专属过期文案:' + expired.message)
   assert.equal((await meter.getState()).config.codingPlans.mimo.enabled, true, '过期不影响 enable')
+  const portalCookie = 'tokflow_session=test-session-only'
+  const accountId = '11111111-2222-3333-4444-555555555555'
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(url).origin, 'https://www.tokenplus.cn')
+    assert.equal(init.headers.cookie, portalCookie)
+    const data = url.endsWith('/session') ? { authenticated: true, current_account: { id: accountId } }
+      : url.endsWith('/fund') ? { account_id: accountId, currency_code: 'CNY', balance_amount: '3', cash_balance_amount: '3' } : { items: [] }
+    return Response.json({ status: 'ok', data })
+  }
+  assert.ok((await meter.setCredential('codingPlans.tokenplus', portalCookie)).ok)
+  await meter.updateConfig({ codingPlans: { tokenplus: { enabled: true } } })
+  assert.ok((await meter.refreshCodingPlan('tokenplus')).ok)
+  const snapshot = await meter.getState()
+  for (const decoded of [stateSchema.parse(snapshot), codec.parse(JSON.parse(JSON.stringify(snapshot)))]) {
+    assert.equal(decoded.codingPlans.tokenplus.windows.tokenPlusCash.text, 'CNY 3.00')
+    assert.ok(!JSON.stringify(decoded).includes('test-session-only'))
+  }
   for (const dispose of cleanups.splice(0).reverse()) await dispose()
   const diskText = readFileSync(join(storage, 'ledger.json'), 'utf8')
+  for (const file of ['ledger.json', 'ledger.json.config-bak']) {
+    assert.ok(!readFileSync(join(storage, file), 'utf8').includes('test-session-only'))
+  }
   assert.ok(!diskText.includes(cookie), 'credentials are not written to the ledger')
   const reopened = Ledger.open()
   assert.equal(reopened.config.codingPlans.mimo.enabled, true, 'enabled state survives restart')

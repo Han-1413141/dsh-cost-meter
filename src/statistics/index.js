@@ -45,7 +45,8 @@ window.__ModuleLoader__.load({
     }
     const parseStatistics = object({ from: string, to: string, retainedFrom: string, retainedTo: string, totals: buckets,
       days: array(object({ ...bucketSpec, date: string })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
-      sessions: array(object({ ...bucketSpec, id: string, title: string })), providers: array(string), modelOptions: array(string),
+      sessions: array(object({ ...bucketSpec, id: string, title: string, at: v => v == null ? 0 : number(v),
+        agent: v => v === true, unclassified: v => v === true, runs: v => v == null ? null : array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number }))(v) })), providers: array(string), modelOptions: array(string),
       sessionCount: number, offset: number, unassignedCost: number, unmodeledCost: number })
     const parseDetailBase = object({ refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), found: boolean, cost: number, apiCost: number, rows: array(costRow), calls: array(callRow), totalCalls: number, offset: number, recorded: buckets, agents: v => array(object({ ...bucketSpec, id: string, title: string }))(v ?? []),
       callShares: v => array(object({ index: number, cost: number, apiCost: number, tokens: number, calls: number, other: boolean, unpriced: boolean, call: v => v == null ? null : callRow(v) }))(v ?? []),
@@ -232,7 +233,7 @@ window.__ModuleLoader__.load({
         state.config.planBilling, state.config.codingPlans, state.config.goQuota?.enabled,
         state.config.peakEnabled, state.config.peakEffectiveAt, state.config.peakWindows, state.config.peakHolidays,
         state.config.fetchedAt, state.config.priceSource, state.config.currency, state.config.exchangeRate,
-        state.config.decimals, state.config.showTotalWithPlan, state.config.includeSubagentCost])
+        state.config.decimals, state.config.showTotalWithPlan, state.config.includeSubagentCost, state.config.backgroundTaskRules])
       return revision + ':' + dataKey + ':' + configKey
     }
 
@@ -1538,9 +1539,24 @@ window.__ModuleLoader__.load({
           !scope.id ? el('section', { className: 'cm-stat-panel' },
             el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('对话费用排行', 'Cost by conversation')), el('span', { className: 'cm-stat-sub' }, state.config.includeSubagentCost ? text('点击查看明细 · 包含子代理，每笔费用只计一次', 'Select for details · includes subagents, each call counted once') : text('点击对话查看明细', 'Select a conversation for details'))),
             el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' }, el('thead', null, el('tr', null, ...[text('对话', 'Conversation'), text('调用', 'Calls'), 'API', text('Plan 等值', 'Plan equivalent'), text('缓存命中', 'Cache hits')].map(v => el('th', { key: v }, v)))),
-              el('tbody', null, data.sessions.map(row => el('tr', { key: row.id }, el('td', null, el('button', { type: 'button', title: row.id, onClick: () => chooseScope({ id: row.id, title: row.title }) }, row.title)), el('td', null, row.calls.toLocaleString()), el('td', null, money(row.apiCost)), el('td', null, money(Math.max(0, row.cost - row.apiCost))), el('td', null, pct(row.cacheRead, row.input + row.cacheRead + row.cacheWrite))))))),
+              el('tbody', null, data.sessions.map(row => el('tr', { key: row.id }, el('td', null, sessionLink(row, chooseScope, text, money)), el('td', null, row.calls.toLocaleString()), el('td', null, money(row.apiCost)), el('td', null, money(Math.max(0, row.cost - row.apiCost))), el('td', null, pct(row.cacheRead, row.input + row.cacheRead + row.cacheWrite))))))),
             data.unassignedCost > 1e-8 ? el('p', { className: 'cm-stat-note' }, text('未关联对话的费用：', 'Cost not linked to a conversation: ') + money(data.unassignedCost)) : null,
             el(Pager, { offset, count: data.sessionCount, size: 25, onChange: setOffset, text })) : null)) : null)
+    }
+
+    function sessionLink(row, chooseScope, text, money) {
+      const time = at => at ? new Date(at).toLocaleString() : ''
+      const title = row.title && row.title !== row.id ? row.title : [text('未命名会话', 'Untitled session'), time(row.at)].filter(Boolean).join(' · ')
+      if (!row.runs) return el('button', { type: 'button', title: row.id, onClick: () => chooseScope({ id: row.id, title }) },
+        row.unclassified ? text('未分类子代理 · ', 'Unclassified subagent · ') : row.agent ? text('子代理 · ', 'Subagent · ') : '', title)
+      return el('details', null,
+        el('summary', null, title + ' · ' + row.runs.length + text(' 次运行', ' runs')),
+        row.runs.map(run => {
+          const name = [time(run.at), run.workspace].filter(Boolean).join(' · ') || text('运行明细', 'Run details')
+          return el('div', { key: run.id, style: { marginTop: 6 } },
+            el('button', { type: 'button', title: run.id, onClick: () => chooseScope({ id: run.id, title: name }) }, name),
+            el('div', { className: 'cm-stat-sub' }, 'API ' + money(run.apiCost) + ' · Plan ' + money(Math.max(0, run.cost - run.apiCost)) + ' · ' + run.calls + text(' 次调用', ' calls')))
+        }))
     }
 
     function prefetchStatistics(api, { state, sessionId = '' } = {}) {

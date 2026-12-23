@@ -65,10 +65,22 @@
     function parseTurnRows(rows) {
       return (Array.isArray(rows) ? rows : fail('rows', 'array')).map(r => ({ provider: needStr(r.provider, 'provider'), model: needStr(r.model, 'model'), bucket: needStr(r.bucket, 'bucket'), tokens: needNum(r.tokens, 'tokens'), ...(r.requests === undefined ? {} : { requests: needNum(r.requests, 'requests') }), rate: needNum(r.rate, 'rate'), cost: needNum(r.cost, 'cost'), priced: needBool(r.priced, 'priced'), plan: needBool(r.plan, 'plan') }))
     }
+    function parseExtras(value) {
+      if (!value) return undefined
+      const out = { unavailable: !!value.unavailable, incomplete: !!value.incomplete, live: !!value.live, until: value.until }
+      for (const key of ['agents', 'background']) {
+        const group = value[key]
+        if (group) out[key] = { ...mapFields(group, ['cost', 'apiCost', 'count', 'calls'], n => needNum(n, key)),
+          rows: parseTurnRows(group.rows), types: (group.types ?? []).map(t => ({ label: needStr(t.label, key), count: needNum(t.count, key) })) }
+      }
+      return out
+    }
     function parseSession(v, path) {
       return {
         ...parseUsageFields(v, path),
         id: needStr(v.id, path + '.id'),
+        title: typeof v.title === 'string' ? v.title : '', at: v.at, agent: v.agent === true, unclassified: v.unclassified === true,
+        runs: Array.isArray(v.runs) ? v.runs : undefined,
         provider: typeof v.provider === 'string' ? v.provider : '',
         model: typeof v.model === 'string' ? v.model : '',
       }
@@ -153,6 +165,7 @@
         hideTodayCost: v.hideTodayCost === true,
         sessionListCostPeriod: v.sessionListCostPeriod === 'today' ? 'today' : 'total',
         modelStatistics: v.modelStatistics ?? {},
+        backgroundTaskRules: typeof v.backgroundTaskRules === 'string' ? v.backgroundTaskRules : '',
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
         sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
@@ -729,8 +742,9 @@
         },
         {
           id: 'dsh-cost-meter#costMeter/getTurnCost', service: 'costMeter', namespace: 'costMeter', method: 'getTurnCost', invocation: { kind: 'direct' },
-          parameters: [rpcParam('sessionId', 'SessionId', codecOf(v => needStr(v, 'sessionId'))), ...['startSeq', 'endSeq'].map(name => rpcParam(name, 'TurnSeq', codecOf(v => { if (!Number.isSafeInteger(v) || v < 0) fail(name, 'nonnegative integer'); return v }))), { ...rpcParam('displayCurrency', 'DisplayCurrency', codecOf(v => { if (v !== undefined && !/^[A-Z]{3}$/.test(v)) fail('displayCurrency', 'currency'); return v })), acceptsUndefined: true }],
-          result: strictCodec('TurnCost', codecOf(v => ({ ...parseFrozenMoney(v), found: needBool(v.found, 'found'), ...(v.inherited === undefined ? {} : { inherited: needBool(v.inherited, 'inherited') }), cost: needNum(v.cost, 'cost'), apiCost: needNum(v.apiCost, 'apiCost'), rows: parseTurnRows(v.rows),
+          parameters: [rpcParam('sessionId', 'SessionId', codecOf(v => needStr(v, 'sessionId'))), ...['startSeq', 'endSeq'].map(name => rpcParam(name, 'TurnSeq', codecOf(v => { if (!Number.isSafeInteger(v) || v < 0) fail(name, 'nonnegative integer'); return v }))), { ...rpcParam('displayCurrency', 'DisplayCurrency', codecOf(v => { if (v !== undefined && !/^[A-Z]{3}$/.test(v)) fail('displayCurrency', 'currency'); return v })), acceptsUndefined: true },
+            { ...rpcParam('includeExtras', 'IncludeExtras', codecOf(v => v === undefined ? v : needBool(v, 'includeExtras'))), acceptsUndefined: true }],
+          result: strictCodec('TurnCost', codecOf(v => ({ ...parseFrozenMoney(v), ...(v.extras ? { extras: parseExtras(v.extras) } : {}), found: needBool(v.found, 'found'), ...(v.inherited === undefined ? {} : { inherited: needBool(v.inherited, 'inherited') }), cost: needNum(v.cost, 'cost'), apiCost: needNum(v.apiCost, 'apiCost'), rows: parseTurnRows(v.rows),
             calls: (Array.isArray(v.calls) ? v.calls : fail('calls', 'array')).map(c => ({ kind: needStr(c.kind, 'kind'), provider: needStr(c.provider, 'provider'), model: needStr(c.model, 'model'), atMs: needNum(c.atMs, 'atMs'), cost: needNum(c.cost, 'cost'), apiCost: needNum(c.apiCost, 'apiCost'), plan: needBool(c.plan, 'plan'), priced: needBool(c.priced, 'priced'), longContext: needBool(c.longContext, 'longContext'), rows: parseTurnRows(c.rows), ...(c.metering ? { metering: parseMetering(c.metering) } : {}) })) }))),
         },
         {
@@ -1390,6 +1404,7 @@
       'volcengine-agent': ['volcengine-agent', 'ark-agent-plan', 'volcengine-agent-plan'],
       'tencent-coding': ['tencent-coding', 'tencent-coding-plan', 'tokenhub-coding-plan'],
       'tencent-token': ['tencent-token', 'tencent-token-plan', 'tokenhub-token-plan', 'tencent-hy-token-plan', 'tokenhub-hy-token-plan'],
+      tokenplus: ['tokenplus', 'tokenplus.cn'],
       'baidu-coding': ['baidu-coding-plan', 'qianfan-coding-plan', 'baidu-token-plan', 'qianfan-token-plan', 'baidu-tokenplan', 'qianfan-tokenplan'],
 
       qwen: ['qwen', 'qwen-tokenplan', 'qianwen-tokenplan', 'qwen-token-plan', 'qianwen-token-plan', 'qwen-token-plan-cn'],
@@ -1397,7 +1412,7 @@
       mimo: ['mimo', 'xiaomimimo', 'mimo-token-plan', 'xiaomi-token-plan', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
       factory: ['factory', 'droid', 'factory-a', 'factory-g', 'factory-o'],
     }
-    const PLAN_PROVIDER_IDS_LOCAL = 'opendesign,anthropic,zai,minimax,kimi,openrouter,siliconflow,commandcode,ollama-cloud,openkodo,clinepass,scnet,volcengine,qwen,mimo,factory,go,codex,volcengine-agent,tencent-coding,tencent-token,baidu-coding,workbuddy,trae,antigravity,stepfun,supergrok'.split(',')
+    const PLAN_PROVIDER_IDS_LOCAL = 'opendesign,anthropic,zai,minimax,kimi,openrouter,siliconflow,commandcode,ollama-cloud,openkodo,clinepass,scnet,volcengine,qwen,mimo,tokenplus,factory,go,codex,volcengine-agent,tencent-coding,tencent-token,baidu-coding,workbuddy,trae,antigravity,stepfun,supergrok'.split(',')
     const PLAN_NAME_HINTS_LOCAL = {
       opendesign: 'opendesign|open[._-]?design',
       codex: 'codex|chatgpt', 'baidu-coding': 'baidu|qianfan|百度|千帆',
@@ -2297,9 +2312,15 @@
       return capLine ? base + ' · ' + capLine : base
     }
 
+    function customBalanceAmount(custom, config, entry, privacy) {
+      if (privacy?.hidden) return '••••'
+      const format = value => formatCustomBalanceMoney(value, config, custom, entry)
+      return format(custom.remaining) + (Number.isFinite(custom.maxBudget) ? ' / ' + format(custom.maxBudget) : '')
+    }
+
     function customBalanceBoxBody(state, config, t, custom, entryCfg, privacy) {
       const label = resolveCustomBalanceLabel(entryCfg ?? config.customBalance ?? {}, resolveLocale(config))
-      const remaining = privacy?.hidden ? '••••' : formatCustomBalanceMoney(custom.remaining, config, custom, entryCfg)
+      const remaining = customBalanceAmount(custom, config, entryCfg, privacy)
       const segments = segmentsForCustomBalance(state, config, custom, entryCfg)
       return {
         level: 'ok',
@@ -2387,7 +2408,7 @@
           el('div', { 'data-cm-display': customBalanceKey(index), className: 'cm-foot clickable' + (wide ? '' : ' cm-foot-rail') + ' cm-bal-err' + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
             wide ? el(Fragment, null, el('span', { className: 'cm-balance-name' }, el('span', { className: 'cm-bal-label', title: label }, label), rechargeLinkEl(t, entry?.dashboardUrl || '', label)), el('span', { className: 'cm-num cm-bal-amt' }, t('queryFailed'))) : '⚠'))
       }
-      const amount = privacy.hidden ? '••••' : formatCustomBalanceMoney(custom.remaining, config, custom, entry)
+      const amount = customBalanceAmount(custom, config, entry, privacy)
       const detail = privacy.hidden ? privacy.tip : [customBalanceDetailText(custom, config, t, state, entry), ...clickRefreshTipLines(t, refresh)].join(' · ')
       return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
         el('div', { 'data-cm-display': customBalanceKey(index), className: 'cm-foot clickable' + (wide ? '' : ' cm-foot-rail') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
@@ -3172,14 +3193,14 @@
       if (name === 'plan') return t('mimoWindowPlan')
       if (name === 'compensation') return t('mimoWindowCompensation')
       if (name === 'usage') return t('quotaUsedTotal')
-      if (['session', 'purchased_balance', 'included_balance'].includes(name)) return t(name)
+      if (['session', 'purchased_balance', 'included_balance', 'tokenPlusCash', 'tokenPlusVouchers', 'tokenPlusEstimate'].includes(name)) return t(name)
       if (name === 'balance') return t('codingPlanWindowBalance')
       return String(name).replace(/_/g, ' ')
     }
 
     function codingPlanWindowText(provider, name, win, t) {
       if (typeof win?.text !== 'string') return '—'
-      if (provider === 'ollama-cloud') return codingPlanWindowLabel(name, t) + ' ' + win.text
+      if (provider === 'ollama-cloud' || provider === 'tokenplus') return codingPlanWindowLabel(name, t) + ' ' + win.text
       return provider === 'kimi' && name === 'balance' ? t('codingPlanWindowBalance') + ' ' + win.text : win.text
     }
 
@@ -3465,6 +3486,7 @@
       volcengine: 'Ark',
       'volcengine-agent': 'Ark Agent',
       qwen: 'Qwen',
+      tokenplus: 'TokenPlus',
       mimo: 'MiMo',
       'baidu-coding': '千帆',
       trae: 'Trae',
