@@ -50,7 +50,7 @@ import {createRoot} from ${literal(req.resolve('react-dom/client'))};
 window.__ModuleLoader__={load:mod=>window.costViews=mod.factory(()=>React)};
 ${client}
 window.callRequests=[];
-const api={getSessionTrajectory:async query=>window.costViews.parseTrajectory(await (await fetch('/trajectory?query='+encodeURIComponent(JSON.stringify(query)))).json()),getCallInspection:async query=>{window.callRequests.push(query);const marker=query.sessionId+':'+query.seq;return {found:true,kind:'model',input:'输入 '+marker,injected:'',skills:'',precedingTools:'',output:'输出 '+marker,reasoning:'推理 '+marker,truncated:false,totalTools:1,offset:0,tools:[{seq:query.seq,step:1,name:'read_file',callId:'call-'+marker,atMs:query.atMs,durationMs:12,arguments:'参数 '+marker,result:'结果 '+marker,truncated:false,status:'complete'}]}}};
+const api={getSessionTrajectory:async query=>window.costViews.parseTrajectory(await (await fetch('/trajectory?query='+encodeURIComponent(JSON.stringify(query)))).json()),getCallInspection:async query=>{window.callRequests.push(query);const marker=query.sessionId+':'+query.seq;return {found:true,kind:'model',input:'输入 '+marker,injected:'',skills:'',precedingTools:'',output:'输出 '+marker,reasoning:'推理 '+marker,truncated:false,totalTools:1,offset:0,tools:[{seq:query.seq,step:1,name:'pwsh',callId:'call-'+marker,atMs:query.atMs,durationMs:12,arguments:'参数 '+marker,result:'结果 '+marker,truncated:false,status:'background'}]}}};
 const root=createRoot(document.getElementById('root'));
 window.queries=[];window.basis='total';window.version=0;
 window.render=()=>root.render(React.createElement('div',{className:'cm-stat'},React.createElement('style',null,window.costViews.css),React.createElement(window.costViews.StepCosts,{api,sessionId:'root',basis:window.basis,revision:window.basis+':'+window.version,detailed:true,text:(zh,en)=>zh,money:value=>'¥'+(value*7.2).toFixed(8)})));
@@ -104,6 +104,7 @@ try {
     await popup.getByText('输入 ' + marker, { exact: true }).waitFor()
     await popup.getByRole('button', { name: '工具调用 · 1', exact: true }).click()
     await popup.getByText('结果 ' + marker, { exact: true }).waitFor()
+    assert.match(await popup.locator('.cm-stat-tool summary').first().innerText(), /已转后台/)
     return request
   }
   await chart.getByRole('button', { name: '归类占比', exact: true }).waitFor()

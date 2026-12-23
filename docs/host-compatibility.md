@@ -1,5 +1,15 @@
 # 宿主兼容验证
 
+## DSH 0.3.0-rc.5 与 0.4.0-alpha.1
+
+[DSH 0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5) 的 PowerShell 工具允许省略 `description`。插件将 `pwsh` 与 `bash` 都归入命令执行。当前台命令超时，宿主返回转入后台的标记时，调用明细和本轮明细显示「已转后台」。该状态记录移交时的情况，不推断后台进程的最终结果。工具返回不另算一次模型调用。
+
+在 Windows 和 Node.js 24.22.3 下，使用官方 RC.5 CLI 将本地打包的插件安装到隔离的 Web Profile。宿主无需版本豁免便可启动，HTTP 服务有响应，插件复用宿主的凭据和路径模块。三次模拟调用共记入 300 个输入 token。桌面端分别在只有 Zod 3 和没有 Zod 的环境中验证了解包加载和费用接口。JSONL 和 SQLite 测试覆盖命令参数、后台状态、重复导入、会话继承和重启，另测了上下文费用、团队侧栏及 Chromium 四种脚本和样式隔离组合。
+
+0.4.0-alpha.1 按[上游源码 c6539eb](https://github.com/deepseek-ai/deepseek-harness/tree/c6539ebc8944965a06ebcc78df817f79feaea9fb/docs/upgrade-guide/v0.4.0-alpha.1) 验证。npm 的两个宿主 peer 已允许 0.4.0 预发布版。客户端优先读取 Cordis 的 `remote:costMeter`，旧宿主回退到 `remote.costMeter`。与会话共用 ID 的标题、时间线和自动审查请求按各自实际调用的模型记账，即使辅助请求先返回，主对话仍可通过最终消息补记用量。
+
+该源码测试使用 RC.5 的外部依赖，实际运行 Alpha 的版本检查、Cordis、模型选择、标题请求、LLM 流、Typert 注册和网关。模拟模型目录分别验证了账号 Flash、API 密钥 Flash 及主模型三种标题路由，并验证了主对话用量不会漏记。在 Alpha 的 JSONL 和 SQLite 后端，按新的 `parentSource.continuation` 接口创建分叉，验证只计入子会话新增的用量，反复导入不重复收费。构建后的客户端经网关完成费用查询，非法参数在调用业务方法前被拒绝。截至 2026-12-23 本次核对，尚未取得公开的 Alpha.1 CLI 安装包，未将其列入 `dshReleases`。两个版本均未启动完整 Electron 外壳。
+
 ## DSH 0.3.0-rc.4
 
 已安装 v1.9.119 的用户可以直接升级到 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.4)。该版本允许 Bash 调用省略 `description`。插件按工具名将 `bash` 归入命令执行，按模型用量计费。JSONL 和 SQLite 回放测试均确认，同一步只计费一次，费用列表不含命令正文，展开调用明细可查看原始参数。

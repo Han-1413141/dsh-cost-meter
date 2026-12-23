@@ -86,9 +86,18 @@ const stepfunIds = new Set(stepfun.map(([id]) => id))
 for (const id of ['step-5', 'step-5-preview', 'step-3.7-flash', 'step-3.5-flash', 'step-3.5-flash-2603', 'step-1o-turbo-vision']) {
   assert.ok(stepfunIds.has(id), `missing StepFun model ${id}`)
 }
+const stepfunPrices = sanitizeConfig({}).prices
+const audioUnits = new Set(['stepaudio-3-realtime', 'stepaudio-3-tts', 'stepaudio-3-gen', 'stepaudio-3-music', 'stepaudio-3-asr', 'stepaudio-3-asr-max'])
+for (const id of [...audioUnits, 'stepaudio-3-chat', 'deepseek-v4.1-flash']) assert.ok(stepfunIds.has(id), id)
 for (const [id] of stepfun) {
-  const price = providerPriceEntryFor('stepfun', id, sanitizeConfig({}).prices)
-  assert.equal(price.priced, true); assert.equal(price.currency, 'USD')
+  const price = providerPriceEntryFor('stepfun', id, stepfunPrices)
+  if (audioUnits.has(id)) {
+    assert.equal(price.priced, false, id)
+    assert.ok(price.entry?.unpriced && price.entry.notes, id)
+    continue
+  }
+  assert.equal(price.priced, true, id)
+  assert.equal(price.currency, id === 'deepseek-v4.1-flash' ? 'CNY' : 'USD', id)
 }
 assert.equal(providerPriceEntryFor('stepfun', 'stepfun/step-3.5-flash', sanitizeConfig({}).prices).entry.cacheMiss, .1)
 assert.equal(providerPriceEntryFor('stepfun', 'gpt-6.1-sol', sanitizeConfig({}).prices).priced, false)

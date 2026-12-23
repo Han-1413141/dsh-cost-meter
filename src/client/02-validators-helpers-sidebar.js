@@ -858,8 +858,8 @@
     }
     function cnyPrice(entry) {
       const settings = priceMultiplierSettings(entry)
-      if (settings.multipliers) settings.multipliers = Object.fromEntries(Object.entries(settings.multipliers).filter(([path]) => path.startsWith('cny.')).map(([path, value]) => [path.replace('cny.', 'base.'), value]))
-      return { ...entry.cny, ...settings }
+      if (settings.multipliers) settings.multipliers = Object.fromEntries(Object.entries(settings.multipliers).filter(([path]) => path.startsWith('cny.')).map(([path, value]) => [path.replace(/^cny\.(?:(peak|offPeak)\.)?/, (_, tier) => (tier ?? 'base') + '.'), value]))
+      return { ...entry.cny, ...peakScheduleSettings(entry), ...settings }
     }
     function normalizeClientTier(raw) {
       if (raw === null || typeof raw !== 'object') return undefined
@@ -1121,9 +1121,17 @@
       let target = modelId.normalize('NFKC').trim().replace(/^models\/(?=gemini)/i, 'google/')
       const sep = target.search(/[/:]/)
       if (sep > 0) {
+        // A full channel ID can itself contain a vendor prefix (MiniMax/MiniMax-M4).
         const namespace = target.slice(0, sep).trim().toLowerCase()
-        const vendor = namespace === 'deepseek-ai' ? 'deepseek' : namespace
         const bare = target.slice(sep + 1).trim()
+        let vendor = namespace === 'deepseek-ai' ? 'deepseek' : namespace
+        if (prices?.channelAliases !== false) {
+          const folded = target.toLowerCase()
+          const routed = Object.keys(models).filter(id => id.toLowerCase() === folded)
+          if (routed.length) return { id: routed.length === 1 ? routed[0] : null, rank: 2 }
+          if (['moonshotai', 'moonshotai-cn', 'kimi-code'].includes(namespace)
+            && ['kimik32flash', 'k32flash'].includes(canonModelIdLocal(bare))) vendor = 'moonshot'
+        }
         if (Object.hasOwn(MODEL_VENDOR_PREFIXES, vendor)
           && (vendor === provider || ['opencode-zen', 'opencode-go', 'zen', 'opencode', 'opencode-go-plus'].includes(provider)
             && (MODEL_VENDOR_PREFIXES[vendor].test(bare)
@@ -1210,10 +1218,14 @@
           return { entry, priced: entry != null && entry.unpriced !== true, billingMode: priceBillingMode(entry), matched: true }
         }
       }
+      const canonical = targetProvider === 'ark' ? 'volcengine' : targetProvider === 'togetherai' ? 'together' : targetProvider === 'fireworks-ai' ? 'fireworks' : null
+      if (canonical && prices?.channelAliases !== false) return resolveClientPriceRaw(canonical, targetModel, { ...config, priceOverrides: {} })
       if (/(?:^|[-_])free(?:$|[-_])/.test(targetProvider)
         && !['our-free-model', 'our-free-model-region'].includes(targetProvider)) return { entry: null, priced: false, billingMode: 'flat', matched: false }
       if (targetProvider !== 'opencode-go' && PLAN_PROVIDER_ALIASES_LOCAL.go.includes(targetProvider)) {
-        return resolveClientPriceRaw('opencode-go', targetModel, { ...config, priceOverrides: {} })
+        const go = resolveClientPriceRaw('opencode-go', targetModel, { ...config, priceOverrides: {} })
+        return targetProvider === 'opencode' && go.entry?.providerOnly
+          ? { entry: null, billingMode: 'flat', priced: false, matched: false } : go
       }
       if (OPENDESIGN_PROVIDER_IDS.includes(targetProvider) && targetProvider !== 'opendesign') {
         return resolveClientPriceRaw('opendesign', targetModel, { ...config, priceOverrides: {} })
@@ -1253,6 +1265,7 @@
           const match = priceModelMatch(targetModel, models, prov, mode, prices)
           if (!match) continue
           const h = match.id
+          if (h !== null && models[h]?.providerOnly === true) continue
           const entry = h === null ? null : models[h]
           // 与 pricing.js 同口径：只处理 Mistral 转售 ID 与 DeepSeek 日期标签的冲突。
           if (!directDeepSeek && prov === 'mistral' && h?.startsWith('deepseek-') && h !== targetModel
@@ -1293,7 +1306,7 @@
       if (!magpie && (!knownRoute || SCOPED_PRICE_PROVIDERS.has(provider) || PLAN_PROVIDER_ALIASES_LOCAL.go.includes(provider))) return null
       // An unknown free-only route must not inherit a paid reference price.
       if (/(?:^|[-_])free(?:$|[-_])/.test(route) && !freeModelRoute) return null
-      const upstream = Object.hasOwn(aliases, route) ? aliases[route] : PLAN_PROVIDER_ALIASES_LOCAL.go.includes(route) ? 'opencode-go' : route
+      const upstream = Object.hasOwn(aliases, route) ? aliases[route] : route !== 'opencode' && PLAN_PROVIDER_ALIASES_LOCAL.go.includes(route) ? 'opencode-go' : route
       if (!magpie && Object.hasOwn(MODEL_VENDOR_PREFIXES, provider) && Object.hasOwn(MODEL_VENDOR_PREFIXES, upstream)
         && upstream !== provider && (upstream !== 'deepseek' || !/^deepseek/i.test(modelNameText(model)))) return null
       if (Object.hasOwn(MODEL_VENDOR_PREFIXES, upstream)

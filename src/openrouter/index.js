@@ -212,7 +212,7 @@ window.__ModuleLoader__.load({
         sheet?.track(responsiveStyle)
       }
       ctx.effect(() => () => responsiveStyle.remove(), 'cost-meter: OpenRouter responsive styles')
-      const remote = ctx.get('remote.costMeter')
+      const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       const api = { getOpenRouterCatalog: async () => {
         const result = await remote.getOpenRouterCatalog()
         if (!result?.ok) throw new Error(result?.error?.message || 'OpenRouter price lookup failed')

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import './call-inspection.mjs'
 import './trajectory.mjs'
 import { inspectTurn, getTurnInspection } from '../lib/turn-inspection.js'
-import { turnInspectionSchema } from '../lib/typert.host.js'
+import { inspectCall } from '../lib/call-inspection.js'
+import { callInspectionSchema, turnInspectionSchema } from '../lib/typert.host.js'
 const rows = [
   { type: 'turn/start', data: { turn: -1 } },
   { type: 'user/message', data: { content: 'inherited input' } },
@@ -33,3 +34,29 @@ assert.equal((await inspectTurn([], 2)).found, false)
 assert.equal((await inspectTurn(rows, 3)).totalTools, 0)
 for (const query of [{ sessionId: '../x', turn: -1 }, { sessionId: '', turn: 2 }, { sessionId: 's', turn: 2, offset: -1 }]) await assert.rejects(getTurnInspection({}, query))
 console.log('[ok] turn inspection: original inputs, paired tools, errors, paging, bounded text, no headers/system/binary attachments')
+
+// A timeout ends the foreground tool but does not mean its process exited.
+// Both inspectors must classify the original result before clipping it for display.
+const marker = '[still running after 120000ms; moved to background job pwsh-7]'
+for (const [name, text, isError, status] of [
+  ['pwsh', marker, false, 'background'],
+  ['bash', 'output\n' + marker, false, 'background'],
+  ['pwsh', 'x'.repeat(18000) + '\n' + marker, false, 'background'],
+  ['pwsh', marker, true, 'error'],
+  ['bash', marker + '\n[exit code: 0]', false, 'complete'],
+  ['read_file', marker, false, 'complete'],
+]) {
+  const records = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'assistant/message', seq: 1, data: { turn: 1, step: 1, usage: { inputTokens: 10 } } },
+    { type: 'tool/call', seq: 2, data: { turn: 1, step: 1, name, callId: 'a', arguments: { command: 'sample' } } },
+    { type: 'tool/result', seq: 3, data: { turn: 1, step: 1, message: { source: { callId: 'a' }, isError, content: [{ type: 'text', text }] } } },
+  ]
+  const turn = turnInspectionSchema.parse(await inspectTurn(records, 1))
+  const call = callInspectionSchema.parse(await inspectCall(records, 1))
+  for (const inspection of [turn, call]) {
+    assert.equal(inspection.tools[0].status, status)
+    assert.equal(inspection.tools[0].result, text.slice(0, 16000))
+  }
+}
+console.log('[ok] rc.5 Bash and pwsh background handoff in both billing inspectors')

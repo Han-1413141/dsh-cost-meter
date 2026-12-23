@@ -1224,7 +1224,7 @@
       if (remote === undefined || typeof remote.$mount !== 'function') return
       const unmount = await remote.$mount(CONTRIBUTION)
       ctx.effect(() => () => { unmount() }, 'cost-meter: remote contribution')
-      const costMeter = ctx.get('remote.costMeter')
+      const costMeter = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       if (costMeter === undefined) return
       let subsRpc = null, desktopSubs, loadingSubs
       ctx.inject(['connection'], connectionCtx => connectionCtx.effect(() => {

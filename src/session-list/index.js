@@ -58,7 +58,7 @@ window.__ModuleLoader__.load({
     }
 
     async function mount(ctx, source, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens }) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION), remote = ctx.get('remote.costMeter')
+      const unmount = await ctx.get('remote').$mount(CONTRIBUTION), remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       const current = () => source.getSnapshot().state
       const reader = createBatchReader(async query => {
         const result = await remote.getSessionListCosts(query)

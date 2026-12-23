@@ -31,7 +31,9 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 If the enabled plugin shows “Not running” with a version warning, [update the affected profile](docs/install.en.md#repair-an-incompatible-installation). Desktop and Web have separate installations.
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3 and 0.3.0-rc.4) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5) require Node.js `^24.22.3 || >=26.13.1`. DSH 0.4.0-alpha.1 passed [compatibility tests against upstream source](docs/host-compatibility.md).
+
+Search for `Kimi K3.2Flash` under **Pricing → Price tables** to see USD and CNY rates. See the [December model coverage and pricing notes](docs/provider-pricing-2026-12.md) for sources and billing units.
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter

@@ -14,7 +14,8 @@
 
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { brotliCompressSync, constants } from 'node:zlib'
 import { transform, build } from 'esbuild'
 import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
@@ -43,27 +44,31 @@ const dispatchTable = JSON.stringify(TYPERT, (key, value) =>
   value?.mode === 'strict' && typeof value.create === 'function' ? value.typeSymbol : value, 2)
 writeFileSync(resolve(projectRoot, 'lib/typert-dispatch.json'), dispatchTable + '\n')
 
-// Historical catalog snapshots repeat long descriptions and URLs. Hoist identical
-// JSON string values while bundling the standalone worker. esbuild shortens the
-// bindings and the resulting worker only contains ordinary JS data literals.
-const workerCatalogStrings = {
-  name: 'worker-catalog-strings',
+// The standalone writer loads historical defaults when merging an older ledger.
+// Store only JSON data in compressed form, keeping every module executable as
+// ordinary source on the host. No filesystem access or dynamic code at runtime.
+function packedCatalog(data) {
+  const json = JSON.stringify(data)
+  assert.deepEqual(JSON.parse(json), data, 'worker catalogs may contain only plain JSON data')
+  const bytes = brotliCompressSync(json, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+  return "JSON.parse(decodeCatalog(Buffer.from('" + bytes.toString('base64') + "', 'base64')).toString('utf8'))"
+}
+
+const workerCatalogs = {
+  name: 'worker-catalogs',
   setup(builder) {
-    builder.onLoad({ filter: /[/\\]provider-prices(?:-2026-11-25)?\.js$/ }, ({ path }) => {
+    const decoder = "import { brotliDecompressSync as decodeCatalog } from 'node:zlib'\n"
+    builder.onLoad({ filter: /[/\\]provider-prices-\d{4}-\d\d-\d\d\.js$/ }, async ({ path }) => {
+      const data = await import(pathToFileURL(path))
+      const body = Object.entries(data).map(([name, value]) => 'export const ' + name + ' = ' + packedCatalog(value))
+      return { contents: decoder + body.join('\n'), loader: 'js' }
+    })
+    builder.onLoad({ filter: /[/\\]provider-prices\.js$/ }, ({ path }) => {
       const source = readFileSync(path, 'utf8')
-      const catalog = /export const (?:PROVIDER_PRICES_2026_10_03|NOVEMBER_PROVIDER_PRICES) = (\{[\s\S]*?\n\})/.exec(source)
-      assert.ok(catalog, 'missing worker catalog in ' + path)
-      const json = JSON.stringify(JSON.parse(catalog[1]))
-      const stringToken = /"(?:\\.|[^"\\])*"(:)?/g
-      const counts = new Map()
-      for (const [literal, colon] of json.matchAll(stringToken)) {
-        if (!colon && literal.length >= 16) counts.set(literal, (counts.get(literal) ?? 0) + 1)
-      }
-      const bindings = new Map([...counts].filter(([, count]) => count > 1)
-        .map(([literal], index) => [literal, 'catalogText' + index]))
-      const declarations = [...bindings].map(([literal, name]) => 'const ' + name + '=' + literal).join('\n')
-      const packed = json.replace(stringToken, (literal, colon) => colon ? literal : (bindings.get(literal) ?? literal))
-      return { contents: declarations + '\n' + source.replace(catalog[1], () => packed), loader: 'js' }
+      const catalog = /export const PROVIDER_PRICES_2026_10_03 = (\{[\s\S]*?\n\})/.exec(source)
+      assert.ok(catalog, 'missing migration baseline in ' + path)
+      const packed = packedCatalog(JSON.parse(catalog[1]))
+      return { contents: decoder + source.replace(catalog[1], () => packed), loader: 'js' }
     })
   },
 }
@@ -72,7 +77,7 @@ const workerCatalogStrings = {
 // one file, including the pure home-path helper, rather than importing host peers.
 await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), charset: 'utf8',
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
-  plugins: [workerCatalogStrings],
+  plugins: [workerCatalogs],
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 

@@ -33,7 +33,7 @@ for (const [provider, table] of Object.entries(VERIFIED_PROVIDER_PRICES)) {
     assert.ok(normalized, `${provider}:${id} has a valid catalog row`)
     assert.equal(providerPriceEntryFor(provider, id, config.prices, { mode: 'exact' }).priced, raw.unpriced !== true, `${provider}:${id} exact mounted price`)
     assert.match(raw.sourceUrl, /^https:\/\//)
-    assert.ok(['2026-10-03', '2026-10-15', '2026-10-16', '2026-10-28', '2026-11-05', '2026-11-25', '2026-12-07', '2026-12-16'].includes(raw.checkedAt))
+    assert.ok(['2026-10-03', '2026-10-15', '2026-10-16', '2026-10-28', '2026-11-05', '2026-11-25', '2026-12-07', '2026-12-16', '2026-12-23'].includes(raw.checkedAt))
     if (raw.unpriced !== true) for (const value of [normalized.cacheHit, normalized.cacheMiss, normalized.output]) assert.ok(Number.isFinite(value) && value >= 0)
   }
 }
@@ -217,7 +217,7 @@ for (const [provider, model, currency, expected] of [
   ['minmax', 'MiniMax-M4', 'CNY', [5, .3, 20]], ['trae', 'MiniMax-M4', 'USD', [.8, .05, 3.1]],
   ['opencode-go', 'minimax-m4', 'USD', [.8, .05, 3.1]], ['stepfun', 'step-5', 'CNY', [7, .7, 20]],
   ['z-ai', 'glm-5.4', 'USD', [1.4, .26, 4.4]], ['alibaba', 'glm-5.4', 'USD', [1.4, .28, 4.4]],
-  ['mistral', 'zai-glm-5-4', 'USD', [1.4, .14, 4.4]], ['trae', 'glm-5.4', 'USD', [1.4, .26, 4.4]],
+  ['mistral', 'zai-glm-5-4', 'USD', [1.4, .18, 4.4]], ['trae', 'glm-5.4', 'USD', [1.4, .26, 4.4]],
   ['alibaba', 'qwen4-35b-a3b', 'CNY', [.4, .02, 2.4]], ['volcengine', 'glm-5-4-261123', 'CNY', [8, 2, 28]],
   ['amazon-bedrock', 'global.amazon.ergo-1.0', 'USD', [1, .03, 3]], ['amazon-bedrock', 'us.amazon.ergo-1.0', 'USD', [1.1, .033, 3.3]],
   ['opencode-go', 'subq-savant-1.4-free', 'USD', [0, 0, 0]], ['subq', 'subq-savant-1.4', 'USD', [.1, .01, .5]],
@@ -229,7 +229,7 @@ for (const [provider, model, currency, expected] of [
   for (const quote of [host, front]) {
     assert.equal(quote.priced, true, provider + ':' + model)
     assert.equal(quote.currency, currency)
-    const entry = normalizePrice(quote.entry)
+    const entry = tierFor(normalizePrice(quote.entry), dec7, { enabled: false })
     assert.deepEqual([entry.cacheMiss, entry.cacheHit, entry.output], expected)
     near(costOf({ input: 10000, cacheRead: 10000, output: 10000 }, entry, dec7), expected.reduce((a, b) => a + b) / 100)
   }

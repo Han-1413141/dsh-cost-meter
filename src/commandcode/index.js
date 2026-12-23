@@ -297,7 +297,7 @@ window.__ModuleLoader__.load({
     async function mount(ctx, store) {
       const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
       ctx.effect(() => () => unmount(), 'cost-meter: CommandCode settings')
-      const remote = ctx.get('remote.costMeter'), subscribers = new Set()
+      const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter'), subscribers = new Set()
       const notifyAuth = () => { for (const fn of subscribers) fn() }
       const subscribeAuth = fn => { subscribers.add(fn); return () => subscribers.delete(fn) }
       return props => el(Panel, { ...props, store, remote, notifyAuth, subscribeAuth })
