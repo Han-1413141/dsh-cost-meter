@@ -545,13 +545,43 @@
           "source": "json",
           "acceptsUndefined": true,
           "codec": "dsh-cost-meter#DisplayCurrency"
+        }
+      ],
+      "result": "dsh-cost-meter#TurnCost"
+    },
+    {
+      "id": "dsh-cost-meter#costMeter/getTurnCostDetails",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "getTurnCostDetails",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "sessionId",
+          "wire": "sessionId",
+          "source": "json",
+          "codec": "dsh-cost-meter#SessionId"
         },
         {
-          "name": "includeExtras",
-          "wire": "includeExtras",
+          "name": "startSeq",
+          "wire": "startSeq",
+          "source": "json",
+          "codec": "dsh-cost-meter#TurnSeq"
+        },
+        {
+          "name": "endSeq",
+          "wire": "endSeq",
+          "source": "json",
+          "codec": "dsh-cost-meter#TurnSeq"
+        },
+        {
+          "name": "displayCurrency",
+          "wire": "displayCurrency",
           "source": "json",
           "acceptsUndefined": true,
-          "codec": "dsh-cost-meter#IncludeExtras"
+          "codec": "dsh-cost-meter#DisplayCurrency"
         }
       ],
       "result": "dsh-cost-meter#TurnCost"
@@ -950,8 +980,14 @@
           {
             "kind": "method",
             "name": "getTurnCost",
-            "signature": "getTurnCost(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency, includeExtras?: boolean): TurnCost",
+            "signature": "getTurnCost(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency): TurnCost",
             "summary": "读取已完成轮次的分项用量与估算费用。Read recorded usage and estimated costs for a completed turn."
+          },
+          {
+            "kind": "method",
+            "name": "getTurnCostDetails",
+            "signature": "getTurnCostDetails(sessionId: string, startSeq: number, endSeq: number, displayCurrency?: DisplayCurrency): TurnCost",
+            "summary": "读取含子代理和后台任务分项的本轮明细。Read turn details with separate subagent and background charges."
           },
           {
             "kind": "method",

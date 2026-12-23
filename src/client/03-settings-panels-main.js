@@ -1462,7 +1462,7 @@
         getDaySessions: async date => call('getDaySessions', [date]),
         // 跨全部日期的会话排行(issue #22 不分日期视角):支持费用/时间升降序与实时顺序。
         getSessionCost: async id => call('getSessionCost', [id]),
-        getTurnCost: async (id, start, end, extras = false) => call('getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency, extras]),
+        getTurnCost: async (id, start, end, extras = false) => call(extras ? 'getTurnCostDetails' : 'getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency]),
         getTopSessions: async (limit, sort, dir) => call('getTopSessions', [limit, sort, dir]),
         refreshBalance: async () => receive(costMeter.refreshBalance(), 'rpcBalanceFailed'),
         refreshGoQuota: async () => receive(costMeter.refreshGoQuota()),

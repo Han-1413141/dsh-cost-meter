@@ -62,7 +62,7 @@ try {
         this.typertRemote = { service: this, serviceKey: 'costMeter', namespace: 'costMeter' }
         for (const d of TYPERT.invocations) this[d.method] = (...args) => {
           calls.push([d.method, ...args])
-          if (d.method === 'getTurnCost') return { found: true, cost: 1, apiCost: 1, rows: [], calls: [] }
+          if (d.method === 'getTurnCost' || d.method === 'getTurnCostDetails') return { found: true, cost: 1, apiCost: 1, rows: [], calls: [] }
           return { ok: true, message: d.method }
         }
       }
@@ -106,6 +106,9 @@ try {
     const turnResult = await remote.getTurnCost(...turnArgs)
     assert.equal(turnResult.ok, true)
     assert.deepEqual(calls.at(-1), ['getTurnCost', ...turnArgs], '#338: fourth currency argument crosses the real RPC transport')
+    const details = await remote.getTurnCostDetails(...turnArgs)
+    assert.equal(details.ok, true)
+    assert.deepEqual(calls.at(-1), ['getTurnCostDetails', ...turnArgs])
     const before = transported
     for (const [method, args] of [
       ['updateConfig', [null]], ['refreshCustomBalance', [8]],
