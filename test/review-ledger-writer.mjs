@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
 import { startLedgerWrite } from '../lib/ledger-writer.js'
@@ -59,6 +60,40 @@ try {
   call(lostAck, 'twice'); await lostAck.flushAsync(); lostAck.flush()
   assert.equal(persistedCalls(lostAck.path), 2, 'an atomic commit with a lost worker acknowledgement is recovered, not replayed twice')
   assert.equal(recoveredWrites, 2, 'a recovered receipt keeps the working background writer enabled')
+
+  // A sibling commits after the recovering reader took its snapshot.
+  const readSnapshot = lostAck.readDiskSnapshot.bind(lostAck)
+  const sibling = load(lostAck.path)
+  lostAck.readDiskSnapshot = () => {
+    const snapshot = readSnapshot()
+    lostAck.readDiskSnapshot = readSnapshot
+    call(sibling, 'sibling'); sibling.flush()
+    return snapshot
+  }
+  call(lostAck, 'before-peer'); await lostAck.flushAsync()
+  call(lostAck, 'after-peer'); lostAck.flush()
+  assert.equal(persistedCalls(lostAck.path), 5, 'a recovered snapshot never borrows a newer sibling revision')
+
+  let busy = true
+  lostAck.readDiskSnapshot = () => {
+    if (busy) throw Object.assign(new Error('transient read failure'), { code: 'EBUSY' })
+    return readSnapshot()
+  }
+  call(lostAck, 'ack-unreadable'); await lostAck.flushAsync()
+  assert.equal(persistedCalls(lostAck.path), 6)
+  busy = false
+  call(lostAck, 'after-recovery'); lostAck.flush()
+  assert.equal(persistedCalls(lostAck.path), 7, 'retry the receipt before replaying any unconfirmed call')
+  lostAck.readDiskSnapshot = readSnapshot
+
+  const stale = load(lostAck.path)
+  stale.writeReceipts = Array.from({ length: 128 }, () => randomUUID())
+  call(lostAck, 'fresh-receipt'); await lostAck.flushAsync()
+  const latest = lostAck.writeReceipts.at(-1)
+  call(stale, 'stale'); stale.flushAsync(); stale.flush()
+  assert.ok(JSON.parse(readFileSync(stale.path)).writeReceipts.includes(latest), 'older local receipts cannot evict new sibling commits')
+  assert.equal(stale.backgroundWriteDisabled, false, 'sync join services baseline requests')
+  assert.equal(persistedCalls(stale.path), 9)
 
   const large = fresh('performance'), base = { input: 100, output: 50, cacheRead: 1000, cacheWrite: 0, reasoning: 0, calls: 1, cost: .1, apiCost: .1 }
   for (let n = 0; n < 100; n++) {

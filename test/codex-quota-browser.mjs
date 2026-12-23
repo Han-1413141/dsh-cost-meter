@@ -104,7 +104,7 @@ await page.route('**/*', route => {
 })
 const output = resolve('.tmp-codex-quota-browser'); mkdirSync(output, { recursive: true })
 try {
-  await page.clock.install()
+  await page.clock.install({ time: new Date('2026-10-19T07:39:00Z') })
   await page.goto(origin)
   const card = page.locator('[data-cm-display="codex"]')
   await card.getByText(/未取得额度/).waitFor()
@@ -136,6 +136,23 @@ try {
       document.getElementById('root').style.width = width + 'px'
       return window.configure({ locale, sidebarSimple: mode === 'simple', sidebarStyle: mode === 'compact' ? 'compact' : 'standard' })
     }, { locale, mode, theme, width })
+    if (mode === 'compact') {
+      const timeline = card.locator('.cm-codex-timeline')
+      await timeline.first().waitFor()
+      assert.equal(await timeline.count(), rows)
+      assert.equal(await card.evaluate(n => n.scrollWidth <= n.clientWidth), true)
+      const positions = await timeline.evaluateAll(nodes => nodes.map(n => {
+        const bar = n.querySelector('.cm-bbox-bar').getBoundingClientRect()
+        const fill = n.querySelector('.cm-bbox-fill').getBoundingClientRect()
+        if (bar.width < 25 || Math.abs(fill.right - bar.right) > 1) throw Error(JSON.stringify({bar,fill}))
+        return Math.round(100 * (fill.left - bar.left) / bar.width)
+      }))
+      assert.deepEqual(positions, rows === 2 ? [40, 17] : [17])
+      assert.equal(await card.locator('.cm-codex-tick').count(), rows)
+      if (rows === 2) assert.ok(Math.abs(await timeline.first().locator('.cm-codex-tick').evaluate(n => parseFloat(n.style.left)) - 50) < 2)
+      if (width === 324 && locale === 'zh') await card.screenshot({ path: join(output, `timeline-${theme}-${rows}.png`) })
+      return
+    }
     const values = await card.evaluate(node => {
       const box = node.getBoundingClientRect(), head = node.querySelector('.cm-codex-head').getBoundingClientRect(), reset = node.querySelector('.cm-codex-resets').getBoundingClientRect()
       return { overflow: node.scrollWidth > node.clientWidth, right: box.right - parseFloat(getComputedStyle(node).paddingRight) - reset.right,

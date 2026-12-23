@@ -35,7 +35,7 @@
       }, [props.api, props.load, retry])
       if (Page) return el(Page, { ...props, formatMoneyUsd, formatTokens, resolveLocale })
       // Keep the original sidebar usable while this optional presentation loads or fails.
-      if (props.fallback) return el(Fragment, null, props.fallback, error ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, resolveLocale(props.state?.config) === 'en' ? 'Retry icon layout' : '重试图标布局') : null)
+      if (props.fallback) return el(Fragment, null, props.fallback, error && !props.quiet ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, resolveLocale(props.state?.config) === 'en' ? 'Retry icon layout' : '重试图标布局') : null)
       if (props.quiet) return null
       return el('div', { className: error ? '' : 'cm-loading', role: error ? 'alert' : 'status', 'aria-label': resolveLocale(props.state?.config) === 'en' ? 'Loading' : '正在读取' }, error || el(Fragment, null, el('i'), el('i'), el('i')), error ? el('button', { className: 'cm-btn', onClick: () => setRetry(n => n + 1) }, '↻') : null)
     }
@@ -102,173 +102,13 @@
     /** 折叠面板标题行:三角箭头 + 标题,aria-expanded 随 open 翻转(配合 .cm-collapse-h / .cm-caret 样式)。 */
     const collapseHeader = (open, onClick, title) => el('button', { type: 'button', className: 'cm-collapse-h', 'aria-expanded': String(open), onClick }, el('span', { className: 'cm-caret' + (open ? ' open' : '') }), el('h3', { className: 'cm-h' }, title))
 
-    // 历史记录折叠面板(issue #22):三角展开/收起,内部为按天表格(日期行再展开会话明细)。
-    function HistoryPanel(props) {
-      const { state, api } = props
-      const t = makeT(resolveLocale(state.config))
-      const [open, setOpen] = useState(false)
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('history'))),
-        open ? el('div', { className: 'cm-collapse-body' }, el(HistoryTable, { state, api })) : null)
+    // History and cross-day ranking are only used on the usage tab.
+    function sessionPanel(props, view) {
+      return el(BillingStatistics, { ...props, view, load: props.api.loadSettingsOverview,
+        makeT, displayCostOf, collapseHeader, sessionCell })
     }
-
-    function HistoryTable(props) {
-      const { state, api } = props
-      const t = makeT(resolveLocale(state.config))
-      // 点击日期行展开当日会话明细(issue #22):按需经 getDaySessions 拉取并缓存。
-      const [openDate, setOpenDate] = useState(null)
-      const [cache, setCache] = useState({})
-      // 正在加载会话明细的日期集合:允许多个日期并行加载,互不阻塞(单槽 busyDate 会
-      // 让后点的日期直接跳过拉取,误显示「暂无会话记录」)。
-      const [busyDates, setBusyDates] = useState(() => new Set())
-      const rows = state.history ?? []
-      if (rows.length === 0) return el('p', { className: 'cm-empty' }, t('noHistory'))
-      const toggle = date => {
-        if (openDate === date) { setOpenDate(null); return }
-        setOpenDate(date)
-        if (cache[date] !== undefined || busyDates.has(date)) return
-        setBusyDates(prev => {
-          const next = new Set(prev)
-          next.add(date)
-          return next
-        })
-        api.getDaySessions(date)
-          .then(day => setCache(c => ({ ...c, [date]: Array.isArray(day?.sessions) ? day.sessions : [] })))
-          .catch(() => setCache(c => ({ ...c, [date]: 'error' })))
-          .finally(() => setBusyDates(prev => {
-            const next = new Set(prev)
-            next.delete(date)
-            return next
-          }))
-      }
-      const sessionRows = sessions => sessions.map(session => el('tr', { key: session.id },
-        sessionCell(session, state.config?.showSessionId === true, t),
-        el('td', { className: 'num' }, String(session.calls)),
-        el('td', { className: 'num' }, formatTokens(session.input)),
-        el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
-        el('td', { className: 'num' }, formatTokens(session.output)),
-        el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config))))
-      return el('div', { className: 'cm-scroll' },
-        el('p', { className: 'cm-hint', style: { padding: '6px 10px 0' } }, t('historyExpandHint')),
-        el('table', { className: 'cm-table' },
-          el('thead', null, el('tr', null,
-            el('th', null, t('colDate')), el('th', { className: 'num' }, t('colCalls')),
-            el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
-            el('th', { className: 'num' }, t('colCost')))),
-          el('tbody', null, rows.flatMap(day => {
-            const base = el('tr', { key: day.date, className: 'cm-row-click', onClick: () => toggle(day.date) },
-              el('td', null, (openDate === day.date ? '▾ ' : '▸ ') + day.date),
-              el('td', { className: 'num' }, String(day.calls)),
-              el('td', { className: 'num' }, formatTokens(day.input)),
-              el('td', { className: 'num' }, formatTokens(day.cacheRead + day.cacheWrite)),
-              el('td', { className: 'num' }, formatTokens(day.output)),
-              el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(day, state.config), state.config)))
-            if (openDate !== day.date) return [base]
-            const cached = cache[day.date]
-            const detail = busyDates.has(day.date) && cached === undefined
-              ? el('p', { className: 'cm-empty' }, t('historySessionsLoading'))
-              : cached === 'error'
-                ? el('p', { className: 'cm-empty' }, t('historySessionsError'))
-                : !Array.isArray(cached) || cached.length === 0
-                  ? el('p', { className: 'cm-empty' }, t('historyNoSessions'))
-                  : el('table', { className: 'cm-table' },
-                    el('thead', null, el('tr', null,
-                      el('th', null, t('colSession')), el('th', { className: 'num' }, t('colCalls')),
-                      el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
-                      el('th', { className: 'num' }, t('colCost')))),
-                    el('tbody', null, sessionRows(cached)))
-            return [base, el('tr', { key: day.date + '-sessions' }, el('td', { colSpan: 6 }, detail))]
-          }))))
-    }
-
-    // 按会话统计(issue #22 不分日期视角):全部历史会话排行,默认收起、展开时按需拉取;排序可切换。
-    function SessionRankPanel(props) {
-      const { state, api } = props
-      const t = makeT(resolveLocale(state.config))
-      const [open, setOpen] = useState(false)
-      const [limit, setLimit] = useState(100)
-      // 排序模式:cost-desc / cost-asc / time-desc / time-asc / recent(实时顺序)。
-      const [sortMode, setSortMode] = useState('cost-desc')
-      const [rows, setRows] = useState(null)
-      const [busy, setBusy] = useState(false)
-      const [err, setErr] = useState(false)
-      // 请求序号:并发/连续切换排序或条数时,只有最新一次请求允许写入结果,
-      // 防止先发后至的旧响应覆盖新数据(乱序响应竞态)。
-      const seqRef = React.useRef(0)
-      const load = (n, mode) => {
-        const [sort, dir] = mode === 'recent' ? ['recent', 'desc'] : mode.split('-')
-        const seq = ++seqRef.current
-        setBusy(true)
-        setErr(false)
-        api.getTopSessions(n, sort, dir)
-          .then(res => {
-            if (seq !== seqRef.current) return
-            setRows(Array.isArray(res?.sessions) ? res.sessions : [])
-          })
-          .catch(() => {
-            if (seq !== seqRef.current) return
-            setErr(true)
-          })
-          .finally(() => {
-            if (seq !== seqRef.current) return
-            setBusy(false)
-          })
-      }
-      const toggle = () => {
-        setOpen(o => {
-          const next = !o
-          if (next && rows === null && !busy) load(limit, sortMode)
-          return next
-        })
-      }
-      const changeLimit = n => {
-        setLimit(n)
-        if (open || rows !== null) load(n, sortMode)
-      }
-      const changeSort = mode => {
-        setSortMode(mode)
-        if (open || rows !== null) load(limit, mode)
-      }
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, toggle, t('sessionRankTitle'))),
-        open ? el('div', { className: 'cm-collapse-body' },
-          el('p', { className: 'cm-hint' }, t('sessionRankHint')),
-          el('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap', margin: '6px 0' } },
-            el('div', { className: 'cm-field' },
-              el('label', null, t('sessionRankSort')),
-              el('select', { className: 'cm-input', value: sortMode, onChange: event => changeSort(event.target.value) },
-                el('option', { value: 'cost-desc' }, t('sessionSortCostDesc')),
-                el('option', { value: 'cost-asc' }, t('sessionSortCostAsc')),
-                el('option', { value: 'time-desc' }, t('sessionSortTimeDesc')),
-                el('option', { value: 'time-asc' }, t('sessionSortTimeAsc')),
-                el('option', { value: 'recent' }, t('sessionSortRecent')))),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('sessionRankLimit')),
-              el('select', { className: 'cm-input', value: String(limit), onChange: event => changeLimit(Number(event.target.value)) },
-                el('option', { value: '50' }, '50'),
-                el('option', { value: '100' }, '100'),
-                el('option', { value: '200' }, '200')))),
-          busy ? el('p', { className: 'cm-empty' }, t('sessionRankLoading'))
-            : err ? el('p', { className: 'cm-empty' }, t('sessionRankError'))
-              : rows === null || rows.length === 0 ? el('p', { className: 'cm-empty' }, t('sessionRankEmpty'))
-                : el('div', { className: 'cm-scroll' },
-                  el('table', { className: 'cm-table' },
-                    el('thead', null, el('tr', null,
-                      el('th', null, t('colDate')), el('th', null, t('colSession')), el('th', { className: 'num' }, t('colCalls')),
-                      el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
-                      el('th', { className: 'num' }, t('colCost')))),
-                    el('tbody', null, rows.map(session => el('tr', { key: session.date + ':' + session.id },
-                      el('td', null, session.date),
-                      sessionCell(session, state.config?.showSessionId === true, t),
-                      el('td', { className: 'num' }, String(session.calls)),
-                      el('td', { className: 'num' }, formatTokens(session.input)),
-                      el('td', { className: 'num' }, formatTokens((session.cacheRead ?? 0) + (session.cacheWrite ?? 0))),
-                      el('td', { className: 'num' }, formatTokens(session.output)),
-                      el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config))))))))
-          : null)
-    }
+    const HistoryPanel = props => sessionPanel(props, 'history')
+    const SessionRankPanel = props => sessionPanel(props, 'rank')
 
     function TodaySessions(props) {
       const { state } = props
@@ -283,7 +123,7 @@
             el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
             el('th', { className: 'num' }, t('colCost')))),
           el('tbody', null, sessions.map(session => el('tr', { key: session.id },
-            sessionCell(session, showId, t),
+            sessionCell(session, showId, t, state.config),
             el('td', { className: 'num' }, String(session.calls)),
             el('td', { className: 'num' }, formatTokens(session.input)),
             el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
@@ -291,15 +131,17 @@
             el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config)))))))
     }
 
-    /** 会话单元格:标题为主行(未命名回落短 id),showId 时附显等宽短 id;悬停看完整标题与 id。 */
-    function sessionCell(session, showId, t) {
-      const rawTitle = typeof session.title === 'string' ? session.title.trim() : ''
-      const shortId = String(session.id).slice(0, 14) + '…'
-      const main = rawTitle.length > 0 ? rawTitle : shortId
-      const tooltip = rawTitle.length > 0 ? rawTitle + ' · ' + session.id : session.id
-      return el('td', { title: tooltip },
-        el('div', { className: 'cm-sess-title' + (rawTitle.length === 0 ? ' cm-sess-id' : '') }, main),
-        showId && rawTitle.length > 0 ? el('div', { className: 'cm-sess-id' }, shortId) : null)
+    function sessionCell(session, showId, t, config) {
+      const title = session.title?.trim()
+      const time = at => at ? new Date(at).toLocaleString() : ''
+      const label = title && title !== session.id ? title : [t('untitledSession'), time(session.at)].filter(Boolean).join(' · ')
+      if (session.runs) return el('td', null,
+        el('details', null, el('summary', { style: { cursor: 'pointer' } }, label + ' · ' + session.runs.length + ' ' + t('taskRuns')),
+          session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
+            [time(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
+      return el('td', { title: label + ' · ' + session.id },
+        el('div', { className: 'cm-sess-title' }, (session.agent ? t(session.unclassified ? 'unclassifiedAgent' : 'agentLabel') + ' · ' : '') + label),
+        showId ? el('div', { className: 'cm-sess-id' }, String(session.id).slice(0, 14) + '…') : null)
     }
 
     // ── 预算面板(设置页顶部) ──────────────────────────────────────────────
@@ -830,6 +672,7 @@
       // 火山 Agent Plan 与 Coding Plan 是同一账号下的两份订阅,额度接口不同,各占一张卡(issue #660)。
       { id: 'volcengine-agent', labelKey: 'codingPlanVolcengineAgent' },
       { id: 'qwen', labelKey: 'codingPlanQwen' },
+      { id: 'tokenplus', labelKey: 'codingPlanTokenPlus' },
       { id: 'mimo', labelKey: 'codingPlanMimo' },
       { id: 'baidu-coding', labelKey: 'codingPlanBaidu' },
       { id: 'workbuddy', labelKey: 'wbT' },
@@ -1619,7 +1462,7 @@
         getDaySessions: async date => call('getDaySessions', [date]),
         // 跨全部日期的会话排行(issue #22 不分日期视角):支持费用/时间升降序与实时顺序。
         getSessionCost: async id => call('getSessionCost', [id]),
-        getTurnCost: async (id, start, end) => call('getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency]),
+        getTurnCost: async (id, start, end, extras = false) => call(extras ? 'getTurnCostDetails' : 'getTurnCost', [id, start, end, store.getSnapshot().state?.config?.currency]),
         getTopSessions: async (limit, sort, dir) => call('getTopSessions', [limit, sort, dir]),
         refreshBalance: async () => receive(costMeter.refreshBalance(), 'rpcBalanceFailed'),
         refreshGoQuota: async () => receive(costMeter.refreshGoQuota()),

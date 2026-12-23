@@ -29,6 +29,7 @@ const originalFetch = globalThis.fetch
 const secrets = new Map(), writes = []
 let service, dispose = [], polls = 0, denyWrite = false, stage = 'approve'
 let tokenGate = null, workspaceGate = null, writeGate = null
+let workspaceReads = 0
 const codec = CLIENT_CONTRIBUTION.descriptors.find(row => row.method === 'getState').result.create()
 const credentials = {
   resolve: async ref => secrets.has(String(ref)) ? { value: secrets.get(String(ref)) } : undefined,
@@ -97,6 +98,7 @@ try {
       return Response.json({ status: 'approved', controlKey: CONTROL, runtimeKey: RUNTIME, user: { id: 'u-1', email: 'a@b.c' } })
     }
     if (target === currentUrl) {
+      workspaceReads++
       assert.equal(init.headers.authorization, 'Bearer ' + CONTROL)
       assert.equal(init.headers.cookie, undefined)
       if (workspaceGate) { const gate = workspaceGate; workspaceGate = null; gate.started = true; await gate.promise }
@@ -174,15 +176,24 @@ try {
   assert.equal(writes.length, before + 1, 'the write was attempted exactly once')
   assert.equal(secrets.has('OPENDESIGN_CONTROL_KEY'), false)
 
-  // 6b. 命名账号:凭据必须写进该账号自己的槽位,否则查询端会去读另一个账号的密钥。
+  // 6b. 命名账号：凭据写入自己的槽位，工作区按该凭据查询，不覆盖默认账号的共享设置。
   stage = 'approve'; polls = 0
-  const namedId = 'acct-open-design-2'
-  await service.updateConfig({ queryAccounts: { 'codingPlans.opendesign': { selected: namedId, accounts: [{ id: namedId, label: 'OpenDesign 2' }] } } })
+  const namedId = 'acct-open-design-2', defaultOwnedWorkspace = 'ws-default-owned'
+  await service.updateConfig({
+    codingPlans: { opendesign: { workspaceId: defaultOwnedWorkspace } },
+    queryAccounts: { 'codingPlans.opendesign': { selected: namedId, accounts: [{ id: namedId, label: 'OpenDesign 2' }] } },
+  })
   const namedSlot = 'DSH_COST_METER_ACCOUNT_CODINGPLANS_OPENDESIGN_' + namedId.toUpperCase().replaceAll('-', '_')
+  const beforeNamedLogin = workspaceReads
   const named = await service.loginOpenDesign()
+  assert.equal(workspaceReads - beforeNamedLogin, 1, 'a named login resolves the active workspace once during quota refresh')
   assert.deepEqual(writes.slice(-1), [['set', namedSlot]], 'a named account stores into its own slot')
   assert.equal(secrets.get(namedSlot), CONTROL)
-  assert.equal(named.ok !== undefined, true, 'named-account login answers')
+  assert.equal(named.ok, true, named.message)
+  assert.equal(publicState(named.state).status, 'ok', 'the newly authorized named account queries its own active workspace')
+  assert.equal(publicState(named.state).windows.fiveHour.percent, 25)
+  assert.equal(named.state.config.codingPlans.opendesign.workspaceId, defaultOwnedWorkspace, 'named-account authorization leaves the default workspace setting untouched')
+  assert.equal((await service.getState()).config.codingPlans.opendesign.workspaceId, defaultOwnedWorkspace)
 
   // 7. 另一宿主切换账号：仅通过账本刷新采用配置，不经过本服务的 updateConfig。
   const readDisk = () => JSON.parse(readFileSync(path, 'utf8'))

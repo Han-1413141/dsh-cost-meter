@@ -76,7 +76,10 @@ const shape = descriptors => Array.from(descriptors, item => [item.id, Array.fro
 assert.deepEqual(shape(contribution.descriptors), shape(TYPERT.invocations))
 for (const descriptors of [contribution.descriptors, TYPERT.invocations]) {
   const descriptor = descriptors.find(item => item.method === 'getTurnCost')
-  assert.deepEqual(Array.from(descriptor.parameters, row => row.wire), ['sessionId', 'startSeq', 'endSeq', 'displayCurrency'])
+  for (const method of ['getTurnCost', 'getTurnCostDetails']) {
+    const turn = descriptors.find(item => item.method === method)
+    assert.deepEqual(Array.from(turn.parameters, row => row.wire), ['sessionId', 'startSeq', 'endSeq', 'displayCurrency'])
+  }
   for (const currency of [undefined, 'USD', 'CNY', 'EUR', 'JPY', 'GBP']) assert.equal(descriptor.parameters[3].codec.create().parse(currency), currency)
   assert.throws(() => descriptor.parameters[3].codec.create().parse('JP'))
   assert.throws(() => descriptor.parameters[3].codec.create().parse('jpy'))

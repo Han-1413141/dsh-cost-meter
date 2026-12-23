@@ -9,6 +9,10 @@ window.__ModuleLoader__.load({
       let text = '.cm-codex-compat-dialog{width:min(560px,94vw)}.cm-codex-compat{display:flex;flex-direction:column;gap:8px;font-size:13px}.cm-codex-compat :is(h3,p){margin:0}.cm-codex-compat h3{font-size:14px;font-weight:600}'
       // dsh-pocket 手机端适配(task-10):弹窗铺满窄屏、安全区内边距;桌面端规则不变。
       text += '@media (max-width:1023px){.cm-codex-compat-dialog{width:calc(100vw - 32px)}.cm-codex-compat{padding:0 2px}}body[data-dsh-pocket-layout="mobile"] .cm-codex-compat-dialog{width:calc(100vw - 32px)}'
+      text += '.cm-footer-stack.compact .cm-mm-row.cm-codex-timeline{flex-wrap:wrap;gap:3px 6px;min-width:0;grid-column:1/-1;font-variant-numeric:tabular-nums}'
+      text += '.cm-codex-timeline .cm-codex-elapsed{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-codex-timeline .cm-bbox-pct{margin-left:auto}'
+      text += '.cm-footer-stack.compact .cm-mm-row.cm-codex-timeline .cm-bbox-bar{flex:0 0 100%;position:relative;overflow:visible;background:var(--dsw-alias-border-l1);height:5px;margin:0 0 2px}'
+      text += '.cm-codex-timeline .cm-bbox-fill{position:absolute;top:0}.cm-codex-tick{position:absolute;top:-2px;bottom:-2px;width:2px;transform:translateX(-50%);border-radius:2px;background:var(--dsw-alias-label-primary);box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-1)}'
       return text
     }
     const sheet = defineStyles?.(stylesheetText)
@@ -196,8 +200,33 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+    // Both edges move to the right: the colored remainder starts at usage, not at zero.
+    function CodexTimeline({ views, state, resolveLocale }) {
+      const en = resolveLocale(state.config) === 'en'
+      const [, tick] = useState(0)
+      useEffect(() => {
+        const timer = setInterval(() => tick(n => n + 1), 60_000)
+        return () => clearInterval(timer)
+      }, [])
+      const now = Date.now()
+      return views.map(({ key, short, reset, win, text, pct, level }) => {
+        const duration = (key === 'five' ? 5 : 7 * 24) * 3_600_000
+        const remainingMs = reset ? Date.parse(win.resetsAt) - now : NaN
+        // Do not imply a fresh or completed window for an expired or inconsistent snapshot.
+        const elapsed = remainingMs > 0 && remainingMs <= duration ? (1 - remainingMs / duration) * 100 : null
+        const time = elapsed === null ? null : en ? Math.round(elapsed) + '% elapsed' : '已过 ' + Math.round(elapsed) + '%'
+        return el('div', { key, className: 'cm-mm-row cm-codex-timeline ' + level },
+          el('span', { className: 'cm-bbox-label' }, 'Codex ' + short),
+          time && el('span', { className: 'cm-codex-elapsed' }, time),
+          el('span', { className: 'cm-bbox-pct' }, text),
+          !state.config.sidebarTextOnly && pct !== null && el('div', { className: 'cm-bbox-bar', 'aria-hidden': true },
+            el('div', { className: 'cm-bbox-fill', style: { left: pct + '%', right: 0 } }),
+            time && el('span', { className: 'cm-codex-tick', style: { left: elapsed + '%' } })))
+      })
+    }
+
     function mount() {
-      return props => el(props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
+      return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
     return { mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
   },

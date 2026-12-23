@@ -475,6 +475,13 @@ window.__ModuleLoader__.load({
             label: label + ' · ' + title + ' · ' + name, locale, currency: value.currency, priceEditor, t, onChange })))) : null)
     }
 
+    function zeroCustomPrice(entry) {
+      if (!entry || entry.unpriced || !['cacheMiss', 'cacheHit', 'output'].every(key => entry[key] === 0)) return false
+      const zeroTier = tier => !tier || ['cacheMiss', 'cacheHit', 'input', 'cachedInput', 'output', 'cacheWrite', 'reasoning']
+        .every(key => tier[key] == null || tier[key] === 0)
+      return [entry, entry.peak, entry.offPeak, entry.longContext, entry.cny, entry.cny?.longContext].every(zeroTier)
+    }
+
     function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
       const en = locale === 'en'
       const [template, setTemplate] = useState(null)
@@ -679,6 +686,8 @@ window.__ModuleLoader__.load({
                   !source || source.startsWith('__') ? el('p', { className: 'cm-note' }, en ? 'Current pricing stays in effect until you choose an entry.' : '选定条目后生效，选择前仍使用原价格。') : null) : null,
                 mode === 'custom' && source === '__custom__' && pricesNow.custom?.[key] ? el(CustomPriceEditor, { value: pricesNow.custom[key], label, locale, t, priceEditor, templates: templates.filter(template => template.value !== key),
                   onChange: entry => setDraft({ ...draft, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: entry } } }) }) : null,
+                mode === 'custom' && source === '__custom__' && zeroCustomPrice(pricesNow.custom?.[key])
+                  ? el('p', { className: 'cm-source-explanation' }, en ? 'Custom rates are all zero. Calls count toward usage at no charge. Edit the rates if this is unintended.' : '自定义单价均为 0。调用只统计用量，费用为 0。如需计费，请填写单价。') : null,
                 mode === 'auto' ? el('p', { className: 'cm-source-explanation' }, resolved.matched ? (en ? 'The model uses its automatically matched reference price.' : '已自动匹配参考价格，后续调用按该价格计费。') : (en ? 'No exact price found. Choose a table entry or enter a custom quote.' : '尚未命中参考价格，可选择价格表条目或填写自定义价格。')) : null,
                 mode === 'local' ? el('p', { className: 'cm-source-explanation' }, en ? 'Tokens are tracked; new calls have zero API cost.' : '保留 Token 统计，后续调用的 API 费用记为 0。') : null,
                 automatic ? null : el('button', { type: 'button', className: 'cm-model-dismiss', title: t('removePriceMatchHint'), onClick: () => dismissMatch(key) }, t('overrideRemove'))) : null)

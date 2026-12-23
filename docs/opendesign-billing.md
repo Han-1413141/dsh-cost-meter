@@ -31,12 +31,12 @@ The device authorization is public but not documented; it was verified against t
 
 1. Sign in to the [OpenDesign Cloud dashboard](https://open-design.ai/cloud/dashboard).
 2. Open browser DevTools (**F12 → Network**), reload the dashboard, and select a `coding-plan-usage` or `wallet/balance` request to `amr-api.open-design.ai`. Under **Request Headers**, copy the full **Cookie** value (or the complete `Cookie: ...` line). Do not copy response `Set-Cookie` or run a script in the console.
-3. Open **DSH Settings → Cost → Quotas → OpenDesign**, edit **Cookie / Control Key**, paste and save. Leave workspace ID blank to read the website's current workspace, or copy the ID between `/workspaces/` and `/billing/` or `/wallet/` in that request URL.
+3. Open **DSH Settings → Cost → Quotas → OpenDesign**, edit **Cookie / Control Key**, paste and save. Leave workspace ID blank to resolve the active workspace from that credential (Cookie or Control Key), or copy the ID between `/workspaces/` and `/billing/` or `/wallet/` in that request URL. The shared workspace setting applies to the default account; named accounts resolve their own active workspace from their own credential.
 4. Refresh. If the Cookie expires, sign in on the website and copy it again.
 
 Inference API keys from the API Keys page cannot read account quota.
 
-Existing Control Keys still use the same editor and require an explicit workspace ID. The editor stores either credential in the existing DSH credential slot `OPENDESIGN_CONTROL_KEY` (named accounts use their own slots). Host environment aliases are checked in order: `OPENDESIGN_CONTROL_KEY`, `VELA_CONTROL_KEY`, `OPENDESIGN_COOKIE`. Clearing a saved credential does not remove environment values. The original editor mapping was reported and located by @unifilitence in [#317](https://github.com/Han-1413141/dsh-cost-meter/issues/317).
+Existing Control Keys still use the same editor; a blank workspace ID is resolved from the credential. The editor stores either credential in the existing DSH credential slot `OPENDESIGN_CONTROL_KEY` (named accounts use their own slots). Named-account authorization does not overwrite the default account's workspace ID. Host environment aliases are checked in order: `OPENDESIGN_CONTROL_KEY`, `VELA_CONTROL_KEY`, `OPENDESIGN_COOKIE`. Clearing a saved credential does not remove environment values. The original editor mapping was reported and located by @unifilitence in [#317](https://github.com/Han-1413141/dsh-cost-meter/issues/317).
 
 Only these fixed official HTTPS endpoints are used:
 
@@ -57,9 +57,9 @@ The Cookie routes, `activeWorkspaceId` field and API origin were checked against
 
 - `/billing/preflight` and `/wallet/balance` run in parallel with `Authorization: Bearer ...` and `x-vela-workspace-id`. Cookie mode uses `coding-plan-usage` instead, sending only the Cookie header and the same workspace header. It never sends that Cookie as a Bearer token. Preflight nests the quota windows under `codingPlan`; both layers' workspace and member identities are validated before unwrapping.
 - The wallet endpoint remains an independent query with its `billingScopeVersion: 2` contract. A valid wallet response is authoritative. When it cannot be read, a validated preflight result may display its `balanceUsd` as a fallback, including when no subscription is active. Failure on one side preserves the other; no missing value becomes a fabricated zero. The failing side and reason appear in the settings card, sidebar/strip tooltip and manual-refresh result. A fallback balance is labelled as coming from `billing/preflight`.
-- The workspace ID is `items[].workspaceId` from `GET https://amr-api.open-design.ai/api/v1/workspaces`, not `profiles.prod.user.id` from `~/.amr/config.json`.
+- The workspace ID is `items[].workspaceId` from `GET https://amr-api.open-design.ai/api/v1/workspaces`, not `profiles.prod.user.id` from `~/.amr/config.json`. An explicit workspace applies to the default account; when blank, that account resolves its own `/workspaces/current`, just as named accounts always do. Accounts in different workspaces can therefore be displayed together without changing the setting when switching between them.
 - In Cookie mode, a 401/403 means you should sign in again, copy the request Cookie and check workspace access.
-- In Control Key mode, check that the Control Key is current, belongs to the selected workspace and can read that workspace. An inference key or a user ID in the workspace field will not work. If the account rejects preflight too, use the OpenDesign Cloud console to check quota; a readable wallet is still shown separately.
+- In Control Key mode, check that the Control Key is current, belongs to the target workspace and can read it. With a blank workspace ID, confirm the key's `/workspaces/current` returns that workspace. An inference key or a user ID in the workspace field will not work. If the account rejects preflight too, use the OpenDesign Cloud console to check quota; a readable wallet is still shown separately.
 
 Quota and wallet responses must match the requested workspace. The wallet must identify its member; if the quota response provides a member identity, both must match. A preflight response that omits the redundant outer `workspaceId` is accepted only after the requested workspace has scoped the request; a body naming a different workspace is rejected. Credentials are never forwarded through a redirect. Control Key requests never attach cookies; Cookie requests never attach Bearer authorization. They use the existing DSH credential store and are excluded from the ledger and client snapshot.
 
@@ -100,12 +100,12 @@ OpenDesign 的 API 与客户端共用套餐，套餐用尽后可以继续扣钱�
 
 1. 登录 [OpenDesign Cloud 网页](https://open-design.ai/cloud/dashboard)。
 2. 按 **F12 → 网络（Network）**，刷新网页，选择发往 `amr-api.open-design.ai` 的 `coding-plan-usage` 或 `wallet/balance` 请求。在**请求标头（Request Headers）**中复制 **Cookie** 的完整值，也可连同 `Cookie:` 一起复制。不要复制响应的 `Set-Cookie`，不需要在控制台执行脚本。
-3. 打开 **DSH 设置 → 费用 → 额度 → OpenDesign**，编辑 **Cookie / Control Key**，粘贴并保存。工作区 ID 留空时读取网页当前工作区；也可从刚才请求 URL 中复制 `/workspaces/` 后、`/billing/` 或 `/wallet/` 前的 ID。
+3. 打开 **DSH 设置 → 费用 → 额度 → OpenDesign**，编辑 **Cookie / Control Key**，粘贴并保存。工作区 ID 留空时按该凭据（Cookie 或 Control Key）解析活动工作区；也可从刚才请求 URL 中复制 `/workspaces/` 后、`/billing/` 或 `/wallet/` 前的 ID。共享的工作区设置属于默认账号；命名账号始终按自己的凭据解析活动工作区。
 4. 选择显示位置并刷新。Cookie 失效后，重新登录网页并复制即可。
 
 API Keys 页面生成的推理密钥不能查询账户额度。
 
-原有 Control Key 继续使用同一个凭据编辑器，需明确填写工作区 ID。两种凭据都保存在 DSH 凭据库原有的 `OPENDESIGN_CONTROL_KEY` 槽位，命名账号各自隔离。宿主环境变量依次支持 `OPENDESIGN_CONTROL_KEY`、`VELA_CONTROL_KEY`、`OPENDESIGN_COOKIE`。清除已保存凭据不会移除环境变量。原有凭据映射问题由 @unifilitence 在 [#317](https://github.com/Han-1413141/dsh-cost-meter/issues/317) 报告并定位。
+原有 Control Key 继续使用同一个凭据编辑器，工作区 ID 留空时按凭据自动解析。两种凭据都保存在 DSH 凭据库原有的 `OPENDESIGN_CONTROL_KEY` 槽位，命名账号各自隔离；命名账号的一键授权不会覆盖默认账号的工作区 ID。宿主环境变量依次支持 `OPENDESIGN_CONTROL_KEY`、`VELA_CONTROL_KEY`、`OPENDESIGN_COOKIE`。清除已保存凭据不会移除环境变量。原有凭据映射问题由 @unifilitence 在 [#317](https://github.com/Han-1413141/dsh-cost-meter/issues/317) 报告并定位。
 
 查询只访问以下固定官方 HTTPS 端点：
 
@@ -126,9 +126,9 @@ https://amr-api.open-design.ai/api/v1/workspaces/{workspaceId}/wallet/balance   
 
 - `/billing/preflight` 和 `/wallet/balance` 使用 `Authorization: Bearer ...` 与 `x-vela-workspace-id` 并行读取。Cookie 模式改用 `coding-plan-usage`，只发送 Cookie 与相同的工作区标头，不把 Cookie 当作 Bearer 密钥。preflight 把窗口放在 `codingPlan` 内；解析前会核对内外两层工作区和成员身份。
 - 钱包保留独立查询，按 `billingScopeVersion: 2` 契约校验。成功读取的钱包金额优先；钱包不可读时，经校验的 preflight 响应可提供 `balanceUsd` 作为余额，包括没有生效套餐的情况。一侧失败保留另一侧，缺失数据不会变成零。设置卡片、侧栏／横条提示和手动刷新结果都会显示失败的一侧与原因；备用余额会注明来自 `billing/preflight`。
-- 工作区 ID 来自 `GET https://amr-api.open-design.ai/api/v1/workspaces` 的 `items[].workspaceId`，不能填 `~/.amr/config.json` 中的 `profiles.prod.user.id`。
+- 工作区 ID 来自 `GET https://amr-api.open-design.ai/api/v1/workspaces` 的 `items[].workspaceId`，不能填 `~/.amr/config.json` 中的 `profiles.prod.user.id`。显式工作区用于默认账号；留空时默认账号与命名账号一样按自己的凭据读取 `/workspaces/current`。因此分属不同工作区的账号可同时显示，切换查询账号时不需要改动共享设置。
 - Cookie 模式遇到 401／403，重新登录网页、复制请求 Cookie，并检查当前工作区权限。
-- Control Key 模式遇到 401／403，检查 Control Key 是否有效、是否属于所填工作区、是否有读取权限。推理 API Key 不能代替 Control Key，用户 ID 不能代替工作区 ID。如果该账户连 preflight 也拒绝，可在 OpenDesign Cloud 控制台查看额度；可读的钱包仍单独显示。
+- Control Key 模式遇到 401／403，检查 Control Key 是否有效、是否属于目标工作区、是否有读取权限；工作区留空时，确认该密钥的 `/workspaces/current` 返回目标工作区。推理 API Key 不能代替 Control Key，用户 ID 不能代替工作区 ID。如果该账户连 preflight 也拒绝，可在 OpenDesign Cloud 控制台查看额度；可读的钱包仍单独显示。
 
 查询只访问上文列出的固定官方 HTTPS GET 端点；核对工作区，钱包必须提供成员身份，额度响应提供成员身份时再核对二者一致。preflight 响应省略外层冗余 `workspaceId` 时，在已由请求范围校验工作区的前提下仍接受；若响应指向不同工作区则拒绝。凭据由 DSH 凭据库管理，不回显、不写入账本，不跟随重定向。Control Key 请求不附带 Cookie，Cookie 请求不附带 Bearer 密钥。
 

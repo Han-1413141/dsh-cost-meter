@@ -53,6 +53,10 @@ await assert.rejects(query({ reply: url => Response.json(url.endsWith('/wallet/b
 const controller = new AbortController(); controller.abort()
 await assert.rejects(query({ signal: controller.signal }))
 let requests = 0
-await assert.rejects(queryOpenDesignQuota(cookie, 'en', t, { fetchImpl: async () => { requests++; return Response.json({ activeWorkspaceId: '../other' }) } }), error => error.code === 'invalid_response')
+await assert.rejects(queryOpenDesignQuota(cookie, 'en', t, { fetchImpl: async () => { requests++; return Response.json({ activeWorkspaceId: '../other' }) } }), error => {
+  assert.equal(error.code, 'invalid_response')
+  assert.doesNotMatch(error.message, /enter the workspace ID/i, 'named accounts cannot set the default account workspace')
+  return true
+})
 assert.equal(requests, 1, 'invalid current workspace never forms a scoped request')
 console.log('[ok] OpenDesign Cookie: fixed official GET routes, current workspace, explicit workspace, credential isolation, partial errors and cancellation')

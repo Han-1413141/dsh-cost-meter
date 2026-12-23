@@ -84,9 +84,9 @@ for (const stalled of [() => new Promise(() => {}), () => new Response(new Reada
 const result = await queryOpenDesignQuota(key, 'en', message, { workspaceId: 'ws-1', fetchImpl: transport })
 assert.equal(requests.length, 2); assert.equal(result.windows.balance.text, '$0.00'); assert.equal(result.windows.weekly.percent, 0)
 assert.equal(Object.hasOwn(result.windows.balance, 'percent'), false, 'wallet money is not a third quota window')
-for (const bad of [undefined, '', '../ws-1']) await assert.rejects(queryOpenDesignQuota(key, 'en', message, { workspaceId: bad, fetchImpl: transport }), { soft: true })
+for (const bad of [null, '../ws-1']) await assert.rejects(queryOpenDesignQuota(key, 'en', message, { workspaceId: bad, fetchImpl: transport }), { soft: true })
 await assert.rejects(queryOpenDesignQuota('', 'en', message, { workspaceId: 'ws-1', fetchImpl: transport }), { soft: true })
-assert.equal(requests.length, 2, 'missing credentials/workspace never send a request')
+assert.equal(requests.length, 2, 'missing credentials or a malformed workspace never send a request')
 const attempts = []
 await assert.rejects(queryOpenDesignQuota(key, 'en', message, { workspaceId: 'ws-1', fetchImpl: async url => { attempts.push(url); return new Response('PRIVATE BODY ' + key, { status: 401 }) } }), error => error.soft === true && error.code === 'unauthorized' && !error.message.includes(key))
 assert.deepEqual(attempts.map(url => url.slice(OPENDESIGN_API.length)).sort(), [

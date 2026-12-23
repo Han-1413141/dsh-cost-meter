@@ -14,7 +14,7 @@ import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
 import { Ledger } from '../lib/store.js'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-mimo-flow-'))
-const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE']
+const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE', 'TOKENPLUS_COOKIE']
 const savedEnv = Object.fromEntries(envNames.map(n => [n, process.env[n]]))
 const originalFetch = globalThis.fetch
 const cleanups = []
@@ -51,7 +51,7 @@ try {
   const meter = services.costMeter
 
   // 1) 存 Cookie(CredentialField 同路径);目标必须被凭据库受理。
-  const cookie = 'serviceToken="abc"; api-platform_serviceToken="st"; userId=123'
+  const cookie = 'mimo-mi-st_serviceToken="st"; userId=123'
   const saved = await meter.setCredential('codingPlans.mimo', cookie)
   assert.equal(saved.ok, true, 'setCredential 应受理 codingPlans.mimo:' + saved.message)
 
@@ -74,7 +74,8 @@ try {
   const fetches = []
   globalThis.fetch = async (url, init) => {
     // Startup catalog refreshes are independent of the three MiMo requests.
-    if (new URL(String(url)).hostname !== 'platform.xiaomimimo.com') throw Error('No external fetch allowed')
+    if (new URL(String(url)).hostname !== 'mimo.mi.com') throw Error('No external fetch allowed')
+    assert.equal(init.redirect, 'manual', 'never forward a console cookie via redirects')
     fetches.push({ url: String(url), cookie: init?.headers?.cookie })
     const hit = String(url).includes('tokenPlan/usage') ? fixture['tokenPlan/usage']
       : String(url).includes('tokenPlan/detail') ? fixture['tokenPlan/detail'] : fixture.balance
@@ -82,7 +83,7 @@ try {
   }
   const refreshed = await meter.refreshCodingPlan('mimo')
   assert.equal(refreshed.ok, true, 'refreshCodingPlan 应成功:' + refreshed.message)
-  assert.equal(fetches.length, 3, '用量/详情/余额三端点各查一次')
+  assert.deepEqual(fetches.map(call => call.url).sort(), ['balance', 'tokenPlan/detail', 'tokenPlan/usage'].map(path => `https://mimo.mi.com/platform/api/v1/${path}`), '用量/详情/余额三端点各查一次')
   for (const call of fetches) assert.equal(call.cookie, cookie, 'Cookie 须经请求头发出:' + call.url)
   const live = await meter.getState()
   const win = live.codingPlans.mimo.windows
@@ -104,8 +105,35 @@ try {
   assert.equal(expired.ok, false, '401 应报失败')
   assert.match(expired.message, /登录态已过期|login has expired/, '专属过期文案:' + expired.message)
   assert.equal((await meter.getState()).config.codingPlans.mimo.enabled, true, '过期不影响 enable')
+  const portalCookie = 'tokflow_session=test-session-only'
+  const accountId = '11111111-2222-3333-4444-555555555555'
+  globalThis.fetch = async (url, init) => {
+    assert.equal(new URL(url).origin, 'https://www.tokenplus.cn')
+    assert.equal(init.headers.cookie, portalCookie)
+    const data = url.endsWith('/session') ? { authenticated: true, current_account: { id: accountId } }
+      : url.endsWith('/fund') ? { account_id: accountId, currency_code: 'CNY', balance_amount: '3', cash_balance_amount: '3' } : { items: [] }
+    return Response.json({ status: 'ok', data })
+  }
+  assert.equal((await meter.setCredential('codingPlans.tokenplus', 'other=irrelevant')).ok, false)
+  assert.ok((await meter.setCredential('codingPlans.tokenplus', 'other=irrelevant; ' + portalCookie)).ok)
+  assert.ok([...values.values()].includes(portalCookie), 'only the required session cookie is retained')
+  await meter.updateConfig({ codingPlans: { tokenplus: { enabled: true } } })
+  assert.ok((await meter.refreshCodingPlan('tokenplus')).ok)
+  const snapshot = await meter.getState()
+  for (const decoded of [stateSchema.parse(snapshot), codec.parse(JSON.parse(JSON.stringify(snapshot)))]) {
+    assert.equal(decoded.codingPlans.tokenplus.windows.tokenPlusCash.text, 'CNY 3.00')
+    assert.ok(!JSON.stringify(decoded).includes('test-session-only'))
+  }
+  credentials.set = credentials.unset = async () => { throw Error('write failure ' + portalCookie) }
+  for (const result of [await meter.setCredential('codingPlans.tokenplus', portalCookie), await meter.clearCredential('codingPlans.tokenplus')]) {
+    assert.equal(result.ok, false)
+    assert.ok(!JSON.stringify(result).includes('test-session-only'))
+  }
   for (const dispose of cleanups.splice(0).reverse()) await dispose()
   const diskText = readFileSync(join(storage, 'ledger.json'), 'utf8')
+  for (const file of ['ledger.json', 'ledger.json.config-bak']) {
+    assert.ok(!readFileSync(join(storage, file), 'utf8').includes('test-session-only'))
+  }
   assert.ok(!diskText.includes(cookie), 'credentials are not written to the ledger')
   const reopened = Ledger.open()
   assert.equal(reopened.config.codingPlans.mimo.enabled, true, 'enabled state survives restart')
