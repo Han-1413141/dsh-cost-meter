@@ -143,7 +143,7 @@ See [features and screenshots](docs/features.en.md) for entry points and [model 
 [Open an issue](https://github.com/Han-1413141/dsh-cost-meter/issues) with plugin and host versions, reproduction steps and relevant logs. The WeChat group is available for usage questions and feature discussions.
 
 <p align="center">
-  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="WeChat community QR code" width="280"></a>
+  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="WeChat QR code for dsh-cost-meter 插件交流 6 群" width="280"></a>
 </p>
 
 ## Contributors

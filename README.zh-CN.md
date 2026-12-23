@@ -21,6 +21,8 @@
   <a href="#图文演示">图文演示</a> · <a href="#安装">安装</a> · <a href="#功能总览">功能总览</a> · <a href="#文档">文档</a> · <a href="#交流与反馈">交流与反馈</a>
 </p>
 
+<a name="sponsor"></a>
+
 ## 赞助商
 
 [<img src="docs/sponsors/modelgo.webp" alt="项目赞助商 ModelGo，DeepSeek V4.1 Flash 1214 享 5 折" width="100%">][modelgo-sponsor]
@@ -33,11 +35,15 @@
 
 ---
 
+<a name="screenshots--walkthrough"></a>
+
 ## 图文演示
 
 [![DeepSeek Harness 桌面端会话，显示账户余额、本轮费用与 Codex 套餐额度](docs/images/conversation-light.png)](docs/images/conversation-light.png)
 
 <p align="center"><sub>侧栏和输入框上方同步显示 Codex 的 5 小时和每周剩余额度。截图使用示例数据。</sub></p>
+
+<a name="main-views"></a>
 
 ### 主要界面
 
@@ -51,6 +57,8 @@
 
 点击图片查看大图。[更多界面：调用详情、价格、历史、深色与手机端](docs/features.md)
 
+<a name="sidebar-layouts"></a>
+
 ### 侧栏布局
 
 在 **设置 → 费用 → 显示 → 侧栏 → 侧栏布局** 中切换。各张截图使用同一组示例余额、套餐额度和用量。
@@ -63,6 +71,8 @@
 |:---:|:---:|
 | <a href="docs/images/sidebar-simple-zh.png"><img src="docs/images/sidebar-simple-zh.png" width="200" alt="简洁布局，以短行显示用量和额度"></a> | <a href="docs/images/sidebar-summary-zh.png"><img src="docs/images/sidebar-summary-zh.png" width="200" alt="合并卡片布局，同一张卡片显示用量、余额和峰谷时段"></a> |
 
+<a name="icons-layout"></a>
+
 ### 图标布局
 
 DeepSeek 图标显示余额和当前计价时段，点击可展开明细。
@@ -72,6 +82,8 @@ DeepSeek 图标显示余额和当前计价时段，点击可展开明细。
 | [![平价时段的 DeepSeek 蓝色圆环图标](docs/images/sidebar-icons-deepseek-off-peak.png)](docs/images/sidebar-icons-deepseek-off-peak.png) | [![高峰时段的 DeepSeek 橙色圆环图标](docs/images/sidebar-icons-deepseek-peak.png)](docs/images/sidebar-icons-deepseek-peak.png) | [![展开 DeepSeek 图标，显示余额和下次切换时段](docs/images/sidebar-icons-deepseek-open.png)](docs/images/sidebar-icons-deepseek-open.png) |
 
 感谢 [@chanyuenpang](https://github.com/chanyuenpang) 提出并实现侧栏图标布局。
+
+<a name="installation"></a>
 
 ## 安装
 
@@ -116,6 +128,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 
 在同一页添加并启用 Magpie 网关，可按提供商和账号查看额度。
 
+<a name="feature-overview"></a>
+
 ## 功能总览
 
 - **费用明细**：输入区、标题栏和每轮回复显示费用；展开查看单价、Token、输入内容及工具结果。支持父子代理费用归属。
@@ -126,6 +140,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 - **显示与历史**：自定义侧栏、输入区、额度横条和每轮费用；支持中英双语、深色主题和手机端。可导入历史、设置保留范围及管理存储。
 
 功能入口和配置见[功能与截图](docs/features.md)；厂商、模型及凭据要求见[适配说明](docs/model-and-plan-adaptation.md)。
+
+<a name="documentation"></a>
 
 ## 文档
 
@@ -145,8 +161,10 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 [提交 issue](https://github.com/Han-1413141/dsh-cost-meter/issues) 时请附插件版本、宿主版本、复现步骤和相关日志。使用交流与功能讨论可加入微信群。
 
 <p align="center">
-  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="微信交流群二维码" width="280"></a>
+  <a href="docs/community-wechat.png"><img src="docs/community-wechat.png" alt="dsh-cost-meter 插件交流 6 群微信二维码" width="280"></a>
 </p>
+
+<a name="contributors"></a>
 
 ## 贡献者
 
@@ -155,6 +173,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.123
 <a href="https://github.com/Han-1413141/dsh-cost-meter/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=Han-1413141/dsh-cost-meter" alt="Contributors">
 </a>
+
+<a name="star-history"></a>
 
 ## Star 增长记录
 
