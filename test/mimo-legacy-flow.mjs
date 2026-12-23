@@ -14,13 +14,16 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join, dirname, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply, __testServerMessages } from '../lib/index.js'
-import { Ledger } from '../lib/store.js'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-mimo-legacy-'))
-const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE', 'TOKENPLUS_COOKIE']
+const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MIMO_COOKIE', 'XIAOMI_MIMO_COOKIE', 'TOKENPLUS_COOKIE',
+  'DEEPSEEK_BALANCE_API_KEY', 'DEEPSEEK_API_KEY']
 const savedEnv = Object.fromEntries(envNames.map(n => [n, process.env[n]]))
 const originalFetch = globalThis.fetch
 const cleanups = []
+async function stop() {
+  for (const dispose of cleanups.splice(0).reverse()) await dispose()
+}
 try {
   // getState() 的首次加载会顺带触发配额查询;在装好 HTTP 桩之前必须彻底断网,
   // 否则真实请求会混进下面的次数统计。
@@ -32,7 +35,7 @@ try {
   process.env.XDG_CONFIG_HOME = join(root, 'config')
   const storage = join(root, 'storages', 'cost-meter')
   mkdirSync(storage, { recursive: true })
-  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: {}, days: {} }))
+  writeFileSync(join(storage, 'ledger.json'), JSON.stringify({ version: 1, config: { locale: 'zh', balance: { display: 'off' } }, days: {} }))
 
   const values = new Map()
   const credentials = {
@@ -44,60 +47,82 @@ try {
     set: async (ref, value) => { values.set(String(ref), value) },
     unset: async ref => { values.delete(String(ref)) },
   }
-  const services = {}
-  apply({
-    get: n => n === 'credentials' ? credentials : n === 'settings' ? { get: () => ({}) } : undefined,
-    provide: (n, service) => { services[n] = service },
-    on: () => () => {},
-    inject() {},
-    effect: fn => { const dispose = fn(); if (typeof dispose === 'function') cleanups.push(dispose) },
-    logger: { info() {}, warn() {}, error() {} },
-  })
-  const meter = services.costMeter
-
-  // 旧控制台留下的 Cookie:两个旧字段名同时存在,normalize 后整段原样发出。
-  const legacyCookie = 'serviceToken="abc"; api-platform_serviceToken="st"; userId=123'
-  assert.equal((await meter.setCredential('codingPlans.mimo', legacyCookie)).ok, true, '旧 Cookie 应被凭据库受理')
-  let state = await meter.getState()
-  assert.equal(state.codingPlans.mimo.keyConfigured, true, '旧 Cookie 保存后应显示已配置')
-  const plans = JSON.parse(JSON.stringify(state.config.codingPlans))
-  plans.mimo = { ...(plans.mimo ?? {}), enabled: true }
-  state = await meter.updateConfig({ codingPlans: plans })
-  assert.equal(state.codingPlans.mimo.enabled, true, '启用状态应写入配置')
-
+  function start() {
+    const services = {}
+    apply({
+      get: n => n === 'credentials' ? credentials : n === 'settings' ? { get: () => ({}) } : undefined,
+      provide: (n, service) => { services[n] = service },
+      on: () => () => {},
+      inject() {},
+      effect: fn => { const dispose = fn(); if (typeof dispose === 'function') cleanups.push(dispose) },
+      logger: { info() {}, warn() {}, error() {} },
+    })
+    return services.costMeter
+  }
   const fixture = {
     'tokenPlan/usage': { code: 0, message: '', data: { monthUsage: { percent: 0.125, items: [{ name: 'month_total_token', used: 25000000, limit: 200000000, percent: 0.125 }] } } },
     'tokenPlan/detail': { code: 0, message: '', data: { planCode: 'standard', currentPeriodEnd: '2026-11-01 23:59:59', expired: false } },
     balance: { code: 0, message: '', data: { balance: '12.34', currency: 'USD', cashBalance: '10', giftBalance: '2.34' } },
   }
+  const base = 'https://mimo.mi.com/platform/api/v1/'
+  const endpoints = Object.keys(fixture).map(path => base + path).sort()
   const fetches = []
   globalThis.fetch = async (url, init) => {
-    if (new URL(String(url)).hostname !== 'mimo.mi.com') throw Error('No external fetch allowed')
-    assert.equal(init.redirect, 'manual', 'never forward a console cookie via redirects')
-    fetches.push({ url: String(url), cookie: init?.headers?.cookie })
-    const hit = String(url).includes('tokenPlan/usage') ? fixture['tokenPlan/usage']
-      : String(url).includes('tokenPlan/detail') ? fixture['tokenPlan/detail'] : fixture.balance
-    return { ok: true, status: 200, json: async () => hit }
+    const address = String(url)
+    const cookie = new Headers(init?.headers).get('cookie')
+    // 先记录尝试，再拒绝意外请求。宿主会捕获网络错误，断言应在桩外执行。
+    if (cookie || new URL(address).hostname === 'mimo.mi.com') fetches.push({ url: address, cookie, redirect: init?.redirect })
+    if (!endpoints.includes(address)) throw Error('No external fetch allowed')
+    return Response.json(fixture[address.slice(base.length)])
   }
-  // updateConfig 启用时已经触发过一轮后台查询;这里只统计手动强刷这一轮。
-  fetches.length = 0
-  const refreshed = await meter.refreshCodingPlan('mimo')
-  assert.equal(refreshed.ok, true, '旧 Cookie 刷新应成功:' + refreshed.message)
-  // 强刷期间可能还有启用触发的在途请求收尾,故按端点集合断言,不锁并发次数。
-  assert.deepEqual(
-    [...new Set(fetches.map(call => call.url))].sort(),
-    ['balance', 'tokenPlan/detail', 'tokenPlan/usage'].map(path => `https://mimo.mi.com/platform/api/v1/${path}`),
-    '旧 Cookie 也应查询新控制台的三个端点',
-  )
-  for (const call of fetches) assert.equal(call.cookie, legacyCookie, '旧 Cookie 须原样经请求头发送:' + call.url)
-  const live = await meter.getState()
-  assert.equal(live.codingPlans.mimo.windows.plan.percent, 12.5, '旧 Cookie 也应解析出新控制台用量')
-  assert.equal(live.codingPlans.mimo.windows.balance.text, '$12.34', '旧 Cookie 也应解析出余额')
-  assert.equal(live.config.codingPlans.mimo.enabled, true, '刷新后仍保持启用')
+  const platform = 'api-platform_serviceToken="legacy-platform-value"; userId=123'
+  const plain = 'serviceToken="legacy-plain-value"; userId=123'
+  const noSecrets = text => assert.doesNotMatch(text, /legacy-(platform|plain)-value|tp-abcdef/)
+  let meter = start()
+  async function refresh(cookie) {
+    fetches.length = 0
+    const result = await meter.refreshCodingPlan('mimo')
+    assert.equal(result.ok, true, result.message)
+    assert.deepEqual(fetches.map(call => call.url).sort(), endpoints, '手动刷新应各请求一次用量、详情和余额')
+    for (const call of fetches) {
+      assert.equal(call.cookie, cookie)
+      assert.equal(call.redirect, 'manual')
+    }
+    const live = await meter.getState()
+    assert.equal(live.config.codingPlans.mimo.enabled, true)
+    assert.equal(live.codingPlans.mimo.keyConfigured, true)
+    assert.equal(live.codingPlans.mimo.windows.plan.percent, 12.5)
+    assert.equal(live.codingPlans.mimo.windows.plan.resetsAt, '2026-11-01T15:59:59.000Z')
+    assert.equal(live.codingPlans.mimo.windows.balance.text, '$12.34')
+    noSecrets(JSON.stringify(live))
+  }
+
+  assert.equal((await meter.setCredential('codingPlans.mimo', platform)).ok, true)
+  const state = await meter.getState()
+  assert.equal(state.codingPlans.mimo.keyConfigured, true)
+  const plans = state.config.codingPlans
+  await meter.updateConfig({ codingPlans: { ...plans, mimo: { ...plans.mimo, enabled: true } } })
+  // 等启用触发的首次查询完成，避免其请求被误算为手动刷新。
+  assert.equal((await meter.getState()).codingPlans.mimo.windows.plan?.percent, 12.5, '启用时应识别单独的 api-platform_serviceToken')
+  await refresh(platform)
+
+  // 重建整个服务，仅保留磁盘账本和独立凭据库，不能重新写入 Cookie。
+  await stop()
+  noSecrets(readFileSync(join(storage, 'ledger.json'), 'utf8'))
+  meter = start()
+  const reopened = await meter.getState()
+  assert.equal(reopened.config.codingPlans.mimo.enabled, true)
+  assert.equal(reopened.codingPlans.mimo.keyConfigured, true)
+  await refresh(platform)
+
+  // 单独出现时，两种旧字段都能工作。并存时仍按原样发送。
+  for (const cookie of [plain, plain + '; ' + platform.split(';')[0]]) {
+    assert.equal((await meter.setCredential('codingPlans.mimo', cookie)).ok, true)
+    await refresh(cookie)
+  }
 
   // 用户误把 tp-* 专用 Key 粘进 Cookie 框:提示由宿主返回,而不是只返回内部 code。
   fetches.length = 0
-  globalThis.fetch = async () => { throw Error('invalid cookie must not reach the network') }
   assert.equal((await meter.setCredential('codingPlans.mimo', 'tp-abcdef')).ok, true, '写入动作本身不校验格式')
   const expectedZh = __testServerMessages.zh.mimoCookieInvalid.replace('{provider}', '小米 MiMo Token Plan')
   const expectedEn = __testServerMessages.en.mimoCookieInvalid.replace('{provider}', '小米 MiMo Token Plan')
@@ -111,23 +136,21 @@ try {
 
   await meter.updateConfig({ locale: 'en' })
   const invalidEn = await meter.refreshCodingPlan('mimo')
+  assert.equal(invalidEn.ok, false)
   assert.equal(invalidEn.message, expectedEn, 'English diagnostic:' + invalidEn.message)
   assert.match(invalidEn.message, /mimo-mi-st_serviceToken/, 'English diagnostic names the new field')
   assert.match(invalidEn.message, /legacy serviceToken/, 'English diagnostic keeps the legacy fields')
   assert.equal(fetches.length, 0, '无效 Cookie 不应发起请求')
-  assert.ok(!JSON.stringify(await meter.getState()).includes('tp-abcdef'), 'credentials are not sent to the browser')
-
-  // 重启:配置与「已配置」状态都应保留,旧 Cookie 不需要重新粘贴。
-  for (const dispose of cleanups.splice(0).reverse()) await dispose()
-  const diskText = readFileSync(join(storage, 'ledger.json'), 'utf8')
-  assert.ok(!diskText.includes(legacyCookie), 'Cookie 不写入账本')
-  const reopened = Ledger.open()
-  assert.equal(reopened.config.codingPlans.mimo.enabled, true, '重启后仍保持启用')
-  reopened.close()
+  const final = await meter.getState()
+  assert.equal(final.codingPlans.mimo.message, expectedEn)
+  noSecrets(JSON.stringify(final))
+  await stop()
+  assert.equal(fetches.length, 0, '无效 Cookie 不应触发后台查询')
+  noSecrets(readFileSync(join(storage, 'ledger.json'), 'utf8'))
 
   console.log('[ok] mimo-legacy-flow')
 } finally {
-  for (const dispose of cleanups.reverse()) await dispose()
+  await stop()
   globalThis.fetch = originalFetch
   for (const [n, v] of Object.entries(savedEnv)) {
     if (v === undefined) delete process.env[n]
