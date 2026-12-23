@@ -1130,7 +1130,7 @@
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
         tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
-          useSessions: props.useSessions, visibleSessionId,
+          useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
           openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,
         // ── 用量:热图、按模型统计、历史、按会话统计、历史数据操作 ──

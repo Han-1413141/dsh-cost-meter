@@ -284,10 +284,11 @@ const balances = [0, 1].map(i => ({ label: 'Balance ' + i, enabled: false, displ
   const opened = []
   const config = { ...base, codingPlans: { modelgo: { enabled: true }, zai: { enabled: true } },
     gatewayQuotas: { sources: [{ ...gateways[0], enabled: true }, { ...gateways[1], type: 'subscriptions', enabled: true }] },
-    customBalances: [{ ...balances[0], enabled: true, channels: ['llm-TWO'] }, { ...balances[1], enabled: true }] }
-  const modelDirectory = { providers: ['one', 'two', 'relay'], missingModels: [],
+    customBalances: [{ ...balances[0], enabled: true, channels: ['llm-TWO'] }, { ...balances[1], enabled: true, channels: ['opencode-go'] }] }
+  const modelDirectory = { providers: ['one', 'two', 'relay', 'opencode-go'], missingModels: [],
     selection: { provider: 'one', model: 'long-model' },
-    routes: { 'plan:modelgo': ['llm-One'], 'gateway:gw-0': ['relay'] }, priceModels: ['relay:vendor/model:latest'] }
+    routes: { 'plan:modelgo': ['llm-One'], 'gateway:gw-0': ['relay'], 'custom:0': ['two'] },
+    priceModels: ['opencode-go:long-model', 'relay:vendor/model:latest'] }
   const panel = e.mount(e.ui.QuotasSection, { state: { ...state, config, modelDirectory }, draft: config, api: {}, t,
     openPrice: key => opened.push(key), visibleSessionId: () => 'active',
     useSessions: select => select({ projectionsBySession: { active: { values: { modelSelection: { next: { provider: 'one', model: 'small' } } } } } }) })

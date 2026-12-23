@@ -61,7 +61,7 @@ const {CostSection,parseConfig}=window.costUI.preview;
 const state=${literal(initialState)};state.config=parseConfig(state.config,'config');
 if(new URLSearchParams(location.search).has('relay')){
   state.config.customBalances=[{enabled:true,label:'Relay',channels:['relay'],display:'settings',request:{url:'https://relay.example/balance'},extract:{remaining:'balance'}}];
-  state.modelDirectory={providers:['relay','deepseek'],priceModels:['relay:unknown','relay:deepseek-v4-flash'],selection:{provider:'relay',model:'deepseek-v4-flash'}};
+  state.modelDirectory={providers:['relay','deepseek'],routes:{'custom:0':['relay']},priceModels:['relay:unknown','relay:deepseek-v4-flash'],selection:{provider:'relay',model:'deepseek-v4-flash'}};
 }
 if(new URLSearchParams(location.search).has('web')){
   state.total=${literal(searchDay)};

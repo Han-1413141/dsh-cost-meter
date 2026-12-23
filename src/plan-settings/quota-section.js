@@ -41,8 +41,8 @@
         const channel = priceChannel(id)
         if (!channel || typeof model !== 'string' || !model || model === '*' || (providers && !providers.has(channel))) return
         const key = channel + ':' + model
-        if (key.length <= 512 && !missing.has(key) && base.planBilling?.models?.[key] !== 'plan'
-          && base.planBilling?.providers?.[channel] !== 'plan') models.add(key)
+        if (channel === 'deepseek-official' && /^deepseek-(web-(search|fetch)|(search|fetch)-api|search-server)$/.test(model)) return
+        if (key.length <= 512 && !missing.has(key)) models.add(key)
       }
       const current = selection?.next ?? selection?.lastUsed
       add(current?.provider, current?.model)
@@ -61,9 +61,8 @@
       return [...models]
     }
 
-    function QuotaRateAction({ models, channels, en, openPrice, name, custom }) {
+    function QuotaRateAction({ choices, channels, en, openPrice, name, custom }) {
       const [picked, setPicked] = useState('')
-      const choices = models.filter(key => channels.includes(key.slice(0, key.indexOf(':'))))
       const target = choices.includes(picked) ? picked : choices[0]
       const label = key => key.replace(':', ' · ')
       const hint = channels.length
@@ -207,11 +206,16 @@
             && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
             && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
           const directory = state.modelDirectory
-          const linked = same && directory?.routes ? directory.routes[item.kind + ':' + id] : null
-          const ids = source.channels?.length ? source.channels : linked ?? (directory?.routes && directory.providers
-            ? [] : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
+          const linked = same ? directory?.routes?.[item.kind + ':' + id] : null
+          const ids = linked ?? (directory?.routes && directory.providers ? [] : source.channels?.length
+            ? source.channels : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
+          const channels = ids.map(priceChannel).filter(Boolean)
           priceKeys ??= quotaPriceKeys(state, base, selection)
-          shared.priceAction = el(QuotaRateAction, { models: priceKeys, channels: ids.map(priceChannel).filter(Boolean),
+          const choices = priceKeys.filter(key => {
+            const split = key.indexOf(':'), channel = key.slice(0, split)
+            return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
+          })
+          shared.priceAction = el(QuotaRateAction, { choices, channels,
             en: locale === 'en', openPrice: props.openPrice, name: item.name, custom: item.kind === 'custom' })
         }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })

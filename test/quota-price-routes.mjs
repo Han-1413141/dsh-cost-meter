@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { quotaPriceRoutes } from '../lib/quota-price-routes.js'
+import { applyConfigPatch, sanitizeConfig } from '../lib/store.js'
 
 function test(name, run) {
   run()
@@ -39,6 +40,19 @@ test('disabled sources do not consult any host service', () => {
   assert.deepEqual(quotaPriceRoutes({ get() { count++ } }, { codingPlans: { codex: { enabled: true } },
     customBalances: [{ enabled: false }], gatewayQuotas: { sources: [{}] } }), { routes: {} })
   assert.equal(count, 0)
+})
+
+test('explicit custom bindings survive save and reload for fixed and manual balances', () => {
+  const ctx = host([['other', 'Other', 'https://api.openai.com/v1'], ['selected', 'Selected', 'https://relay.example/v1']])
+  const entry = { label: 'Other', enabled: true, display: 'both', refreshMinutes: 15, channels: ['selected'], extract: {} }
+  const saved = applyConfigPatch(sanitizeConfig({}), { customBalances: [
+    { ...entry, adapter: 'openai-credits', request: { url: 'https://api.openai.com/v1/organization/costs' } },
+    { ...entry, adapter: 'manual-quota', request: { url: '' }, quotaReading: { remaining: 5, total: 10, observedAt: Date.now() } },
+  ] })
+  assert.deepEqual(saved.errors, [])
+  for (const config of [saved.config, sanitizeConfig(saved.config)]) {
+    assert.deepEqual(quotaPriceRoutes(ctx, config).routes, { 'custom:0': ['selected'], 'custom:1': ['selected'] })
+  }
 })
 
 test('wallets route by service domain before labels and preserve real provider IDs', () => {
