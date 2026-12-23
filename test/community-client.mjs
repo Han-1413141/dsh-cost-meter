@@ -59,7 +59,7 @@ assert.equal(ui.styles.length, 0)
 assert.equal(ui.listeners.size, 0)
 ui = fixture(storage)
 assert.equal(ui.render(), null, 'a new module/browser session reads the saved dismissal')
-assert.match(nodes(ui.render('en', true)).find(node => node.type === 'a').props.href, /README\.md#community$/)
+assert.match(nodes(ui.render('en', true)).find(node => node.type === 'a').props.href, /README\.en\.md#community$/)
 ui.dispose()
 
 ui = fixture(new Map(), true)

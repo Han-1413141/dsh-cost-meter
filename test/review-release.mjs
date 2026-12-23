@@ -13,6 +13,7 @@ function run(options = {}) {
     'install.ps1': `${TAG} ${TAG}/install.ps1 '${TAG}'`,
     'README.md': `version-${V} ${TAG}/install.ps1 #${TAG}`,
     'README.zh-CN.md': `version-${V} ${TAG}/install.ps1 #${TAG}`,
+    'README.en.md': options.staleEnglish ? 'version-9.8.6 v9.8.6/install.ps1 #v9.8.6' : `version-${V} ${TAG}/install.ps1 #${TAG}`,
     'CHANGELOG.md': `# Changes\n\n## [${V}] - 2026-10-23\n\n- **Fixture** valid update.\n`,
     'docs/UPDATE-HISTORY.md': options.missingHistory ? '# History\n' : `# History\n\n## ${TAG}(2026-10-23)—— Fixture\n\n- Update\n`,
     ...(!options.missingNotes ? { [`docs/release-notes/${TAG}.md`]: 'Release fixture' } : {}),
@@ -76,4 +77,7 @@ assert.equal(dry.status, 0); assert.equal(dry.writes.length, 0)
 assert.ok(!dry.commands.some(row => row[1] === 'push' || row[1] === 'fetch' || row[0] === 'gh' && row[2] === 'create'))
 const absentNotes = run({ missingNotes: true })
 assert.equal(absentNotes.status, 1); assert.equal(absentNotes.writes.length, 0)
+const staleEnglish = run({ args: ['--dry'], staleEnglish: true })
+assert.equal(staleEnglish.status, 1)
+assert.ok(staleEnglish.errors.some(message => message.includes('README.en.md')))
 console.log('[ok] release CLI: regeneration on a feature branch, tag mismatch refusal, missing remote tag retry, verify-tag and read-only dry run')

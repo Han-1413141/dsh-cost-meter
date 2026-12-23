@@ -1,6 +1,6 @@
 # Features and screenshots
 
-[简体中文](features.md) · [Home](../README.md)
+[简体中文](features.md) · [Home](../README.en.md)
 
 Screenshots use sample data. Select an image for full resolution.
 

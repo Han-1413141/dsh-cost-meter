@@ -76,7 +76,7 @@ DSH 的 `SlotOutlet` 会添加 `<div data-slot="sidebar.footer.action" style="di
 
 ## 文档与翻译
 
-README.md / README.zh-CN.md 与 `docs/` 下的说明(适配文档、更新历史、release notes 等)都欢迎改进。中英请保持对应。
+仓库首页 `README.md` 默认显示简体中文。修改时请同步保留旧链接的 `README.zh-CN.md` 和英文版 `README.en.md`。也欢迎改进 `docs/` 下的适配文档、更新历史和发布说明。
 
 功能说明按语言拆在两个文件里：中文为 `docs/xxx.md`，英文为 `docs/xxx.en.md`；改功能或改截图时两份都要同步。README 只保留主要功能、安装命令与文档索引，细节写进对应的 `docs/` 页面。
 

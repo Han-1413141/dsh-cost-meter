@@ -22,7 +22,7 @@ window.__ModuleLoader__.load({
     function Community({ locale, footer = false }) {
       const [seen, setSeen] = useState(hasSeen)
       const en = locale === 'en'
-      const url = 'https://github.com/Han-1413141/dsh-cost-meter/blob/master/' + (en ? 'README.md#community' : 'README.zh-CN.md#交流与反馈')
+      const url = 'https://github.com/Han-1413141/dsh-cost-meter/blob/master/' + (en ? 'README.en.md#community' : 'README.zh-CN.md#交流与反馈')
       const dismiss = () => {
         dismissed = true
         try { window.localStorage.setItem(SEEN_KEY, '1') } catch (_) { /* Closing still works without browser storage. */ }
