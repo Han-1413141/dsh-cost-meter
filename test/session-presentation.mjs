@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getTurnCost } from '../lib/turn-cost.js'
 import { readBillingStatistics } from '../lib/billing-statistics.js'
-import { todaySessionRows, conversationRows } from '../lib/session-tree.js'
+import { todaySessionRows, conversationRows, refreshSessionTitles } from '../lib/session-tree.js'
 import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { turnCostSchema, billingStatisticsSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
@@ -64,6 +64,41 @@ assert.equal(separate.find(r => r.id === 'sub').agent, true)
 assert.equal(separate.find(r => r.id === 'sub').cost, 1)
 assert.equal(separate.find(r => r.title === 'Mnemon idle review').calls, 3)
 
+// Real DSH 0.3 titles are snapshots. Live projections take precedence, and
+// cold sessions share one directory read even when some logs are unavailable.
+let batches = 0
+const snapshotQuery = {
+  readTitleSnapshots: async ids => {
+    batches++
+    assert.deepEqual(ids, ['cold', 'missing'])
+    return [{ sessionId: 'missing', status: 'rejected' },
+      { sessionId: 'cold', status: 'fulfilled', value: { title: { title: 'User rename', eventSeq: 42 } } }]
+  },
+}
+const snapshotCtx = { get: key => ({
+  sessionQuery: snapshotQuery,
+  sessions: { get: id => id === 'live' ? { header: { id } } : undefined },
+  sessionProjections: { getProjections: () => ({ values: { title: 'Live projection' } }) },
+})[key] }
+const stale = ['live', 'cold', 'missing'].map(id => ({ id, title: 'Old' }))
+await Promise.all([refreshSessionTitles(stale, snapshotCtx), refreshSessionTitles(structuredClone(stale), snapshotCtx)])
+assert.deepEqual(stale.map(row => row.title), ['Live projection', 'User rename', 'Old'])
+assert.equal(batches, 1)
+const single = { get: key => key === 'sessionQuery' ? { readTitle: async () => ({ title: 'Single snapshot' }) } : undefined }
+assert.equal((await refreshSessionTitles([{ id: 'cold' }], single))[0].title, 'Single snapshot')
+
+// A real parent billed yesterday must not become an autonomous owner today.
+const past = { date: '2026-10-19', sessions: [{ ...row('parent'), title: 'Archived parent', cost: 23 }] }
+const childDay = { date: today.date, sessions: [row('sub')] }
+const priorDays = { [past.date]: past, [childDay.date]: childDay }
+const coldCtx = { get: key => key === 'sessionQuery' ? { listSessions: () => [headers.get('sub')] } : undefined }
+const attributed = await todaySessionRows(childDay, { ...config, backgroundTaskRules: 'par=Scheduled' }, coldCtx, priorDays)
+assert.deepEqual(attributed.map(r => [r.id, r.title, r.cost]), [['parent', 'Archived parent', 1]])
+const off = { days: { [today.date]: today }, config: { ...config, includeSubagentCost: false } }
+const drill = sessionId => readBillingStatistics(off, ctx, { sessionId, from: today.date, to: today.date })
+assert.equal((await drill('b')).totals.cost, 2, 'a background run still contains its nested calls')
+assert.equal((await drill('sub')).totals.cost, 1, 'ordinary subagents keep the global setting')
+
 const root = mkdtempSync(join(tmpdir(), 'cm-extras-'))
 try {
   const ledger = { days: { [today.date]: today }, config, path: join(root, 'ledger.json') }
@@ -93,6 +128,23 @@ try {
   assert.equal(next.extras.live, true)
   assert.equal(next.extras.background.count, 1, 'run at next start only appears on next turn')
   assert.deepEqual(today, saved, 'presentation never changes canonical rows')
+  // The same time boundary and descendants must survive a host restart.
+  const previousHome = process.env.DSH_HOME
+  try {
+    process.env.DSH_HOME = root
+    for (const [id, header] of headers) {
+      const dir = join(root, 'sessions', 'project', id)
+      mkdirSync(dir, { recursive: true })
+      const records = [{ type: 'session', ...header }, ...events.get(id)]
+      writeFileSync(join(dir, 'session.jsonl'), records.map(event => JSON.stringify(event)).join('\n') + '\n')
+    }
+    const disk = { get: key => key === 'sessionQuery' ? query : undefined }
+    const replay = await getTurnCost(ledger, disk, 'parent', 1, 3, 'CNY', true)
+    assert.deepEqual(replay.extras, extras)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+  }
 } finally { rmSync(root, { recursive: true, force: true }) }
 
 const unusual = { a: undefined, b: [Infinity, null, undefined, false], c: ['a'.repeat(32767) + '🌍\n"'.repeat(50000)] }
