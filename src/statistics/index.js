@@ -43,10 +43,19 @@ window.__ModuleLoader__.load({
       if (value.metering != null) row.metering = meteringRow(value.metering)
       return row
     }
+    const sessionBase = object({ ...bucketSpec, id: string, title: string })
+    const parseRuns = array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number }))
+    const sessionRow = value => {
+      const row = sessionBase(value)
+      if (value.at !== undefined) row.at = number(value.at)
+      if (value.agent !== undefined) row.agent = boolean(value.agent)
+      if (value.unclassified !== undefined) row.unclassified = boolean(value.unclassified)
+      if (value.runs !== undefined) row.runs = parseRuns(value.runs)
+      return row
+    }
     const parseStatistics = object({ from: string, to: string, retainedFrom: string, retainedTo: string, totals: buckets,
       days: array(object({ ...bucketSpec, date: string })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
-      sessions: array(object({ ...bucketSpec, id: string, title: string, at: v => v == null ? 0 : number(v),
-        agent: v => v === true, unclassified: v => v === true, runs: v => v == null ? null : array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number }))(v) })), providers: array(string), modelOptions: array(string),
+      sessions: array(sessionRow), providers: array(string), modelOptions: array(string),
       sessionCount: number, offset: number, unassignedCost: number, unmodeledCost: number })
     const parseDetailBase = object({ refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), found: boolean, cost: number, apiCost: number, rows: array(costRow), calls: array(callRow), totalCalls: number, offset: number, recorded: buckets, agents: v => array(object({ ...bucketSpec, id: string, title: string }))(v ?? []),
       callShares: v => array(object({ index: number, cost: number, apiCost: number, tokens: number, calls: number, other: boolean, unpriced: boolean, call: v => v == null ? null : callRow(v) }))(v ?? []),
@@ -1548,7 +1557,7 @@ window.__ModuleLoader__.load({
       const time = at => at ? new Date(at).toLocaleString() : ''
       const title = row.title && row.title !== row.id ? row.title : [text('未命名会话', 'Untitled session'), time(row.at)].filter(Boolean).join(' · ')
       if (!row.runs) return el('button', { type: 'button', title: row.id, onClick: () => chooseScope({ id: row.id, title }) },
-        row.unclassified ? text('未分类子代理 · ', 'Unclassified subagent · ') : row.agent ? text('子代理 · ', 'Subagent · ') : '', title)
+        (row.unclassified ? text('未分类子代理 · ', 'Unclassified subagent · ') : row.agent ? text('子代理 · ', 'Subagent · ') : '') + title)
       return el('details', null,
         el('summary', null, title + ' · ' + row.runs.length + text(' 次运行', ' runs')),
         row.runs.map(run => {

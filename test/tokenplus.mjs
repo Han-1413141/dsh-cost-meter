@@ -48,6 +48,12 @@ try {
   const basic = await run()
   assert.deepEqual(Object.keys(basic.windows), ['balance'])
   assert.match(basic.message, /fund balance only/)
+  for (const status of [302, 403]) {
+    pages = [new Response('', { status })]
+    assert.deepEqual(Object.keys((await run()).windows), ['balance'])
+  }
+  pages = [new Response('', { status: 401 })]
+  await assert.rejects(run, /Sign in again/)
   fund.account_id = 'wrong'
   await assert.rejects(run, /Could not/)
   fund.account_id = id

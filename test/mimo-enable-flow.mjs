@@ -114,13 +114,20 @@ try {
       : url.endsWith('/fund') ? { account_id: accountId, currency_code: 'CNY', balance_amount: '3', cash_balance_amount: '3' } : { items: [] }
     return Response.json({ status: 'ok', data })
   }
-  assert.ok((await meter.setCredential('codingPlans.tokenplus', portalCookie)).ok)
+  assert.equal((await meter.setCredential('codingPlans.tokenplus', 'other=irrelevant')).ok, false)
+  assert.ok((await meter.setCredential('codingPlans.tokenplus', 'other=irrelevant; ' + portalCookie)).ok)
+  assert.ok([...values.values()].includes(portalCookie), 'only the required session cookie is retained')
   await meter.updateConfig({ codingPlans: { tokenplus: { enabled: true } } })
   assert.ok((await meter.refreshCodingPlan('tokenplus')).ok)
   const snapshot = await meter.getState()
   for (const decoded of [stateSchema.parse(snapshot), codec.parse(JSON.parse(JSON.stringify(snapshot)))]) {
     assert.equal(decoded.codingPlans.tokenplus.windows.tokenPlusCash.text, 'CNY 3.00')
     assert.ok(!JSON.stringify(decoded).includes('test-session-only'))
+  }
+  credentials.set = credentials.unset = async () => { throw Error('write failure ' + portalCookie) }
+  for (const result of [await meter.setCredential('codingPlans.tokenplus', portalCookie), await meter.clearCredential('codingPlans.tokenplus')]) {
+    assert.equal(result.ok, false)
+    assert.ok(!JSON.stringify(result).includes('test-session-only'))
   }
   for (const dispose of cleanups.splice(0).reverse()) await dispose()
   const diskText = readFileSync(join(storage, 'ledger.json'), 'utf8')
