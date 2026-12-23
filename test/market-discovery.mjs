@@ -12,7 +12,7 @@ const old = { name: pkg.name, version: '1.9.112', engines: {
 } }
 const verdict = (manifest, host) => deriveHostCompatibility(manifestFacts(manifest), host, {}).status
 assert.equal(verdict(old, '0.3.0-rc.2'), 'incompatible')
-for (const host of ['0.0.0', '0.1.7', '0.2.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0', '0.3.1-rc.1', '0.4.0-beta.1', '1.0.0', '5.2.1']) {
+for (const host of ['0.0.0', '0.1.7', '0.2.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0', '0.3.1-rc.1', '0.4.0-alpha.1', '0.4.0-beta.1', '1.0.0', '5.2.1']) {
   assert.equal(verdict(pkg, host), 'compatible', host)
 }
 console.log('[ok] #696: dshmarket distinguishes stale v1.9.112 from', pkg.version)

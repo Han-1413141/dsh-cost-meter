@@ -3,7 +3,7 @@
 <p align="center">Cost tracking and subscription quotas for DeepSeek Harness</p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.121-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.122-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -31,7 +31,9 @@ Track costs and tokens by conversation, model and call. View account balances, s
 
 If the enabled plugin shows “Not running” with a version warning, [update the affected profile](docs/install.en.md#repair-an-incompatible-installation). Desktop and Web have separate installations.
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3 and 0.3.0-rc.4) require Node.js `^24.22.3 || >=26.13.1`. See [host compatibility](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5) require Node.js `^24.22.3 || >=26.13.1`. DSH 0.4.0-alpha.1 passed [compatibility tests against upstream source](docs/host-compatibility.md).
+
+Search for `Kimi K3.2Flash` under **Pricing → Price tables** to see USD and CNY rates. See the [December model coverage and pricing notes](docs/provider-pricing-2026-12.md) for sources and billing units.
 
 ```sh
 dsh plugin --profile web add dsh-cost-meter
@@ -45,20 +47,20 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.121/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.122/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.121
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.122
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.121**: [release notes](docs/release-notes/v1.9.121.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.122**: [release notes](docs/release-notes/v1.9.122.md) · [troubleshooting](docs/install-troubleshooting.md)
 
 [OpenCode Go setup](docs/opencode-go-credentials.md) · [CommandCode provider and accounts](docs/commandcode-provider.md)
 

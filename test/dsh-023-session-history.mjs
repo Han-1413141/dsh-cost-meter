@@ -13,12 +13,17 @@ import { getSessionTrajectory } from '../lib/trajectory.js'
 import { sessionUsageRecords, turnCostFromRecords } from '../lib/turn-cost.js'
 
 const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__history_test.cjs'))
-const host = name => import(pathToFileURL(req.resolve('@deepseek-ai/' + name)).href)
+const work = await mkdtemp(join(tmpdir(), 'cm-dsh-023-'))
+const alpha = process.argv.includes('--alpha-source')
+  ? await (await import('./dsh-04-source.mjs')).loadAlphaHost(work)
+  : undefined
+const host = name => alpha ? alpha[name] : import(pathToFileURL(req.resolve('@deepseek-ai/' + name)).href)
+const version = alpha?.getDshRuntimeVersion() ?? req('@deepseek-ai/dsh-session/package.json').version
+const hasContinuation = req('semver').gte(version, '0.4.0-0')
 const { Context } = await host('cordis')
 const { default: legacyStore, SESSION_FORMAT_VERSION } = await host('dsh-session')
 const SessionStore = legacyStore ?? (await host('dsh-session-store')).default
 assert.equal(SESSION_FORMAT_VERSION, 4)
-const work = await mkdtemp(join(tmpdir(), 'cm-dsh-023-'))
 const at = Date.parse('2026-11-20T08:00:00Z'), date = localDayKey(at)
 const config = sanitizeConfig({ prices: { models: { mock: { cacheHit: 1, cacheMiss: 10, output: 20 } } } })
 
@@ -73,25 +78,32 @@ async function checkBackend(backend) {
     }
     const header = (id, isSeeded) => ({ id, version: SESSION_FORMAT_VERSION, isSeeded, createdAt: at, cwd: home, delegationDepth: 0 })
     async function save(id, events, inherited) {
-      const options = inherited && { inheritedEventCount: 6, parentSource: { sessionId: 'parent', endSeq: 6, events: [...parent, boundary] } }
+      // 0.4 reads the shared prefix from the parent and accepts only the continuation.
+      const fork = hasContinuation ? { continuation: [boundary] } : { events: [...parent, boundary] }
+      const options = inherited && { inheritedEventCount: 6, parentSource: { sessionId: 'parent', endSeq: 6, ...fork } }
       const handle = await persistence.create(header(id, inherited), options || undefined)
       try { await handle.append(events); await handle.flush() } finally { await handle.close() }
     }
     await save('parent', parent, false)
-    // DSH 0.3.0-rc.4 accepts Bash calls with only a command. Persist the
-    // raw arguments so both storage backends exercise the same billing path.
-    const command = 'printf PRIVATE-COMMAND'
-    const bash = { turn: 2, step: 1, callId: 'bash-1', name: 'bash', arguments: JSON.stringify({ command }) }
-    const childWithBash = turnLog(2, 7, 20, [
-      { type: 'tool/call', data: bash },
+    // Test both command-only tools using the actual session storage backends.
+    const shellCalls = [
+      { name: 'bash', command: 'printf PRIVATE-COMMAND', output: 'PRIVATE-COMMAND' },
+      { name: 'pwsh', command: 'Write-Output PRIVATE-COMMAND', output: 'PRIVATE-COMMAND\n[still running after 120000ms; moved to background job pwsh-7]' },
+    ].map(({ name, command, output }) => ({
+      data: { turn: 2, step: 1, callId: name + '-1', name, arguments: JSON.stringify({ command }) }, output,
+    }))
+    const childWithShell = turnLog(2, 7, 20, shellCalls.flatMap(({ data, output }) => [
+      { type: 'tool/call', data },
       { type: 'tool/result', surfaceOp: 'append', data: { turn: 2, step: 1, message: {
-        id: 'result-1', role: 'tool', toolCallId: bash.callId, source: { kind: 'tool', callId: bash.callId },
-        content: [{ type: 'text', text: 'PRIVATE-COMMAND' }],
+        id: 'result-' + data.name, role: 'tool', toolCallId: data.callId, source: { kind: 'tool', callId: data.callId },
+        content: [{ type: 'text', text: output }],
       } } },
-    ])
-    const assistant = childWithBash.find(event => event.type === 'assistant/message')
-    assistant.data.message.content.push({ type: 'tool-call', id: bash.callId, name: bash.name, arguments: bash.arguments })
-    await save('child', childWithBash, true)
+    ]))
+    const assistant = childWithShell.find(event => event.type === 'assistant/message')
+    for (const { data } of shellCalls) {
+      assistant.data.message.content.push({ type: 'tool-call', id: data.callId, name: data.name, arguments: data.arguments })
+    }
+    await save('child', childWithShell, true)
     if (!legacyStore) {
       // In DSH 0.3 the state map lives in sessionData. Read the same stored
       // fork through the new registry and the plugin's history importer.
@@ -112,20 +124,20 @@ async function checkBackend(backend) {
     }
     const detail = await sessionUsageRecords(ctx, 'child', ledger.path)
     assert.equal(turnCostFromRecords(detail, config, 0, 5).inherited, true)
-    const own = turnCostFromRecords(detail, config, 7, childWithBash.at(-1).seq)
+    const own = turnCostFromRecords(detail, config, 7, childWithShell.at(-1).seq)
     assert.equal(own.calls.length, 1)
     assert.equal(own.rows.find(row => row.bucket === 'input').tokens, 20)
 
     const trajectory = await getSessionTrajectory(ledger, ctx, { sessionId: 'child' })
-    assert.equal(trajectory.totalCalls, 1, 'the tool does not add a second model charge')
+    assert.equal(trajectory.totalCalls, 1, 'neither tool adds a second model charge')
     assert.equal(trajectory.cost, own.cost)
     assert.equal(trajectory.steps[0].operationKey, 'command')
-    assert.deepEqual(trajectory.steps[0].tools, ['bash'])
+    assert.deepEqual(trajectory.steps[0].tools, ['bash', 'pwsh'])
     assert.doesNotMatch(JSON.stringify(trajectory), /PRIVATE-COMMAND/)
     const inspection = await getCallInspection(ctx, { sessionId: 'child', seq: assistant.seq, atMs: assistant.time })
-    assert.equal(inspection.totalTools, 1)
-    assert.equal(inspection.tools[0].arguments, bash.arguments)
-    assert.equal(inspection.tools[0].status, 'complete')
+    assert.equal(inspection.totalTools, 2)
+    assert.deepEqual(inspection.tools.map(tool => tool.arguments), shellCalls.map(({ data }) => data.arguments))
+    assert.deepEqual(inspection.tools.map(tool => tool.status), ['complete', 'background'])
 
     if (backend === 'jsonl') {
       let coldObservations = 0
@@ -271,7 +283,7 @@ async function checkColdSqlite() {
 try {
   await checkBackend('jsonl')
   await checkBackend('sqlite')
-  if (req('@deepseek-ai/dsh-session/package.json').version !== '0.2.3-alpha.2') await checkColdSqlite()
+  if (version !== '0.2.3-alpha.2') await checkColdSqlite()
   await checkInterruptedAppend('none')
   await checkInterruptedAppend('zstd')
   const header = { type: 'session', id: 'nested', isSeeded: true, createdAt: at }
@@ -282,7 +294,7 @@ try {
   assert.equal(turnCostFromRecords([{ ...header, isSeeded: false }, ...parent, restart], config, 0, 5).calls.length, 1)
   const skewed = nested.map(row => row.seq >= 14 ? { ...row, time: at - 1 } : row)
   assert.equal(replaySessionRecords(skewed, config).days[date]['mock:mock'].input, 5)
-  console.log('[ok] DSH v4 JSONL and SQLite history, Bash without description, inherited turns, ledger upgrades, nested forks and restarts')
+  console.log('[ok] DSH v4 JSONL and SQLite history, command-only Bash and pwsh with background handoff, inherited turns, ledger upgrades, nested forks and restarts')
 } finally {
   await rm(work, { recursive: true, maxRetries: 5, retryDelay: 200 })
 }

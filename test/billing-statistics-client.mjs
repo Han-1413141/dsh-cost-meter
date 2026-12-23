@@ -259,7 +259,11 @@ const inspectionOwner = mount(ui.TurnInspection, { api: { getTurnInspection: que
 assert.equal(inspectionRequests[0].query.turn, 3)
 inspectionRequests[0].reject(new Error('temporary')); await flush()
 click(inspectionOwner, 'Retry')
-inspectionRequests.at(-1).resolve({ found: true, input: '<script>do not run</script>', inputTruncated: false, totalTools: 22, offset: 0, tools: [{ seq: 1, step: 2, name: 'read_file', arguments: '{"path":"x"}', result: '<h1>text only</h1>', status: 'complete', truncated: false }] }); await flush()
+inspectionRequests.at(-1).resolve({ found: true, input: '<script>do not run</script>', inputTruncated: false, totalTools: 22, offset: 0, tools: [
+  { seq: 1, step: 2, name: 'read_file', arguments: '{"path":"x"}', result: '<h1>text only</h1>', status: 'complete', truncated: false },
+  { seq: 2, step: 2, name: 'pwsh', arguments: '{"command":"Get-ChildItem"}', result: 'partial', status: 'background', truncated: false },
+] }); await flush()
+assert.match(text(inspectionOwner.tree), /Moved to background/)
 assert.match(text(inspectionOwner.tree), /<script>do not run<\/script>/)
 assert.equal(nodes(inspectionOwner.tree).some(n => n.props.dangerouslySetInnerHTML), false)
 nodes(inspectionOwner.tree).find(n => n.props.size === 20).props.onChange(20); inspectionOwner.render()
@@ -281,7 +285,7 @@ const Page = props => { assert.ok(props.state?.meta, 'the statistics page receiv
 requireClient.async = async path => { assert.equal(path, './client.statistics.js'); loadCount++; return { mount: async () => Page } }
 const main = mainFactory(requireClient)
 await main.apply({ remote: { $mount: async () => () => {} }, inject() {}, // No Connection service in this statistics-only fixture.
-  get: key => key === 'remote.costMeter' ? { getState: async () => ({ ok: true, value: props.state }), getLocalState: async () => ({ ok: true, value: props.state }) } : {
+  get: key => key === 'remote:costMeter' ? { getState: async () => ({ ok: true, value: props.state }), getLocalState: async () => ({ ok: true, value: props.state }) } : {
     inject: (_, fn) => { const cleanup = fn(); if (cleanup) cleanups.push(cleanup) },
     register: (options, component) => { registrations.set(options.name + ':' + options.id, { options, component }); return () => {} },
   }, effect: fn => { const cleanup = fn(); if (cleanup) cleanups.push(cleanup) }, on: () => () => {},

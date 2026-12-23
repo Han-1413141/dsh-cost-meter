@@ -366,7 +366,7 @@ jobs:
         include:
           - host: 0.2.2-alpha.3
             node: 22
-          - host: 0.3.0-rc.4
+          - host: 0.3.0-rc.5
             node: 24.22.3
     steps:
       - uses: actions/checkout@v7
@@ -401,7 +401,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 12
     env:
-      DSH_TEST_HOST_VERSION: 0.3.0-rc.4
+      DSH_TEST_HOST_VERSION: 0.3.0-rc.5
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -422,7 +422,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4]
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5]
     env:
       DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
@@ -447,6 +447,38 @@ jobs:
           node test/next-host-install.mjs ".tmp-dsh-alpha/$archive"
           zod3=$(npm pack zod@3.25.76 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
           node test/typert-unpacked-profile.mjs ".tmp-dsh-alpha/$archive" ".tmp-dsh-alpha/$zod3"
+      - name: Check out the 0.4.0-alpha.1 source against the RC dependency set
+        if: matrix.host == '0.3.0-rc.5'
+        uses: actions/checkout@v7
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: c6539ebc8944965a06ebcc78df817f79feaea9fb
+          path: .tmp-dsh-04-source
+          persist-credentials: false
+          sparse-checkout: |
+            vendor/cordis
+            packages/boot/app-boot
+            packages/typert
+            packages/api/gateway
+            packages/api/remote-access
+            packages/client/connection
+            packages/llm/llm
+            packages/llm/auxiliary-model
+            packages/session/session-title-llm
+            packages/core/session
+            packages/core/session-store
+            packages/session/session-projection
+            packages/session/session-data-persisted
+            packages/session/session-persistence
+            packages/session/session-persistence-jsonl
+            packages/session/session-persistence-sqlite
+      - name: Verify 0.4.0-alpha.1 admission, auxiliary billing, history and Gateway RPC
+        if: matrix.host == '0.3.0-rc.5'
+        run: |
+          export DSH_TEST_SOURCE_ROOT="$PWD/.tmp-dsh-04-source"
+          export DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules"
+          node test/dsh-023-session-history.mjs --alpha-source
+          node test/typert-source-host.mjs
       - name: Verify Codex Subscription quota RPC with the 0.3 authentication registry
         if: startsWith(matrix.host, '0.3.0-rc.')
         run: |

@@ -32,8 +32,8 @@ try {
     logger: console,
     get: key => key === 'settings' ? { get: () => ({}) } : undefined,
   })
-  const run = async (runtime, sessionId, inputTokens) => {
-    const options = { provider: 'deepseek', model: 'deepseek-v4-flash', ...(sessionId ? { sessionId } : {}) }
+  const run = async (runtime, sessionId, inputTokens, request = {}) => {
+    const options = { provider: 'deepseek', model: 'deepseek-v4-flash', ...request, ...(sessionId ? { sessionId } : {}) }
     const stream = runtime.ctx.waterfall(runtime, 'llm/stream', options, () => (async function* () {
       yield { type: 'usage', usage: { inputTokens, outputTokens: 2 } }
       yield { type: 'finish' }
@@ -50,6 +50,21 @@ try {
   assert.equal(state.today.sessions.find(session => session.id === 'parent').calls, 1, '子会话不会重复记入父会话')
   assert.equal(state.today.sessions.find(session => session.id === 'child').input, 200)
   assert.equal(state.today.sessions.length, 2, '无 sessionId 调用只进入日总计')
+  // Auxiliary requests that share a session can finish before or after an
+  // assistant message billed by event fallback. Neither may suppress that message.
+  const primary = { provider: 'deepseek-official', model: 'deepseek-v4-pro' }
+  for (const [purpose, overlap] of [['session-title', false], ['timeline-report', true], ['auto-review', false]]) {
+    const session = { id: 'aux-' + purpose }, data = { turn: 1, step: 1 }, at = Date.now()
+    ctx.emit('session/event', session, { type: 'step/start', seq: 1, time: at, data })
+    const aux = run(mainLlm, session.id, 12, { purpose, provider: 'deepseek-account', model: 'deepseek-flash' })
+    if (!overlap) await aux
+    ctx.emit('session/event', session, { type: 'assistant/message', seq: 2, time: at + 1,
+      data: { ...data, message: { source: primary }, usage: { inputTokens: 53, outputTokens: 3 } } })
+    await aux
+    const billed = await provided.costMeter.getSessionCost(session.id)
+    assert.equal(billed.own.calls, 2, purpose)
+    assert.equal(billed.own.input, 65, purpose)
+  }
   // A later prepended Cordis listener can return a valid stream without calling next().
   const data = { turn: 1, step: 0 }, session = { id: 'short-circuit' }, at = Date.now()
   const source = { provider: 'deepseek-official', model: 'deepseek-flash' }

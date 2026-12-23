@@ -730,7 +730,7 @@ window.__ModuleLoader__.load({
         !data.totalTools ? el('p', { className: 'cm-stat-sub' }, text('这一轮没有工具调用记录。', 'No tool calls are recorded in this turn.')) : null,
         data.tools.map(tool => el('details', { key: tool.seq, className: 'cm-stat-tool' },
           el('summary', null, el('span', null, (tool.step == null ? '' : text('步骤 ', 'Step ') + tool.step + ' · ') + tool.name),
-            el('span', { className: 'cm-stat-sub' }, ({ complete: text('已完成', 'Completed'), error: text('调用失败', 'Failed'), pending: text('未记录结果', 'No recorded result') })[tool.status])),
+            el('span', { className: 'cm-stat-sub' }, ({ complete: text('已完成', 'Completed'), background: text('已转后台', 'Moved to background'), error: text('调用失败', 'Failed'), pending: text('未记录结果', 'No recorded result') })[tool.status])),
           el('h4', { style: { marginTop: 12 } }, text('调用参数', 'Arguments')), el('pre', { className: 'cm-stat-pre' }, tool.arguments),
           el('h4', null, text('返回结果', 'Result')), el('pre', { className: 'cm-stat-pre' }, tool.result || text('没有可显示的文本结果', 'No text result is available')),
           tool.truncated ? el('p', { className: 'cm-stat-truncated' }, text('内容已截取', 'Content truncated')) : null)),
@@ -760,7 +760,7 @@ window.__ModuleLoader__.load({
             !data.totalTools ? el('p', { className: 'cm-stat-sub' }, text('本次没有工具调用', 'No tools in this call')) : null,
             ...data.tools.map((tool, i) => el('details', { key: tool.callId, className: 'cm-stat-tool', open: i === 0 },
               el('summary', null, tool.name, el('span', { className: 'cm-stat-sub' },
-                (tool.durationMs != null ? (tool.durationMs / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' s · ' : '') + ({ complete: text('已完成', 'Completed'), error: text('失败', 'Failed'), pending: text('未记录结果', 'No result') })[tool.status])),
+                (tool.durationMs != null ? (tool.durationMs / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' s · ' : '') + ({ complete: text('已完成', 'Completed'), background: text('已转后台', 'Moved to background'), error: text('失败', 'Failed'), pending: text('未记录结果', 'No result') })[tool.status])),
               el('div', { className: 'cm-call-tool-parts' }, el('div', null, el('h4', null, text('参数', 'Arguments')), el('pre', { className: 'cm-stat-pre' }, tool.arguments)),
                 el('div', null, el('h4', null, text('返回结果', 'Result')), el('pre', { className: 'cm-stat-pre' }, tool.result || '—'))),
               tool.truncated ? el('span', { className: 'cm-stat-truncated' }, text('内容已截取', 'Content truncated')) : null)),
@@ -1588,7 +1588,7 @@ window.__ModuleLoader__.load({
       let unmount
       try { unmount = await requestWithDeadline(pendingMount, timeoutMessage()) } catch (error) { abandoned = true; throw error }
       ctx.effect(() => () => unmount(), 'cost-meter: statistics contribution')
-      const remote = ctx.get('remote.costMeter')
+      const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       const api = Object.fromEntries(['getBillingExport', 'getBillingStatistics', 'getSessionBilling', 'getTurnInspection', 'getCallInspection', 'getContextCosts', 'getSessionTrajectory'].map(method => [method, async query => {
         const displayCurrency = source?.getSnapshot?.()?.state?.config?.currency
         const parsed = (method === 'getBillingExport' ? parseExportQuery : method === 'getSessionTrajectory' ? parseTrajectoryQuery : method === 'getContextCosts' ? parseContextCostsQuery : method === 'getCallInspection' ? parseCallInspectionQuery : method === 'getTurnInspection' ? parseInspectionQuery : parseQuery)(query)

@@ -1,7 +1,7 @@
 // The npm alpha still uses schema. Issue #149 was reported from a source checkout,
 // so exercise the actual loader, registry and both gateways from a pinned commit.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -18,24 +18,30 @@ const work = mkdtempSync(join(tmpdir(), 'cm-typert-source-'))
 try {
   const entry = path => JSON.stringify(join(source, path))
   const outfile = join(work, 'host.mjs')
+  const cordis = join(source, 'vendor/cordis/src/index.ts')
+  const remoteAccess = 'packages/api/remote-access/src/index.ts'
+  const peerPath = 'packages/client/connection/src/peer.ts'
   await build({
     stdin: { contents: `
       export { Context, Service } from '@deepseek-ai/cordis';
       export { validateTypertManifest } from ${entry('packages/typert/loader/src/index.ts')};
       export { default as Registry } from ${entry('packages/typert/registry/src/service.ts')};
       export { default as Gateway } from ${entry('packages/api/gateway/src/index.ts')};
-      export { apply as applyClient } from ${entry('packages/api/gateway/src/client/index.ts')};
+      ${existsSync(join(source, remoteAccess)) ? 'export { default as RemoteAccess } from ' + entry(remoteAccess) : ''}
+      ${existsSync(join(source, peerPath)) ? 'export { Peer } from ' + entry(peerPath) : ''}
+      export * as ClientGateway from ${entry('packages/api/gateway/src/client/index.ts')};
     `, resolveDir: source, loader: 'ts' },
-    outfile, bundle: true, platform: 'node', format: 'esm',
+    outfile, bundle: true, platform: 'node', target: 'node24', format: 'esm',
     plugins: [{ name: 'installed-host-dependencies', setup(build) {
       build.onResolve({ filter: /^(@|ws$|zod$)/ }, args => {
+        if (args.path === '@deepseek-ai/cordis' && existsSync(cordis)) return { path: cordis }
         if (args.path === '@deepseek-ai/dsh-typert-protocol') return { path: join(source, 'packages/typert/protocol/src/index.ts') }
         if (args.path === 'ws') return { path: pathToFileURL(join(dirname(req.resolve('ws/package.json')), 'wrapper.mjs')).href, external: true }
         return { path: pathToFileURL(req.resolve(args.path)).href, external: true }
       })
     } }],
   })
-  const { Context, Service, Registry, Gateway, applyClient, validateTypertManifest } = await import(pathToFileURL(outfile).href)
+  const { Context, Service, Registry, Gateway, ClientGateway, RemoteAccess, Peer, validateTypertManifest } = await import(pathToFileURL(outfile).href)
   assert.ok(validateTypertManifest('dsh-cost-meter', TYPERT))
   const withoutFactory = codec => { const { create, ...old } = codec; return old }
   for (const descriptor of TYPERT.invocations) {
@@ -68,6 +74,8 @@ try {
       }
     }
     await host.plugin(Meter)
+    if (RemoteAccess) await host.plugin(RemoteAccess)
+    const peer = Peer && new Peer(host, { principal: { kind: 'owner' } })
     await host.plugin(Gateway, {})
     let transported = 0
     class Connection extends Service {
@@ -79,7 +87,7 @@ try {
             assert.equal(channel, '/api')
             transported++
             const [namespace, method] = endpoint.split('/')
-            return { ok: true, value: await host.typertGateway.invoke({ namespace, method, args: payload.args, signal }) }
+            return { ok: true, value: await host.typertGateway.invoke({ peer, namespace, method, args: payload.args, signal }) }
           },
         }
       }
@@ -87,9 +95,16 @@ try {
       start() { return { stop() {} } }
     }
     await client.plugin(Connection)
-    await client.plugin({ apply: applyClient })
-    await client.remote.$mount(CLIENT_CONTRIBUTION)
-    const remote = client.get('remote.costMeter')
+    await client.plugin(ClientGateway)
+    let remote
+    await client.plugin({
+      inject: ['remote'],
+      async apply(ctx) {
+        await ctx.remote.$mount(CLIENT_CONTRIBUTION)
+        remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
+        assert.ok(ctx.get(Peer ? 'remote:costMeter' : 'remote.costMeter'))
+      },
+    })
     for (const [method, args] of [
       ['getState', []], ['getStateSince', ['fixture:1']], ['updateConfig', [{ locale: 'en' }]],
       ['refreshCustomBalance', [undefined]], ['refreshCustomBalance', [0]],
@@ -98,7 +113,7 @@ try {
       ['setCredential', ['goQuota', 'test-only']], ['clearCredential', ['goQuota']],
     ]) {
       const result = await remote[method](...args)
-      assert.equal(result.ok, true)
+      assert.equal(result.ok, true, method + ' ' + result.error?.message)
       assert.equal(result.value.message, method)
       assert.deepEqual(calls.at(-1), [method, ...args])
     }
@@ -110,18 +125,30 @@ try {
     assert.equal(details.ok, true)
     assert.deepEqual(calls.at(-1), ['getTurnCostDetails', ...turnArgs])
     const before = transported
+    const validCalls = calls.length
+    assert.equal(before, validCalls, 'every valid request reaches its business method exactly once')
     for (const [method, args] of [
       ['updateConfig', [null]], ['refreshCustomBalance', [8]],
       ['refreshCodingPlan', [42]], ['setCredential', ['goQuota', 42]],
-    ]) await assert.rejects(remote[method](...args), /client api:.*rejected/)
-    assert.equal(transported, before, 'invalid client inputs never reach transport')
+    ]) {
+      if (Peer) {
+        const blocked = await remote[method](...args)
+        assert.equal(blocked.ok, false, method)
+        assert.match(blocked.error.message, /failed boundary validation/)
+      } else {
+        await assert.rejects(remote[method](...args), /client api:.*rejected/)
+      }
+    }
+    // The 0.4 Gateway validates serialized arguments at its Host boundary.
+    assert.equal(transported, before + (Peer ? 4 : 0), 'validation occurs at the documented boundary')
+    assert.equal(calls.length, validCalls, 'invalid client inputs never reach business methods')
     for (const [method, args, code] of [
       ['updateConfig', { patch: null }, 'gateway/input-invalid'],
       ['refreshCustomBalance', { index: 8 }, 'gateway/input-invalid'],
       ['refreshCodingPlan', { provider: 42 }, 'gateway/input-invalid'],
       ['setCredential', { target: 'goQuota' }, 'gateway/arguments-invalid'],
-    ]) await assert.rejects(host.typertGateway.invoke({ namespace: 'costMeter', method, args }), error => error.code === code)
-    assert.equal(calls.length, before, 'invalid host inputs never reach business methods')
+    ]) await assert.rejects(host.typertGateway.invoke({ peer, namespace: 'costMeter', method, args }), error => error.code === code)
+    assert.equal(calls.length, validCalls, 'invalid host inputs never reach business methods')
     console.log('[ok] 真实源码宿主 loader/registry + Client→Host RPC：旧清单复现失败，新清单挂载及参数校验通过')
   } finally {
     await client.fiber.dispose()

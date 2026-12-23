@@ -116,7 +116,7 @@ for (const [tools, kind] of [
   [['tools.read_file', 'stat'], 'read'], [['functions.read_file', 'mcp__filesystem__list_directory'], 'read'],
   [['grep', 'glob'], 'local-search'], [['web_search'], 'search'], [['web_fetch', 'functions.web_fetch', 'mcp__web__web_fetch'], 'fetch'],
   [['web_search', 'web_fetch'], 'multi-tool'],
-  [['apply_patch', 'edit_file'], 'write'], [['functions.exec_command', 'bash'], 'command'],
+  [['apply_patch', 'edit_file'], 'write'], [['functions.exec_command', 'bash'], 'command'], [['pwsh'], 'command'], [['tools.pwsh', 'bash'], 'command'],
   [['spawn_agent', 'wait_agent'], 'coordination'], [['read_file', 'write_file'], 'multi-tool'],
   [['mcp__example__read_all_accounts'], 'tool'], [[], 'model'],
 ]) assert.equal(stepOperation({ kind: 'model', tools, content: 'read_file web_search' }), kind)

@@ -4790,7 +4790,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     assert.equal(pkg.dependencies[name], undefined, `${name} 由宿主提供，不打包独立生产副本(#106)`)
     assert.equal(typeof pkg.peerDependencies[name], 'string', `${name} 声明宿主 peer 契约`)
     const pinned = pkg.devDependencies[name]
-    assert.equal(pinned, '0.3.0-rc.4', `${name} 开发依赖与当前验证的 DSH 版本一致`)
+    assert.equal(pinned, '0.3.0-rc.5', `${name} 开发依赖与当前验证的 DSH 版本一致`)
     assert.ok(wsYaml.includes(`'${name}@${pinned}'`), `workspace 排除表与锁版一致(${name}@${pinned})`)
   }
   // DSH 0.3 的宿主模块要求 Cordis 4.2；开发回归显式锁定同一代，
@@ -7083,6 +7083,7 @@ await import('./gpt-astra-pricing.mjs')
 await import('./gpt-63-astra-pricing.mjs')
 await import('./pricing-model-matching.mjs')
 await import('./provider-pricing-coverage.mjs')
+await import('./december-23-pricing.mjs')
 await import('./ollama-cloud-pricing.mjs')
 await import('./volcengine-pricing.mjs')
 await import('./volcengine-quota-errors.mjs')

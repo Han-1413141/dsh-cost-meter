@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
-import { normalizePrice, costOf } from '../lib/pricing.js'
+import { normalizePrice, costOf, DEFAULT_PROVIDER_PRICE_TABLE as catalog } from '../lib/pricing.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 
@@ -19,12 +19,15 @@ assert.ok(executablePath, 'a local Chromium browser is required')
 const tier = { cacheHit: .2, cacheMiss: 2, output: 8 }
 const history = [{ ...tier, before: '2026-01-01T00:00:00Z' }]
 const model = { input: 3, cachedInput: .3, output: 9, cacheWrite: 4,
-  cny: { cacheHit: 2, cacheMiss: 20, output: 60, cacheWrite: 25 },
+  cny: { cacheHit: 2, cacheMiss: 20, output: 60, cacheWrite: 25,
+    peak: { cacheHit: 4, cacheMiss: 40, output: 100 }, offPeak: { cacheHit: 2, cacheMiss: 20, output: 60 } },
   longContext: { ...tier, cacheWrite: 6, aboveInputTokens: 200000 },
   peak: { ...tier, cacheWrite: 7 } }
 let saved = sanitizeConfig({ locale: 'zh', prices: { currency: 'USD', default: tier,
   models: { 'cache-deepseek': { ...tier, offPeak: tier, peak: { ...tier, cacheHit: .4 }, rateHistory: history } },
-  providers: { fixture: { models: { 'cache-model': model, 'untouched-model': model } } } },
+  providers: { fixture: { models: { 'cache-model': model, 'untouched-model': model } },
+    moonshot: { models: { 'kimi-k3.2-flash': catalog.moonshot.models['kimi-k3.2-flash'] } },
+    openrouter: { models: { 'google/lyria-4': catalog.openrouter.models['google/lyria-4'] } } } },
   priceTableDisplay: { 'deepseek:cache-deepseek': false } })
 const day = zeroDay('2026-10-15')
 day.byProviderModel = { 'fixture:cache-model': { calls: 1, cost: 1 }, 'fixture:fresh': { calls: 1, cost: 0 } }
@@ -98,6 +101,12 @@ try {
   await edit(usd, '6.25'); assert.equal(provider().cacheWrite, 6.25)
   assert.equal(costOf({ cacheWrite: 100000 }, normalizePrice(provider())), .625)
   await edit(cny, '42.5'); assert.equal(provider().cny.cacheWrite, 42.5)
+  const peak = card('cache-model').getByRole('textbox', { name: '人民币峰价 · 输出', exact: true })
+  await edit(peak, '120')
+  assert.equal(provider().cny.peak.output, 120)
+  assert.equal(provider().cny.output, 60)
+  assert.deepEqual(provider().cny.offPeak, model.cny.offPeak)
+  assert.equal(provider().output, 9)
   await edit(usd, '0'); assert.equal(provider().cacheWrite, 0)
   assert.equal(costOf({ cacheWrite: 100000 }, normalizePrice(provider())), 0)
   await edit(usd, ''); assert.equal(Object.hasOwn(provider(), 'cacheWrite'), false)
@@ -113,6 +122,23 @@ try {
   assert.equal(patches.length, count, 'negative rates never reach auto-save')
   await edit(usd, '5.125')
   await open(); assert.equal(await usd.inputValue(), '5.125', 'saved cache-write price survives reopening')
+  assert.equal(await peak.inputValue(), '120', 'CNY peak price survives reopening')
+  const search = page.getByRole('searchbox', { name: '搜索已挂载价格' })
+  const vendor = page.getByRole('combobox', { name: '筛选价格厂商' })
+  await vendor.selectOption('moonshot')
+  await search.fill('Kimi K3.2Flash')
+  await page.getByRole('button', { name: 'kimi-k3.2-flash · 编辑价格', exact: true }).click()
+  const kimi = card('kimi-k3.2-flash')
+  assert.deepEqual(await kimi.getByRole('textbox').evaluateAll(nodes => nodes.map(node => node.value)), ['0.3', '0.006', '0.3', '1.2', '2', '0.04', '2', '8'])
+  assert.match(await kimi.innerText(), /One-hour writes/)
+  await vendor.selectOption('openrouter')
+  await search.fill('lyria-4')
+  await page.getByRole('button', { name: 'google/lyria-4 · 编辑价格', exact: true }).click()
+  assert.match(await card('lyria-4').innerText(), /per full-length song/)
+  assert.equal(await card('lyria-4').getByRole('textbox').count(), 0)
+  await vendor.selectOption('')
+  await search.clear()
+  await page.locator('.cm-vendor-toggle').filter({ hasText: 'fixture' }).click()
   await page.getByRole('button', { name: 'cache-deepseek · 编辑价格', exact: true }).click()
   const ds = card('cache-deepseek')
   for (const [row, rate] of [[1, '1.25'], [2, '0'], [3, '2.5']]) {
