@@ -29,6 +29,7 @@ const originalFetch = globalThis.fetch
 const secrets = new Map(), writes = []
 let service, dispose = [], polls = 0, denyWrite = false, stage = 'approve'
 let tokenGate = null, workspaceGate = null, writeGate = null
+let workspaceReads = 0
 const codec = CLIENT_CONTRIBUTION.descriptors.find(row => row.method === 'getState').result.create()
 const credentials = {
   resolve: async ref => secrets.has(String(ref)) ? { value: secrets.get(String(ref)) } : undefined,
@@ -97,6 +98,7 @@ try {
       return Response.json({ status: 'approved', controlKey: CONTROL, runtimeKey: RUNTIME, user: { id: 'u-1', email: 'a@b.c' } })
     }
     if (target === currentUrl) {
+      workspaceReads++
       assert.equal(init.headers.authorization, 'Bearer ' + CONTROL)
       assert.equal(init.headers.cookie, undefined)
       if (workspaceGate) { const gate = workspaceGate; workspaceGate = null; gate.started = true; await gate.promise }
@@ -182,7 +184,9 @@ try {
     queryAccounts: { 'codingPlans.opendesign': { selected: namedId, accounts: [{ id: namedId, label: 'OpenDesign 2' }] } },
   })
   const namedSlot = 'DSH_COST_METER_ACCOUNT_CODINGPLANS_OPENDESIGN_' + namedId.toUpperCase().replaceAll('-', '_')
+  const beforeNamedLogin = workspaceReads
   const named = await service.loginOpenDesign()
+  assert.equal(workspaceReads - beforeNamedLogin, 1, 'a named login resolves the active workspace once during quota refresh')
   assert.deepEqual(writes.slice(-1), [['set', namedSlot]], 'a named account stores into its own slot')
   assert.equal(secrets.get(namedSlot), CONTROL)
   assert.equal(named.ok, true, named.message)

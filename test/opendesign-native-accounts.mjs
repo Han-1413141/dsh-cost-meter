@@ -2,7 +2,7 @@
 // own active workspace, whether it is the selected account or an extra card.
 // The host service runs for real; credentials and HTTP responses are synthetic.
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../lib/index.js'
@@ -124,6 +124,32 @@ try {
   assert.equal(requests.some(row => (row.key === defaultKey && row.workspaceId === namedWorkspace) || (row.key === namedKey && row.workspaceId === defaultWorkspace)), false, 'neither account is queried in the other workspace')
   assert.equal(state.config.codingPlans.opendesign.workspaceId, defaultWorkspace, 'the shared workspace setting stays attached to the default account')
   for (const value of [defaultKey, namedKey]) assert.ok(!JSON.stringify(state).includes(value), 'no key reaches the client snapshot')
+
+  // A sibling host writes the selected account directly to the shared ledger.
+  // The existing service must not reuse the previous account's still-fresh card.
+  const deadline = Date.now() + 10000
+  const readDisk = () => JSON.parse(readFileSync(path, 'utf8'))
+  while (readDisk().config.queryAccounts?.['codingPlans.opendesign']?.selected !== namedId) {
+    assert.ok(Date.now() < deadline, 'timed out waiting for the named account selection to persist')
+    await new Promise(done => setTimeout(done, 20))
+  }
+  const disk = readDisk()
+  disk.config.queryAccounts['codingPlans.opendesign'].selected = 'default'
+  writeFileSync(path, JSON.stringify(disk))
+  ;({ state, plan } = await readPlan())
+  assert.equal(state.config.queryAccounts['codingPlans.opendesign'].selected, 'default')
+  assert.equal(plan.windows.fiveHour.percent, 25)
+  assert.equal(plan.accountQuotas.find(row => row.accountId === namedId)?.windows.fiveHour.percent, 40)
+
+  // Changing only the default workspace must invalidate an otherwise warm card too.
+  const nextWorkspace = 'ws-default-new'
+  accounts.set(defaultKey, { workspace: nextWorkspace, used: '65', balance: '7.2500' })
+  disk.config.codingPlans.opendesign.workspaceId = nextWorkspace
+  writeFileSync(path, JSON.stringify(disk))
+  const refreshed = await service.getOpenDesignState()
+  assert.equal(refreshed.codingPlans.opendesign.workspaceId, nextWorkspace)
+  assert.equal(refreshed.codingPlans.opendesign.windows.fiveHour.percent, 65)
+  assert.equal(refreshed.codingPlans.opendesign.windows.balance.text, '$7.2500')
 } finally {
   globalThis.fetch = originalFetch
   for (const [name, value] of Object.entries(savedEnv)) value === undefined ? delete process.env[name] : process.env[name] = value
