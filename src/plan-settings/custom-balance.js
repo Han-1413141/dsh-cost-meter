@@ -162,6 +162,16 @@
         : custom !== null && custom.status === 'error'
           ? el('div', { className: 'cm-bal-line err' }, custom.message || t('unknownError'))
           : el('div', { className: 'cm-bal-line' }, custom?.message || t('balanceNotQueried'))
+      const providerList = 'cm-balance-channels-' + index
+      const channelsField = el('label', { className: 'cm-field' },
+        en ? 'DSH providers for spend and API pricing (optional)' : '当日已用与 API 倍率的归属渠道（可选）',
+        el('input', { className: 'cm-input', value: channelsText, list: providerList, placeholder: 'cc-switch-apikey-fun',
+          onChange: event => {
+            const text = event.target.value
+            setChannelsText(text)
+            setField('channels', text.split(/[\s,，]+/).filter(Boolean))
+          } }),
+        el('datalist', { id: providerList }, ...(state.modelDirectory?.providers ?? []).map(id => el('option', { key: id, value: id }))))
       const configFields = el(Fragment, null,
           el('p', { className: 'cm-note' }, openAi ? (en ? 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.' : '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。') : t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
           fireworks && el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
@@ -188,14 +198,7 @@
                 value: entry[field] ?? '',
                 onChange: event => setField(field, event.target.value),
               }))),
-            !tokenrhythm && !openAi && el('label', { className: 'cm-field' },
-              resolveLocale(config) === 'en' ? 'Providers for today’s spend (optional)' : '当日已用的归属渠道（可选）',
-              el('input', { className: 'cm-input', value: channelsText, placeholder: 'cc-switch-apikey-fun',
-                onChange: event => {
-                  const text = event.target.value
-                  setChannelsText(text)
-                  setField('channels', text.split(/[\s,，]+/).filter(Boolean))
-                } })),
+            channelsField,
             !openAi && el('label', { className: 'cm-field' }, el('span', null, resolveLocale(config) === 'en' ? 'Dashboard link (optional)' : '跳转链接（可选）'),
               el('input', { className: 'cm-input', type: 'url', 'aria-label': resolveLocale(config) === 'en' ? 'Dashboard link' : '跳转链接', value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
             !fixedAdapter && el('div', { className: 'cm-field' },
@@ -328,11 +331,13 @@
               t('customBalanceHttp')),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
+        priceAction: props.priceAction,
         onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },
           el('p', { className: 'cm-note' }, en ? 'Use the values from this account’s billing page. The displayed time is when you recorded them.' : '按该账号账单或控制台填写，显示时间取自此次记录。'),
           el('label', null, en ? 'Plan and account name' : '套餐及账号名称', el('input', { className: 'cm-input', value: entry.label, onChange: e => onPatch({ label: e.target.value, labelEn: e.target.value }) })),
+          channelsField,
           el('label', null, en ? 'Unit' : '单位', el('select', { value: entry.unit, onChange: e => setField('unit', e.target.value) }, ...['CREDITS', 'USD', 'CNY', 'EUR'].map(unit => el('option', { key: unit, value: unit }, unit)))),
           ...[[en ? 'Remaining' : '剩余额度', remaining, setRemaining], [en ? 'Total (optional)' : '总额度（可选）', limit, setLimit]].map(([label, v, change]) => el('label', { key: label }, label, el('input', { className: 'cm-input', type: 'number', min: 0, step: 'any', value: v, onChange: e => change(e.target.value) }))),
           el('button', { type: 'button', className: 'cm-btn small', disabled: remaining === '' || Number(remaining) < 0 || limit !== '' && (Number(limit) <= 0 || Number(limit) < Number(remaining)),

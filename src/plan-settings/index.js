@@ -49,6 +49,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-mg-deal strong{white-space:nowrap;color:var(--cm-mg-green);background:rgba(12,195,130,.12);padding:0 6px;border-radius:5px;font-weight:650}
       .cm-mg-offer a{margin-left:auto;white-space:nowrap;text-decoration:none;color:var(--cm-mg-link);font-weight:500}
       .cm-mg-offer a:hover,.cm-mg-offer a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+      .cm-quota-rate{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-width:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .cm-quota-rate>.cm-rate-model{flex:1 1 148px;min-width:0;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+      .cm-quota-rate select.cm-rate-model{font:inherit;color:inherit;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:5px 6px}
+      .cm-quota-rate .cm-btn.cm-rate-open{--accent:var(--cm-mg-green,var(--dsw-alias-state-business-primary));margin-left:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:500;line-height:20px;padding:3px 9px;border-radius:8px;color:color-mix(in srgb,var(--accent) 80%,var(--dsw-alias-label-primary));background:color-mix(in srgb,var(--accent) 7%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent)}
+      .cm-quota-rate .cm-btn.cm-rate-open:hover:enabled{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+      .cm-quota-rate .cm-rate-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .cm-quota-rate .cm-rate-open:disabled{opacity:.58}
       [data-quota-plan=modelgo] .cm-collapse-body{margin-top:2px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
       .cm-mg-credentials{display:flex;flex-direction:column;gap:6px}
       .cm-mg-credentials .cm-hint{line-height:1.6;overflow-wrap:anywhere}
@@ -234,7 +241,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(value.unit) || t('credits')), value.used == null && value.limit == null ? el('span', { className: 'cm-bbox-pct cm-num' }, value.remaining == null ? '—' : (value.unit === 'USD' ? '$' + value.remaining : rem(value.remaining))) : el(Fragment, null, el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(value.remaining)))), (value.packages ?? []).map(pkgRow))
       const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, s.type === 'magpie' && a.windows.some(w => w.creditRemaining != null) ? null : credits(a.credits), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
       return el(QuotaCard, {
-        onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }),
+        onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
         statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')),
@@ -834,7 +841,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
-        planId, targeted: props.targeted,
+        planId, targeted: props.targeted, priceAction: props.priceAction,
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
           el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
           el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,

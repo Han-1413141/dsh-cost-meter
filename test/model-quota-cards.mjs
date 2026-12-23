@@ -280,6 +280,38 @@ for (const visit of [true, false]) {
 // 额度顺序和卡片身份：不因启用重排、删除前一项而丢失后一项编辑状态。
 const gateways = [0, 1].map(i => ({ id: 'gw-' + i, label: 'Gateway ' + i, enabled: false, display: 'both', type: 'cliproxyapi', baseURL: 'http://127.0.0.1:8317' }))
 const balances = [0, 1].map(i => ({ label: 'Balance ' + i, enabled: false, display: 'both', request: { url: 'https://example.com/balance' }, extract: { remaining: 'balance' } }))
+{
+  const opened = []
+  const config = { ...base, codingPlans: { modelgo: { enabled: true }, zai: { enabled: true } },
+    gatewayQuotas: { sources: [{ ...gateways[0], enabled: true }, { ...gateways[1], type: 'subscriptions', enabled: true }] },
+    customBalances: [{ ...balances[0], enabled: true, channels: ['llm-TWO'] }, { ...balances[1], enabled: true }] }
+  const modelDirectory = { providers: ['one', 'two', 'relay'], missingModels: [],
+    selection: { provider: 'one', model: 'long-model' },
+    routes: { 'plan:modelgo': ['llm-One'], 'gateway:gw-0': ['relay'] }, priceModels: ['relay:vendor/model:latest'] }
+  const panel = e.mount(e.ui.QuotasSection, { state: { ...state, config, modelDirectory }, draft: config, api: {}, t,
+    openPrice: key => opened.push(key), visibleSessionId: () => 'active',
+    useSessions: select => select({ projectionsBySession: { active: { values: { modelSelection: { next: { provider: 'one', model: 'small' } } } } } }) })
+  const all = withClass(panel.tree, 'cm-quota-list')[0].children.flat()
+  const action = key => all.find(card => card.props.key === key).props.priceAction
+  for (const id of ['plan-zai', 'plan-openrouter', 'go', 'gw-gw-1']) assert.equal(action(id), undefined)
+  const mount = id => e.mount(action(id).type, action(id).props)
+  const button = card => withClass(card.tree, 'cm-rate-open')[0].props
+  const sponsor = mount('plan-modelgo')
+  button(sponsor).onClick()
+  const menu = withClass(sponsor.tree, 'cm-rate-model')[0]
+  assert.equal(menu.props.value, 'one:small')
+  assert.equal(menu.children.length, 2)
+  menu.props.onChange({ target: { value: 'one:long-model' } })
+  await e.flush()
+  button(sponsor).onClick()
+  const linked = mount('cb-0'), unknown = mount('cb-1'), gateway = mount('gw-gw-0')
+  button(linked).onClick()
+  button(gateway).onClick()
+  assert.equal(button(unknown).disabled, true)
+  button(unknown).onClick()
+  assert.deepEqual(opened, ['one:small', 'one:long-model', 'two:long-model', 'relay:vendor/model:latest'])
+  for (const node of [sponsor, linked, unknown, gateway, panel]) node.dispose()
+}
 let draft = sanitizeConfig({ ...base, gatewayQuotas: { sources: gateways }, customBalances: balances })
 let writes = 0
 const quotaState = { ...state, config: draft }

@@ -30,11 +30,66 @@
         el('p', { className: 'cm-note' }, en ? 'Accounts here select which quota to query. Configure inference accounts in your model provider.' : '这里的账号用于查询额度。模型调用使用的账号在模型提供商中设置。'),
         el('p', { className: 'cm-note' }, en ? 'When Extra Usage is enabled, Console can charge credits after a limit is reached. DSH token usage does not report that per-request charge. Check Console for actual charges.' : '开启 Extra Usage 后，达到限额的请求可扣除 Console 余额。DSH 提供的 Token 用量没有这笔扣费明细，实际支出请查看 Console。'))
     }
+    // Use the same channel identity as the price resolver, without altering the model ID.
+    const priceChannel = id => String(id ?? '').trim().toLowerCase().replace(/^llm-/, '')
+    function quotaPriceKeys(state, base, selection) {
+      const directory = state.modelDirectory
+      const providers = directory?.providers && new Set(directory.providers.map(priceChannel))
+      const missing = new Set((directory?.missingModels ?? []).map(key => key.replace(/^[^:]+/, priceChannel)))
+      const models = new Set()
+      const add = (id, model) => {
+        const channel = priceChannel(id)
+        if (!channel || typeof model !== 'string' || !model || model === '*' || (providers && !providers.has(channel))) return
+        const key = channel + ':' + model
+        if (key.length <= 512 && !missing.has(key) && base.planBilling?.models?.[key] !== 'plan'
+          && base.planBilling?.providers?.[channel] !== 'plan') models.add(key)
+      }
+      const current = selection?.next ?? selection?.lastUsed
+      add(current?.provider, current?.model)
+      add(directory?.selection?.provider, directory?.selection?.model)
+      for (const bucket of [state.today, state.month, state.total]) {
+        const used = bucket?.byProviderModel ?? {}
+        for (const key of Object.keys(used).sort((a, b) => (used[b]?.calls ?? 0) - (used[a]?.calls ?? 0))) {
+          const split = key.indexOf(':')
+          if (split > 0) add(key.slice(0, split), key.slice(split + 1))
+        }
+      }
+      for (const key of [...Object.keys(base.priceOverrides ?? {}), ...(directory?.priceModels ?? [])]) {
+        const split = key.indexOf(':')
+        if (split > 0) add(key.slice(0, split), key.slice(split + 1))
+      }
+      return [...models]
+    }
+
+    function QuotaRateAction({ models, channels, en, openPrice, name, custom }) {
+      const [picked, setPicked] = useState('')
+      const choices = models.filter(key => channels.includes(key.slice(0, key.indexOf(':'))))
+      const target = choices.includes(picked) ? picked : choices[0]
+      const label = key => key.replace(':', ' · ')
+      const hint = channels.length
+        ? (en ? 'Use a model on this channel first.' : '使用此渠道调用模型后可调整倍率')
+        : custom ? (en ? 'Expand and enter the DSH provider ID.' : '展开此项，填写 DSH 归属渠道')
+          : (en ? 'Link a DSH channel first.' : '请先关联 DSH 渠道')
+      return el('div', { className: 'cm-quota-rate' },
+        choices.length > 1
+          ? el('select', { className: 'cm-rate-model', 'aria-label': name + (en ? ' · Channel and model' : ' · 渠道和模型'),
+            value: target, title: label(target), onChange: e => setPicked(e.target.value) },
+            ...choices.map(key => el('option', { key, value: key }, label(key))))
+          : el('span', { className: 'cm-rate-model', title: target ? label(target) : hint }, target ? label(target) : hint),
+        el('button', { type: 'button', className: 'cm-btn small cm-rate-open', disabled: !target,
+          title: target ? label(target) : hint, onClick: () => { if (target) openPrice(target) } },
+          el('svg', { width: 14, height: 14, viewBox: '0 0 20 20', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' },
+            el('path', { d: 'M2 6h3m4 0h9M2 14h9m4 0h3' }), el('circle', { cx: 7, cy: 6, r: 2 }), el('circle', { cx: 13, cy: 14, r: 2 })),
+          en ? 'Adjust API multiplier' : '去调整 API 倍率'))
+    }
+
     /** 额度区总装:四类来源归一成同一串卡片,已启用的排前面(顺序纯由 enabled 派生,不落盘)。 */
     function QuotasSection(props) {
       const { state, api, t, draft, setDraft } = props
       const config = state.config
       const base = draft ?? config
+      const selection = props.useSessions?.(list => list.projectionsBySession?.[props.visibleSessionId(list)]?.values?.modelSelection)
+      let priceKeys
       const plans = base.codingPlans ?? {}
       const sources = base.gatewayQuotas?.sources ?? []
       const entries = draft?.customBalances ?? config.customBalances ?? []
@@ -140,6 +195,25 @@
       const hidden = items.filter(item => item.config?.settingsHidden)
       const cardOf = item => {
         const shared = { key: item.key, state, api, t, draft, setDraft, onHide: draft ? () => setHidden(item, true) : undefined }
+        const source = item.config
+        if (item.enabled && props.openPrice && (item.kind === 'custom'
+          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
+          || ['modelgo', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
+          const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
+          const saved = item.kind === 'custom' ? config.customBalances?.[id]
+            : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
+          // A removed or edited entry can reuse a previous index before autosave completes.
+          const same = saved?.enabled && saved.request?.url === source.request?.url && saved.dashboardUrl === source.dashboardUrl
+            && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
+            && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
+          const directory = state.modelDirectory
+          const linked = same && directory?.routes ? directory.routes[item.kind + ':' + id] : null
+          const ids = source.channels?.length ? source.channels : linked ?? (directory?.routes && directory.providers
+            ? [] : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
+          priceKeys ??= quotaPriceKeys(state, base, selection)
+          shared.priceAction = el(QuotaRateAction, { models: priceKeys, channels: ids.map(priceChannel).filter(Boolean),
+            en: locale === 'en', openPrice: props.openPrice, name: item.name, custom: item.kind === 'custom' })
+        }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
         if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }), accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })

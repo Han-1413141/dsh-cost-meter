@@ -89,6 +89,8 @@ DSH stores credentials saved through the panel. The plugin checks the credential
 
 **ModelGo (project sponsor)** is off by default. Enable it and select **Edit credential** to save a [personal access token](https://modelgo.ai/docs/public-api/overview) starting with `mgpat_`, or set `MODELGO_ACCESS_TOKEN` on the host. The token has account management permissions. The plugin uses it only to read balances. Model API keys cannot access this endpoint. For multiple tenants, the plugin shows your personal balance by default. Enter a tenant ID to select a business account. The offer link opens separately. Local cost estimates do not automatically apply the promotion.
 
+**Relays and custom balances** show **Adjust API multiplier** when enabled. The button opens pricing for the exact provider and model shown on the card. The current session's model takes priority when it belongs to that provider. For a custom balance, enter the DSH provider ID to override automatic matching. If no model is available yet, configure or use one on that provider first. For half price, enter `0.5` and click **Apply**. This replaces individual rate and time-of-day multipliers for that model only. The same model on other providers is unaffected. Set a base price first if none is available.
+
 | Vendor | Endpoint | Shown as | Verified status |
 |---|---|---|---|
 | Anthropic Claude Pro/Max | `api.anthropic.com/api/oauth/usage` | 5-hour / 7-day window usage % | endpoint alive (401); auto-reads the OAuth token from `~/.claude/.credentials.json` |
