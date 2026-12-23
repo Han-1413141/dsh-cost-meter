@@ -149,6 +149,7 @@ try {
       }))
       assert.deepEqual(positions, rows === 2 ? [40, 17] : [17])
       assert.equal(await card.locator('.cm-codex-tick').count(), rows)
+      if (rows === 2) assert.ok(Math.abs(await timeline.first().locator('.cm-codex-tick').evaluate(n => parseFloat(n.style.left)) - 50) < 2)
       if (width === 324 && locale === 'zh') await card.screenshot({ path: join(output, `timeline-${theme}-${rows}.png`) })
       return
     }

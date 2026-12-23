@@ -13,7 +13,7 @@
 
 默认账号继续使用原有凭据、环境变量和自动发现规则。新增账号只读取自己的凭据；未配置、凭据失效或缺少 AK/SK 时显示对应状态，不会换用默认账号或其他账号的密钥。
 
-支持官方 DeepSeek 余额、OpenCode Go，以及 OpenDesign、Claude、智谱、MiniMax、Kimi、OpenRouter、SiliconFlow、Command Code、Cline Pass、Volcano Ark、小米 MiMo、百度千帆和 Factory 的手动凭据查询。区域、工作区、组织和刷新频率等设置由同一查询来源共用；选择跨区域或跨组织账号时同步调整这些设置。
+支持官方 DeepSeek 余额、OpenCode Go，以及 OpenDesign、Claude、智谱、MiniMax、Kimi、OpenRouter、SiliconFlow、Command Code、Cline Pass、Volcano Ark、小米 MiMo、百度千帆和 Factory 的手动凭据查询。区域、工作区、组织和刷新频率等设置由同一查询来源共用；选择跨区域或跨组织账号时同步调整这些设置。OpenDesign 是例外：工作区 ID 属于默认账号，留空时默认账号按自己的凭据解析；命名账号始终按各自的凭据解析活动工作区，一键授权也不会覆盖默认账号的设置。
 
 WorkBuddy 使用已有的账号列表和勾选入口。Codex 与千问 CLI 使用各自连接插件或 CLI 的账号选择。自定义余额可以添加多条同来源条目，为不同账号使用独立的凭据变量，再逐条选择显示位置。
 
@@ -27,6 +27,6 @@ Official balances show a list of configured accounts and separate sidebar rows. 
 
 **Clear** removes a credential. **Remove account** removes the named account and its credential; official balances select a remaining named account, while other sources return to Default. **Save name** renames the selected account.
 
-Default retains existing credential discovery. Named accounts use only their own stored credentials, with no fallback to Default or another account. Region, workspace, organization and refresh settings are shared within the source. WorkBuddy retains its existing account picker; Codex and Qwen CLI use the account selection in their connector or CLI. Custom balances can use separate entries and credential variables for multiple accounts from the same source.
+Default retains existing credential discovery. Named accounts use only their own stored credentials, with no fallback to Default or another account. Region, workspace, organization and refresh settings are shared within the source. OpenDesign is the exception: its workspace ID belongs to the default account and may be left blank for credential-based resolution; each named account resolves its own active workspace from its own credential and never overwrites the default setting. WorkBuddy retains its existing account picker; Codex and Qwen CLI use the account selection in their connector or CLI. Custom balances can use separate entries and credential variables for multiple accounts from the same source.
 
 Switching cancels old requests and resets cached quota/balance data and observation baselines. Account selection changes quota queries only: recorded costs remain grouped by channel/model, and balances from different accounts are not added together. Credential values are never stored in the ledger or returned to the browser.

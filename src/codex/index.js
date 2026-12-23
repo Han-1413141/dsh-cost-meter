@@ -211,7 +211,9 @@ window.__ModuleLoader__.load({
       const now = Date.now()
       return views.map(({ key, short, reset, win, text, pct, level }) => {
         const duration = (key === 'five' ? 5 : 7 * 24) * 3_600_000
-        const elapsed = reset ? Math.max(0, Math.min(1, 1 - (Date.parse(win.resetsAt) - now) / duration)) * 100 : null
+        const remainingMs = reset ? Date.parse(win.resetsAt) - now : NaN
+        // Do not imply a fresh or completed window for an expired or inconsistent snapshot.
+        const elapsed = remainingMs > 0 && remainingMs <= duration ? (1 - remainingMs / duration) * 100 : null
         const time = elapsed === null ? null : en ? Math.round(elapsed) + '% elapsed' : '已过 ' + Math.round(elapsed) + '%'
         return el('div', { key, className: 'cm-mm-row cm-codex-timeline ' + level },
           el('span', { className: 'cm-bbox-label' }, 'Codex ' + short),

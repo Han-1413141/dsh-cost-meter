@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - 小米 MiMo Token Plan 额度查询改用新控制台 `mimo.mi.com/platform`，可识别新 Cookie 字段 `mimo-mi-st_serviceToken`。旧控制台已跳转到新地址，旧字段名仍可保存。感谢 [@ChengFPL7882](https://github.com/Han-1413141/dsh-cost-meter/issues/724) 报告问题、定位代码并验证三个新端点。
+- 修复 OpenDesign 原生多账号的工作区归属：Control Key 的工作区 ID 可留空并自动解析；命名账号无论作为当前查询账号还是额外额度卡，都只读取自己的活动工作区，一键授权不再覆盖默认账号的工作区。中英文额度说明同步更新，并补充双账号、跨工作区的回归测试。
 
 ## [1.9.120] - 2026-12-17
 

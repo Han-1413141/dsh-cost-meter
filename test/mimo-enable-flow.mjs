@@ -75,6 +75,7 @@ try {
   globalThis.fetch = async (url, init) => {
     // Startup catalog refreshes are independent of the three MiMo requests.
     if (new URL(String(url)).hostname !== 'mimo.mi.com') throw Error('No external fetch allowed')
+    assert.equal(init.redirect, 'manual', 'never forward a console cookie via redirects')
     fetches.push({ url: String(url), cookie: init?.headers?.cookie })
     const hit = String(url).includes('tokenPlan/usage') ? fixture['tokenPlan/usage']
       : String(url).includes('tokenPlan/detail') ? fixture['tokenPlan/detail'] : fixture.balance

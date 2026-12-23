@@ -3144,12 +3144,13 @@
         ...clickRefreshTipLines(t, refresh),
       ].filter(Boolean).join('\n')
       const timeline = wide !== false && state.config.sidebarStyle === 'compact' && !state.config.sidebarSimple && props.api?.loadCodex
-      const body = timeline ? el(BillingStatistics, { ...props, load: timeline, view: 'timeline', views }) : el(Fragment, null,
+      const standard = el(Fragment, null,
         el('div', { className: 'cm-bbox-head cm-codex-head' },
           el('div', { className: 'cm-mm-title' }, t('codexQuotaTitle')),
           el('div', { className: 'cm-codex-resets' }, ...views.filter(view => view.reset).map(view =>
             el('span', { key: view.key, className: 'cm-mm-reset' }, (views.length > 1 ? view.short + ' · ' : '') + view.reset)))),
         ...views.map(view => view.row))
+      const body = timeline ? el(BillingStatistics, { ...props, load: timeline, view: 'timeline', views, fallback: standard, quiet: true }) : standard
       const rail = el(Fragment, null, ...views.map(view => el('div', { key: view.key, className: 'cm-bbox-rail cm-num cm-mm-row ' + view.level }, el('span', { className: 'cm-bbox-pct' }, view.text))))
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
         el('div', {
