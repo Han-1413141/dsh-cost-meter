@@ -29,6 +29,22 @@ try {
   assert.equal(isolated.pendingWrite, false, 'shipped worker runs without host peers or a module loader')
   assert.equal(calls(isolated.path), 1)
 
+  const contested = join(work, 'contested.mjs')
+  writeFileSync(contested, `import fs from 'node:fs'
+    import { syncBuiltinESMExports } from 'node:module'
+    const rename = fs.renameSync
+    let held = 2
+    fs.renameSync = (...args) => {
+      if (held-- > 0) throw Object.assign(Error('busy reader'), { code: 'EPERM' })
+      return rename(...args)
+    }
+    syncBuiltinESMExports()
+    await import('./worker.mjs')`)
+  const retry = make('retry-rename', { workerUrl: pathToFileURL(contested) })
+  await retry.flushAsync()
+  assert.equal(retry.backgroundWriteDisabled, false, 'a transient rename conflict does not disable the worker')
+  assert.equal(calls(retry.path), 1)
+
   const broken = join(work, 'broken.mjs')
   writeFileSync(broken, 'import "@deepseek-ai/dsh-home-paths"')
   let attempts = 0

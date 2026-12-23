@@ -24,7 +24,7 @@ const accounts = new Map([
 const api = 'https://amr-api.open-design.ai/api/v1'
 const currentUrl = api + '/workspaces/current'
 const group = { selected: 'default', accounts: [{ id: namedId, label: 'OpenDesign 2' }], displayed: ['default', namedId] }
-let service
+let service, duringWallet
 const tick = () => new Promise(done => setImmediate(done))
 try {
   for (const name of envNames) delete process.env[name]
@@ -49,6 +49,7 @@ try {
     assert.equal(init.headers['x-vela-workspace-id'], workspaceId)
     requests.push({ route, key, workspaceId })
     if (workspaceId !== account.workspace) return new Response('wrong account workspace', { status: 403 })
+    if (route === 'wallet/balance') duringWallet?.()
     const member = 'member-' + workspaceId
     if (route === 'wallet/balance') return Response.json({ billingScopeVersion: 2, workspaceId, workspaceMemberId: member, balanceUsd: account.balance })
     return Response.json({
@@ -138,6 +139,7 @@ try {
   writeFileSync(path, JSON.stringify(disk))
   ;({ state, plan } = await readPlan())
   assert.equal(state.config.queryAccounts['codingPlans.opendesign'].selected, 'default')
+  assert.equal(plan.status, 'ok', plan.message)
   assert.equal(plan.windows.fiveHour.percent, 25)
   assert.equal(plan.accountQuotas.find(row => row.accountId === namedId)?.windows.fiveHour.percent, 40)
 
@@ -150,6 +152,17 @@ try {
   assert.equal(refreshed.codingPlans.opendesign.workspaceId, nextWorkspace)
   assert.equal(refreshed.codingPlans.opendesign.windows.fiveHour.percent, 65)
   assert.equal(refreshed.codingPlans.opendesign.windows.balance.text, '$7.2500')
+
+  // The selection may also change between the initial refresh and snapshot assembly.
+  duringWallet = () => {
+    duringWallet = null
+    disk.config.queryAccounts['codingPlans.opendesign'].selected = namedId
+    writeFileSync(path, JSON.stringify(disk))
+  }
+  const switched = (await service.refreshCodingPlan('opendesign')).state
+  assert.equal(switched.config.queryAccounts['codingPlans.opendesign'].selected, namedId)
+  assert.equal(switched.codingPlans.opendesign.windows.fiveHour?.percent, 40, 'a mid-query switch returns a complete card for the new account')
+  assert.equal(switched.codingPlans.opendesign.accountQuotas.find(row => row.accountId === 'default')?.windows.fiveHour.percent, 65)
 } finally {
   globalThis.fetch = originalFetch
   for (const [name, value] of Object.entries(savedEnv)) value === undefined ? delete process.env[name] : process.env[name] = value
