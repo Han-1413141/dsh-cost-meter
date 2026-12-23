@@ -94,7 +94,7 @@
         return () => { active = false; observer?.disconnect() }
       }, [sessionId, start, end, pricingKey])
       const [extras, setExtras] = useState(null)
-      const canShowExtras = !!value && !value.inherited && typeof props.api.loadSettingsOverview === 'function'
+      const canShowExtras = !!value && !value.inherited && typeof props.api?.loadSettingsOverview === 'function'
       useEffect(() => {
         setExtras(null)
         if (!open || !canShowExtras || !sessionId || start == null || end == null || pricingKey === null) return
