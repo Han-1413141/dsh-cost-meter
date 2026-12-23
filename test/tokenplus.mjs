@@ -38,7 +38,7 @@ try {
   const result = await run()
   assert.equal(routes.length, 4)
   assert.equal(result.windows.tokenPlusEstimate.text, 'CNY 14.00 / CNY 30.00 · remaining 46.7%')
-  assert.equal(result.windows.usage.text, 'CNY 16.00')
+  assert.equal(result.windows.usage.text, 'CNY 16.00 / CNY 30.00')
   assert.equal(result.windows.tokenPlusVouchers.text, 'CNY 4.00')
   assert.ok(!JSON.stringify(result).includes(id))
   pages = [response({ items: [] })]
