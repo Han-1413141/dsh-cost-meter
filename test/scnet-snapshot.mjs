@@ -50,6 +50,27 @@ const monthEndUsage = { byProviderModel: { 'scnet:GLM-5.2': { input: 1_000_000 }
 assert.equal(scnetTokenPlanWindows({ '2026-10-30': monthEndUsage, '2026-11-15': monthEndUsage },
   { planCredits: 60000, planStart: '2026-08-31' }, new Date(2026, 10, 20, 12).getTime()).used, 7543, '上一周期的用量不得计入本期')
 
+// 周期末日全天归上期。进入次日时，本地估算和没有重置时间的快照必须一起换期。
+for (const [planStart, lastDay, nextDay] of [
+  ['2026-08-05', '2026-09-05', '2026-09-06'],
+  ['2026-01-30', '2026-02-28', '2026-03-01'],
+  ['2026-01-31', '2026-03-31', '2026-04-01'],
+  ['2024-01-29', '2024-02-29', '2024-03-01'],
+  ['', '2026-12-31', '2027-01-01'],
+]) {
+  const plan = { planCredits: 60000, planStart }
+  const midnight = Date.parse(nextDay + 'T00:00:00')
+  const ledger = { [lastDay]: monthEndUsage }
+  const before = scnetTokenPlanWindows(ledger, plan, midnight - 1)
+  assert.equal(before.used, 7543, lastDay + ' 末日用量应计入上期')
+  assert.equal(Date.parse(before.resetsAt), midnight - 1)
+  assert.equal(scnetTokenPlanWindows(ledger, plan, midnight).used, 0, nextDay + ' 不得重复计入上期末日')
+  assert.equal(scnetTokenPlanWindows({ [nextDay]: monthEndUsage }, plan, midnight).used, 7543, nextDay + ' 新周期首日不能漏计')
+  assert.equal(parseScnetSnapshot({ ...sample, fetchedAt: midnight - 1 }, plan, midnight), null)
+}
+assert.equal(scnetTokenPlanWindows({ '2026-01-31': monthEndUsage }, { planCredits: 60000, planStart: '2026-01-31' },
+  new Date(2026, 0, 31, 12).getTime()).used, 7543, '开通当天的用量应计入首期')
+
 const root = mkdtempSync(join(tmpdir(), 'cm-scnet-snapshot-'))
 const oldHome = process.env.DSH_HOME
 const disposers = []
