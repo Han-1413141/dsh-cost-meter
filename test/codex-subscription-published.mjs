@@ -95,8 +95,14 @@ const rpc = { call: async (base, method, args, requestSignal) => {
   assert.equal(response.status, 200)
   return (await response.json()).result
 } }
-const client = vm.runInNewContext('const CODEX_WINDOWS={18000:"five",604800:"weekly"};const codexQuotaCache={rpc};\n' + ownFunction('parseCodexWindows') + '\n' + ownFunction('boundedCodexRead') + '\n' + ownFunction('fetchCodexSubscription') + '\n({fetchCodexSubscription,parseCodexWindows})', { rpc, AbortSignal })
+const client = vm.runInNewContext([
+  'const CODEX_WINDOWS={18000:"five",604800:"weekly"};const codexQuotaCache={rpc};',
+  ...['parseCodexWindows', 'boundedCodexRead', 'fetchCodexSubscription', 'parseResetCredits'].map(ownFunction),
+  '({fetchCodexSubscription,parseCodexWindows,parseResetCredits})',
+].join('\n'), { rpc, AbortSignal })
 const plain = value => JSON.parse(JSON.stringify(value))
+const [major, minor] = pkg.version.split('.').map(Number)
+const checkCredits = major > 3 || (major === 3 && minor >= 4)
 try {
   payload = { plan_type: 'pro', rate_limit: { primary_window: { used_percent: 17, limit_window_seconds: 604800, reset_at: 1792887000 } } }
   assert.deepEqual(plain(await client.fetchCodexSubscription(false)), { weekly: { percent: 17, resetsAt: new Date(1792887000000).toISOString() } }, 'Pro weekly-only quota never invents a 5h window')
@@ -106,6 +112,29 @@ try {
   assert.equal(both.five.percent, 42); assert.equal(both.weekly.percent, 17)
   assert.equal(both.five.resetsAt, new Date(1792341600000).toISOString())
   assert.deepEqual(reads, [false, true], 'manual refresh reaches the published RPC handler')
+  if (checkCredits) {
+    // Provider data goes through the published parser, /usage RPC and our client.
+    // Only applicable dates and the count belong in the quota snapshot.
+    const expires = 1792344600
+    payload.rate_limit_reset_credits = {
+      available_count: 3,
+      credits: [
+        { status: 'used', expires_at: expires - 60 },
+        { status: 'available', reset_type: 'other', expires_at: expires - 30 },
+        { status: 'available', reset_type: 'rate_limit', title: 'private fixture', expires_at: expires },
+        { status: 'available', reset_type: 'codex_rate_limits', expires_at: new Date((expires + 60) * 1000).toISOString() },
+        { status: 'available' },
+      ],
+    }
+    const meta = {}
+    assert.deepEqual(plain(await client.fetchCodexSubscription(false, meta)), both)
+    assert.deepEqual(plain(client.parseResetCredits(meta.resetCredits)), {
+      availableCount: 3, expiresAt: [expires * 1000, (expires + 60) * 1000],
+    })
+    delete payload.rate_limit_reset_credits
+    assert.deepEqual(plain(await client.fetchCodexSubscription(false, meta)), both)
+    assert.equal(meta.resetCredits, undefined, 'a subsequent response without credits clears earlier details')
+  }
   if (pkg.version === '3.4.0') {
     payload = {
       plan_type: 'pro_2', rate_limit: { ...payload.rate_limit, allowed: false },
@@ -462,4 +491,4 @@ assert.equal(externalRequests, 0)
 console.log(JSON.stringify({ check: 'published Codex subscription RPC, parser and usage lifecycle', version: pkg.version,
   weeklyOnly: true, dualWindow: true, forceRefresh: true, parserDefaults: true, missingExpiredAuth: true,
   credentialProjection: true, cacheAccountChange: true, configRoundtrip: true, transportRejection: true,
-  sharedCancellation, hostTransport, accessFailureRecovery: hasAccessFailureMessages, externalRequests }))
+  sharedCancellation, hostTransport, resetCredits: checkCredits, accessFailureRecovery: hasAccessFailureMessages, externalRequests }))
