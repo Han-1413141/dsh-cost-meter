@@ -108,7 +108,9 @@ window.__ModuleLoader__.load({
           ? countdownText(phase, now, t) : text('距切换超过 8 小时', 'Switch in more than 8 hours')].join(' · ') : ''
         const claude = claudeShare(state.today, config, displayCostOf)
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
-        const weekly = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000)) ? codex.windows?.weekly : null
+        const current = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000))
+        const weekly = current ? codex.windows?.weekly : null
+        const credits = current && helpers.creditSummary?.(codex, locale === 'en')
         const close = () => {
           setOpen(null)
           const button = [...(root.current?.querySelectorAll('[data-cm-icon-key]') ?? [])].find(node => node.dataset.cmIconKey === open)
@@ -129,7 +131,7 @@ window.__ModuleLoader__.load({
               : kind === 'today' && claude ? title + ' · Claude ' + formatMoneyUsd(claude.amount, config) + ' · ' + claude.percent.toFixed(1) + '%' : title
           const unavailable = sidebarIconUnavailable(kind, id, state, codex)
           const expanded = details.some(entry => entry.key === key)
-          const label = detail + (balanceAmount ? ' · ' + balanceAmount : '') + (unavailable ? ' · ' + text('额度或余额状态需查看', 'Check quota or balance status') : '') + ' · ' + text('点击展开明细与操作', 'Open details and actions')
+          const label = detail + (kind === 'codex' && credits ? ' · ' + credits : '') + (balanceAmount ? ' · ' + balanceAmount : '') + (unavailable ? ' · ' + text('额度或余额状态需查看', 'Check quota or balance status') : '') + ' · ' + text('点击展开明细与操作', 'Open details and actions')
           return el('button', { key, type: 'button', className: 'cm-icons-button' + (kind === 'today' ? ' cm-icons-today' : '') + (balanceAmount ? ' cm-icons-amount-btn' : ''),
             'data-cm-icon-key': key, 'data-cm-display': kind, 'data-unavailable': unavailable || undefined, ...(kind === 'plan' ? { 'data-cm-plan': id } : kind === 'gateway' ? { 'data-cm-source': id } : {}),
             'aria-label': label, title: label, 'aria-expanded': expanded, 'aria-controls': instance + '-detail',
