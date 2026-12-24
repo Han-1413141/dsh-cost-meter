@@ -8,10 +8,10 @@ DSH 启动时检查当前环境里已安装的插件。更新 DSH 或刷新市�
 
 ```sh
 # 桌面端，使用应用自带的 dsh 命令
-dsh plugin --profile desktop add dsh-cost-meter@1.9.124
+dsh plugin --profile desktop add dsh-cost-meter@1.9.125
 
 # Web 端
-dsh plugin --profile web add dsh-cost-meter@1.9.124
+dsh plugin --profile web add dsh-cost-meter@1.9.125
 ```
 
 Windows 也可下载仓库里的 [install.ps1](../install.ps1)，在文件所在目录执行 `powershell -NoProfile -File .\install.ps1 -Repair`。它自动选择唯一已安装的环境，查询 npm 当前稳定版，更新后核对安装版本和注册记录。两端均有安装时加上 `-Profile desktop` 或 `-Profile web`。开发目录链接会保留。
