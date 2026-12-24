@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { parseScnetSnapshot, readScnetSnapshot, SCNET_SNAPSHOT_MAX_BYTES, SCNET_SNAPSHOT_MAX_AGE_MS } from '../lib/scnet-snapshot.js'
+import { scnetPlanPeriod, scnetTokenPlanWindows } from '../lib/coding-plans.js'
 import { apply } from '../lib/index.js'
 import { stateSchema } from '../lib/typert.host.js'
 
@@ -35,6 +36,19 @@ assert.equal(parseScnetSnapshot({ ...sample, fetchedAt: boundary - 600000 }, ent
 const explicitBoundary = new Date(2026, 9, 7, 0, 5).getTime()
 assert.equal(parseScnetSnapshot({ ...sample, fetchedAt: explicitBoundary - 600000 }, { planStart: '2026-09-06' }, explicitBoundary), null, '遵守配置的订阅周期边界')
 assert.ok(parseScnetSnapshot({ ...sample, fetchedAt: boundary - 600000, resetsAt: boundary + 86400000 }, entry, boundary), '显式官方重置时间优先于推算的本地周期')
+// 月末开通:短月钳制只影响当月,之后仍回到原订阅日。
+for (const [start, at, from, to] of [
+  ['2026-01-31', new Date(2026, 2, 10, 12), '2026-02-28', '2026-03-31'],
+  ['2026-01-31', new Date(2026, 3, 15, 12), '2026-03-31', '2026-04-30'],
+  ['2026-08-31', new Date(2026, 10, 20, 12), '2026-10-31', '2026-11-30'],
+  ['2024-02-29', new Date(2025, 3, 10, 12), '2025-03-29', '2025-04-29'],
+]) {
+  const period = scnetPlanPeriod(at.getTime(), start)
+  assert.deepEqual([period.fromKey, period.toKeyInclusive], [from, to], `${start} 开通的周期不因短月漂移`)
+}
+const monthEndUsage = { byProviderModel: { 'scnet:GLM-5.2': { input: 1_000_000 } } }
+assert.equal(scnetTokenPlanWindows({ '2026-10-30': monthEndUsage, '2026-11-15': monthEndUsage },
+  { planCredits: 60000, planStart: '2026-08-31' }, new Date(2026, 10, 20, 12).getTime()).used, 7543, '上一周期的用量不得计入本期')
 
 const root = mkdtempSync(join(tmpdir(), 'cm-scnet-snapshot-'))
 const oldHome = process.env.DSH_HOME
