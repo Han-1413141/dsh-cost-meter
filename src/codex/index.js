@@ -233,15 +233,28 @@ window.__ModuleLoader__.load({
     // Only future boundaries from the published response can trigger a refresh.
     // A remount may find one already passed while the card and strip were hidden.
     const timers = new WeakMap()
+    const windowCooldowns = new WeakMap()
     function watchQuota(cache, fetchQuota) {
       if (timers.has(cache)) {
         clearTimeout(timers.get(cache))
         timers.delete(cache)
       }
+      if (cache.status === 'idle') windowCooldowns.delete(cache)
       if (!cache.listeners.length || cache.status !== 'ok' || cache.inFlight) return
       const { request, source, windows, resetCredits, fetchedAt } = cache
+      // Repeated relative deadlines can stay just one second away on every read.
+      // Throttle that window alone, never a separate credit expiry or a manual read.
+      let cooldown = windowCooldowns.get(cache)
+      if (!cooldown || cooldown.source !== source) {
+        cooldown = { source }
+        windowCooldowns.set(cache, cooldown)
+      }
+      const deadlines = Object.entries(windows).map(([key, win]) => [key, Date.parse(win.resetsAt)])
       let next = Infinity
-      for (const end of [...Object.values(windows).map(w => Date.parse(w.resetsAt)), ...(resetCredits?.expiresAt ?? [])]) {
+      for (const [key, end] of deadlines) {
+        if (end > fetchedAt) next = Math.min(next, Math.max(end, cooldown[key] ?? 0))
+      }
+      for (const end of resetCredits?.expiresAt ?? []) {
         if (end > fetchedAt && end < next) next = end
       }
       const delay = next - Date.now()
@@ -249,7 +262,12 @@ window.__ModuleLoader__.load({
       if (delay > 2147483647) return
       timers.set(cache, setTimeout(() => {
         timers.delete(cache)
-        if (cache.request === request && cache.listeners.length) void fetchQuota(true, true, source)
+        if (cache.request !== request || !cache.listeners.length) return
+        const now = Date.now()
+        for (const [key, end] of deadlines) {
+          if (end > fetchedAt && end <= now) cooldown[key] = now + 60_000
+        }
+        void fetchQuota(true, true, source)
       }, Math.max(0, delay)))
     }
 
@@ -270,8 +288,11 @@ window.__ModuleLoader__.load({
         const end = Date.parse(windows?.[key]?.resetsAt)
         if (!Number.isFinite(end)) continue
         const name = shortOf(key)
-        resets[key] = format(end)
-        shortResets[key] = resets[key].slice(5, 16).replace('-', '/')
+        const local = new Date(end)
+        resets[key] = local.toLocaleString()
+        shortResets[key] = local.toLocaleString('zh-CN', {
+          month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+        })
         if (end <= now) continue
         ends.push({ name, end })
         if (available) {
@@ -298,7 +319,7 @@ window.__ModuleLoader__.load({
       if (active.length && ends.length) detail.push(text('▽ 为券到期位置，最右端表示到期不早于窗口重置。', '▽ marks credit expiry. At the right edge, expiry is at or after the window reset.'))
       const summary = label + (active.length ? text(' · 最早到期 ', ' · Earliest expiry ') + format(active[0]) : '')
       return { available, label, active, color, badge, summary, shortResets, resets,
-        fetched: fetchedAt > 0 ? format(fetchedAt) : '', detail: detail.join('\n') }
+        fetched: fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
     }
 
     function stripTip(snap, t, en) {
@@ -308,9 +329,7 @@ window.__ModuleLoader__.load({
         const win = snap.windows[key]
         if (!win) continue
         const name = key === 'five' ? '5h' : t('codingPlanRemain7d')
-        const date = info.resets[key]
-        // Preserve the strip's slash-separated dates on older sources.
-        const time = !snap.resetCredits ? date?.replaceAll('-', '/') : date
+        const time = info.resets[key]
         lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
           + (time ? ' · ' + t('goResetAt', { time }) : ''))
       }

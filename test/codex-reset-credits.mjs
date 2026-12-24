@@ -125,6 +125,15 @@ assert.equal(cache.resetCredits, undefined)
 const { creditInfo, creditMarkers } = page
 const snap = { ...native, resetCredits: known }
 const info = creditInfo(snap, false)
+// Only credit expiries use HKT. The card has no zone label and must match the local clock.
+for (const sample of [native, snap]) {
+  const local = creditInfo({ ...sample, fetchedAt: now }, true)
+  assert.equal(local.resets.weekly, new Date(R).toLocaleString())
+  assert.equal(local.shortResets.weekly, new Date(R).toLocaleString('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }))
+  assert.equal(local.fetched, new Date(now).toLocaleTimeString())
+}
 assert.match(info.detail, /券到期 2026-12-26 14:14:43 HKT ×2/)
 assert.match(info.detail, /7d · 现在使用可提前 6天55分 重置/)
 assert.match(info.detail, /使用一张券会同时重置所有适用窗口至 100% 并重新计时。/)
@@ -199,6 +208,22 @@ for (const delay of [1000, 2000]) {
   assert.equal(calls.at(-1)[2].force, true)
 }
 assert.equal(timers.size, 0, 'stale deadlines never create a refresh loop')
+// A provider can keep reporting "reset in 1 second" on every read.
+ui.resetCodexQuota(null, async () => ({ ok: true, value: {
+  ...native, windows: { weekly: { ...weekly, resetsAt: iso(now + 1000) } },
+} }))
+await fetchQuota('pi-ai')
+assert.deepEqual([...timers.values()], [1000])
+now += 1000
+const [fireWindow] = timers.keys()
+timers.delete(fireWindow)
+fireWindow()
+await cache.inFlight
+assert.deepEqual([...timers.values()], [60_000], 'repeated relative deadlines must not cause a read every second')
+const oldRequest = cache.request
+await fetchQuota('pi-ai')
+assert.notEqual(cache.request, oldRequest, 'manual refresh remains available')
+ui.resetCodexQuota({ call: () => subscription })
 subscription = reply(raw)
 await fetchQuota()
 stopCard()
