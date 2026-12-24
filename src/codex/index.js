@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
       text += '.cm-codex-timeline .cm-codex-elapsed{font-size:11px;color:var(--dsw-alias-label-tertiary)}.cm-codex-timeline .cm-bbox-pct{margin-left:auto}'
       text += '.cm-footer-stack.compact .cm-mm-row.cm-codex-timeline .cm-bbox-bar{flex:0 0 100%;position:relative;overflow:visible;background:var(--dsw-alias-border-l1);height:5px;margin:0 0 2px}'
       text += '.cm-codex-timeline .cm-bbox-fill{position:absolute;top:0}.cm-codex-tick{position:absolute;top:-2px;bottom:-2px;width:2px;transform:translateX(-50%);border-radius:2px;background:var(--dsw-alias-label-primary);box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-1)}'
+      text += '.cm-codex-credits{font-size:11px;white-space:nowrap;grid-column:1/-1}.cm-codex-timeline .cm-codex-elapsed{white-space:normal;min-width:0}'
       return text
     }
     const sheet = defineStyles?.(stylesheetText)
@@ -200,34 +201,202 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+    const hour = 3600000
+    const durationOf = key => (key === 'five' ? 5 : 168) * hour
+    const shortOf = key => key === 'five' ? '5h' : '7d'
+    const tones = {
+      ok: 'var(--dsw-alias-state-business-primary,#4d6bfe)',
+      warn: 'var(--dsw-alias-state-warn-primary,#c58a12)',
+      over: 'var(--dsw-alias-state-error-primary,#d84a4a)',
+    }
+    const urgency = ms => ms < hour ? 'over' : ms < 24 * hour ? 'warn' : 'ok'
+    const position = (instant, end, duration) => Math.max(0, Math.min(100, (1 - (end - instant) / duration) * 100))
+    const formatters = new Map()
+    function hongKongTime(ms, en) {
+      const locale = en ? 'en-HK' : 'zh-CN'
+      if (!formatters.has(locale)) formatters.set(locale, new Intl.DateTimeFormat(locale, {
+        timeZone: 'Asia/Hong_Kong', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      }))
+      const { year, month, day, hour, minute, second } = Object.fromEntries(
+        formatters.get(locale).formatToParts(ms).map(part => [part.type, part.value]))
+      return year + '-' + month + '-' + day + ' ' + hour + ':' + minute + ':' + second + ' HKT'
+    }
+
+    function leadTime(ms, en) {
+      const seconds = Math.ceil(ms / 1000)
+      const values = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
+      const units = en ? ['d', 'h', 'm', 's'] : ['天', '小时', '分', '秒']
+      return values.map((n, i) => n ? n + units[i] : '').filter(Boolean).slice(0, 2).join(en ? ' ' : '')
+    }
+
+    // Only future boundaries from the published response can trigger a refresh.
+    // A remount may find one already passed while the card and strip were hidden.
+    const timers = new WeakMap()
+    const windowCooldowns = new WeakMap()
+    function watchQuota(cache, fetchQuota) {
+      if (timers.has(cache)) {
+        clearTimeout(timers.get(cache))
+        timers.delete(cache)
+      }
+      if (cache.status === 'idle') windowCooldowns.delete(cache)
+      if (!cache.listeners.length || cache.status !== 'ok' || cache.inFlight) return
+      const { request, source, windows, resetCredits, fetchedAt } = cache
+      // Repeated relative deadlines can stay just one second away on every read.
+      // Throttle that window alone, never a separate credit expiry or a manual read.
+      let cooldown = windowCooldowns.get(cache)
+      if (!cooldown || cooldown.source !== source) {
+        cooldown = { source }
+        windowCooldowns.set(cache, cooldown)
+      }
+      const deadlines = Object.entries(windows).map(([key, win]) => [key, Date.parse(win.resetsAt)])
+      let next = Infinity
+      for (const [key, end] of deadlines) {
+        if (end > fetchedAt) next = Math.min(next, Math.max(end, cooldown[key] ?? 0))
+      }
+      for (const end of resetCredits?.expiresAt ?? []) {
+        if (end > fetchedAt && end < next) next = end
+      }
+      const delay = next - Date.now()
+      // The normal five-minute polling cycle will reschedule distant boundaries.
+      if (delay > 2147483647) return
+      timers.set(cache, setTimeout(() => {
+        timers.delete(cache)
+        if (cache.request !== request || !cache.listeners.length) return
+        const now = Date.now()
+        for (const [key, end] of deadlines) {
+          if (end > fetchedAt && end <= now) cooldown[key] = now + 60_000
+        }
+        void fetchQuota(true, true, source)
+      }, Math.max(0, delay)))
+    }
+
+    function creditInfo({ windows, resetCredits, fetchedAt }, en, now = Date.now()) {
+      const text = (zh, english) => en ? english : zh
+      const format = ms => hongKongTime(ms, en)
+      const raw = resetCredits?.availableCount
+      const count = Number.isSafeInteger(raw) && raw >= 0 ? raw : null
+      const dates = Array.isArray(resetCredits?.expiresAt) ? resetCredits.expiresAt
+        .filter(n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000).slice(0, count ?? 0) : []
+      const active = dates.filter(end => end > now).sort((a, b) => a - b)
+      const available = count == null ? null : count - (dates.length - active.length)
+      const label = available == null ? '' : text('重置券', 'Reset credits') + ' ×' + available
+      const color = tones[urgency((active[0] ?? Infinity) - now)]
+      const badge = available > 0 ? el('span', { className: 'cm-codex-credits', style: { color } }, label) : null
+      const detail = [label], ends = [], shortResets = {}, resets = {}
+      for (const key of ['five', 'weekly']) {
+        const end = Date.parse(windows?.[key]?.resetsAt)
+        if (!Number.isFinite(end)) continue
+        const name = shortOf(key)
+        const local = new Date(end)
+        resets[key] = local.toLocaleString()
+        shortResets[key] = local.toLocaleString('zh-CN', {
+          month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+        })
+        if (end <= now) continue
+        ends.push({ name, end })
+        if (available) {
+          const lead = leadTime(end - now, en)
+          detail.push(name + ' · ' + text('现在使用可提前 ' + lead + ' 重置', 'Use now to reset ' + lead + ' early'))
+        }
+      }
+      const groups = new Map()
+      for (const end of active) {
+        const date = format(end)
+        const group = groups.get(date) ?? { end, n: 0 }
+        group.n++
+        groups.set(date, group)
+      }
+      for (const [date, { end, n }] of groups) {
+        const anytime = ends.filter(w => end >= w.end).map(w => w.name)
+        const note = anytime.length ? ' · ' + (ends.length > 1 ? anytime.join('/') + ' ' : '') + text('本窗口内随时可用', 'usable anytime in this window') : ''
+        detail.push(text('券到期 ', 'Credit expires ') + date + ' ×' + n + note)
+      }
+      if (available > active.length) detail.push(text('未提供到期时间', 'Expiry unknown') + ' ×' + (available - active.length))
+      if (available) detail.push(
+        text('使用一张券会同时重置所有适用窗口至 100% 并重新计时。', 'One credit restores all applicable windows to 100% and restarts their timers.'),
+        text('券过期不会自动重置额度。', 'Credit expiry does not automatically reset quota.'))
+      if (active.length && ends.length) detail.push(text('▽ 为券到期位置，最右端表示到期不早于窗口重置。', '▽ marks credit expiry. At the right edge, expiry is at or after the window reset.'))
+      const summary = label + (active.length ? text(' · 最早到期 ', ' · Earliest expiry ') + format(active[0]) : '')
+      return { available, label, active, color, badge, summary, shortResets, resets,
+        fetched: fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
+    }
+
+    function stripTip(snap, t, en) {
+      const info = creditInfo(snap, en)
+      const lines = [t('codexQuotaTitle')]
+      for (const key of ['five', 'weekly']) {
+        const win = snap.windows[key]
+        if (!win) continue
+        const name = key === 'five' ? '5h' : t('codingPlanRemain7d')
+        const time = info.resets[key]
+        lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
+          + (time ? ' · ' + t('goResetAt', { time }) : ''))
+      }
+      return [...lines, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched })].filter(Boolean).join('\n')
+    }
+
+    // Keep the tips at their true positions. Only merge when neither lane fits.
+    function creditMarkers(active, key, end, width, now = Date.now()) {
+      if (!(end > now)) return []
+      const markers = [], last = [null, null]
+      for (const expiry of active) {
+        if (!Number.isSafeInteger(expiry) || expiry <= now) continue
+        const x = position(Math.min(expiry, end), end, durationOf(key))
+        const lane = last.findIndex(prev => !prev || (x - prev.x) * width / 100 >= 9)
+        if (lane < 0) {
+          const nearest = last[0].x > last[1].x ? last[0] : last[1]
+          nearest.count++
+        } else {
+          last[lane] = { x, lane, color: tones[urgency(expiry - now)], count: 1 }
+          markers.push(last[lane])
+        }
+      }
+      return markers
+    }
+
     // Both edges move to the right: the colored remainder starts at usage, not at zero.
-    function CodexTimeline({ views, state, resolveLocale }) {
+    function CodexTimeline({ views, state, resolveLocale, resetCredits }) {
       const en = resolveLocale(state.config) === 'en'
-      const [, tick] = useState(0)
+      const track = useRef(null)
+      const [width, setWidth] = useState(200)
       useEffect(() => {
-        const timer = setInterval(() => tick(n => n + 1), 60_000)
-        return () => clearInterval(timer)
-      }, [])
+        if (!track.current || typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+        observer.observe(track.current)
+        return () => observer.disconnect()
+      }, [state.config.sidebarTextOnly, views[0]?.key])
       const now = Date.now()
-      return views.map(({ key, short, reset, win, text, pct, level }) => {
-        const duration = (key === 'five' ? 5 : 7 * 24) * 3_600_000
-        const remainingMs = reset ? Date.parse(win.resetsAt) - now : NaN
+      const info = creditInfo({ resetCredits }, en, now)
+      return views.map(({ key, short, win, text, pct, level }, index) => {
+        const duration = durationOf(key)
+        const end = Date.parse(win.resetsAt)
+        const remainingMs = end - now
         // Do not imply a fresh or completed window for an expired or inconsistent snapshot.
-        const elapsed = remainingMs > 0 && remainingMs <= duration ? (1 - remainingMs / duration) * 100 : null
+        const elapsed = remainingMs > 0 && remainingMs <= duration ? position(now, end, duration) : null
         const time = elapsed === null ? null : en ? Math.round(elapsed) + '% elapsed' : '已过 ' + Math.round(elapsed) + '%'
+        const markers = creditMarkers(info.active, key, end, width, now)
+        const lanes = markers.some(m => m.lane) ? 2 : markers.length ? 1 : 0
         return el('div', { key, className: 'cm-mm-row cm-codex-timeline ' + level },
           el('span', { className: 'cm-bbox-label' }, 'Codex ' + short),
-          time && el('span', { className: 'cm-codex-elapsed' }, time),
+          (time || info.badge) && el('span', { className: 'cm-codex-elapsed' }, time, time && info.badge && ' · ', info.badge),
           el('span', { className: 'cm-bbox-pct' }, text),
-          !state.config.sidebarTextOnly && pct !== null && el('div', { className: 'cm-bbox-bar', 'aria-hidden': true },
+          !state.config.sidebarTextOnly && pct !== null && el('div', {
+            ref: index ? undefined : track, className: 'cm-bbox-bar', 'aria-hidden': true,
+            style: lanes ? { marginTop: 3 + lanes * 7 } : undefined,
+          },
             el('div', { className: 'cm-bbox-fill', style: { left: pct + '%', right: 0 } }),
-            time && el('span', { className: 'cm-codex-tick', style: { left: elapsed + '%' } })))
+            time && el('span', { className: 'cm-codex-tick', style: { left: elapsed + '%' } }),
+            ...markers.map(({ x, lane, color, count }, i) => el('svg', {
+              key: i, 'data-cm-credit-count': count, width: 8, height: 6, viewBox: '0 0 8 6', fill: 'none',
+              style: { position: 'absolute', left: x + '%', bottom: 'calc(100% + ' + (3 + lane * 7) + 'px)', transform: 'translateX(-50%)' },
+            }, el('path', { d: 'M.7 .6H7.3L4 5.4Z', stroke: color, strokeWidth: 1.1, strokeLinejoin: 'round' })))))
       })
     }
 
     function mount() {
       return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
-    return { mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
+    return { creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
   },
 })
