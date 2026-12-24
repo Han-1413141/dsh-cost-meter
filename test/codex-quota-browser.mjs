@@ -214,6 +214,16 @@ try {
     assert.equal(await markers.last().evaluate(n => n.style.left), '100%')
     await card.screenshot({ path: join(output, 'credits-' + locale + '-' + width + '.png') })
   }
+  for (const theme of ['light', 'dark']) {
+    await checkLayout('zh', 'compact', theme, 324, 1)
+    await page.mouse.move(590, 5)
+    await tooltip.waitFor({ state: 'hidden' })
+    const { x, y, width, height } = await card.boundingBox()
+    await page.screenshot({
+      path: join(output, `credits-${theme}.png`),
+      clip: { x: x - 4, y: y - 4, width: width + 8, height: height + 8 },
+    })
+  }
   const beforeIcons = calls.length
   await page.evaluate(() => window.configure({ sidebarStyle: 'icons' }))
   const icon = page.locator('button[data-cm-display="codex"]')
