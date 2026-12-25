@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
-import { sanitizeConfig, zeroDay } from '../lib/store.js'
+import { applyConfigPatch, sanitizeConfig, zeroDay } from '../lib/store.js'
 import { PLAN_PROVIDER_IDS } from '../lib/plan-billing.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 
@@ -140,8 +140,17 @@ try {
   assert.deepEqual(await page.evaluate(() => window.patches[2]), { planBilling: { ...initialState.config.planBilling, models: { [longKey]: 'api' }, modelPlans: {} } })
   await select.selectOption('auto')
   await page.waitForFunction(() => window.patches.length === 4)
-  assert.deepEqual(await page.evaluate(() => window.patches[3]), { planBilling: { ...initialState.config.planBilling, models: {}, modelPlans: {} } })
-  for (const [i, id] of ['codex', 'volcengine-agent', 'tencent-coding', 'tencent-token', 'baidu-coding', 'opendesign'].entries()) {
+  const changes = await page.evaluate(() => window.patches)
+  assert.deepEqual(changes[3], { planBilling: { ...initialState.config.planBilling, models: { [longKey]: 'auto' }, modelPlans: {} } })
+  let saved = initialState.config
+  for (const patch of changes) {
+    const result = applyConfigPatch(saved, patch)
+    assert.deepEqual(result.errors, [])
+    saved = result.config
+  }
+  assert.deepEqual(saved.planBilling.models, {}, 'automatic billing clears the saved override')
+  assert.deepEqual(saved.planBilling.modelPlans, {}, 'automatic billing clears the selected plan')
+  for (const [i, id] of ['scnet', 'codex', 'volcengine-agent', 'tencent-coding', 'tencent-token', 'baidu-coding', 'opendesign'].entries()) {
     await select.selectOption('plan:' + id)
     await page.waitForFunction(count => window.patches.length === count, 5 + i)
     assert.equal(await select.inputValue(), 'plan:' + id)

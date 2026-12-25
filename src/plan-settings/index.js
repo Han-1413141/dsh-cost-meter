@@ -457,6 +457,31 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           : el('p', { className: 'cm-note' }, text('启用并刷新后自动读取 dsh-connect-trae 中已登录的国内版、企业版和国际版状态。', 'Enable and refresh to read signed-in CN, Enterprise and International editions from dsh-connect-trae.')),
         el('p', { className: 'cm-note', style: { marginTop: 8 } }, text('全部 Trae 调用 API 等值：今日 ', 'API-equivalent value of all Trae calls: today ') + formatMoneyUsd(equiv(state.today), state.config) + text('；累计 ', '; total ') + formatMoneyUsd(equiv(state.total), state.config) + text('。', '.')))
     }
+    function ScnetProviderField({ config, setPlan, state }) {
+      const en = resolveLocale(state.config) === 'en'
+      const label = en ? 'Custom provider for the primary SCNet account' : 'SCNet 主账号的自定义渠道'
+      const providers = new Set(config.localProvider ? [config.localProvider] : [])
+      const reserved = new Set([...(config.localAccounts ?? []), ...(state.config.codingPlans?.qwen?.localAccounts ?? [])].map(row => row.provider))
+      for (const key of Object.keys(state.total?.byProviderModel ?? {})) {
+        const sep = key.indexOf(':')
+        if (sep < 1 || sep > 128) continue
+        const provider = key.slice(0, sep)
+        const billing = state.config.planBilling
+        if (reserved.has(provider) || helpers.planProviderIdOfLocal?.(provider, state.config, key.slice(sep + 1))
+          || (billing?.models?.[key] ?? billing?.providers?.[provider]) === 'api') continue
+        providers.add(provider)
+      }
+      return el('div', { className: 'cm-field' },
+        el('label', null, label),
+        el('select', { className: 'cm-input', 'aria-label': label, value: config.localProvider ?? '',
+          onChange: e => setPlan('localProvider', e.target.value) },
+          el('option', { value: '' }, en ? 'Use recognized providers only' : '仅使用已识别的渠道'),
+          ...[...providers].sort().map(id => el('option', { key: id, value: id }, id))),
+        el('p', { className: 'cm-note' }, en
+          ? 'Select a provider used only for this subscription. This adds it to the local estimate without changing billing. For shared providers, assign each model under Usage. Explicit API calls are excluded.'
+          : '只选此订阅专用的渠道。选择后会计入本地额度估算，账本计费方式保持不变。混用渠道请在「用量 → 按模型统计」中分别指定套餐。明确标为 API 的调用不计入。'))
+    }
+
     function LocalPlanAccounts({ config, setPlan, state }) {
       const rows = config.localAccounts ?? []
       const en = resolveLocale(state.config) === 'en'
@@ -470,7 +495,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         ...[[en ? 'Account name' : '账号名称', name, setName, 'text'], [en ? 'DSH provider ID' : 'DSH 渠道 ID', provider, setProvider, 'text'],
           [en ? 'Plan credits' : '套餐总 Credits', limit, setLimit, 'number'], [en ? 'Cycle start (optional)' : '周期开始日期（可选）', start, setStart, 'date']].map(([label, value, set, type]) =>
             el('label', { key: label }, label, el('input', { className: 'cm-input', type, maxLength: 128, value, onChange: e => set(e.target.value) }))),
-        el('button', { className: 'cm-btn small', type: 'button', disabled: !name.trim() || !provider.trim() || provider.includes(':') || !(Number(limit) > 0) || rows.length >= 10 || rows.some(row => row.provider === provider.trim()),
+        el('button', { className: 'cm-btn small', type: 'button', disabled: !name.trim() || !provider.trim() || provider.includes(':') || !(Number(limit) > 0) || rows.length >= 10 || provider.trim() === config.localProvider || rows.some(row => row.provider === provider.trim()),
           onClick: () => {
             setPlan('localAccounts', [...rows, { id: crypto.randomUUID(), enabled: true, label: name.trim(), provider: provider.trim(), planCredits: Number(limit), planStart: start }])
             setName(''); setProvider(''); setLimit(''); setStart('')
@@ -640,6 +665,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried'))
       const configNode = el(Fragment, null,
         modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
+        planId === 'scnet' && el(ScnetProviderField, { config: cfgEntry, setPlan, state }),
         ['qwen', 'scnet'].includes(planId) ? el(LocalPlanAccounts, { config: cfgEntry, setPlan, state }) : null,
         ['workbuddy', 'trae'].includes(planId) ? el('label', { className: 'cm-field' }, el('input', { type: 'checkbox', checked: cfgEntry.showAccountQuotas === true,
           onChange: e => setPlan('showAccountQuotas', e.target.checked) }), resolveLocale(config) === 'en' ? 'Show each account reported by the connector' : '分别显示连接插件提供的各账号额度') : null,
@@ -788,7 +814,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                   setQwenNewRateModel('')
                 }, disabled: qwenNewRateModel.trim().length === 0 }, t('qwenRatesAdd'))))
               : null,
-            el('p', { className: 'cm-note' }, t(planId === 'qwen' ? 'qwenLocalNote' : 'scnetLocalNote')))
+            el('p', { className: 'cm-note' }, planId === 'qwen' ? t('qwenLocalNote') : en
+              ? 'Refresh reads a valid console snapshot from the last 24 hours or estimates usage from the local ledger. Check the SCNet console for usage in other tools.'
+              : '刷新时优先读取 24 小时内的有效控制台快照，否则按本地账本估算。其他工具的用量请到 SCNet 控制台查看。'))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
           : planId === 'qwen' || modelGo ? null : planId === 'volcengine-agent'
             ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))

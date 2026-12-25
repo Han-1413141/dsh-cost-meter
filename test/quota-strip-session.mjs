@@ -37,6 +37,11 @@ assert.equal(ui.sessionPlanIdOf({ next: { provider: 'openai-codex' }, lastUsed: 
 assert.equal(ui.sessionPlanIdOf({ next: { provider: 'opencode-go' } }, bare), 'go')
 assert.equal(ui.sessionPlanIdOf({ next: { provider: 'custom-token-plan', model: 'glm-5.4' } }, bare), null, 'an unassigned custom channel belongs to no plan')
 assert.equal(ui.sessionPlanIdOf({ next: { provider: 'custom-token-plan', model: 'glm-5.4' } }, manual), 'zai', 'manual modelPlans assignment decides first')
+const custom = { next: { provider: 'relay', model: 'GLM-5.4' } }
+const scnet = sanitizeConfig({ codingPlans: { scnet: { enabled: true, localProvider: 'relay' } } })
+assert.equal(ui.sessionPlanIdOf(custom, scnet), 'scnet', 'follow the selected SCNet provider')
+scnet.planBilling.providers.relay = 'api'
+assert.equal(ui.sessionPlanIdOf(custom, scnet), null, 'manual API takes priority over quota-only bindings')
 for (const selection of [undefined, null, {}, { next: null, lastUsed: null }, { next: {} }]) assert.equal(ui.sessionPlanIdOf(selection, bare), undefined, 'no selected model')
 
 const apiOverride = sanitizeConfig({ planBilling: { models: { 'kimi-code:kimi-k3': 'api' } } })

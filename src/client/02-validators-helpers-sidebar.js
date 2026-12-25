@@ -251,6 +251,7 @@
                 ...(id === 'modelgo' ? { tenantId: typeof e.tenantId === 'string' ? e.tenantId : '' } : {}),
                 ...(id === 'qwen' ? { quotaSource: ['cli', 'bailian', 'aliyun-ak'].includes(e.quotaSource) ? e.quotaSource : 'local' } : {}),
                 // SCNet / 千问本地计量字段(issue #26/#78):其余厂商无此键,缺省剔除。
+                ...(id === 'scnet' && typeof e.localProvider === 'string' && e.localProvider ? { localProvider: e.localProvider } : {}),
                 ...(typeof e.planCredits === 'number' && Number.isFinite(e.planCredits) && e.planCredits > 0 ? { planCredits: e.planCredits } : {}),
                 ...(typeof e.planStart === 'string' ? { planStart: e.planStart } : {}),
                 ...(e.rates !== null && typeof e.rates === 'object' && !Array.isArray(e.rates) ? { rates: e.rates } : {}),
@@ -1517,8 +1518,10 @@
       if (typeof picked?.provider !== 'string' || !picked.provider.trim()) return undefined
       const model = typeof picked.model === 'string' ? picked.model : ''
       const plan = planProviderIdOfLocal(picked.provider, config, model)
-      const classes = config?.planBilling?.models
-      const override = classes?.[picked.provider + ':' + model] ?? (plan && classes?.[plan + ':' + model])
+      const scnet = config?.codingPlans?.scnet
+      const bound = !plan && (scnet?.localProvider === picked.provider || scnet?.localAccounts?.some(a => a.enabled && a.provider === picked.provider))
+      const override = explicitBillingClassLocal(picked.provider, model, config, plan)
+      if (bound) return (override ?? config?.planBilling?.providers?.scnet) === 'api' ? null : 'scnet'
       return override === 'api' ? null : plan
     }
     // 跟随当前会话时只保留当前套餐的 chip;预算 chip 不属于任何套餐,始终保留。
@@ -1556,10 +1559,7 @@
       }
       return false
     }
-    function billingClassOfLocal(provider, modelId, config) {
-      if (provider === 'deepseek-official' && /^deepseek-(web-(search|fetch)|(search|fetch)-api|search-server)$/.test(modelId)) return 'api'
-      let planId = planProviderIdOfLocal(provider, config, modelId)
-      if (planId === null && isRoutedThirdPartyCallLocal(provider, modelId, config)) planId = 'go'
+    function explicitBillingClassLocal(provider, modelId, config, planId) {
       const models = config?.planBilling?.models
       if (models !== null && typeof models === 'object') {
         const direct = models[provider + ':' + modelId]
@@ -1574,6 +1574,14 @@
         const configured = config?.planBilling?.providers?.[id]
         if (configured === 'plan' || configured === 'api') return configured
       }
+      return null
+    }
+    function billingClassOfLocal(provider, modelId, config) {
+      if (provider === 'deepseek-official' && /^deepseek-(web-(search|fetch)|(search|fetch)-api|search-server)$/.test(modelId)) return 'api'
+      let planId = planProviderIdOfLocal(provider, config, modelId)
+      if (planId === null && isRoutedThirdPartyCallLocal(provider, modelId, config)) planId = 'go'
+      const override = explicitBillingClassLocal(provider, modelId, config, planId)
+      if (override) return override
       if (planId === null) return 'api'
       const route = routedPlanProviderLocal(provider, modelId)
       const subscriptionProvider = route?.id === planId ? route.provider : provider

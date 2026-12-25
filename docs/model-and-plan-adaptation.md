@@ -109,7 +109,11 @@
 | 火山方舟 Volcano Ark Coding Plan | `open.volcengineapi.com`(`Action=GetCodingPlanUsage`/`GetUsageDetails`/`GetPersonalPlan`,Version=2024-01-01,service=ark,region=cn-beijing,AK/SK HMAC) | 5 小时 / 周 / 月三档用量%与重置时间 | 管控面需 IAM 子用户 `ArkReadOnlyAccess`+`BillingCenterReadOnlyAccess`,凭据 `VOLC_ACCESSKEY`/`VOLC_SECRETKEY`(issue #60);含 Lite≈5h1200/周9000/月18000、Pro 5倍档位 |
 | 火山方舟 Volcano Ark Agent Plan | `open.volcengineapi.com`(`Action=GetAFPUsage`,Version=2024-01-01,service=ark,region=cn-beijing,AK/SK HMAC) | 5 小时 / 周 / 月三档用量%与重置时间 | 与 Coding Plan 属于同一个火山引擎账号,是两份独立的订阅,所以各占一张额度卡(issue #660,需求与实测 @Naposonic)。Agent Plan 卡共用 Coding Plan 卡的 AccessKey ID / SecretAccess Key(在那张卡填写一次,或导出 `VOLC_ACCESSKEY`/`VOLC_SECRETKEY`),自身没有凭据输入框 |
 
-**SCNet 本地 Credits 计量(issue #26)**:SCNet Token Plan 为 Credits 包月订阅(基础 60,000 / 标准 240,000 / 高级 600,000),无 API-Key 化额度端点——插件按**官方 Credits 抵扣表**(2026-08-11 生效,`SCNET_CREDIT_RATES`)对本地账本当前计费周期的用量折算 Credits(未命中输入 = input+cacheWrite,命中缓存输入 = cacheRead,输出 = output;覆盖 GLM/DeepSeek/Kimi/MiniMax/Qwen 各主力量型),展示「已用 / 总额 Credits(est.)」文本与月度已用% 进度条。计费周期自「订阅起始日」(可配,`YYYY-MM-DD`)每月重置,留空按自然月;无需任何凭据、不走网络,实际消耗以控制台账单为准,抵扣表未覆盖的模型不计入。
+**SCNet 本地 Credits 估算（#26）**
+
+插件优先读取[外部控制台快照](scnet-official-snapshot.md)。没有有效快照时，按当期本地账本和 [SCNet 官方 FAQ 的分项抵扣表](https://www.scnet.cn/help/docs/mainsite/maas/plans/faq.html) 计算。2026-12-25 核对的 22 款模型均使用各自的未命中输入、缓存命中和输出系数，缓存写入按未命中输入计算。旧账本中的 `DeepSeek-V4-Flash` 与 `DeepSeek-V4-Pro` 沿用旧表。当前周期统一按插件内置的抵扣表估算，实际用量以控制台为准。订阅起始日留空时按自然月统计。
+
+开启 SCNet 后，已识别的订阅渠道自动计入。自定义渠道可在额度卡中选择，绑定仅影响额度估算。按模型指定的套餐、明确的 API 计费及其他账号绑定仍然有效。表外模型有用量时只显示已知部分，隐藏总百分比。
 
 无凭据/无订阅时面板为**软失败中性提示**,不影响其余功能。面板默认折叠,展开/折叠状态经 localStorage 记住。
 

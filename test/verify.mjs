@@ -1205,7 +1205,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
 }
 // Credits 折算数学:input+cacheWrite 计未命中、cacheRead 计命中、output 计输出(每百万 token)。
 {
-  const rate = { input: 7543, cachedInput: 189, output: 26400 }
+  const rate = { input: 6171, cachedInput: 1543, output: 21600 }
   const credits = scnetModelCredits({ input: 1_000_000, cacheWrite: 500_000, cacheRead: 2_000_000, output: 1_000_000 }, rate)
   const expected = (1_500_000 * rate.input + 2_000_000 * rate.cachedInput + 1_000_000 * rate.output) / 1_000_000
   assert.ok(Math.abs(credits - expected) < 1e-9, 'Credits 折算:未命中= input+cacheWrite')
@@ -1259,11 +1259,15 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
     + (2_000_000 * flash.input + 1_000_000 * flash.output) / 1_000_000
   assert.ok(Math.abs(result.used - expectedUsed) < 1e-9, '仅折算周期内 SCNet 渠道的覆盖模型')
   assert.ok(Math.abs(result.byModel.glm52 - (1_000_000 * glm.input + 1_000_000 * glm.output) / 1_000_000) < 1e-9, '按归一化模型名分桶，排除其他渠道')
-  assert.equal(result.byModel['Not-In-Table'], undefined, '未覆盖模型不计入')
+  assert.equal(result.byModel.notintable, undefined, '未覆盖模型不计入')
   assert.equal(result.total, 240000, '总额度透传')
-  assert.equal(result.percent, Math.min(100, Math.round((expectedUsed / 240000) * 1000) / 10), '已用百分比')
-  assert.ok(result.windows.credits.text.includes('/ 240,000 Credits (est.)'), '文本窗口含估算标注')
-  assert.equal(result.windows.monthly.percent, result.percent, 'monthly 窗口与百分比一致')
+  assert.equal(result.percent, null, '混有未知模型时不得把已知部分当成总百分比')
+  assert.match(result.windows.credits.text, /\/ 240,000 Credits \(est\.\).*仅部分用量/)
+  assert.equal(result.windows.monthly, undefined)
+  assert.match(result.message, /缺少 SCNet 抵扣率/)
+  delete days['2026-08-10'].byProviderModel['scnet:Not-In-Table']
+  const complete = scnetTokenPlanWindows(days, { planCredits: 240000, planStart: '2026-08-05' }, nowMs)
+  assert.equal(complete.windows.monthly.percent, Math.min(100, Math.round((expectedUsed / 240000) * 1000) / 10), '费率齐全时显示已用百分比')
   assert.equal(scnetTokenPlanWindows(days, { planCredits: 0 }, nowMs), null, '非法 planCredits 返回 null')
 }
 
@@ -3666,7 +3670,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
         date: todayKey, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 1, cost: 0,
         byProviderModel: {
           'scnet:GLM-5.2': { input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 1, cost: 0 },
-          'scnet:Not-In-Table': { input: 8_000_000, output: 8_000_000, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 1, cost: 0 },
+          'other:Not-In-Table': { input: 8_000_000, output: 8_000_000, cacheRead: 0, cacheWrite: 0, reasoning: 0, calls: 1, cost: 0 },
         },
         sessions: [],
       },
@@ -7074,6 +7078,7 @@ await import('./scoped-billing.mjs')
 await import('./billing-channel-peak.mjs')
 await import('./sidebar-quota-hover.mjs')
 await import('./scnet-snapshot.mjs')
+await import('./scnet-usage.mjs')
 await import('./project-audit.mjs')
 await import('./deepseek-pricing-september.mjs')
 await import('./deepseek-pricing-official.mjs')
