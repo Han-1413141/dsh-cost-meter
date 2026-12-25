@@ -132,6 +132,24 @@ try {
   assert.equal(shared.sumDays().calls, 2)
   assert.equal(shared.sumDays().input, 300)
   assert.equal(Object.values(read(shared).days)[0].calls, 2)
+
+  // The worker has committed, but the host has not yet consumed its reply.
+  // A second host can write in that interval. The first refresh must see both.
+  const observer = fresh('pending-reply')
+  let acknowledge
+  observer.startWrite = (payload, receive) => {
+    const task = startLedgerWrite(payload, result => { acknowledge = () => receive(result) })
+    return { promise: task.promise, wait() { acknowledge(); return true } }
+  }
+  account(observer, 'local')
+  await observer.flushAsync()
+  const sibling = fresh('pending-reply')
+  account(sibling, 'other', 200)
+  sibling.flush()
+  observer.refresh()
+  assert.equal(observer.sumDays().input, 300, 'a single refresh sees calls written after the worker commit')
+  observer.refresh()
+  assert.equal(observer.sumDays().calls, 2, 'another refresh must not count either call twice')
   console.log('[ok] real persistence: one worker transaction, exact costs/tokens, close and sibling-process reconciliation')
 } finally {
   for (const ledger of ledgers) await ledger.close()

@@ -103,6 +103,13 @@ try {
     for(const width of [1100,555]) {
       await page.setViewportSize({width,height:1000})
       await card.scrollIntoViewIfNeeded()
+      const visibleBar = await card.locator('.cm-go-bar').first().evaluate(track => {
+        const fill = track.firstElementChild
+        const painted = node => getComputedStyle(node).backgroundColor !== 'rgba(0, 0, 0, 0)'
+        return track.clientWidth > 0 && track.clientHeight > 0 && painted(track) && painted(fill)
+          && getComputedStyle(track).backgroundColor !== getComputedStyle(fill).backgroundColor
+      })
+      assert.ok(visibleBar, `quota progress needs a visible track and fill in ${theme} at ${width}px`)
       assert.equal(await pool.evaluate(node=>{const b=node.getBoundingClientRect();return node.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))&&b.right<=innerWidth}),true)
       await page.screenshot({path:join(output,`${theme}-${width}.png`)})
       checks.push({theme,width,pool:'both',windows:6})
