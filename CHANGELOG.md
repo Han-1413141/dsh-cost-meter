@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.126] - 2026-12-25
+
+- 修复 SCNet Token Plan 已产生用量却显示 0 Credits 的问题。按 [SCNet 官方分项抵扣表](https://www.scnet.cn/help/docs/mainsite/maas/plans/faq.html) 补齐 10 款模型，更新其余 12 款的输入、输出和缓存命中费率。小额用量保留小数，遇到未知模型会标明估算不完整。
+- 已有账本开启 SCNet 后，插件会统计本期已识别的 SCNet 订阅渠道。自定义渠道可在额度卡中绑定，明确按 API 计费的调用和其他套餐用量不会计入。修复按模型切回「自动」后仍沿用原套餐的问题。
+
 ## [1.9.125] - 2026-12-24
 
 - 修复 SCNet Token Plan 在 29、30 或 31 日开通后，遇到短月就一直提前重置的问题。例如 1 月 31 日开通的套餐，平年 2 月按 28 日到期，3 月恢复到 31 日。感谢 [@monlex13](https://github.com/Han-1413141/dsh-cost-meter/pull/736) 提交修复和回归测试。

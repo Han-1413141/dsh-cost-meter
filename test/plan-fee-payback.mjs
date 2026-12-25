@@ -98,7 +98,7 @@ const React = {
   useState: value => { const i = cursor++; if (!(i in hooks)) hooks[i] = typeof value === 'function' ? value() : value; return [hooks[i], next => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next }] },
 }
 vm.runInNewContext(source.replace('exports.apply = apply',
-  'exports.test = { parseConfig, parseState, makeT, resolveLocale, numInput, useQuotaRefresh, quotaPlacementValue, quotaPlacementOptions, formatBalanceMoney }; exports.apply = apply'), {
+  'exports.test = { parseConfig, parseState, makeT, resolveLocale, numInput, useQuotaRefresh, quotaPlacementValue, quotaPlacementOptions, formatBalanceMoney, planProviderIdOfLocal }; exports.apply = apply'), {
   window: { __ModuleLoader__: { load: module => { factory = module.factory } }, localStorage: { getItem: () => null } }, navigator: { language: 'zh-CN' },
 })
 const ui = factory(name => name === 'react' ? React : { Tooltip: 'tooltip' }).test
@@ -224,6 +224,26 @@ for (const [locale, feeLabel, currencyLabel] of [['zh', '月费', '月费币种'
   select.props.onChange({ target: { value: 'USD' } })
   assert.equal(edits.at(-1).codingPlans.kimi.feeCurrency, 'USD', '选择币种写入草稿')
   assert.ok(fields.some(node => node.type === 'label' && textOf(node) === feeLabel), '输入框有可见标签')
+}
+// Exercise the actual SCNet card and the saved value on both sides of the RPC.
+for (const locale of ['zh', 'en']) {
+  const state = cardStateOf(locale)
+  state.total.byProviderModel = { 'custom-relay:GLM-5.4': {}, 'zai:GLM-5.4': {}, 'second:GLM-5.4': {}, 'paid:GLM-5.4': {}, 'bound:GLM-5.4': {} }
+  state.config.planBilling.providers.paid = 'api'
+  state.config.codingPlans.qwen.localAccounts = [{ id: 'extra-002', provider: 'bound', label: 'Qwen', enabled: true, planCredits: 20000 }]
+  assert.ok(applyConfigPatch(state.config, { codingPlans: { scnet: { localProvider: 'bound' } } }).errors.length)
+  state.config.codingPlans.scnet.localAccounts = [{ id: 'extra-001', provider: 'second', label: 'Second', enabled: true, planCredits: 60000 }]
+  const { edits, card } = renderCard(state, 'scnet', state.config)
+  const field = nodes(card.props.configNode).find(node => node.type?.name === 'ScnetProviderField')
+  const select = nodes(field.type(field.props)).find(node => node.type === 'select')
+  assert.deepEqual(nodes(select).filter(node => node.type === 'option').map(node => node.props.value), ['', 'custom-relay'])
+  select.props.onChange({ target: { value: 'custom-relay' } })
+  const saved = applyConfigPatch(state.config, { codingPlans: edits.at(-1).codingPlans })
+  assert.deepEqual(saved.errors, [])
+  const roundTrip = ui.parseConfig(stateSchema.shape.config.parse(saved.config), 'config')
+  assert.equal(roundTrip.codingPlans.scnet.localProvider, 'custom-relay')
+  select.props.onChange({ target: { value: '' } })
+  assert.equal(edits.at(-1).codingPlans.scnet.localProvider, '')
 }
 // SCNet / Factory 没有百分比额度估算,不提供月费输入。
 for (const planId of ['scnet', 'factory']) {

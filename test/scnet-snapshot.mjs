@@ -3,11 +3,56 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
 import { parseScnetSnapshot, readScnetSnapshot, SCNET_SNAPSHOT_MAX_BYTES, SCNET_SNAPSHOT_MAX_AGE_MS } from '../lib/scnet-snapshot.js'
-import { scnetPlanPeriod, scnetTokenPlanWindows } from '../lib/coding-plans.js'
+import { scnetPlanPeriod, scnetTokenPlanWindows, SCNET_CREDIT_RATES } from '../lib/coding-plans.js'
 import { apply } from '../lib/index.js'
 import { stateSchema } from '../lib/typert.host.js'
 
 const now = new Date(2026, 8, 8, 12).getTime()
+// SCNet FAQ (2026-12-25), in source order: input, output, cache read per million.
+// https://www.scnet.cn/help/docs/mainsite/maas/plans/faq.html
+const rates = [
+  ['DeepSeek-V4.1-Flash-261214', 1714, 6857, 34],
+  ['DeepSeek-V4.1-Flash-1017', 1714, 6857, 34],
+  ['DeepSeek-V4.1-Flash', 1714, 6857, 34],
+  ['DeepSeek-V4-Flash-0731', 2571, 7714, 86],
+  ['DeepSeek-V4-Pro-0813', 7714, 23143, 257],
+  ['Qwen3.8-Max', 15429, 46286, 1937],
+  ['Qwen3.8-Flash', 1029, 3480, 137],
+  ['GLM-5.4', 11657, 40800, 2914],
+  ['GLM-5.3', 8229, 28800, 2057],
+  ['GLM-5.3-Flash', 686, 2400, 206],
+  ['GLM-5.2', 6171, 21600, 1543],
+  ['GLM-5.1', 11657, 40800, 703],
+  ['GLM-5', 8743, 32057, 651],
+  ['Kimi-K3.1-Pro', 20726, 108411, 2074],
+  ['Kimi-K3', 22286, 111429, 2229],
+  ['Kimi-K2.7-Code', 8366, 34714, 497],
+  ['Kimi-K2.6', 8366, 34714, 497],
+  ['Kimi-K2.5', 5143, 27000, 309],
+  ['MiniMax-M3', 3600, 14400, 223],
+  ['MiniMax-M2.7', 3600, 14400, 223],
+  ['MiniMax-M2.5', 2520, 10080, 154],
+  ['MiniMax-M4', 8571, 34286, 514],
+]
+const estimate = (model, tokens, locale = 'zh') => scnetTokenPlanWindows(
+  { '2026-09-08': { byProviderModel: { ['scnet:' + model]: tokens } } }, { planCredits: 60000 }, now, undefined, undefined, locale)
+for (const [model, input, output, cachedInput] of rates) {
+  assert.deepEqual(SCNET_CREDIT_RATES[model], { input, output, cachedInput }, model)
+  const mixed = estimate(model, { input: 1e6, cacheWrite: 1e6, output: 3e6, cacheRead: 2e6 })
+  assert.equal(mixed.used, 2 * input + 3 * output + 2 * cachedInput, model)
+}
+assert.equal(estimate('scnet-token-plan/GLM-5.4', { input: 1e6 }).used, 11657)
+assert.equal(estimate('scnet／GLM-5.4', { input: 1e6 }).used, 11657)
+assert.match(estimate('DeepSeek-V4.1-Flash', { cacheRead: 1 }).windows.credits.text, /^<0\.01 /)
+assert.match(estimate('DeepSeek-V4.1-Flash', { input: 100 }).windows.credits.text, /^0\.17 /)
+const unknown = estimate('GLM-next', { input: 1e6 }, 'en')
+assert.equal(unknown.windows.monthly, undefined)
+assert.match(unknown.windows.credits.text, /^— .*Missing rates/)
+assert.match(unknown.message, /Missing SCNet rates/)
+assert.equal(estimate('constructor', { input: 1e6 }).used, 0)
+assert.equal(estimate('other/GLM-5.4', { input: 1e6 }).used, 0)
+assert.equal(estimate('GLM-next', { calls: 1, input: 0 }).percent, 0)
+
 const sample = { used: 24338.72, total: 60000, fetchedAt: new Date(now - 3600000).toISOString() }
 const entry = { planCredits: 240000, planStart: '' }
 const parsed = parseScnetSnapshot(sample, entry, now, 'zh')
@@ -48,7 +93,7 @@ for (const [start, at, from, to] of [
 }
 const monthEndUsage = { byProviderModel: { 'scnet:GLM-5.2': { input: 1_000_000 } } }
 assert.equal(scnetTokenPlanWindows({ '2026-10-30': monthEndUsage, '2026-11-15': monthEndUsage },
-  { planCredits: 60000, planStart: '2026-08-31' }, new Date(2026, 10, 20, 12).getTime()).used, 7543, '上一周期的用量不得计入本期')
+  { planCredits: 60000, planStart: '2026-08-31' }, new Date(2026, 10, 20, 12).getTime()).used, 6171, '上一周期的用量不得计入本期')
 
 // 周期末日全天归上期。进入次日时，本地估算和没有重置时间的快照必须一起换期。
 for (const [planStart, lastDay, nextDay] of [
@@ -62,14 +107,14 @@ for (const [planStart, lastDay, nextDay] of [
   const midnight = Date.parse(nextDay + 'T00:00:00')
   const ledger = { [lastDay]: monthEndUsage }
   const before = scnetTokenPlanWindows(ledger, plan, midnight - 1)
-  assert.equal(before.used, 7543, lastDay + ' 末日用量应计入上期')
+  assert.equal(before.used, 6171, lastDay + ' 末日用量应计入上期')
   assert.equal(Date.parse(before.resetsAt), midnight - 1)
   assert.equal(scnetTokenPlanWindows(ledger, plan, midnight).used, 0, nextDay + ' 不得重复计入上期末日')
-  assert.equal(scnetTokenPlanWindows({ [nextDay]: monthEndUsage }, plan, midnight).used, 7543, nextDay + ' 新周期首日不能漏计')
+  assert.equal(scnetTokenPlanWindows({ [nextDay]: monthEndUsage }, plan, midnight).used, 6171, nextDay + ' 新周期首日不能漏计')
   assert.equal(parseScnetSnapshot({ ...sample, fetchedAt: midnight - 1 }, plan, midnight), null)
 }
 assert.equal(scnetTokenPlanWindows({ '2026-01-31': monthEndUsage }, { planCredits: 60000, planStart: '2026-01-31' },
-  new Date(2026, 0, 31, 12).getTime()).used, 7543, '开通当天的用量应计入首期')
+  new Date(2026, 0, 31, 12).getTime()).used, 6171, '开通当天的用量应计入首期')
 
 const root = mkdtempSync(join(tmpdir(), 'cm-scnet-snapshot-'))
 const oldHome = process.env.DSH_HOME

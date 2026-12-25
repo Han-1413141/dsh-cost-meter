@@ -302,7 +302,7 @@ const creditDays = { '2026-10-14': { byProviderModel: {
 const includeCredit = (provider, model) => billingClassOf(provider, model, creditConfig.planBilling, enabledPlanSetOf(creditConfig)) === 'plan'
 const belongsTo = id => (provider, model) => planProviderIdOf(provider, creditConfig.planBilling, model) === id
 assert.equal(qwenTokenPlanWindows(creditDays, { planCredits: 1000 }, creditNow, includeCredit, belongsTo('qwen')).used, 30, 'manual and inferred Qwen attribution, API and other plans excluded')
-assert.equal(scnetTokenPlanWindows(creditDays, { planCredits: 60000 }, creditNow, includeCredit, belongsTo('scnet')).used, 7543, 'custom SCNet attribution, shared model names excluded')
+assert.equal(scnetTokenPlanWindows(creditDays, { planCredits: 60000 }, creditNow, includeCredit, belongsTo('scnet')).used, 6171, 'custom SCNet attribution, shared model names excluded')
 
 const now = Date.now(), root = mkdtempSync(join(tmpdir(), 'cm-plan-matching-'))
 const ledgerPath = join(root, 'ledger.json'), logs = join(root, 'sessions')
@@ -396,6 +396,15 @@ try {
   assert.equal(draft.planBilling.models[key], 'api')
   assert.equal(draft.planBilling.modelPlans[key], undefined, 'manual API removes the family assignment')
   assert.deepEqual(applyConfigPatch(ledger.config, { planBilling: draft.planBilling }).errors, [])
+  select().props.onChange({ target: { value: 'plan:scnet' } })
+  const assigned = applyConfigPatch(ledger.config, { planBilling: draft.planBilling }).config
+  assert.equal(assigned.planBilling.modelPlans[key], 'scnet')
+  select().props.onChange({ target: { value: 'auto' } })
+  const reset = applyConfigPatch(assigned, { planBilling: draft.planBilling })
+  assert.deepEqual(reset.errors, [])
+  assert.equal(reset.config.planBilling.models[key], undefined)
+  assert.equal(reset.config.planBilling.modelPlans[key], undefined, 'reset to automatic clears stored SCNet membership')
+  stateSchema.shape.config.parse(reset.config)
 
   const previousHome = process.env.DSH_HOME, disposers = []
   try {
