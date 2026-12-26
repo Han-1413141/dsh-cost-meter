@@ -5,7 +5,7 @@ const samplesByCache = new WeakMap()
 export function recordQuotaPace(cache) {
   const { windows, fetchedAt, source, provider } = cache
   const prior = samplesByCache.get(cache)
-  if (cache.status !== 'ok' || !windows || !Number.isFinite(fetchedAt)) {
+  if (cache.status !== 'ok' || cache.stale || !windows || !Number.isFinite(fetchedAt)) {
     samplesByCache.delete(cache)
     return
   }
@@ -59,7 +59,7 @@ export function resetAdvice(snap, info, announcement, en, now = Date.now(), inNo
   const expiry = hasCredit && stamp(info.active?.[0]) ? info.active[0] : Infinity
   const deadline = announcement?.kind === 'global' && announcement.strong === true && stamp(announcement.deadline)
     ? announcement.deadline : Infinity
-  if (snap?.status !== 'ok' || (!hasCredit && !Number.isFinite(deadline))) return ''
+  if (snap?.status !== 'ok' || snap.stale || (!hasCredit && !Number.isFinite(deadline))) return ''
   const fetched = snap.fetchedAt
   // Normal polling is every five minutes. Never project stale or pre-refresh usage.
   if (!Number.isSafeInteger(fetched) || fetched <= 0 || fetched > now || now - fetched > 10 * minute) return ''

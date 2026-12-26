@@ -50,6 +50,53 @@ test('the public feed distinguishes a grant announcement from observation, never
   assert.equal(parseResetFeed({ ...feed, fetched_at: iso(now - 30 * minute) }, now), null)
 })
 
+test('prefer an observed grant to a pending announcement at the same time in either order', () => {
+  const pending = { ...banked, source: 'live', banked_state: 'announced', confidence: 'medium' }
+  for (const events of [[pending, banked], [banked, pending]]) {
+    assert.deepEqual(parseResetFeed({ ...feed, events }, now).events, [{ kind: 'banked', at: now - 20000 }])
+  }
+})
+
+test('publisher expiry bounds host and client, including forecast-only polling and cooldown', async () => {
+  let t = now, calls = 0
+  const service = createForecast({ enabled: () => true, version: 'test', now: () => t,
+    fetchImpl: async () => {
+      calls++
+      return Response.json({ updated_at: iso(t), last_reset_at: iso(t - 1) },
+        { headers: { 'x-published-expires-at': iso(t + 5000) } })
+    } })
+  const snapshot = rpc.parse(await service.read())
+  assert.equal(snapshot.expiresAt, now + 5000)
+  assert.equal(adviceEvents(snapshot).length, 1)
+  t += 5000
+  assert.deepEqual(adviceEvents(snapshot, {}, t), [])
+  assert.equal(await service.read(), null)
+  assert.equal(calls, 1)
+  t = now + minute
+  assert.ok(await service.read())
+  assert.equal(calls, 2, 'refreshes before ten minutes if the publisher sets a shorter lifetime')
+  assert.equal(decodeForecast({ ...snapshot, expiresAt: now }), null)
+  assert.equal(decodeForecast({ ...snapshot, expiresAt: now + 30 * minute + 1 }), null)
+})
+
+test('an expired feed report disappears without reviving it or losing a fresh model', async () => {
+  let t = now
+  const service = createForecast({ enabled: () => true, alerts: () => true, version: 'test', now: () => t,
+    fetchImpl: async url => url.endsWith('/feed')
+      ? Response.json({ ...feed, fetched_at: iso(t) }, { headers: { 'x-published-expires-at': iso(t + 5000) } })
+      : Response.json({ updated_at: iso(t), probabilities: { rounded_24h: 2, rounded_48h: 10 } }) })
+  await service.read()
+  t += 2 * minute
+  const merged = rpc.parse(await service.read())
+  assert.equal(merged.expiresAt, t + 5000)
+  assert.equal(adviceEvents(merged, {}, t)[0].kind, 'banked')
+  t += 5000
+  assert.deepEqual(adviceEvents(merged, {}, t), [])
+  const model = await service.read()
+  assert.deepEqual(model.events, [])
+  assert.equal(model.probability.p24, 2)
+})
+
 test('one live-feed slot replaces a forecast read without adding requests or extending model freshness', async () => {
   let t = now, alerts = true
   const calls = []

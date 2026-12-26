@@ -124,7 +124,7 @@ test('completed events are recent, observed, and independent of the model and ac
   assert.deepEqual(events({ types: ['global'], evidence: 'accepted_global' }), [{ kind: 'global', at }])
   assert.deepEqual(events({ types: ['global'], evidence: 'accepted_global' }, { last_reset_at: iso(at) }), [{ kind: 'global', at }])
   assert.deepEqual(events({ evidence: 'accepted_banked' }), [banked])
-  for (const patch of [{ types: ['credits'] }, { evidence: 'pending' }, { known_at: iso(start + 1) }, { known_at: 'invalid' },
+  for (const patch of [{ types: ['credits'] }, { active: false }, { confirmed: false }, { evidence: 'pending' }, { known_at: iso(start + 1) }, { known_at: 'invalid' },
     { at: iso(start + 1) }, { at: iso(start - 7200000) }, { corrected: true }, { withdrawn: true },
     ...['announced', 'unknown', 'arriving'].map(banked_state => ({ banked_state }))]) {
     assert.deepEqual(events(patch), [])

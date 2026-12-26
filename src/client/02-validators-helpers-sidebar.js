@@ -3134,7 +3134,7 @@
       } else Object.assign(cache, emptyQuota, { source })
       const request = cache.request = {}
       cache.inFlight = Promise.resolve().then(async () => {
-        let windows, resetCredits, provider, message = ''
+        let windows, resetCredits, provider, stale = false, message = ''
         for (const kind of source === 'auto' ? ['subscription', 'pi-ai', 'chatgpt-sub', 'chatgpt', 'connect', 'subscriptions'] : [source]) {
           if (cache.request !== request) return
           try {
@@ -3151,11 +3151,12 @@
               })
               if (result?.status === 'error') message = result.message
               if (result?.status === 'ok') candidate = result
-            } else if (kind === 'chatgpt') candidate.windows = await (await loadCodexQuota()).readChatgptQuota(force)
+            } else if (kind === 'chatgpt') candidate.windows = await (await loadCodexQuota()).readChatgptQuota(force, candidate)
             else if (kind === 'subscriptions') candidate.windows = await boundedCodexRead(async signal => (await loadCodexQuota()).readSubscriptionsCodexQuota(cache.rpc, force, { signal }))
             if (candidate.windows?.five || candidate.windows?.weekly) {
               windows = candidate.windows
               provider = kind
+              stale = candidate.stale === true
               resetCredits = parseResetCredits(candidate.resetCredits)
               break
             }
@@ -3164,7 +3165,7 @@
         // A failed lazy load must not discard valid quota windows.
         if (windows && require.async && !codexTools) try { await boundedCodexRead(loadCodexQuota) } catch {}
         if (cache.request !== request) return
-        Object.assign(cache, { status: windows ? 'ok' : 'unavailable', windows: windows ?? {}, resetCredits, provider,
+        Object.assign(cache, { status: windows ? 'ok' : 'unavailable', windows: windows ?? {}, resetCredits, provider, stale,
           message: windows ? '' : message, fetchedAt: Date.now(), inFlight: null })
         watchCodexQuota()
         notifyCodexQuota()
@@ -3234,7 +3235,7 @@
           const reset = time ? t('goResetAt', { time }) + ' (' + formatResetCountdown(v.win.resetsAt, t) + ')' : miniMaxResetText(v.win, t)
           return v.name + ' · ' + v.text + (reset ? ' · ' + reset : '')
         }),
-        info?.advice, info?.detail, snap.fetchedAt > 0 && t('goQuotaFetchedAt', { time: info?.fetched ?? new Date(snap.fetchedAt).toLocaleTimeString() }),
+        info?.advice, info?.detail, !snap.stale && snap.fetchedAt > 0 && t('goQuotaFetchedAt', { time: info?.fetched ?? new Date(snap.fetchedAt).toLocaleTimeString() }),
         ...clickRefreshTipLines(t, refresh), f?.tip,
       ].filter(Boolean).join('\n')
       const body = codexTools?.renderCard?.(props, views, snap, info, title, BillingStatistics)

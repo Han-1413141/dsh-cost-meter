@@ -8,7 +8,7 @@ const validKind = kind => kind === 'global' || kind === 'banked'
 export function decodeForecast(raw) {
   if (!raw) return null
   const { updatedAt, expiresAt, deadline, announcement: a } = raw
-  if (!validTime(updatedAt) || !validTime(expiresAt) || expiresAt !== updatedAt + 30 * minute) return null
+  if (!validTime(updatedAt) || !validTime(expiresAt) || expiresAt <= updatedAt || expiresAt > updatedAt + 30 * minute) return null
   function pair(p) {
     return validScore(p?.p24) && validScore(p.p48) && p.p24 <= p.p48 ? { p24: p.p24, p48: p.p48 } : null
   }

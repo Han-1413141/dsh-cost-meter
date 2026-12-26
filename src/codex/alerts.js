@@ -26,10 +26,11 @@ function startForecastClock({ read, notify, interval }) {
     try { value = await read() } catch {}
     if (closed) return
     pending = false
-    due = Date.now() + interval
     forecast = decodeForecast(value)
+    const delay = forecast ? Math.max(60_000, Math.min(interval, forecast.expiresAt - Date.now())) : interval
+    due = Date.now() + delay
     publish()
-    if (!document.hidden) nextPoll = setTimeout(poll, interval)
+    if (!document.hidden) nextPoll = setTimeout(poll, delay)
   }
   const onVisibility = () => {
     clearTimeout(nextPoll)
@@ -102,7 +103,7 @@ function ResetMonitor({ config, api, snap, en, notify, interval }) {
   const [editing, setEditing] = useState(false)
   useEffect(() => watchForecast(api.readForecast, notify, setOwner, interval), [api.readForecast, interval, notify])
   const now = Date.now()
-  const fresh = snap.fetchedAt <= now && snap.fetchedAt > now - 10 * 60_000
+  const fresh = !snap.stale && snap.fetchedAt <= now && snap.fetchedAt > now - 10 * 60_000
   const expiry = owner && fresh && config.codexResetExpiryAlerts ? creditInfo(snap, en, now).active[0] : null
   const events = owner ? resetEvents(config, forecast, expiry, now) : []
   const visible = events.find(event => event.id === open?.id)
@@ -143,7 +144,7 @@ function ResetNotice({ event, snap, config, api, en, dismiss, settings, setSetti
     : text('第三方记录了全局重置，可能分批生效。请先刷新额度核实，避免重复用券。', 'Rollout may be gradual. Refresh your quota and check coverage before using a credit.')
   const info = creditInfo(snap, en)
   const advice = !upcoming && !expiry ? '' : quotaAdvice(snap, info, config, en, Date.now(), upcoming && !banked)
-  const remaining = ['five', 'weekly'].flatMap(key => {
+  const remaining = snap.stale ? [] : ['five', 'weekly'].flatMap(key => {
     const used = snap.windows[key]?.percent
     return Number.isFinite(used) ? [shortOf(key) + ' ' + text('剩余 ', 'left ') + Math.round((100 - used) * 10) / 10 + '%'] : []
   })

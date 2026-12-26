@@ -51,7 +51,7 @@ function recentEvents(raw, outlook, now, updatedAt) {
   const last = outlook?.last_opportunity
   const at = timestamp(last?.at), known = timestamp(last?.known_at)
   const valid = recent(at) && known >= at && known <= Math.min(now, updatedAt)
-    && Array.isArray(last?.types) && !last.withdrawn && !last.corrected
+    && Array.isArray(last?.types) && active(last) && last.confirmed !== false
   if (recent(lastReset)) events.push({ kind: 'global', at: lastReset })
   else if (valid && last.types.includes('global') && last.evidence === 'accepted_global') {
     events.push({ kind: 'global', at })
@@ -114,27 +114,34 @@ export function parseResetFeed(raw, now = Date.now()) {
       const announced = row.source === 'live' && ['announced', 'arriving'].includes(row.banked_state)
         && ['medium', 'high'].includes(row.confidence)
       const observed = row.source === 'observed' && row.banked_state === 'available' && row.confidence === 'high'
-      if ((announced || observed) && !(events.banked?.at >= at)) {
+      const previous = events.banked
+      if ((announced || observed) && (!previous || at > previous.at
+        || (at === previous.at && observed && previous.announced))) {
         events.banked = { kind: 'banked', at, ...(announced ? { announced: true } : {}) }
       }
     }
   }
-  return { checked, events: Object.values(events) }
+  return { checked, expiresAt: checked + 30 * MINUTE, events: Object.values(events) }
 }
 
 function withReports(snapshot, feed, now) {
   const value = current(snapshot, now)
-  if (!value || !feed || feed.checked <= now - 30 * MINUTE) return value
+  if (!value || !feed || feed.expiresAt <= now) return value
   const events = new Map(value.events.map(row => [row.kind, row]))
+  let expiresAt = value.expiresAt
   for (const row of feed.events) {
-    if (row.at > now - RECENT && row.at > (events.get(row.kind)?.at ?? 0)) events.set(row.kind, row)
+    if (row.at > now - RECENT && row.at > (events.get(row.kind)?.at ?? 0)) {
+      events.set(row.kind, row)
+      // The combined response cannot outlive a report it displays.
+      expiresAt = Math.min(expiresAt, feed.expiresAt)
+    }
   }
   const signal = value.announcement
   // An observed reset supersedes an earlier deadline. A parallel banked
   // announcement never cancels a global watch or creates a false reset.
   const last = events.get(signal?.kind)
   const done = last && !last.announced && last.at >= signal.at
-  return { ...value, events: [...events.values()], ...(done ? { announcement: null, deadline: null } : {}) }
+  return { ...value, expiresAt, events: [...events.values()], ...(done ? { announcement: null, deadline: null } : {}) }
 }
 
 function current(snapshot, now) {
@@ -178,9 +185,14 @@ export function createForecast({ enabled, alerts = () => false, version, fetchIm
         return null
       }
       const raw = await readJsonBounded(response, 256 * 1024, { signal: controller.signal, timeoutMs })
-      const expires = timestamp(response.headers.get('x-published-expires-at'))
-      if (expires <= now() || controller.signal.aborted) return null
-      return checkFeed ? parseResetFeed(raw, now()) : parseForecast(raw, now())
+      const header = response.headers.get('x-published-expires-at')
+      const expires = header === null ? Infinity : timestamp(header)
+      const time = now()
+      if (!(expires > time) || controller.signal.aborted) return null
+      const value = checkFeed ? parseResetFeed(raw, time) : parseForecast(raw, time)
+      if (!value || expires <= (value.updatedAt ?? value.checked)) return null
+      value.expiresAt = Math.min(value.expiresAt, expires)
+      return value
     } catch { return null }
   }
   async function read() {
@@ -188,7 +200,10 @@ export function createForecast({ enabled, alerts = () => false, version, fetchIm
     if (pending) return pending.promise
     const time = now()
     // /developers: at most one request per minute, including rapid toggles.
-    if (time < retryAt || time - checked < (alerts() ? MINUTE : 10 * MINUTE)) return published(time)
+    // Some snapshots have a publication lifetime of just a few minutes.
+    // Refresh a shorter-lived forecast on expiry without bypassing rate limits.
+    const due = alerts() ? checked + MINUTE : Math.min(checked + 10 * MINUTE, cached?.expiresAt ?? Infinity)
+    if (time < retryAt || time < Math.max(checked + MINUTE, due)) return published(time)
     // Swap one regular poll for the smaller live feed instead of fetching
     // the entire timeline or running a second poller. Never exceed 1 GET/min.
     const checkFeed = alerts() && nextFeed > 0 && time >= nextFeed && cached?.expiresAt > time + MINUTE

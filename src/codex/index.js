@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     const readSubsCodex = typeof readSubscriptionsCodexQuota === 'function' ? readSubscriptionsCodexQuota : async () => null
 
     // Read quota through the signed-in plugin; only window facts leave this helper.
-    async function readChatgptQuota(force = false) {
+    async function readChatgptQuota(force = false, meta = {}) {
       try {
         const response = await fetch('/api/dsh-chatgpt-subscription/' + (force ? 'quota/refresh' : 'status'), {
           credentials: 'same-origin', signal: AbortSignal.timeout(8000),
@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
         if ((!force && result.value?.authenticated !== true) || !['ready', 'stale'].includes(quota?.state)) return null
         const bucket = Array.isArray(quota.buckets) ? quota.buckets.find(row => row?.id === 'codex') : null
         if (!Array.isArray(bucket?.windows)) return null
+        meta.stale = quota.state === 'stale'
         const out = {}
         for (const window of bucket.windows) {
           const key = window?.windowDurationMins === 300 ? 'five' : window?.windowDurationMins === 10080 ? 'weekly' : null
@@ -278,6 +279,7 @@ window.__ModuleLoader__.load({
     /* RESET_ADVICE_SOURCE */
 
     function quotaAdvice(snap, info, config, en, now, inNotice = false) {
+      if (snap.stale) return en ? 'Last known quota. Refresh before planning work.' : '额度是上次的读数，请刷新后再安排任务。'
       const feed = (config.codexResetForecast || config.codexResetAlerts !== false) && activeForecast(forecast, now)
       if (feed?.events?.some(event => event.kind === 'global' && event.at >= snap.fetchedAt && event.at <= now && event.at > now - 2 * hour)) {
         return en ? 'A global reset was reported since the last quota check. Refresh before using a credit.'
@@ -337,7 +339,7 @@ window.__ModuleLoader__.load({
       const advice = config && typeof resetAdvice === 'function'
         ? quotaAdvice(snap, { available, active }, config, en, now) : ''
       return { available, label, active, color, badge, summary, shortResets, resets, advice,
-        fetched: fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
+        fetched: !snap.stale && fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
     }
 
     const link = {

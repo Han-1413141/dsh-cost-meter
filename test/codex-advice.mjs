@@ -51,6 +51,7 @@ test('when a credit expires before the predicted stop, review before expiry', ()
 
 test('a strong upcoming global reset suggests bringing work forward even without credits', () => {
   const windows = { weekly: win(40, 96) }
+  assert.equal(advice(windows, normal, global, false, { stale: true }), '')
   const msg = advice(windows, normal, global)
   assert.match(msg, /全局重置可能.*09:00 UTC\+8.*不叠加.*提前.*留券/)
   assert.match(advice(windows, null, global), /提前做必要任务/)
@@ -104,7 +105,7 @@ test('bounded recent pace spots sustained acceleration and rejects isolated jump
     return resetAdvice(cache, normal, null, false, now)
   }
   assert.match(simulate([60, 65, 70]), /近 10 分钟.*周额度约 04-01 08:30/)
-  for (const change of [{ provider: 'pi-ai' }, { source: 'subscription' }, { windows: { weekly: win(70, 95) } }]) {
+  for (const change of [{ stale: true }, { provider: 'pi-ai' }, { source: 'subscription' }, { windows: { weekly: win(70, 95) } }]) {
     assert.doesNotMatch(simulate([60, 65, 70], change), /近 10 分钟/)
   }
   for (const values of [[60, 60, 70], [60, 65, 40], [60, 61, 62], [60, 65, 70, 70], [20, 22, 24]]) {
