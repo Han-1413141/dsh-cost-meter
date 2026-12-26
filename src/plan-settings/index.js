@@ -116,7 +116,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           for (const config of [backup.quotaRecovery, backup.config ?? backup].filter(Boolean)) {
             const gateways = config.gatewayQuotas?.sources ?? (Array.isArray(config.gatewayQuotas) ? config.gatewayQuotas : [])
             for (const row of gateways) if (typeof row?.id === 'string' && !importedGateways.has(row.id)) {
-              importedGateways.set(row.id, { ...pick(row, ['type', 'label', 'baseURL', 'display', 'refreshMinutes', 'includeProviders', 'antigravityOnlyGemini', 'hiddenAccountIds', 'mergeWorkBuddyAccounts', 'windowOrder', 'hiddenWindows', 'accountOrder', 'countDisplay']),
+              importedGateways.set(row.id, { ...pick(row, ['type', 'label', 'baseURL', 'display', 'refreshMinutes', 'includeProviders', 'antigravityOnlyGemini', 'hiddenAccountIds', 'mergeWorkBuddyAccounts', 'mergeProviderAccounts', 'windowOrder', 'hiddenWindows', 'accountOrder', 'countDisplay']),
                 id: randomSourceId(), enabled: false, allowedHosts: [], allowInsecureHttp: false })
             }
             const custom = config.customBalances ?? (config.customBalance?.request?.url ? [config.customBalance] : [])
@@ -263,13 +263,16 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
             el('legend', null, resolveLocale(config) === 'en' ? 'Visible quota accounts' : '显示的额度账号'),
             el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },
-              ...[['auto', words('跟随套餐设置', 'Plan setting')], ['remaining', words('剩余 / 总额', 'Remaining / total')], ['used', words('已用 / 总额', 'Used / total')], ['percent', words('百分比', 'Percentage')]].map(([value, title]) => el('option', { key: value, value }, title)))),
+              ...[['auto', words('跟随套餐设置', 'Plan setting')], ['remaining', words('剩余 / 总额', 'Remaining / total')], ['totalRemaining', words('只显示剩余总积分', 'Total remaining credits only')], ['used', words('已用 / 总额', 'Used / total')], ['percent', words('百分比', 'Percentage')]].map(([value, title]) => el('option', { key: value, value }, title)))),
+            el('label', null, el('input', { type: 'checkbox', checked: s.mergeProviderAccounts === true,
+              onChange: event => patch({ mergeProviderAccounts: event.target.checked }) }),
+              words('合并同一供应商的账号积分', 'Combine account credits by provider')),
+            !s.mergeProviderAccounts && el('label', null, el('input', { type: 'checkbox', checked: s.mergeWorkBuddyAccounts === true,
+              onChange: event => patch({ mergeWorkBuddyAccounts: event.target.checked }) }),
+              words('合并 WorkBuddy 账号积分', 'Combine WorkBuddy account credits')),
             choices(live.magpieAccounts ?? live.accounts, 'accountOrder', 'hiddenAccountIds'),
             choices(live.magpieWindows ?? [], 'windowOrder', 'hiddenWindows'),
-            s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, resolveLocale(config) === 'en' ? 'Show all' : '全部显示'),
-            el('label', null, el('input', { type: 'checkbox', checked: s.mergeWorkBuddyAccounts === true,
-              onChange: event => patch({ mergeWorkBuddyAccounts: event.target.checked }) }),
-              resolveLocale(config) === 'en' ? 'Combine WorkBuddy account credits' : '合并 WorkBuddy 账号积分')),
+            s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, resolveLocale(config) === 'en' ? 'Show all' : '全部显示')),
           live.unsupportedProviders.length > 0 ? el('div', { className: 'cm-note' }, t('gatewaySourceUnsupported') + ': ' + live.unsupportedProviders.join(', ')) : null,
           live.accounts.length > 0 ? live.accounts.map(account) : ['ok', 'partial'].includes(live.status) ? el('div', { className: 'cm-bal-line' }, t('gatewaySourceNoAccounts')) : null),
         onToggle: value => patch({ enabled: value }),

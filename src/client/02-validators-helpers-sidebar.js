@@ -326,7 +326,11 @@
             allowedHosts: Array.isArray(x.allowedHosts) ? x.allowedHosts.filter(h => typeof h === 'string').slice(0, 16) : [],
             allowInsecureHttp: x.allowInsecureHttp === true,
             antigravityOnlyGemini: x.antigravityOnlyGemini === true,
-            ...(x.type === 'magpie' ? { countDisplay: x.countDisplay ?? 'auto', accountOrder: x.accountOrder ?? [], windowOrder: x.windowOrder ?? [], hiddenWindows: x.hiddenWindows ?? [], hiddenAccountIds: x.hiddenAccountIds ?? [], mergeWorkBuddyAccounts: x.mergeWorkBuddyAccounts === true } : {}),
+            ...(x.type === 'magpie' ? {
+              countDisplay: x.countDisplay ?? 'auto',
+              ...mapFields(x, ['accountOrder', 'windowOrder', 'hiddenWindows', 'hiddenAccountIds'], ids => Array.isArray(ids) ? ids : []),
+              ...mapFields(x, ['mergeWorkBuddyAccounts', 'mergeProviderAccounts'], value => value === true),
+            } : {}),
             keyVar: typeof x.keyVar === 'string' ? x.keyVar : '',
           })) : []
           return { sources }
@@ -439,7 +443,7 @@
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
     const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
-    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', workbuddy: 'WorkBuddy' }
+    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy' }
     function parseGatewayQuota(v, path) {
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
