@@ -185,6 +185,37 @@ async function checkBackend(backend) {
       await runStartupImports(ledger, sessionsRoot, source)
       assert.deepEqual(ledger.days, {}, 'the automatic SQLite upgrade respects an explicit history reset')
     }
+    if (req('semver').gte(version, '0.4.0-alpha.2')) {
+      // Alpha.2 forks before the parent's turn/end. DSH then closes the
+      // inherited turn in the child, immediately after the inherited marker.
+      const cut = parent.find(row => row.type === 'turn/end').seq
+      const handle = await persistence.create(header('mid-turn', true), {
+        inheritedEventCount: cut,
+        parentSource: { sessionId: 'parent', endSeq: cut, continuation: [{ ...boundary, seq: cut }] },
+      })
+      const own = turnLog(2, cut + 2, 100)
+      own.find(row => row.type === 'assistant/message').data.message.source.provider = 'modlens-mock'
+      try {
+        await handle.append([
+          { ...parent.at(-1), seq: cut + 1, data: { turn: 1, reason: { kind: 'forked' } } },
+          ...own,
+        ])
+        await handle.flush()
+      } finally { await handle.close() }
+      const data = await ctx.sessionData.open('mid-turn', { mode: 'read' })
+      const projection = ctx.sessionProjections.getProjections(data, ['costUsage'])
+      assert.equal(projection.values.costUsage.input, 100)
+      // The importer intentionally omits turn boundaries. Read the same
+      // session through the detail API for the two turn-level checks.
+      const turns = await sessionUsageRecords(ctx, 'mid-turn', ledger.path)
+      assert.equal(turnCostFromRecords(turns, config, 0, cut + 1).inherited, true)
+      assert.equal(turnCostFromRecords(turns, config, cut + 2, own.at(-1).seq).calls.length, 1)
+      const replay = replaySessionRecords(await source.readRecords('mid-turn'), config)
+      assert.equal(replay.seedDays[date]['mock:mock'].input, 100)
+      assert.equal(replay.days[date]['mock:mock'].input, 100)
+      assert.equal(replay.days[date]['mock:mock'].calls, 1)
+      console.log('[ok] ' + backend + ' mid-turn fork keeps equal child usage after wrapper deduplication')
+    }
   } finally {
     await ledger.close()
     await ctx.fiber.dispose()

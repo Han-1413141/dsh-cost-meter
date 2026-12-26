@@ -37,12 +37,13 @@ const ui = moduleOf(readFileSync(new URL('../lib/client.openrouter.js', import.m
 const primitives = new Proxy({
   MenuSurface: React.forwardRef(({ compact, ...props }, ref) => el('div', { ...props, ref })),
   Input: React.forwardRef((props, ref) => el('input', { ...props, ref })),
+  Tag: ({ children }) => el('span', null, children),
   MenuGroup: ({ label, children }) => { const id = React.useId(); return el('section', { role: 'group', 'aria-labelledby': id, 'data-menu-group': '' }, el('div', { id, 'data-menu-group-heading': '' }, label), children) },
   rankByName: (models, query) => models.filter(model => model.name.toLowerCase().includes(query.toLowerCase())),
   observeStickyMenuGroups: () => () => {},
 }, { get: (target, key) => target[key] ?? (() => null) })
 const hostPath = join(dirname(host.resolve('@deepseek-ai/dsh-client-ui-model-selection/package.json')), 'lib/client.js')
-const modelPlugin = moduleOf(readFileSync(hostPath, 'utf8'), name => name === '@deepseek-ai/dsh-client-ui-primitives' ? primitives : name === '@deepseek-ai/cordis' ? { Service: class {} } : name === '@deepseek-ai/dsh-client-store' ? {} : req(name))
+const modelPlugin = moduleOf(readFileSync(hostPath, 'utf8'), name => ['@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-ui-primitives/client'].includes(name) ? primitives : name === '@deepseek-ai/cordis' ? { Service: class {} } : name === '@deepseek-ai/dsh-client-store' ? {} : req(name))
 let Selector
 const t = key => ({ 'menu.model': 'Model', 'trigger.selectAria': 'Select model', 'trigger.fallback': 'Select model', 'search.placeholder': 'Search models...' }[key] ?? key)
 modelPlugin.apply({
@@ -50,7 +51,7 @@ modelPlugin.apply({
   inject: (names, fn) => { if (!names.includes('slots')) return; fn({ modelDirectories: {}, sessions: {}, slots: { inject: (_, install) => install(), register: (_, component) => { Selector = component; return () => {} } } }) },
 })
 assert.equal(typeof Selector, 'function')
-const models = [{ id: 'vendor/flash', name: 'Vendor: Flash' }, { id: 'vendor/flash:free', name: 'Vendor: Flash (free)' }, { id: 'vendor/absent', name: 'Unknown model' }]
+const models = [{ id: 'vendor/flash', name: 'Vendor: Flash', badge: { tone: 'info', text: 'New' } }, { id: 'vendor/flash:free', name: 'Vendor: Flash (free)' }, { id: 'vendor/absent', name: 'Unknown model' }]
 const groups = [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'different', name: 'Vendor: Flash' }] }, { id: 'openrouter', name: 'OpenRouter', models }]
 const snapshot = { groups, failures: [], status: 'ready', current: null, pending: null, error: null }
 const directory = { getSnapshot: () => snapshot, subscribe: () => () => {} }
@@ -86,12 +87,33 @@ try {
   stop = () => { for (const dispose of cleanups.reverse()) dispose() }
   assert.equal(mounted, 1)
   assert.equal(calls, 0, 'installing the hook does not fetch prices')
-  await act(async () => root.render(el(Selector, { locked: false, available: true, directory, t, load() {}, select: async selection => { selections.push(selection); return { ok: true } } })))
+  await act(async () => root.render(el(Selector, {
+    locked: false, available: true, directory, t, load() {},
+    useMobile: () => false, useProjection: () => false, useDocumentPortal: () => React.Fragment,
+    renderSlot: (_, props, options) => options?.fallback ?? null, resolveText: text => text,
+    select: async selection => { selections.push(selection); return { ok: true } },
+  })))
   await open()
   assert.equal(buttons().length, 4)
   assert.equal(calls, 1)
   assert.equal(buttons()[0].title, 'Vendor: Flash', 'another provider with the same display name is untouched')
   const paid = buttons()[1], free = buttons()[2], absent = buttons()[3]
+  const identity = paid.querySelector('[data-provider-id][data-model-id]')
+  if (identity) {
+    assert.match(identity.textContent, /Vendor: Flash New/)
+    // Keep an exact text match while making the host identity stale or incomplete.
+    // No case may fall back to a different provider or a similarly named row.
+    const label = free.querySelector('[data-provider-id][data-model-id]')
+    label.dataset.modelId = 'missing'
+    assert.equal(ui.pickerModel(free, groups), null)
+    label.dataset.modelId = models[1].id
+    label.dataset.providerId = 'deepseek'
+    assert.equal(ui.pickerModel(free, groups), null)
+    delete label.dataset.providerId
+    assert.equal(ui.pickerModel(free, groups), null)
+    label.dataset.providerId = 'openrouter'
+    assert.equal(ui.pickerModel(free, groups), models[1])
+  }
   assert.match(paid.title, /Input: \$0.1\nOutput: \$0.5\nCache read: \$0\nCache write: —/)
   assert.match(paid.title, /Updated:/)
   assert.match(free.title, /Input: \$0\nOutput: \$0/)
@@ -109,10 +131,11 @@ try {
   hidden = false; fail = true
   await act(async () => document.dispatchEvent(new window.Event('visibilitychange'))); await flush()
   assert.match(paid.title, /输入: \$9/); assert.match(paid.title, /刷新失败/)
-  // Ambiguous labels must not guess a model or provider.
+  // Only hosts without IDs must reject an ambiguous display name.
   groups[1].models.push({ id: 'vendor/other', name: models[0].name })
   await act(async () => changedGroups()); await flush()
-  assert.equal(paid.title, 'Vendor: Flash')
+  if (identity) assert.match(paid.title, /OpenRouter · vendor\/flash\n/)
+  else assert.equal(paid.title, 'Vendor: Flash')
   groups[1].models.pop(); await act(async () => changedGroups()); await flush()
   await act(async () => free.click()); await flush()
   assert.equal(selections[0].provider, 'openrouter'); assert.equal(selections[0].model, 'vendor/flash:free')

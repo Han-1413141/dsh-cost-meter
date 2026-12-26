@@ -1,5 +1,13 @@
 # 宿主兼容验证
 
+## DSH 0.4.0-alpha.2
+
+[官方 Alpha 2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-alpha.2) 要求 Node.js `^24.22.3 || >=26.13.1`。插件安装范围保持不变。宿主兼容测试使用 npm 发布的 `@deepseek-ai/dsh@0.4.0-alpha.2`，覆盖 Web 安装与 HTTP 响应、共享宿主模块、桌面端解包加载、费用 RPC 和 Chromium 脚本及样式隔离。
+
+根据[子代理分叉变更](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-alpha.2/docs/upgrade-guide/v0.4.0-alpha.2/subagent-fork-step/guide.zh.md)，父会话在一轮中途创建子代理时，已完成的步骤也会被继承。JSONL 和 SQLite 回归用例让父子调用在同一毫秒分别消耗 100 个输入 Token，子代理通过 ModLens 调用相同模型。费用投影、单轮明细和历史回放均应只将新增的 100 个输入 Token 计入子代理。
+
+模型选择器测试使用宿主发布的组件和模拟目录，核对带徽标的模型、同名模型、供应商隔离与旧版回退。测试使用合成用量，不调用付费模型。桌面端测试未启动完整 Electron 外壳。
+
 ## DSH 0.3.0-rc.5 与 0.4.0-alpha.1
 
 [DSH 0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.5) 的 PowerShell 工具允许省略 `description`。插件将 `pwsh` 与 `bash` 都归入命令执行。当前台命令超时，宿主返回转入后台的标记时，调用明细和本轮明细显示「已转后台」。该状态记录移交时的情况，不推断后台进程的最终结果。工具返回不另算一次模型调用。

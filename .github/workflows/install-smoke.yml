@@ -425,7 +425,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5]
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.2]
     env:
       DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
@@ -497,11 +497,17 @@ jobs:
           DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-dsh-alpha/$archive" node test/codex-subscription-published.mjs
           archive=$(npm pack dsh-codex-subscription@3.6.4 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
           DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-dsh-alpha/$archive" node test/codex-subscription-published.mjs
-      - name: Verify team cost labels in the 0.3 session header and dock
-        if: startsWith(matrix.host, '0.3.')
+      - name: Verify team cost labels in the session header and dock
+        if: startsWith(matrix.host, '0.3.') || startsWith(matrix.host, '0.4.')
         run: |
           npm install --prefix .tmp-team-ui --no-audit --no-fund react@18.2.0 react-dom@18.2.0 jsdom@28.1.0 @bramus/specificity@2.4.3
           DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" DSH_TEST_UI_MODULES="$PWD/.tmp-team-ui/node_modules" node test/session-cost-startup.mjs
+      - name: Verify Alpha 2 model picker prices and statistics RPC
+        if: matrix.host == '0.4.0-alpha.2'
+        run: |
+          export DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules"
+          node test/openrouter-picker-client.mjs "$PWD/.tmp-team-ui/node_modules" "$DSH_TEST_NODE_MODULES"
+          node test/statistics-remote-registration.mjs
       - name: Verify document styles and script realms in Chromium
         if: matrix.host != '0.2.3-alpha.2'
         run: |
