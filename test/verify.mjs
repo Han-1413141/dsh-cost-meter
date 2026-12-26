@@ -5362,7 +5362,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const message = (seq, turn, provider) => ({ type: 'assistant/message', seq, time: T0,
     data: { turn, step: 1, usage: usageRow11, message: { source: { provider, model: 'mock' } } } })
   for (const [parent, child] of [['mock', 'modlens-mock'], ['modlens-mock', 'modlens-mock'], ['modlens-mock', 'mock']]) {
-    // Also cover legacy logs reusing turn/step numbers across the fork.
+    // Also cover an inherited marker with reused turn/step numbers.
     for (const [cut, childTurn] of [[{ seedLength: 4 }, 2], [{}, 1]]) {
       const replay = replaySessionRecords([
         { type: 'session', id: 'fork', createdAt: T0, isSeeded: true, ...cut },

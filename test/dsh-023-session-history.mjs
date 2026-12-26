@@ -205,10 +205,12 @@ async function checkBackend(backend) {
       const data = await ctx.sessionData.open('mid-turn', { mode: 'read' })
       const projection = ctx.sessionProjections.getProjections(data, ['costUsage'])
       assert.equal(projection.values.costUsage.input, 100)
-      const records = await source.readRecords('mid-turn')
-      assert.equal(turnCostFromRecords(records, config, 0, cut + 1).inherited, true)
-      assert.equal(turnCostFromRecords(records, config, cut + 2, own.at(-1).seq).calls.length, 1)
-      const replay = replaySessionRecords(records, config)
+      // The importer intentionally omits turn boundaries. Read the same
+      // session through the detail API for the two turn-level checks.
+      const turns = await sessionUsageRecords(ctx, 'mid-turn', ledger.path)
+      assert.equal(turnCostFromRecords(turns, config, 0, cut + 1).inherited, true)
+      assert.equal(turnCostFromRecords(turns, config, cut + 2, own.at(-1).seq).calls.length, 1)
+      const replay = replaySessionRecords(await source.readRecords('mid-turn'), config)
       assert.equal(replay.seedDays[date]['mock:mock'].input, 100)
       assert.equal(replay.days[date]['mock:mock'].input, 100)
       assert.equal(replay.days[date]['mock:mock'].calls, 1)
