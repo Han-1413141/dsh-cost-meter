@@ -128,6 +128,37 @@ test('one live-feed slot replaces a forecast read without adding requests or ext
   assert.equal(calls.at(-1), 'https://codex-reset.com/api/forecast')
 })
 
+test('short-lived forecasts never starve grant checks or revive expired odds', async () => {
+  for (const ttl of [105000, 45000]) {
+    let t = now, calls = 0
+    const slots = []
+    const service = createForecast({ enabled: () => true, alerts: () => true, version: 'test', now: () => t,
+      fetchImpl: async url => {
+        calls++
+        if (url.endsWith('/feed')) {
+          slots.push((t - now) / minute)
+          return Response.json({ ...feed, fetched_at: iso(t), events: [{ ...banked, announced_at: iso(t - 5) }] })
+        }
+        return Response.json({ updated_at: iso(t), probabilities: { rounded_24h: 20, rounded_48h: 35 } },
+          { headers: { 'x-published-expires-at': iso(t + ttl) } })
+      } })
+    for (let i = 0; i < 32; i++, t += minute) {
+      const value = rpc.parse(await service.read())
+      assert.equal(calls, i + 1)
+      if (slots.at(-1) === i) {
+        assert.equal(adviceEvents(value, {}, t)[0].kind, 'banked')
+        assert.equal(value.probability === null, ttl <= minute)
+      }
+      assert.deepEqual(await service.read(), value)
+    }
+    assert.deepEqual(slots, [2, 12, 22])
+    t += 30 * minute
+    assert.equal((await service.read()).probability.p24, 20, 'global forecast comes first on resume')
+    assert.deepEqual(slots, [2, 12, 22])
+    service.dispose()
+  }
+})
+
 test('independent roots renegotiate a single polling clock and discard late replies', async () => {
   const timers = new Map(), listeners = new Set()
   let calls = 0, notifications = 0

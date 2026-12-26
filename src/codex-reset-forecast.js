@@ -126,7 +126,13 @@ export function parseResetFeed(raw, now = Date.now()) {
 
 function withReports(snapshot, feed, now) {
   const value = current(snapshot, now)
-  if (!value || !feed || feed.expiresAt <= now) return value
+  if (!feed || feed.expiresAt <= now) return value
+  // Observations have their own publication clock. A short-lived model can
+  // expire before the feed arrives. Never attach expired odds to a new grant.
+  if (!value) return current({
+    updatedAt: feed.checked, expiresAt: feed.expiresAt, events: feed.events,
+    deadline: null, announcement: null, probability: null, global: null,
+  }, now)
   const events = new Map(value.events.map(row => [row.kind, row]))
   let expiresAt = value.expiresAt
   for (const row of feed.events) {
@@ -206,7 +212,9 @@ export function createForecast({ enabled, alerts = () => false, version, fetchIm
     if (time < retryAt || time < Math.max(checked + MINUTE, due)) return published(time)
     // Swap one regular poll for the smaller live feed instead of fetching
     // the entire timeline or running a second poller. Never exceed 1 GET/min.
-    const checkFeed = alerts() && nextFeed > 0 && time >= nextFeed && cached?.expiresAt > time + MINUTE
+    // After a long pause check the primary global signal first. In a running
+    // session, short publisher lifetimes must not starve grant checks.
+    const checkFeed = alerts() && nextFeed > 0 && time >= nextFeed && cached !== null && time - checked <= 2 * MINUTE
     checked = time
     const controller = new AbortController()
     // Settle even when the transport ignores the abort signal.
