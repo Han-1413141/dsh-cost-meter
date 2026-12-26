@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T11:55:54.554Z",
+  "recordedAt": "2026-12-26T02:53:48.473Z",
   "plugins": {
     "billion-context": {
       "version": "0.1.219",
@@ -39,7 +39,7 @@
       "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
-      "version": "3.6.3",
+      "version": "3.6.4",
       "signature": {
         "main": "./lib/index.js",
         "exports": {
@@ -83,7 +83,7 @@
         }
       },
       "interfaceHash": "838a0c18c30b59d2d51e4bbfe6d1b0a270b7dddaea10b3faa12cc33d8be59fdd",
-      "integrity": "sha512-DVNnQslnmbtf6ChtMo65m1TXT035Awu4Rh9pA1p4rljWK4TNp3jVy/kaU+/gPdBO8IKxHH36eit4arg5kpTw3Q=="
+      "integrity": "sha512-ZOvWVo0MDBw6p2LmCRwC8QxScxFBYQ80zbucw87htdq1hp6A2XhlMK41NPZkgiPFdBj8mU553yBa79hgzHOl7Q=="
     },
     "dsh-codex-connect": {
       "version": "0.2.0-alpha.16",
