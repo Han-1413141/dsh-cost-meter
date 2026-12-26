@@ -97,7 +97,15 @@ const expected = (plans = [], payg = [], unknown = []) => ({
   complete({ value: plan })
   assert.deepEqual(await stale, expected([], ['demo']))
   assert.equal(count, 2)
-  assert.deepEqual(await createScnetRouteReader(services({ settings })).read(), expected([], [], ['demo']))
+  const loading = { settings }
+  const cold = createScnetRouteReader(services(loading))
+  assert.deepEqual(await cold.read(), expected([], [], ['demo']))
+  loading.credentials = { resolve: () => ({ value: plan }) }
+  assert.deepEqual(await cold.read(), expected(['demo']), 'a mounted store supersedes the provisional cache immediately')
+  const starting = { settings }
+  const first = createScnetRouteReader(services(starting)).read()
+  setTimeout(() => { starting.credentials = loading.credentials }, 0)
+  assert.deepEqual(await first, expected(['demo']), 'provider directory may mount one turn before the credential store')
   const slow = createScnetRouteReader(services({ settings, credentials: { resolve: () => new Promise(() => {}) } }))
   assert.deepEqual(await slow.read(), expected([], [], ['demo']))
   assert.deepEqual(await createScnetRouteReader({}).read(), expected())

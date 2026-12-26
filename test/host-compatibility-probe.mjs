@@ -33,9 +33,11 @@ export async function apply(ctx) {
   }
   await ctx.costMeter.updateConfig({ hideOfficialBalance: true, goQuota: { enabled: false }, sidebarStyle: 'compact' })
   const before = await ctx.costMeter.getState()
+  const customRoute = profile === 'web' && Boolean(process.env.CM_SCNET_DEMO_ROUTE)
+  const scnetProvider = customRoute ? 'campus-route' : 'scnet-tp'
   for (const sessionId of ['cm-probe-parent', 'cm-probe-child', undefined]) {
     const stream = scoped.waterfall(isolatedLlm, 'llm/stream', {
-      ...(sessionId ? { provider: 'cm-test', model: 'unknown-model', sessionId } : { provider: 'scnet-tp', model: 'GLM-5.2' }),
+      ...(sessionId ? { provider: 'cm-test', model: 'unknown-model', sessionId } : { provider: scnetProvider, model: 'GLM-5.2' }),
     }, () => (async function* () {
       yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20 } }
       yield { type: 'finish', reason: { kind: 'stop' } }
@@ -49,7 +51,9 @@ export async function apply(ctx) {
   mkdirSync(dirname(snapshotPath), { recursive: true })
   const captured = Date.now() - 1000
   try {
-    await ctx.costMeter.updateConfig({ codingPlans: { scnet: { enabled: true, planCredits: 60000 } } })
+    const enabled = await ctx.costMeter.updateConfig({ codingPlans: { scnet: { enabled: true, planCredits: 60000 } } })
+    if (customRoute) assert.deepEqual(enabled.codingPlans.scnet.scnetRoutes.plans, [scnetProvider])
+    assert.match(enabled.codingPlans.scnet.windows.credits.text, /^1\.05 \/ 60,000 Credits \(est\.\)/)
     writeFileSync(snapshotPath, JSON.stringify({ used: 24338.72, total: 60000, fetchedAt: captured,
       resetsAt: new Date(Date.now() + 86400000).toISOString() }))
     const snapshot = await ctx.costMeter.getState()
@@ -123,6 +127,7 @@ export async function apply(ctx) {
     sharedHostModules: peers,
     installMode,
     scnetSnapshotAndFallback: true,
+    scnetProvider,
     scnetTool,
     syntheticCalls: after.today.calls - before.today.calls,
     syntheticInputTokens: after.today.input - before.today.input,
