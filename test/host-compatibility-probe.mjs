@@ -35,7 +35,7 @@ export async function apply(ctx) {
   const before = await ctx.costMeter.getState()
   for (const sessionId of ['cm-probe-parent', 'cm-probe-child', undefined]) {
     const stream = scoped.waterfall(isolatedLlm, 'llm/stream', {
-      provider: 'cm-test', model: 'unknown-model', ...(sessionId ? { sessionId } : {}),
+      ...(sessionId ? { provider: 'cm-test', model: 'unknown-model', sessionId } : { provider: 'scnet-tp', model: 'GLM-5.2' }),
     }, () => (async function* () {
       yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20 } }
       yield { type: 'finish', reason: { kind: 'stop' } }
@@ -58,9 +58,37 @@ export async function apply(ctx) {
     assert.deepEqual(snapshot.today, after.today, '外部快照不改变本地用量')
     writeFileSync(snapshotPath, '{invalid')
     const fallback = await ctx.costMeter.getState()
-    assert.match(fallback.codingPlans.scnet.windows.credits.text, /^0 \/ 60,000 Credits/)
+    assert.match(fallback.codingPlans.scnet.windows.credits.text, /^1\.05 \/ 60,000 Credits \(est\.\)/)
     assert.deepEqual(fallback.today, after.today, '损坏快照也不改变本地用量')
   } finally { rmSync(snapshotPath, { force: true }) }
+  // Run through the real DSH registry without any SCNet account or network.
+  const tools = ctx.get('tools')
+  let scnetTool = false
+  if (tools?.get && tools?.register && !tools.get('get_scnet_plan')) {
+    const unregister = tools.register({
+      name: 'get_scnet_plan', description: 'Isolated SCNet compatibility probe',
+      parameters: { type: 'object', properties: {} },
+      output: {
+        schema: { type: 'object', properties: { usedCredits: { type: 'number' }, totalCredits: { type: 'number' } } },
+        render: (_args, result) => [{ type: 'text', text: String(result.usedCredits) }],
+      },
+      async execute() {
+        return { ok: true, source: 'console', status: 'active', needsCookie: false, stale: false,
+          usedCredits: 12000, totalCredits: 60000, fetchedAt: new Date().toISOString() }
+      },
+    })
+    try {
+      await ctx.costMeter.updateConfig({ codingPlans: { scnet: { useScnetPlan: true } } })
+      const result = await ctx.costMeter.refreshCodingPlan('scnet')
+      assert.equal(result.ok, true, result.message)
+      assert.equal(result.state.codingPlans.scnet.windows.monthly.percent, 20)
+      assert.deepEqual(result.state.today, after.today)
+      scnetTool = true
+    } finally {
+      unregister()
+      await ctx.costMeter.updateConfig({ codingPlans: { scnet: { useScnetPlan: false } } })
+    }
+  }
   if (profile === 'desktop') {
     const credentials = ctx.get('credentials')
     assert.ok(credentials, 'Desktop mounts its real credential provider')
@@ -95,6 +123,7 @@ export async function apply(ctx) {
     sharedHostModules: peers,
     installMode,
     scnetSnapshotAndFallback: true,
+    scnetTool,
     syntheticCalls: after.today.calls - before.today.calls,
     syntheticInputTokens: after.today.input - before.today.input,
     passed: true,

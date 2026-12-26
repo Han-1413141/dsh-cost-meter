@@ -177,17 +177,19 @@ for (const [phrase] of candidates) {
   // U+0180..U+07FF 都是 UTF-8 双字节，实际使用前验证它们未出现在字典中。
   if (phrases.length === tokenLast - tokenBase + 1) break
 }
-// Common adjacent characters left after word packing (including punctuation) can
+// Common pairs and triples left after word packing (including punctuation) can
 // share the same two-byte tokens. Store expanded phrases so the client still decodes once.
 const pairs = new Map()
 for (const packed of [packedMessageKeys, ...packedMessages.map(row => row[1])]) {
   let previous = ''
   for (const char of packed) {
-    if (previous && previous !== separator && char !== separator) {
-      const pair = previous + char
+    if (char === separator) { previous = ''; continue }
+    const chars = [...previous, char]
+    for (let size = 2; size <= chars.length; size++) {
+      const pair = chars.slice(-size).join('')
       pairs.set(pair, (pairs.get(pair) ?? 0) + 1)
     }
-    previous = char
+    previous = chars.slice(-2).join('')
   }
 }
 for (const [pair] of [...pairs].filter(([, count]) => count >= 5).sort((a, b) => b[1] - a[1])) {

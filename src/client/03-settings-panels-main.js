@@ -580,22 +580,21 @@
     /** 额度窗口行(Go 与 Coding Plan 共用):无百分比的文本窗口显示为纯文本行。 */
     const quotaWindowRow = (t, label, win, direction, main, key = label) => {
       if (win?.status === 'rate-limited') label += ' · ' + t('goLimited')
+      const resets = win?.resetsAt && el('span', { className: 'cm-go-reset' },
+        t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() }))
       if (typeof win?.percent !== 'number') {
         return el('div', { key, className: 'cm-go-row' + (main ? ' main' : '') },
           el('span', { className: 'cm-go-label' }, label),
-          el('span', { className: 'cm-go-num' }, typeof win?.text === 'string' ? win.text : '—'))
+          el('span', { className: 'cm-go-num' }, typeof win?.text === 'string' ? win.text : '—'), resets)
       }
       const percent = Math.max(0, Math.min(100, Number(win.percent) || 0))
       const barView = simpleBarByDirection(percent, direction)
-      const resets = typeof win.resetsAt === 'string' && win.resetsAt.length > 0
-        ? t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() })
-        : ''
       return el('div', { key, className: 'cm-go-row' + (main ? ' main' : '') },
         el('span', { className: 'cm-go-label' }, label),
         el('div', { className: 'cm-go-bar' },
           el('div', { className: 'cm-go-fill', style: { width: barView.width + '%' } })),
         el('span', { className: 'cm-go-num' }, barView.label === null ? '—' : t('goQuotaPercent', { percent: String(Math.round(barView.label)) })),
-        resets ? el('span', { className: 'cm-go-reset' }, resets) : null)
+        resets)
     }
     function CustomBalanceEntryPanel(props) {
       return el(BillingStatistics, { ...props, mode: 'custom-balance', load: loadPlanSettings })

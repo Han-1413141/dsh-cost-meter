@@ -51,7 +51,7 @@ assert.match(unknown.windows.credits.text, /^— .*Missing rates/)
 assert.match(unknown.message, /Missing SCNet rates/)
 assert.equal(estimate('constructor', { input: 1e6 }).used, 0)
 assert.equal(estimate('other/GLM-5.4', { input: 1e6 }).used, 0)
-assert.equal(estimate('GLM-next', { calls: 1, input: 0 }).percent, 0)
+assert.equal(estimate('GLM-next', { calls: 1, input: 0 }).percent, null)
 
 const sample = { used: 24338.72, total: 60000, fetchedAt: new Date(now - 3600000).toISOString() }
 const entry = { planCredits: 240000, planStart: '' }
@@ -144,7 +144,8 @@ try {
     logger: console,
   })
   const baseline = await svc.getState()
-  assert.match(baseline.codingPlans.scnet.windows.credits.text, /0 \/ 240,000 Credits \(est\.\)/)
+  assert.match(baseline.codingPlans.scnet.windows.credits.text, /^— \/ 240,000 Credits \(est\.\)/)
+  assert.equal(baseline.codingPlans.scnet.windows.monthly, undefined)
   const initialLedger = readFileSync(ledgerPath, 'utf8')
   const captured = Date.now() - 60000
   const current = { ...sample, fetchedAt: captured, resetsAt: new Date(Date.now() + 86400000).toISOString() }

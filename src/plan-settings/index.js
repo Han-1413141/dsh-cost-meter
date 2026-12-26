@@ -464,22 +464,37 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const en = resolveLocale(state.config) === 'en'
       const label = en ? 'Custom provider for the primary SCNet account' : 'SCNet 主账号的自定义渠道'
       const providers = new Set(config.localProvider ? [config.localProvider] : [])
+      const routes = state.codingPlans?.scnet?.scnetRoutes ?? {}
       const reserved = new Set([...(config.localAccounts ?? []), ...(state.config.codingPlans?.qwen?.localAccounts ?? [])].map(row => row.provider))
+      const detected = (routes.plans ?? []).filter(id => !reserved.has(id))
+      const conflicts = (routes.unknown ?? []).filter(id => {
+        const owner = helpers.planProviderIdOfLocal?.(id, state.config)
+        return !reserved.has(id) && owner && owner !== 'scnet'
+      })
+      const candidates = (routes.unknown ?? []).filter(id => !reserved.has(id) && !conflicts.includes(id))
+      for (const id of candidates) providers.add(id)
       for (const key of Object.keys(state.total?.byProviderModel ?? {})) {
         const sep = key.indexOf(':')
         if (sep < 1 || sep > 128) continue
         const provider = key.slice(0, sep)
         const billing = state.config.planBilling
-        if (reserved.has(provider) || helpers.planProviderIdOfLocal?.(provider, state.config, key.slice(sep + 1))
+        if (reserved.has(provider) || routes.payg?.includes(provider) || detected.includes(provider)
+          || helpers.planProviderIdOfLocal?.(provider, state.config, key.slice(sep + 1))
           || (billing?.models?.[key] ?? billing?.providers?.[provider]) === 'api') continue
         providers.add(provider)
       }
       return el('div', { className: 'cm-field' },
         el('label', null, label),
+        detected.length > 0 && el('p', { className: 'cm-note' },
+          (en ? 'Detected Token Plan routes · ' : '已识别套餐渠道 · ') + detected.join(', ')),
+        conflicts.length > 0 && el('p', { className: 'cm-note' }, conflicts.join(', ') + (en
+          ? ' matches another plan. Assign SCNet by model under Usage.'
+          : ' 与其他套餐同名，请在「用量 → 按模型统计」中指定 SCNet。')),
         el('select', { className: 'cm-input', 'aria-label': label, value: config.localProvider ?? '',
           onChange: e => setPlan('localProvider', e.target.value) },
           el('option', { value: '' }, en ? 'Use recognized providers only' : '仅使用已识别的渠道'),
-          ...[...providers].sort().map(id => el('option', { key: id, value: id }, id))),
+          ...[...providers].sort().map(id => el('option', { key: id, value: id },
+            candidates.includes(id) ? id + (en ? ' · Check SCNet account' : ' · 请确认 SCNet 账号') : id))),
         el('p', { className: 'cm-note' }, en
           ? 'Select a provider used only for this subscription. This adds it to the local estimate without changing billing. For shared providers, assign each model under Usage. Explicit API calls are excluded.'
           : '只选此订阅专用的渠道。选择后会计入本地额度估算，账本计费方式保持不变。混用渠道请在「用量 → 按模型统计」中分别指定套餐。明确标为 API 的调用不计入。'))
@@ -513,6 +528,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         row.status === 'ok' ? codingPlanWindowEntries(row.windows, planId, config).map(([name, win]) =>
           quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, planId === 'go' ? 'go' : 'plan'), false, name))
           : el('p', { className: 'cm-note' }, row.message || t('codingPlanNotQueried')),
+        planId === 'scnet' && row.status === 'ok' && row.message && el('p', { className: 'cm-note' }, row.message),
         msg?.text && el('p', { className: 'cm-note' }, msg.text))
     }
 
@@ -668,7 +684,17 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried'))
       const configNode = el(Fragment, null,
         modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
-        planId === 'scnet' && el(ScnetProviderField, { config: cfgEntry, setPlan, state }),
+        planId === 'scnet' && el(Fragment, null,
+          el('div', { className: 'cm-field' },
+            el('label', { className: 'cm-check' },
+              el('input', { type: 'checkbox', checked: cfgEntry.useScnetPlan === true,
+                onChange: event => setPlan('useScnetPlan', event.target.checked) }),
+              en ? 'Read account usage from dsh-scnet-plan' : '通过 dsh-scnet-plan 查询账号用量'),
+            el('p', { className: 'cm-note' },
+              en ? 'Optional. Requires the signed-in plugin and its quota tool. ' : '可选。需已安装并登录该插件，且已开启额度工具。',
+              el('a', { href: 'https://www.scnet.cn/ui/console/index.html#/llm/token-plan', target: '_blank', rel: 'noopener noreferrer' },
+                en ? 'View SCNet subscription ↗' : '查看 SCNet 套餐 ↗'))),
+          el(ScnetProviderField, { config: cfgEntry, setPlan, state })),
         ['qwen', 'scnet'].includes(planId) ? el(LocalPlanAccounts, { config: cfgEntry, setPlan, state }) : null,
         ['workbuddy', 'trae'].includes(planId) ? el('label', { className: 'cm-field' }, el('input', { type: 'checkbox', checked: cfgEntry.showAccountQuotas === true,
           onChange: e => setPlan('showAccountQuotas', e.target.checked) }), resolveLocale(config) === 'en' ? 'Show each account reported by the connector' : '分别显示连接插件提供的各账号额度') : null,
@@ -818,8 +844,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 }, disabled: qwenNewRateModel.trim().length === 0 }, t('qwenRatesAdd'))))
               : null,
             el('p', { className: 'cm-note' }, planId === 'qwen' ? t('qwenLocalNote') : en
-              ? 'Refresh reads a valid console snapshot from the last 24 hours or estimates usage from the local ledger. Check the SCNet console for usage in other tools.'
-              : '刷新时优先读取 24 小时内的有效控制台快照，否则按本地账本估算。其他工具的用量请到 SCNet 控制台查看。'))
+              ? 'Without an account reading, the card uses a valid snapshot from the last 24 hours, then this ledger. The limit and start date above apply to local estimates.'
+              : '未获取到账号用量时，依次使用 24 小时内的有效快照、本地账本估算。上方额度和起始日用于本地估算。'))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
           : planId === 'qwen' || modelGo ? null : planId === 'volcengine-agent'
             ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))
