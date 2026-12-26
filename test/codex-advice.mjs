@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resetAdvice } from '../src/codex/advice.js'
+import { resetAdvice, recordQuotaPace } from '../src/codex/advice.js'
 
 const now = Date.parse('2030-04-01T00:00:00Z')
 const minute = 60_000, hour = 60 * minute
@@ -81,4 +81,33 @@ test('ignore stale, invalid and expired snapshots and skip unreliable extrapolat
   assert.match(advice({ weekly: win(88, 163) }), /暂难估算/)
   assert.match(advice({ weekly: win(4, 168 - 6) }), /低于 80%/)
   assert.doesNotMatch(advice({ weekly: win(88, 163) }, normal, null, true), /[\u4e00-\u9fff]/)
+})
+
+test('a nearly empty window takes priority over a likely global reset', () => {
+  const soon = { ...global, deadline: now + 10 * minute }
+  const low = advice({ five: win(99, 3) }, normal, soon)
+  assert.match(low, /08:01.*用尽.*留券/)
+  assert.doesNotMatch(low, /提前做/)
+  assert.match(advice({ five: win(99, 4.95) }, normal, soon), /余量不多/)
+})
+
+test('bounded recent pace spots sustained acceleration and rejects isolated jumps and source changes', () => {
+  function simulate(values, patch) {
+    const cache = { source: 'auto', provider: 'subscription', status: 'ok' }
+    for (const [i, percent] of values.entries()) {
+      cache.fetchedAt = now - (values.length - i - 1) * 5 * minute
+      cache.windows = { weekly: win(percent, 96) }
+      if (i === values.length - 1) Object.assign(cache, patch)
+      recordQuotaPace(cache)
+      recordQuotaPace(cache) // another viewer of this snapshot
+    }
+    return resetAdvice(cache, normal, null, false, now)
+  }
+  assert.match(simulate([60, 65, 70]), /近 10 分钟.*周额度约 04-01 08:30/)
+  for (const change of [{ provider: 'pi-ai' }, { source: 'subscription' }, { windows: { weekly: win(70, 95) } }]) {
+    assert.doesNotMatch(simulate([60, 65, 70], change), /近 10 分钟/)
+  }
+  for (const values of [[60, 60, 70], [60, 65, 40], [60, 61, 62], [60, 65, 70, 70], [20, 22, 24]]) {
+    assert.doesNotMatch(simulate(values), /若延续/)
+  }
 })

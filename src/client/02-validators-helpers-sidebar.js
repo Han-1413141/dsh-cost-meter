@@ -169,7 +169,7 @@
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
         sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
-        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexCompatPromptDismissed', 'includeSubagentCost', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
+        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'includeSubagentCost', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
         sidebarTodayMetric: ['tokens', 'both'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'cost',
         sidebarTextOnly: v.sidebarTextOnly === true,
@@ -177,6 +177,7 @@
         ...(Object.hasOwn(v, 'sidebarOrder') ? { sidebarOrder: Array.isArray(v.sidebarOrder) ? v.sidebarOrder : [] } : {}),
         statisticsBasis: v.statisticsBasis,
         sidebarModels: Object.fromEntries(Object.entries(MODEL_SIDEBAR_DEFAULTS).map(([k, v0]) => [k, v.sidebarModels?.[k] ?? v0])),
+        codexResetAlerts: v.codexResetAlerts !== false,
         codexQuotaSidebar: v.codexQuotaSidebar !== false,
         codexQuotaStrip: v.codexQuotaStrip !== false,
         codexQuotaSource: ['connect', 'subscription', 'chatgpt', 'pi-ai', 'chatgpt-sub', 'subscriptions'].includes(v.codexQuotaSource) ? v.codexQuotaSource : 'auto',
@@ -688,18 +689,10 @@
         {
           method: 'refreshGoQuota',
           },
-        { method: 'getCodexResetForecast', result: strictCodec('CodexResetForecast', codecOf(v => {
-          if (v === null) return null
-          const p = v.probability
-          needNum(v.updatedAt)
-          needNum(v.expiresAt)
-          if (v.deadline !== null) needNum(v.deadline)
-          if (p !== null) {
-            needBool(p.combined)
-            if (needNum(p.p24) < 0 || needNum(p.p48) > 100 || p.p24 > p.p48) fail('forecast', '0-100')
-          }
-          return v
-        })) },
+        // Forecast reads originate in the optional Codex chunk. A missing or
+        // older decoder must fail closed without affecting account quota RPCs.
+        { method: 'getCodexResetForecast', result: strictCodec('CodexResetForecast',
+          codecOf(v => codexTools?.decodeForecast?.(v) ?? null)) },
         ...['getPiAiCodexQuota', 'getChatgptSubQuota'].map(method => ({
           method,
           result: strictCodec('PiAiCodexQuota', codecOf(v => {
@@ -3141,7 +3134,7 @@
       } else Object.assign(cache, emptyQuota, { source })
       const request = cache.request = {}
       cache.inFlight = Promise.resolve().then(async () => {
-        let windows, resetCredits, message = ''
+        let windows, resetCredits, provider, message = ''
         for (const kind of source === 'auto' ? ['subscription', 'pi-ai', 'chatgpt-sub', 'chatgpt', 'connect', 'subscriptions'] : [source]) {
           if (cache.request !== request) return
           try {
@@ -3162,6 +3155,7 @@
             else if (kind === 'subscriptions') candidate.windows = await boundedCodexRead(async signal => (await loadCodexQuota()).readSubscriptionsCodexQuota(cache.rpc, force, { signal }))
             if (candidate.windows?.five || candidate.windows?.weekly) {
               windows = candidate.windows
+              provider = kind
               resetCredits = parseResetCredits(candidate.resetCredits)
               break
             }
@@ -3170,7 +3164,7 @@
         // A failed lazy load must not discard valid quota windows.
         if (windows && require.async && !codexTools) try { await boundedCodexRead(loadCodexQuota) } catch {}
         if (cache.request !== request) return
-        Object.assign(cache, { status: windows ? 'ok' : 'unavailable', windows: windows ?? {}, resetCredits,
+        Object.assign(cache, { status: windows ? 'ok' : 'unavailable', windows: windows ?? {}, resetCredits, provider,
           message: windows ? '' : message, fetchedAt: Date.now(), inFlight: null })
         watchCodexQuota()
         notifyCodexQuota()
@@ -3179,15 +3173,12 @@
       return cache.inFlight
     }
 
-    function forecastReader(config, api, plan) {
-      if (config?.codexResetForecast && (!config.quotaStrip?.followSession || plan === undefined || plan === 'codex')) return api?.readForecast
+    function codexMonitor(config, api, snap) {
+      return codexTools?.monitor?.(config, api, snap, resolveLocale(config) === 'en', notifyCodexQuota)
     }
-    function useCodexQuota(enabled, source = 'auto', readForecast) {
+
+    function useCodexQuota(enabled, source = 'auto') {
       const [snap, setSnap] = useState(codexQuotaSnapshot)
-      const visible = enabled && snap.source === source && snap.status === 'ok'
-      useEffect(() => {
-        if (visible && readForecast) return codexTools?.watchForecast(readForecast, notifyCodexQuota)
-      }, [visible, readForecast])
       useEffect(() => {
         if (!enabled) return
         let mounted = true
@@ -3226,13 +3217,13 @@
       if (snap.status !== 'ok') return el('div', { ...card, title: unavailable },
         el('div', { className: 'cm-mm-title' }, wide === false ? 'Codex' : title),
         el('span', { className: 'cm-hint' }, wide === false ? '—' : snap.status === 'idle' || refresh.busy ? t('refreshing') : unavailable))
-      const info = codexTools?.creditInfo(snap, locale === 'en')
+      const info = codexTools?.creditInfo(snap, locale === 'en', Date.now(), !props.preview && config)
       const f = !props.preview && codexTools?.forecastInfo?.(config, locale === 'en')
       const views = [['five', 'codexQuotaFive', '5h'], ['weekly', 'codexQuotaWeek', '7d']].flatMap(([key, label, short]) => {
         const win = snap.windows[key]
         if (!win) return []
         const view = miniMaxRow(short, win, 'remaining', t, true, false, wide !== false && f?.marker?.(key, win))
-        const reset = info?.shortResets[key]
+        const reset = info ? info.shortResets[key] : Number.isFinite(Date.parse(win.resetsAt)) ? new Date(win.resetsAt).toLocaleString() : ''
         return [{ ...view, key, short, name: t(label), reset: reset && t('codexQuotaReset', { time: reset }), win }]
       })
       if (!views.length) return null
@@ -3243,13 +3234,16 @@
           const reset = time ? t('goResetAt', { time }) + ' (' + formatResetCountdown(v.win.resetsAt, t) + ')' : miniMaxResetText(v.win, t)
           return v.name + ' · ' + v.text + (reset ? ' · ' + reset : '')
         }),
-        info?.detail, snap.fetchedAt > 0 && t('goQuotaFetchedAt', { time: info?.fetched ?? new Date(snap.fetchedAt).toLocaleTimeString() }),
+        info?.advice, info?.detail, snap.fetchedAt > 0 && t('goQuotaFetchedAt', { time: info?.fetched ?? new Date(snap.fetchedAt).toLocaleTimeString() }),
         ...clickRefreshTipLines(t, refresh), f?.tip,
       ].filter(Boolean).join('\n')
       const body = codexTools?.renderCard?.(props, views, snap, info, title, BillingStatistics)
-        ?? el(Fragment, null, wide !== false && title, ...views.map(v => wide === false ? v.text : v.row))
-      return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail, f && '\n', f?.tooltip), side: 'right', delayMs: 300 },
+        ?? el(Fragment, null, wide !== false && title, ...views.map(v => el('div', { key: v.key },
+          wide === false ? v.short + ' ' + v.text : el(Fragment, null, v.reset, v.row))))
+      const tip = el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail, f && '\n', f?.tooltip), side: 'right', delayMs: 300 },
         el('div', { ...hoverProps, ...card }, body))
+      const monitor = !props.preview && codexMonitor(config, props.api, snap)
+      return monitor ? el(Fragment, null, tip, monitor) : tip
     }
 
     /** 通用 Coding Plan 侧边栏卡片(issue #31):每窗口一行进度条;文本窗口(余额等)整行文本。 */
@@ -3594,7 +3588,7 @@
       if (props.useProjection) {
         try { sessionPlanId = sessionPlanIdOf(props.useProjection('modelSelection'), cfg, costStore?.state) } catch { sessionPlanId = undefined }
       }
-      useCodexQuota(cfg?.codexQuotaEnabled === true && cfg.codexQuotaStrip !== false && cfg.quotaStrip?.enabled === true, cfg?.codexQuotaSource, forecastReader(cfg, props.api, sessionPlanId))
+      useCodexQuota(cfg?.codexQuotaEnabled === true && cfg.codexQuotaStrip !== false && cfg.quotaStrip?.enabled === true, cfg?.codexQuotaSource)
       const state = costStore?.state
       const api = props.api
       if (!state) return null
@@ -3711,7 +3705,7 @@
         if (segs.length) chips.push({
           forecast, key: 'codex', plan: 'codex', label: 'Codex',
           level: worst <= 0 ? 'over' : worst <= 20 ? 'warn' : 'ok',
-          tip: codexTools?.stripTip(codex, t, en, forecast) ?? t('codexQuotaTitle'),
+          tip: codexTools?.stripTip(codex, t, en, forecast, config) ?? t('codexQuotaTitle'),
           segs,
         })
       }
@@ -3735,6 +3729,7 @@
           .finally(() => setBusyKey(null))
       }
       return el('div', { className: 'cm-qstrip' },
+        shown.some(c => c.key === 'codex') && codexMonitor(config, api, codex),
         shown.map(c => {
           const busy = busyKey === c.key
           const err = errs[c.key]
@@ -3843,7 +3838,7 @@
     }
 
     const loadSidebarIcons = () => require.async('./client.sidebar-icons.js').then(module => module.mount({
-      makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot, forecastInfo: (...args) => codexTools?.forecastInfo?.(...args), creditSummary: (snap, en) => codexTools?.creditInfo(snap, en).summary,
+      makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot, codexMonitor, codexModule: () => codexTools,
       displayCostOf, formatMoneyUsd, formatBalanceMoney, isBalanceHidden, balancePrivacy, sidebarTodayValue, CODING_PLAN_ROWS,
     }))
 
@@ -3924,8 +3919,7 @@
       const route = props.useSessions?.(list => list.projectionsBySession?.[id]?.values?.costUsage?.magpieRoute)
       const session = id && { id, ...model, route }
       const current = costStore?.state
-      const plan = quotaConfig?.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, quotaConfig, current) : undefined
-      useCodexQuota(quotaConfig?.codexQuotaEnabled === true && quotaConfig.codexQuotaSidebar !== false, quotaConfig?.codexQuotaSource, forecastReader(quotaConfig, props.api, plan))
+      useCodexQuota(quotaConfig?.codexQuotaEnabled === true && quotaConfig.codexQuotaSidebar !== false, quotaConfig?.codexQuotaSource)
       const state = current ? { ...current, config: peakConfigForState(current, sp) } : null
       if (!state) return null
       if (botTarget) {

@@ -7159,7 +7159,8 @@ await import('./billion-context-compatibility.mjs')
 await import('./billion-context-history-cache.mjs')
 {
   // These fixtures instrument process globals and require a clean module cache.
-  for (const file of ['test/billion-context-peer.mjs', 'test/optional-integrations.mjs']) {
+  for (const file of ['test/billion-context-peer.mjs', 'test/optional-integrations.mjs',
+    'test/codex-reset-forecast.mjs', 'test/codex-reset-events.mjs', 'test/codex-advice.mjs']) {
     const result = spawnSync(process.execPath, [file], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })
     assert.equal(result.status, 0, result.stderr || result.stdout)
     console.log(result.stdout.trim())

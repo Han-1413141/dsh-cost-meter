@@ -219,6 +219,7 @@ jobs:
           node test/model-stats-browser.mjs
           node test/factory-quota-browser.mjs
           node test/codex-quota-browser.mjs
+          node test/display-settings-browser.mjs --forecast-only
           node test/display-settings-browser.mjs
           node test/display-settings-browser.mjs --icons-only
           node test/display-settings-browser.mjs --quota-details-only

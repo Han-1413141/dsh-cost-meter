@@ -110,8 +110,9 @@ window.__ModuleLoader__.load({
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
         const current = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000))
         const weekly = current ? codex.windows?.weekly : null
-        const forecast = current && !preview && helpers.forecastInfo?.(config, locale === 'en')
-        const credits = current && helpers.creditSummary?.(codex, locale === 'en')
+        const codexEntry = current && !preview && entries.find(entry => entry.kind === 'codex')
+        const tools = current && helpers.codexModule?.()
+        const credits = current && tools?.creditInfo?.(codex, locale === 'en', now, !preview && config)?.summary
         const close = () => {
           setOpen(null)
           const button = [...(root.current?.querySelectorAll('[data-cm-icon-key]') ?? [])].find(node => node.dataset.cmIconKey === open)
@@ -132,7 +133,7 @@ window.__ModuleLoader__.load({
               : kind === 'today' && claude ? title + ' · Claude ' + formatMoneyUsd(claude.amount, config) + ' · ' + claude.percent.toFixed(1) + '%' : title
           const unavailable = sidebarIconUnavailable(kind, id, state, codex)
           const expanded = details.some(entry => entry.key === key)
-          const label = detail + (kind === 'codex' && forecast ? ' · ' + forecast.tip + ' · ' + forecast.source : '') + (kind === 'codex' && credits ? ' · ' + credits : '') + (balanceAmount ? ' · ' + balanceAmount : '') + (unavailable ? ' · ' + text('额度或余额状态需查看', 'Check quota or balance status') : '') + ' · ' + text('点击展开明细与操作', 'Open details and actions')
+          const label = detail + (kind === 'codex' && credits ? ' · ' + credits : '') + (balanceAmount ? ' · ' + balanceAmount : '') + (unavailable ? ' · ' + text('额度或余额状态需查看', 'Check quota or balance status') : '') + ' · ' + text('点击展开明细与操作', 'Open details and actions')
           return el('button', { key, type: 'button', className: 'cm-icons-button' + (kind === 'today' ? ' cm-icons-today' : '') + (balanceAmount ? ' cm-icons-amount-btn' : ''),
             'data-cm-icon-key': key, 'data-cm-display': kind, 'data-unavailable': unavailable || undefined, ...(kind === 'plan' ? { 'data-cm-plan': id } : kind === 'gateway' ? { 'data-cm-source': id } : {}),
             'aria-label': label, title: label, 'aria-expanded': expanded, 'aria-controls': instance + '-detail',
@@ -142,6 +143,7 @@ window.__ModuleLoader__.load({
             balanceAmount ? el('span', { className: 'cm-icons-amount' }, balanceAmount) : null)
         }
         return el(Fragment, null, !sheet?.managed && el('style', null, css),
+          codexEntry && helpers.codexMonitor?.(config, codexEntry.node.props.api, codex),
           el('div', { className: 'cm-icons', 'data-cm-mobile': native ? 'true' : undefined, ref: root, onKeyDownCapture: event => { if (event.key === 'Escape' && open !== null) { event.stopPropagation(); close() } } },
             el('div', { className: 'cm-icons-row', role: 'group', 'aria-label': text('费用图标，点击展开', 'Cost icons; click for details') },
               el('div', { className: 'cm-icons-list' }, ...sidebarIconOrder(slots).map(button))),
