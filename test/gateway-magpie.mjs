@@ -5,6 +5,7 @@ import {
   normalizeGatewaySource,
   managementKeyVarOf,
   queryGatewayQuota,
+  visibleMagpieQuota,
 } from '../lib/gateway-quotas.js'
 
 import { applyConfigPatch, sanitizeConfig } from '../lib/store.js'
@@ -127,6 +128,79 @@ try {
   stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [combined] })
   const complete = await readCards([first, { ...first, user: second.user }], { mergeWorkBuddyAccounts: true, windowOrder: ['extra-credits', 'plan-credits', 'total-credits'] })
   assert.deepEqual(complete.accounts[0].windows.map(w => w.creditRemaining), [72.82, 0, 72.82])
+  // #740: Magpie's Trae plugin reports used as a percentage, amount as the absolute count.
+  const traeCard = { provider: 'trae', user: 'first@example.com', windows: [
+    { name: 'Credits', unit: 'credits', used: 25, amount: 50, limit: 200 },
+  ] }
+  const otherTrae = { ...traeCard, user: 'foo@example.com', windows: [{ name: 'Credits', display: '12.25 / 20' }] }
+  const mixed = [traeCard, first, otherTrae, { ...first, user: second.user }, free, traeCard]
+  const cached = await queryGatewayQuota(ctx, source, { fetchImpl: async () => json({ cards: mixed }), deferMagpieDisplay: true })
+  const byProvider = { mergeProviderAccounts: true }
+  const totalsOnly = { ...byProvider, countDisplay: 'totalRemaining' }
+  const merged = visibleMagpieQuota(cached, byProvider)
+  assert.deepEqual(merged.accounts.map(a => a.provider), ['trae', 'workbuddy', 'workbuddy', 'workbuddy', 'qianfan'])
+  assert.deepEqual(merged.accounts[0].windows.map(w => w.creditRemaining), [157.75], 'count each account once, even when masked labels match')
+  assert.deepEqual(merged.accounts[1].windows.map(w => w.creditRemaining), [72.82, 0, 72.82])
+  assert.deepEqual(merged.accounts.slice(2, 4).map(a => a.windows.map(w => w.label)), [['Free model tokens'], ['Free model tokens']])
+  assert.ok(merged.accounts.slice(2, 4).every(a => !a.credits), 'account details never repeat credits included on the combined card')
+  const withoutTokens = visibleMagpieQuota(cached, { ...byProvider, hiddenWindows: ['Free model tokens'] })
+  assert.deepEqual(withoutTokens.accounts.map(a => a.provider), ['trae', 'workbuddy', 'qianfan'])
+  // A non-credit row can be named "Credits" too. Its unit takes precedence over the label.
+  const mixedUnits = [
+    { ...traeCard, windows: [
+      ...traeCard.windows, { name: 'Total credits', amount: 50, limit: 200 }, { name: '5h', used: 12 },
+    ] },
+    { ...otherTrae, balance: '¥4.50', windows: [
+      { name: 'Credits', unit: 'USD', amount: 1, limit: 1000 }, { name: 'Total credits', amount: 1, limit: 50 },
+    ] },
+  ]
+  const separate = await readCards(mixedUnits)
+  const withDetails = await readCards(mixedUnits, byProvider)
+  assert.deepEqual(withDetails.accounts[0].windows.map(w => w.creditRemaining), [199])
+  assert.deepEqual(withDetails.accounts.slice(1).map(a => [a.label, a.windows]), [
+    [separate.accounts[0].label, separate.accounts[0].windows.slice(2)],
+    [separate.accounts[1].label, [separate.accounts[1].windows[0], separate.accounts[1].windows[2]]],
+  ])
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [withDetails] })
+  const collapsed = await readCards(mixedUnits, totalsOnly)
+  assert.deepEqual(collapsed.accounts.map(a => a.windows.map(w => w.creditRemaining)), [[199]])
+  const cashOnly = mixedUnits.map(a => ({ ...a, windows: [{ name: 'Dollar Usage', unit: 'USD', limit: 100, amount: 1 }] }))
+  assert.deepEqual((await readCards(cashOnly, totalsOnly)).accounts, (await readCards(cashOnly)).accounts)
+  const overflow = await readCards(mixedUnits.map(a => ({ ...a, windows: [{ name: 'Credits', amount: 0, limit: 1e308 }] })), byProvider)
+  assert.equal(overflow.accounts.length, 2)
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [overflow] })
+  const totals = visibleMagpieQuota(cached, totalsOnly)
+  assert.deepEqual(totals.accounts.map(a => a.windows.map(w => [w.creditRemaining, w.creditLimit, w.percent])), [
+    [[157.75, undefined, undefined]], [[72.82, undefined, undefined]], [[undefined, undefined, 15]],
+  ])
+  assert.equal(totals.accounts[0].label, 'Trae × 2')
+  assert.equal(totals.accounts[1].label, 'WorkBuddy × 2')
+  assert.ok(totals.magpieWindows.some(w => w.id === 'extra-credits'))
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [totals] })
+  const noTotals = visibleMagpieQuota(cached, { ...totalsOnly, hiddenWindows: ['total-credits'] })
+  assert.equal(noTotals.accounts[0].windows.length, 0)
+  assert.equal(noTotals.accounts[0].credits, undefined, 'the fallback must not reveal a hidden credit total')
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [noTotals] })
+  assert.equal(visibleMagpieQuota(cached, { mergeWorkBuddyAccounts: true }).accounts.length, 4)
+  assert.equal(visibleMagpieQuota(cached, {}).accounts.length, 5, 'display changes leave the cache intact')
+  const selected = visibleMagpieQuota(cached, { ...totalsOnly, hiddenAccountIds: [cached.accounts[0].id] })
+  assert.equal(selected.accounts.find(a => a.provider === 'trae').windows[0].creditRemaining, 7.75)
+  const newSelection = applyConfigPatch(sanitizeConfig({}), { gatewayQuotas: { sources: [{ ...source, ...totalsOnly }] } })
+  assert.deepEqual(newSelection.errors, [])
+  const savedSource = stateSchema.pick({ config: true }).parse({ config: sanitizeConfig(newSelection.config) }).config.gatewayQuotas.sources[0]
+  assert.deepEqual(visibleMagpieQuota(cached, savedSource), totals)
+  const simple = { provider: 'custom', name: 'same', credits: { unit: 'credits', remaining: 0 } }
+  const directCredits = await readCards([simple, { ...simple, name: 'another', credits: { unit: '积分', used: 2, limit: 50 } },
+    { ...simple, provider: 'custom-cn' }], totalsOnly)
+  assert.deepEqual(directCredits.accounts.map(a => a.windows[0].creditRemaining), [48, 0])
+  for (const extra of [
+    { error: true }, { status: 'error' }, { provider: 'trae-cn' }, { windows: [{ name: 'Credits', used: 50 }] },
+    { windows: [{ name: 'Credits', amount: 2, limit: 5, unit: 'usd' }] },
+    { windows: [{ name: 'Credits', balance: 5, notReadSince: '2026-12-26' }] },
+    { windows: ['daily', 'weekly'].map(name => ({ name, unit: 'credits', amount: 1, limit: 5 })) },
+  ]) assert.equal((await readCards([traeCard, { ...otherTrae, ...extra }], byProvider)).accounts.length, 2)
+  const onlyComponents = { ...traeCard, windows: [{ name: '套餐积分', balance: 0 }, { name: '额外积分', balance: 7 }] }
+  assert.deepEqual((await readCards([onlyComponents], { countDisplay: 'totalRemaining' })).accounts[0].windows.map(w => w.creditRemaining), [7])
   const reordered = await readCards(cards, { accountOrder: [individual.accounts[1].id], windowOrder: ['total-credits'], hiddenWindows: ['extra-credits'] })
   assert.equal(reordered.accounts[0].id, individual.accounts[1].id)
   assert.equal(reordered.accounts[1].windows[0].creditRemaining, 36.41)

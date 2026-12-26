@@ -126,7 +126,9 @@ try {
   assert.equal(state.codingPlans.scnet.windows.credits.text, `${Math.round(expected).toLocaleString('en-US')} / 60,000 Credits (est.)`)
   assert.equal(state.today.calls, 4, '渠道过滤不丢原始调用记录')
   await svc.updateConfig({ planBilling: { providers: { scnet: 'api' }, models: {} } })
-  assert.match((await svc.getState()).codingPlans.scnet.windows.credits.text, /^0 \/ 60,000/)
+  const apiOnly = (await svc.getState()).codingPlans.scnet
+  assert.match(apiOnly.windows.credits.text, /^— \/ 60,000/)
+  assert.match(apiOnly.message, /API/)
 
   const ledger = new Ledger(cfg, {}, join(root, 'migration-ledger.json'))
   ledger.account({ input: 1e6 }, 'GLM-5.2', 'prior', now, 'scnet-tokenplan')

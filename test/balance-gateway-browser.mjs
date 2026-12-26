@@ -40,9 +40,18 @@ const server = createServer(async (request, response) => {
       assert.equal(request.headers.authorization, 'Bearer TEST_LOCAL_GATEWAY_KEY')
       magpieCalls++
       response.end(JSON.stringify({ cards: [
-        { provider: 'workbuddy', user: 'one@example.invalid', windows: [{ name: 'Total credits', amount: 3855.59, limit: 3892 }] },
-        { provider: 'workbuddy', user: 'two@example.invalid', windows: [{ name: 'Total credits', display: '100 / 100' }] },
+        { provider: 'workbuddy', user: 'one@example.invalid', windows: [
+          { name: 'Credits', amount: 500, limit: 500 }, { name: 'Extra credits', amount: 3355.59, limit: 3392 },
+          { name: 'Total credits', amount: 3855.59, limit: 3892 },
+        ] },
+        { provider: 'workbuddy', user: 'two@example.invalid', windows: [
+          { name: 'Credits', amount: 100, limit: 100 }, { name: 'Extra credits', amount: 0, limit: 0 },
+          { name: 'Total credits', display: '100 / 100' },
+        ] },
         { provider: 'qianfan', name: 'free', windows: [] },
+        ...['one', 'two'].map(user => ({ provider: 'trae', user, windows: [
+          { name: 'Credits', unit: 'credits', used: 25, amount: 50, limit: 200 },
+        ] })),
       ] }))
       return
     }
@@ -228,17 +237,35 @@ try {
   await page.waitForFunction(() => window.current().config.gatewayQuotas.sources.find(s => s.type === 'magpie')?.enabled)
   await page.evaluate(() => window.refreshGateway(window.current().config.gatewayQuotas.sources.find(s => s.type === 'magpie').id))
   const magpieState = () => window.current().gatewayQuotas.find(s => s.type === 'magpie')
-  assert.equal((await page.evaluate(magpieState)).magpieAccounts.length, 3)
+  assert.equal((await page.evaluate(magpieState)).magpieAccounts.length, 5)
   const callsBeforeSelection = magpieCalls
   await page.evaluate(() => window.setPlanDirection('used'))
   await magpie.getByText(/已用 3,?855\.59 \/ 3,?892/).first().waitFor()
   await page.evaluate(() => window.setPlanDirection('remaining'))
   await magpie.getByText(/剩余 36\.41 \/ 3,?892/).first().waitFor()
   await magpie.getByRole('checkbox', { name: /qianfan/ }).uncheck()
-  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts.length === 2)
+  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts.length === 4)
   await magpie.getByRole('checkbox', { name: '合并 WorkBuddy 账号积分' }).check()
   await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts[0]?.label === 'WorkBuddy × 2')
   assert.equal((await page.evaluate(magpieState)).accounts[0].credits.remaining, 36.41)
+  assert.equal((await page.evaluate(magpieState)).accounts[0].windows.length, 3)
+  await magpie.getByLabel('合并同一供应商的账号积分').check()
+  await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts[1]?.label === 'Trae × 2')
+  await magpie.getByLabel('额度显示').selectOption({ label: '只显示剩余总积分' })
+  await magpie.getByText(/剩余 300$/).first().waitFor()
+  const magpieId = (await page.evaluate(magpieState)).id
+  const sidebarCard = page.locator(`#sidebar [data-cm-source="${magpieId}"]`)
+  await sidebarCard.getByText('剩余 36.41', { exact: true }).waitFor()
+  assert.equal(await sidebarCard.locator('.cm-mm-row').count(), 1)
+  await sidebarCard.locator('.cm-gw-switcher').click()
+  await sidebarCard.getByText('剩余 300', { exact: true }).waitFor()
+  assert.equal(await sidebarCard.locator('.cm-mm-row').count(), 1)
+  await page.evaluate(() => window.setPlanDirection('used'))
+  assert.equal(await sidebarCard.locator('.cm-mm-text').textContent(), '剩余 300')
+  await magpie.getByLabel('额度显示').selectOption('auto')
+  await magpie.getByText(/已用 100 \/ 400/).first().waitFor()
+  await magpie.getByLabel('合并同一供应商的账号积分').uncheck()
+  assert.equal(await magpie.getByLabel('合并 WorkBuddy 账号积分').isChecked(), true)
   await magpie.getByRole('button', { name: '全部显示' }).click()
   await page.waitForFunction(() => window.current().gatewayQuotas.find(s => s.type === 'magpie').accounts.some(a => a.provider === 'qianfan'))
   assert.equal(magpieCalls, callsBeforeSelection, 'showing, hiding and combining accounts reuses the cached readings')

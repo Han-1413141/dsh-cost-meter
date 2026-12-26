@@ -234,7 +234,7 @@
               const e = v.codingPlans[id]
               if (e === null || typeof e !== 'object' || Array.isArray(e)) continue
               out[id] = {
-                enabled: e.enabled === true, localAccounts: e.localAccounts, showAccountQuotas: e.showAccountQuotas,
+                enabled: e.enabled === true, localAccounts: e.localAccounts, showAccountQuotas: e.showAccountQuotas, useScnetPlan: e.useScnetPlan,
                 display: e.display === 'sidebar' || e.display === 'both' || e.display === 'off' ? e.display : 'settings',
                 ...(typeof e.sidebarAfterSuccess === 'boolean' ? { sidebarAfterSuccess: e.sidebarAfterSuccess } : {}),
                 ...(e.settingsHidden === true ? { settingsHidden: true } : {}),
@@ -326,7 +326,11 @@
             allowedHosts: Array.isArray(x.allowedHosts) ? x.allowedHosts.filter(h => typeof h === 'string').slice(0, 16) : [],
             allowInsecureHttp: x.allowInsecureHttp === true,
             antigravityOnlyGemini: x.antigravityOnlyGemini === true,
-            ...(x.type === 'magpie' ? { countDisplay: x.countDisplay ?? 'auto', accountOrder: x.accountOrder ?? [], windowOrder: x.windowOrder ?? [], hiddenWindows: x.hiddenWindows ?? [], hiddenAccountIds: x.hiddenAccountIds ?? [], mergeWorkBuddyAccounts: x.mergeWorkBuddyAccounts === true } : {}),
+            ...(x.type === 'magpie' ? {
+              countDisplay: x.countDisplay ?? 'auto',
+              ...mapFields(x, ['accountOrder', 'windowOrder', 'hiddenWindows', 'hiddenAccountIds'], ids => Array.isArray(ids) ? ids : []),
+              ...mapFields(x, ['mergeWorkBuddyAccounts', 'mergeProviderAccounts'], value => value === true),
+            } : {}),
             keyVar: typeof x.keyVar === 'string' ? x.keyVar : '',
           })) : []
           return { sources }
@@ -439,7 +443,7 @@
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
     const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
-    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', workbuddy: 'WorkBuddy' }
+    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy' }
     function parseGatewayQuota(v, path) {
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
@@ -1513,14 +1517,21 @@
     // 当前会话所选模型所属的套餐(issue #661):沿用计费归属的判定(modelPlans 手工指定 → 渠道别名/名称)。
     // 入参是会话的 modelSelection 投影,取 next、退回 lastUsed(与宿主提交消息时的取法一致);
     // 尚未选定模型时返回 undefined(调用方不筛选),模型不属于任何套餐时返回 null(调用方隐藏全部套餐 chip)。
-    function sessionPlanIdOf(selection, config) {
+    function sessionPlanIdOf(selection, config, state) {
       const picked = selection?.next ?? selection?.lastUsed
-      if (typeof picked?.provider !== 'string' || !picked.provider.trim()) return undefined
+      const provider = picked?.provider
+      if (typeof provider !== 'string' || !provider.trim()) return undefined
       const model = typeof picked.model === 'string' ? picked.model : ''
-      const plan = planProviderIdOfLocal(picked.provider, config, model)
+      const plan = planProviderIdOfLocal(provider, config, model)
       const scnet = config?.codingPlans?.scnet
-      const bound = !plan && (scnet?.localProvider === picked.provider || scnet?.localAccounts?.some(a => a.enabled && a.provider === picked.provider))
-      const override = explicitBillingClassLocal(picked.provider, model, config, plan)
+      const routes = state?.codingPlans?.scnet?.scnetRoutes
+      const id = provider.replace(/^llm-/, '')
+      const matches = list => list?.includes(provider) || list?.includes(id)
+      if (matches(routes?.payg)) return null
+      const bound = !plan && (matches(routes?.plans) || matches([scnet?.localProvider])
+        || scnet?.localAccounts?.some(a => a.enabled && matches([a.provider]))
+        || !matches(routes?.unknown) && /^scnet[-_]tp$/i.test(id))
+      const override = explicitBillingClassLocal(provider, model, config, plan, bound || plan === 'scnet' ? id : null)
       if (bound) return (override ?? config?.planBilling?.providers?.scnet) === 'api' ? null : 'scnet'
       return override === 'api' ? null : plan
     }
@@ -1559,20 +1570,18 @@
       }
       return false
     }
-    function explicitBillingClassLocal(provider, modelId, config, planId) {
-      const models = config?.planBilling?.models
-      if (models !== null && typeof models === 'object') {
-        const direct = models[provider + ':' + modelId]
-        if (direct === 'plan' || direct === 'api') return direct
-        if (planId !== null) {
-          const canonical = models[planId + ':' + modelId]
-          if (canonical === 'plan' || canonical === 'api') return canonical
-        }
-      }
-      for (const id of [provider, planId]) {
+    function explicitBillingClassLocal(provider, modelId, config, planId, route) {
+      const billing = config?.planBilling
+      const ids = [provider, route, planId]
+      for (const id of ids) {
         if (id == null) continue
-        const configured = config?.planBilling?.providers?.[id]
-        if (configured === 'plan' || configured === 'api') return configured
+        const value = billing?.models?.[id + ':' + modelId]
+        if (value === 'plan' || value === 'api') return value
+      }
+      for (const id of ids) {
+        if (id == null) continue
+        const value = billing?.providers?.[id]
+        if (value === 'plan' || value === 'api') return value
       }
       return null
     }
@@ -3567,7 +3576,7 @@
       // 拿不到所选模型或宿主不支持该投影时为 undefined,此时不筛选,显示全部已启用的套餐。
       let sessionPlanId
       if (props.useProjection) {
-        try { sessionPlanId = sessionPlanIdOf(props.useProjection('modelSelection'), cfg) } catch { sessionPlanId = undefined }
+        try { sessionPlanId = sessionPlanIdOf(props.useProjection('modelSelection'), cfg, costStore?.state) } catch { sessionPlanId = undefined }
       }
       const state = costStore?.state
       const api = props.api
@@ -3941,7 +3950,7 @@
       const showCustomBalanceBar = showCustomBalance && config.balance?.showProgressBar === true
       const goMainKey = config.goQuota?.main === 'weekly' || config.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
       // 侧栏已从当前会话读取模型。设置预览和没有模型的页面保留完整列表。
-      const planId = !preview && config.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, config) : undefined
+      const planId = !preview && config.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, config, state) : undefined
       const showPlan = id => planId === undefined || id === planId
       const goOk = showPlan('go') && (config.goQuota?.enabled === true)
         && (config.goQuota?.display === 'sidebar' || config.goQuota?.display === 'both')
