@@ -106,7 +106,13 @@ assert.equal(config.sidebarTodayMetric, 'tokens')
 assert.equal(control(inspect('today'), 'sidebarTodayTokens').props.disabled, true, 'at least one value remains visible')
 for (const selected of ['codex', 'strip-codex']) {
   const tree = inspect(selected)
-  assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !sidebarWideOptions.includes(node.props['data-display-option'])).length, 1, 'Codex has one explicit query-enable switch')
+  assert.equal(nodes(tree).filter(node => node.props.role === 'switch' && !sidebarWideOptions.includes(node.props['data-display-option'])).length, 2)
+  for (const checked of [true, false]) {
+    const toggle = control(inspect(selected), 'Third-party reset forecast')
+    assert.equal(toggle.props.checked, !checked)
+    toggle.props.onChange({ target: { checked } })
+    assert.equal(config.codexResetForecast, checked)
+  }
   for (const source of ['subscription', 'chatgpt']) {
     assert.ok(control(tree, 'Data source').children.some(node => node.props?.value === source))
     control(tree, 'Data source').props.onChange({ target: { value: source } })

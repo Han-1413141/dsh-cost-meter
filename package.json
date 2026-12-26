@@ -76,6 +76,7 @@
     "permissions": {
       "network": [
         "https://chatgpt.com",
+        "https://codex-reset.com",
         "https://api.deepseek.com",
         "https://api-docs.deepseek.com",
         "https://open.volcengineapi.com",

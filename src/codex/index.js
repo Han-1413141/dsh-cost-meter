@@ -14,6 +14,8 @@ window.__ModuleLoader__.load({
       text += '.cm-footer-stack.compact .cm-mm-row.cm-codex-timeline .cm-bbox-bar{flex:0 0 100%;position:relative;overflow:visible;background:var(--dsw-alias-border-l1);height:5px;margin:0 0 2px}'
       text += '.cm-codex-timeline .cm-bbox-fill{position:absolute;top:0}.cm-codex-tick{position:absolute;top:-2px;bottom:-2px;width:2px;transform:translateX(-50%);border-radius:2px;background:var(--dsw-alias-label-primary);box-shadow:0 0 0 1px var(--dsw-alias-bg-layer-1)}'
       text += '.cm-codex-credits{font-size:11px;white-space:nowrap;grid-column:1/-1}.cm-codex-timeline .cm-codex-elapsed{white-space:normal;min-width:0}'
+      text += '.cm-mm-row .cm-bbox-bar:has(>.cm-forecast-marker){position:relative;overflow:visible}'
+      text += '.cm-forecast-marker{position:absolute;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:12px;height:10px;z-index:1;cursor:pointer}.cm-forecast-marker:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}'
       return text
     }
     const sheet = defineStyles?.(stylesheetText)
@@ -322,7 +324,88 @@ window.__ModuleLoader__.load({
         fetched: fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
     }
 
-    function stripTip(snap, t, en) {
+    // The sidebar, icon panel and composer share one clock and one remote read.
+    let forecast, forecastTimer, expiryTimer, generation = 0, viewers = 0
+    function watchForecast(read, notify) {
+      if (++viewers === 1) {
+        const id = ++generation
+        // Keep expiry independent of network latency during a refresh.
+        const publish = () => {
+          const now = Date.now()
+          const next = Math.min(...[forecast?.deadline, forecast?.expiresAt].filter(t => t > now))
+          clearTimeout(expiryTimer)
+          if (Number.isFinite(next)) expiryTimer = setTimeout(publish, next - now)
+          notify()
+        }
+        const poll = async () => {
+          let value
+          try { value = await read() } catch {}
+          if (id !== generation) return
+          forecast = value
+          forecastTimer = setTimeout(poll, 600000)
+          publish()
+        }
+        void poll()
+      }
+      return () => {
+        if (--viewers === 0) {
+          generation++
+          clearTimeout(forecastTimer)
+          clearTimeout(expiryTimer)
+          forecast = null
+        }
+      }
+    }
+
+    function forecastInfo(config, en, now = Date.now()) {
+      if (config?.codexResetForecast !== true || config.codexQuotaEnabled !== true || !(forecast?.expiresAt > now)) return
+      const { deadline, updatedAt, probability: p } = forecast
+      const format = time => new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', {
+        month: en ? 'short' : '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai',
+      }).format(time)
+      const upcoming = deadline > now ? (en ? 'Reset expected by ' + format(deadline) : '预计 ' + format(deadline) + ' 前重置') + ' UTC+8' : ''
+      if (!upcoming && !p) return
+      const model = p?.combined ? (en ? 'Global reset or new reset credit' : '全局重置或新发券') : (en ? 'Global reset' : '全局重置')
+      const tip = [upcoming && '◆ ' + upcoming, p && model + (en ? ' forecast · ' : '预测 · ') + '24h ' + p.p24 + '% · 48h ' + p.p48 + '%',
+        (en ? 'Updated ' : '更新于 ') + format(updatedAt) + ' (UTC+8)',
+        en ? 'Unofficial estimate. May be late or wrong. Check your account.' : '第三方预测，非官方，可能延迟或误报。以账户为准。'].filter(Boolean).join('\n')
+      const source = (en ? 'Data: ' : '数据：') + 'codex-reset.com'
+      const link = {
+        href: 'https://codex-reset.com/', target: '_blank', rel: 'noopener noreferrer',
+        onClick: event => event.stopPropagation(), onKeyDown: event => event.stopPropagation(),
+      }
+      const tooltip = el('a', { ...link, className: 'cm-reset-forecast', style: { color: 'inherit', textDecoration: 'underline' } }, source)
+      function marker(key, win) {
+        if (!upcoming || config.sidebarTextOnly || (key !== 'five' && key !== 'weekly')) return
+        const end = Date.parse(win.resetsAt)
+        const duration = durationOf(key)
+        // Unlike credit expiry, a deadline outside this window must never snap to its edge.
+        if (!(end >= deadline && end - now <= duration)) return
+        const label = upcoming + (en ? ' · Unofficial · ' : ' · 第三方 · ') + 'codex-reset.com'
+        return el('a', { ...link, className: 'cm-forecast-marker', 'aria-label': label, title: label,
+          style: { left: position(deadline, end, duration) + '%' } },
+          el('svg', { width: 10, height: 10, viewBox: '0 0 10 10', 'aria-hidden': true },
+            el('path', { d: 'M5 .6 9.4 5 5 9.4 .6 5Z', fill: '#9333ea', stroke: '#fff', strokeLinejoin: 'round' })))
+      }
+      return { tip, source, tooltip, marker }
+    }
+
+    function renderCard(props, views, snap, info, title, BillingStatistics) {
+      const { wide, state: { config } } = props
+      const timeline = wide !== false && config.sidebarStyle === 'compact' && !config.sidebarSimple && props.api?.loadCodex
+      const standard = el(React.Fragment, null,
+        el('div', { className: 'cm-bbox-head cm-codex-head' },
+          el('div', { className: 'cm-mm-title' }, title),
+          el('div', { className: 'cm-codex-resets' }, ...views.filter(v => v.reset).map(v =>
+            el('span', { key: v.key, className: 'cm-mm-reset' }, (views.length > 1 ? v.short + ' · ' : '') + v.reset)))),
+        info?.badge,
+        ...views.map(v => v.row))
+      const body = timeline ? el(BillingStatistics, { ...props, load: timeline, view: 'timeline', views, resetCredits: snap.resetCredits, fallback: standard, quiet: true }) : standard
+      const rail = el(React.Fragment, null, ...views.map(v => el('div', { key: v.key, className: 'cm-bbox-rail cm-num cm-mm-row ' + v.level }, el('span', { className: 'cm-bbox-pct' }, v.text))))
+      return wide === false ? rail : body
+    }
+
+    function stripTip(snap, t, en, forecastView) {
       const info = creditInfo(snap, en)
       const lines = [t('codexQuotaTitle')]
       for (const key of ['five', 'weekly']) {
@@ -333,7 +416,7 @@ window.__ModuleLoader__.load({
         lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
           + (time ? ' · ' + t('goResetAt', { time }) : ''))
       }
-      return [...lines, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched })].filter(Boolean).join('\n')
+      return [...lines, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched }), forecastView?.tip].filter(Boolean).join('\n')
     }
 
     // Keep the tips at their true positions. Only merge when neither lane fits.
@@ -368,7 +451,7 @@ window.__ModuleLoader__.load({
       }, [state.config.sidebarTextOnly, views[0]?.key])
       const now = Date.now()
       const info = creditInfo({ resetCredits }, en, now)
-      return views.map(({ key, short, win, text, pct, level }, index) => {
+      return views.map(({ key, short, win, text, pct, level, marker }, index) => {
         const duration = durationOf(key)
         const end = Date.parse(win.resetsAt)
         const remainingMs = end - now
@@ -382,11 +465,12 @@ window.__ModuleLoader__.load({
           (time || info.badge) && el('span', { className: 'cm-codex-elapsed' }, time, time && info.badge && ' · ', info.badge),
           el('span', { className: 'cm-bbox-pct' }, text),
           !state.config.sidebarTextOnly && pct !== null && el('div', {
-            ref: index ? undefined : track, className: 'cm-bbox-bar', 'aria-hidden': true,
+            ref: index ? undefined : track, className: 'cm-bbox-bar', 'aria-hidden': marker ? undefined : true,
             style: lanes ? { marginTop: 3 + lanes * 7 } : undefined,
           },
             el('div', { className: 'cm-bbox-fill', style: { left: pct + '%', right: 0 } }),
             time && el('span', { className: 'cm-codex-tick', style: { left: elapsed + '%' } }),
+            marker,
             ...markers.map(({ x, lane, color, count }, i) => el('svg', {
               key: i, 'data-cm-credit-count': count, width: 8, height: 6, viewBox: '0 0 8 6', fill: 'none',
               style: { position: 'absolute', left: x + '%', bottom: 'calc(100% + ' + (3 + lane * 7) + 'px)', transform: 'translateX(-50%)' },
@@ -397,6 +481,6 @@ window.__ModuleLoader__.load({
     function mount() {
       return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
-    return { creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
+    return { watchForecast, forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
   },
 })

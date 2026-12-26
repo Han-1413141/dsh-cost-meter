@@ -173,6 +173,11 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   }
   if (selected === 'codex' || selected === 'strip-codex') controls = [
     check(t('codexQuotaEnabled'), config.codexQuotaEnabled === true, value => set({ codexQuotaEnabled: value }), { 'data-display-option': 'codex-enabled' }),
+    check(text('第三方重置预告与预测', 'Third-party reset forecast'), config.codexResetForecast === true,
+      value => set({ codexResetForecast: value }), { 'data-display-option': 'codex-forecast' }),
+    el('p', { className: 'cm-inspector-note' }, text(
+      '默认关闭。开启后，显示 Codex 额度时会向 codex-reset.com 查询预告和概率。非 OpenAI 官方，可能延迟或误报，以账户为准。',
+      'Off by default. While showing Codex quota, query codex-reset.com for notices and probabilities. Unofficial and potentially delayed or inaccurate. Check your account.')),
     choice(text('数据源', 'Data source'), config.codexQuotaSource ?? 'auto',
       [['auto', text('自动检测', 'Auto-detect')], ['pi-ai', text('DSH pi-ai 登录', 'DSH pi-ai login')], ['chatgpt-sub', 'dsh-chatgpt-sub'], ['connect', 'dsh-codex-connect'], ['subscription', 'dsh-codex-subscription'], ['chatgpt', '@eddyskywalker/dsh-chatgpt-subscription'], ['subscriptions', 'dsh-plugin-subscriptions']],
       value => set({ codexQuotaSource: value })),
