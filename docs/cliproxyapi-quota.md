@@ -30,7 +30,7 @@ Management Key 存入 DSH 凭据库，账号邮箱在界面脱敏。非本机来
 
 插件通过 `GET <地址>/magpie/quotas/cards` 读取该 Key 可见的全部卡片，按 `provider` 自动分组：每个 provider 或账号一张卡片，显示各窗口（如 5 小时、周、月）的已用百分比、上游给出的重置时间、套餐名与剩余额度。无需预先把提供商名单写死，网关新增上游后会自动出现；没有窗口和余额数据的卡片标记为未知。在「显示的额度账号」勾选要展示的账号，最多同时显示 16 张卡片。取消勾选可隐藏免费模型，「全部显示」可恢复。账号名称已脱敏。
 
-勾选「合并同一供应商的账号积分」后，插件按网关返回的 `provider` 分别汇总已勾选账号。例如，两个 Trae 账号和三个 WorkBuddy 账号会显示为两张卡片。不同供应商即使账号同名也分开显示。只想合并 WorkBuddy 时，保留原来的「合并 WorkBuddy 账号积分」即可。若某个账号查询出错，或无法确认同一供应商下所有账号的剩余积分，该供应商仍按账号显示。余额、令牌数和百分比不计入积分。
+勾选「合并同一供应商的账号积分」后，插件按网关返回的 `provider` 分别汇总已勾选账号。例如，两个 Trae 账号和三个 WorkBuddy 账号会显示为两张积分卡片。余额、令牌数和时间窗口仍在各自的账号卡片中显示，不计入积分。不同供应商即使账号同名也分开显示。只想合并 WorkBuddy 时，保留原来的「合并 WorkBuddy 账号积分」即可。若某个账号查询出错，或无法确认同一供应商下所有账号的剩余积分，该供应商仍按账号显示。
 
 在「额度显示」选择「只显示剩余总积分」，每张有明确积分总数的卡片就只显示一行剩余值。例如已用 3855.59 / 3892 时，只显示剩余 36.41。此选项可单独使用，也可配合合并账号。上游已提供总积分时，套餐积分和额外积分不会再相加。切回原先的显示方式可恢复明细和排序。请求只读且不跟随重定向。
 
@@ -62,6 +62,6 @@ Under **Cost → Quotas**, add and enable a Magpie gateway. Leave the address bl
 
 The plugin reads every card the key can see from `GET <address>/magpie/quotas/cards` and groups them by `provider`: one card per provider or account, showing the used percentage of each window (5-hour, weekly, monthly and so on), the upstream reset time, the plan name and remaining credits. No provider list has to be hard-coded — new upstreams appear automatically once the gateway reports them, and cards without readings or balances are marked unknown. Under **Visible quota accounts**, select the accounts to show. Up to 16 cards are displayed. Deselect a free-model card to hide it or choose **Show all** to restore the list. Account labels are masked.
 
-Select **Combine account credits by provider** to group selected accounts by the exact `provider` returned by Magpie. For example, two Trae accounts and three WorkBuddy accounts produce two cards. Matching account names across providers stay separate. To combine only WorkBuddy accounts, keep the previous **Combine WorkBuddy account credits** setting. If any selected account has an error or lacks a reliable credit count, the accounts for that provider stay separate. Monetary balances, token counts and percentages do not count as credits.
+Select **Combine account credits by provider** to group selected accounts by the exact `provider` returned by Magpie. For example, two Trae accounts and three WorkBuddy accounts produce two cards showing credit totals. Monetary balances, token counts and time windows stay on their individual account cards and do not count as credits. Matching account names across providers stay separate. To combine only WorkBuddy accounts, keep the previous **Combine WorkBuddy account credits** setting. If any selected account has an error or lacks a reliable credit count, the accounts for that provider stay separate.
 
 Under **Quota display**, choose **Total remaining credits only** to show a single remaining amount on each card with a known credit total. For example, 3,855.59 used out of 3,892 leaves 36.41 credits. This works with individual and combined accounts. An upstream total already includes the plan and extra credits, so they are never added twice. Switching back restores the previous breakdown and order. Requests are read-only and do not follow redirects.
