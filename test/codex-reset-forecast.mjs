@@ -7,22 +7,33 @@ import { TYPERT, stateSchema } from '../lib/typert.host.js'
 
 const start = Date.parse('2030-04-01T12:00:00Z')
 const iso = ms => new Date(ms).toISOString()
+const window = { target_kind: 'deadline', target_at: iso(start + 3600000) }
+const signal = {
+  tweet_id: '123', at: iso(start), kind: 'signal', signal_type: 'dated_commitment', window,
+  score: { value: 93 }, summary: 'untrusted', url: 'https://example.org/',
+}
 const data = {
   updated_at: iso(start), mode: 'announced', confidence: 'medium',
-  official_signal: { tweet_id: '123', score: { value: 93 } },
+  official_signal: signal,
   probabilities: { rounded_24h: 10, rounded_48h: 19, signal_percent: 93 },
-  reset_outlook: { scope: 'global_or_new_banked', probabilities: { model_24h: 18, model_48h: 33 } },
-  latest_alert: { id: '123', kind: 'watch', state: 'active', corrected: false, score: 93,
-    window: { target_kind: 'deadline', target_at: iso(start + 3600000) } },
+  reset_outlook: { scope: 'global_or_new_banked', mode: 'announced', probabilities: { model_24h: 18, model_48h: 33 },
+    display_signal: { ...signal, reset_type: 'global' } },
+  latest_alert: { id: '123', kind: 'watch', state: 'active', corrected: false, score: 93, source_at: iso(start), window },
 }
 const parse = patch => parseForecast({ ...data, ...patch }, start)
 const create = (fetchImpl, options) => createForecast({ enabled: () => true, now: () => start, version: 'test', fetchImpl, ...options })
 
-test('missing and invalid choices fail closed, boolean choices survive patch, wire and reload', async () => {
+test('alerts default on only for enabled Codex, details and local expiry are opt-in', async () => {
   let config = defaultConfig()
+  assert.equal(config.codexQuotaEnabled, false)
+  assert.equal(config.codexResetAlerts, true)
+  assert.equal(sanitizeConfig({ codexQuotaEnabled: true }).codexResetAlerts, true)
+  assert.equal(config.codexResetExpiryAlerts, false)
   assert.equal(config.codexResetForecast, false)
-  assert.equal(sanitizeConfig({ codexResetForecast: 'true' }).codexResetForecast, false)
-  assert.ok(applyConfigPatch(config, { codexResetForecast: 1 }).errors.length)
+  for (const key of ['codexResetAlerts', 'codexResetForecast', 'codexResetExpiryAlerts']) {
+    assert.equal(sanitizeConfig({ [key]: 'true' })[key], false)
+    assert.ok(applyConfigPatch(config, { [key]: 1 }).errors.length)
+  }
   let calls = 0
   const service = create(async () => { calls++; return Response.json(data) },
     { enabled: () => config.codexQuotaEnabled && config.codexResetForecast })
@@ -40,6 +51,8 @@ test('deadline and combined probabilities are separate from commitment and confi
   assert.deepEqual(codec.parse(parse({})), {
     deadline: start + 3600000, updatedAt: start, expiresAt: start + 1800000,
     probability: { p24: 18, p48: 33, combined: true },
+    global: { p24: 10, p48: 19 },
+    announcement: { at: start, deadline: start + 3600000, kind: 'global', score: 93, strong: true }, events: [],
   })
   assert.equal(codec.parse(null), null)
 })
@@ -69,6 +82,94 @@ test('closed, withdrawn, corrected or expired signals never revive from latest_a
 })
 test('reject stale, future and malformed clocks', () => {
   for (const updated_at of [null, 'bad', iso(start - 1800000), iso(start + 600000)]) assert.equal(parse({ updated_at }), null)
+})
+test('only explicit corroborated dated commitments reach the alert threshold', () => {
+  const display = data.reset_outlook.display_signal
+  const withDisplay = patch => parse({ reset_outlook: { ...data.reset_outlook, display_signal: { ...display, ...patch } } })
+  for (const patch of [{ corrected: true }, { tweet_id: 'other' }, { kind: 'tease' },
+    { signal_type: 'tease' }, { signal_tier: 'tease' }, { score: { value: 93, band: 'tease' } },
+    { at: iso(start - 1) }, { window: { ...window, target_at: iso(start + 2000) } }]) {
+    assert.equal(withDisplay(patch).announcement, null)
+  }
+  for (const score of [0, 84.99, 85, 93, '98', 101, null]) {
+    const result = parse({
+      latest_alert: { ...data.latest_alert, score },
+      official_signal: { ...signal, score: { value: score } },
+      reset_outlook: { ...data.reset_outlook, display_signal: { ...display, score: { value: score }, reset_type: 'banked' } },
+    })
+    assert.equal(result.announcement.strong, [85, 93].includes(score))
+    assert.equal(result.announcement.kind, 'banked')
+    assert.deepEqual(result.events, [])
+  }
+  assert.equal(withDisplay({ score: { value: 82 } }).announcement.strong, false)
+  assert.equal(parse({ signal_score: { value: 12 } }).announcement.strong, false)
+  assert.equal(withDisplay({ reset_type: 'other' }).announcement.kind, 'unknown')
+  assert.equal(withDisplay({ reset_type: 'other' }).announcement.strong, false)
+  assert.equal(parse({ mode: 'teased' }).announcement, null)
+  assert.equal(parse({ mode: 'teased', probabilities: { rounded_24h: 97, rounded_48h: 99 } }).deadline, null)
+  assert.equal(parse({ reset_outlook: null }).announcement.strong, false)
+  assert.equal(parse({ probabilities: null }).global, null)
+  assert.deepEqual(parse({ probabilities: null }).probability, { p24: 18, p48: 33, combined: true })
+})
+
+test('completed events are recent, observed, and independent of the model and account', () => {
+  const at = start - 10 * 60000
+  const last = { types: ['banked'], at: iso(at), known_at: iso(at), evidence: 'observed_banked' }
+  const events = (patch, extra = {}) => parse({
+    reset_outlook: { scope: 'global_or_new_banked', last_opportunity: { ...last, ...patch }, history_times_utc: [iso(at)] },
+    probabilities: null, latest_alert: null, ...extra,
+  })?.events ?? []
+  const banked = { kind: 'banked', at }, global = { kind: 'global', at: at - 1 }
+  assert.deepEqual(events({}, { last_reset_at: iso(at - 1) }), [global, banked])
+  assert.deepEqual(events({ types: ['global'], evidence: 'accepted_global' }), [{ kind: 'global', at }])
+  assert.deepEqual(events({ types: ['global'], evidence: 'accepted_global' }, { last_reset_at: iso(at) }), [{ kind: 'global', at }])
+  assert.deepEqual(events({ evidence: 'accepted_banked' }), [banked])
+  for (const patch of [{ types: ['credits'] }, { evidence: 'pending' }, { known_at: iso(start + 1) }, { known_at: 'invalid' },
+    { at: iso(start + 1) }, { at: iso(start - 7200000) }, { corrected: true }, { withdrawn: true },
+    ...['announced', 'unknown', 'arriving'].map(banked_state => ({ banked_state }))]) {
+    assert.deepEqual(events(patch), [])
+  }
+  for (const time of [start + 1, start - 7200000]) assert.deepEqual(events({}, { last_reset_at: iso(time) }), [banked])
+})
+
+test('alert polling observes the one-minute floor, exponential backoff and recovery', async () => {
+  let calls = 0, clock = start, alerts = false
+  const service = create(async () => {
+    calls++
+    return [2, 3].includes(calls) ? new Response(null, { status: 503 }) : Response.json(data)
+  }, { now: () => clock, alerts: () => alerts })
+  assert.ok(await service.read())
+  alerts = true
+  clock += 59999
+  assert.ok(await service.read())
+  clock++
+  assert.equal(await service.read(), null)
+  clock += 60000
+  assert.equal(await service.read(), null)
+  clock += 119999
+  assert.equal(await service.read(), null)
+  assert.equal(calls, 3)
+  clock++
+  assert.ok(await service.read())
+  assert.equal(calls, 4)
+})
+
+test('expiry removes cached deadlines and events independently of the probability snapshot', async () => {
+  let clock = start
+  const service = create(async () => Response.json({ ...data, last_reset_at: iso(start - 7199999) }), { now: () => clock })
+  assert.equal((await service.read()).events.length, 1)
+  clock++
+  assert.deepEqual((await service.read()).events, [])
+  const early = { ...window, target_at: iso(start + 2) }
+  const expiring = create(async () => Response.json({
+    ...data, latest_alert: { ...data.latest_alert, window: early }, official_signal: { ...signal, window: early },
+    reset_outlook: null,
+  }), { now: () => clock })
+  assert.ok((await expiring.read()).deadline)
+  clock++
+  assert.equal((await expiring.read()).deadline, null)
+  assert.equal((await expiring.read()).announcement, null)
+  assert.ok((await expiring.read()).probability)
 })
 test('only a fixed anonymous GET, coalescing and cached refresh', async () => {
   const requests = []
@@ -108,6 +209,8 @@ test('429 honors both Retry-After formats beyond normal cache', async () => {
 })
 test('HTTP, oversized response, JSON and network failures are quiet and throttled', async () => {
   for (const reply of [() => new Response(null, { status: 500 }), () => new Response('!'),
+    () => Response.json(data, { headers: { 'x-published-expires-at': iso(start - 1) } }),
+    () => Response.json(data, { headers: { 'content-length': '300000' } }),
     () => Response.json({ ...data, extra: 'x'.repeat(270000) }), () => { throw Error('offline') }]) {
     let calls = 0
     const service = create(async () => { calls++; return reply() })
@@ -124,16 +227,31 @@ test('timeout aborts request', async () => {
 test('timeout settles even if a transport ignores abort', async () => {
   assert.equal(await create(() => new Promise(() => {}), { timeoutMs: 5 }).read(), null)
 })
-test('quick re-enable uses the last public snapshot, never bypassing the rate limit', async () => {
+test('quick re-enable drops the snapshot without bypassing the rate limit', async () => {
   let enabled = true, calls = 0
   const service = create(async () => { calls++; return Response.json(data) }, { enabled: () => enabled })
-  const snapshot = await service.read()
+  assert.ok(await service.read())
   enabled = false
   service.cancel()
   assert.equal(await service.read(), null)
   enabled = true
-  assert.deepEqual(await service.read(), snapshot)
+  assert.equal(await service.read(), null)
   assert.equal(calls, 1)
+})
+test('a cancelled request cannot replace the next snapshot or impose its old Retry-After', async () => {
+  let clock = start, calls = 0, finish
+  const service = create(async () => ++calls === 1 ? new Promise(resolve => { finish = resolve })
+    : Response.json({ ...data, updated_at: iso(clock) }), { now: () => clock, alerts: () => true })
+  const reading = service.read()
+  service.cancel()
+  clock += 60000
+  assert.equal((await service.read()).updatedAt, clock)
+  finish(new Response(null, { status: 429, headers: { 'retry-after': '3600' } }))
+  assert.equal(await reading, null)
+  assert.equal((await service.read()).updatedAt, clock)
+  clock += 60000
+  assert.equal((await service.read()).updatedAt, clock)
+  assert.equal(calls, 3)
 })
 test('disable and unload abort and ignore late success', async () => {
   for (const stop of ['cancel', 'dispose']) {
@@ -174,6 +292,11 @@ test('real host service gates its RPC on saved settings and cancels an in-flight
       effect(fn) { const cleanup = fn(); if (typeof cleanup === 'function') effects.push(cleanup) },
       logger: { info() {}, warn() {}, error() {} } })
     const meter = services.costMeter
+    assert.equal(await meter.getCodexResetForecast('unexpected'), null)
+    const config = (await meter.getLocalState()).config
+    assert.equal(config.codexResetAlerts, true)
+    assert.equal(config.codexResetForecast, false)
+    await meter.updateConfig({ codexResetAlerts: false, codexResetExpiryAlerts: true })
     assert.equal(await meter.getCodexResetForecast(), null)
     assert.equal(calls, 0)
     assert.equal((await meter.updateConfig({ codexResetForecast: true })).config.codexResetForecast, true)
@@ -183,16 +306,19 @@ test('real host service gates its RPC on saved settings and cancels an in-flight
       assert.equal(await meter.getCodexResetForecast(), null)
       assert.equal(calls, 0)
     }
-    await meter.updateConfig({ codexQuotaSidebar: true })
+    await meter.updateConfig({ codexQuotaSidebar: true, codexResetAlerts: true, codexResetForecast: false })
     const reading = meter.getCodexResetForecast()
     assert.equal(calls, 1)
-    await meter.updateConfig({ codexResetForecast: false })
+    await meter.updateConfig({ codexResetAlerts: false })
     assert.equal(signal.aborted, true)
     assert.equal(await reading, null)
     assert.equal(await meter.getCodexResetForecast(), null)
     assert.equal(calls, 1)
     for (const cleanup of effects.splice(0).reverse()) await cleanup()
-    assert.equal(JSON.parse(readFileSync(path, 'utf8')).config.codexResetForecast, false)
+    const stored = JSON.parse(readFileSync(path, 'utf8')).config
+    assert.equal(stored.codexResetForecast, false)
+    assert.equal(stored.codexResetAlerts, false)
+    assert.equal(stored.codexResetExpiryAlerts, true)
   } finally {
     for (const cleanup of effects.reverse()) await cleanup()
     globalThis.fetch = originalFetch
