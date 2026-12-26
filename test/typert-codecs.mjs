@@ -63,6 +63,9 @@ for (const [face, descriptors] of [['host', TYPERT.invocations], ['client', cont
       assert.equal(typeof codec.create().parse, 'function')
     }
   }
+  const scnetAction = descriptors.find(item => item.method === 'scnetConsole').parameters[0].codec.create()
+  for (const action of ['status', 'login', 'cancel', 'disconnect']) assert.equal(scnetAction.parse(action), action)
+  for (const unknown of ['refresh', {}, 'https://example.invalid/', undefined]) assert.throws(() => scnetAction.parse(unknown))
   const index = descriptors.find(item => item.method === 'refreshCustomBalance').parameters[0]
   assert.equal(index.acceptsUndefined, true)
   assert.equal(index.codec.create().parse(0), 0)

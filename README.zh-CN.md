@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.127-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.128-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -105,20 +105,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.127/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.128/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.127
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.128
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.127**：[更新说明](docs/release-notes/v1.9.127.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.128**：[更新说明](docs/release-notes/v1.9.128.md) · [安装排障](docs/install-troubleshooting.md)
 
 [OpenCode Go 额度设置](docs/opencode-go-credentials.md) · [CommandCode 模型与账号设置](docs/commandcode-provider.md)
 
@@ -126,7 +126,7 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.127
 
 在「设置 → 费用 → 额度」启用 **Ollama Cloud**，填写 API Key，或在宿主设置 OLLAMA_API_KEY。新版套餐显示月度额度和购买余额，旧套餐显示会话及周额度。每张渠道卡上的「隐藏」可将它收进页面底部的「已隐藏的额度」，展开后可逐个恢复。隐藏卡片会保留原有查询和侧栏设置。[Ollama 余额接口](https://docs.ollama.com/api/balance)
 
-SCNet 默认估算本期本地用量。自动识别不到时，可在额度卡中选择套餐专用渠道。需要查看其他设备产生的用量时，可选用[账号用量或外部快照](docs/scnet-official-snapshot.md)。
+在「费用 → 额度」启用 SCNet，点「登录 SCNet 查用量」，在专用浏览器窗口登录官网即可查看主账号当期已用和总 Credits。无需另装 DSH 插件。未连接时可按本地账本估算。[登录与刷新说明](docs/scnet-official-snapshot.md)
 
 在同一页添加并启用 Magpie 网关，可按供应商合并多个账号的积分，也可只显示剩余总积分。
 
