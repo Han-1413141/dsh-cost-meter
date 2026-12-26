@@ -1459,6 +1459,7 @@
         },
         loadDisplay: () => Promise.all([loadPage('display'), loadPage('sidebar-order')]).then(([view]) => view),
         loadCodex: () => loadPage('codex'),
+        readForecast: () => call('getCodexResetForecast'),
         reload,
         updateConfig: async patch => {
           const { activeLocale: _local, ...savedPatch } = patch

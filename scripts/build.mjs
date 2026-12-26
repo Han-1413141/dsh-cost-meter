@@ -37,6 +37,9 @@ await build({
 })
 assert.ok(readFileSync(resolve(projectRoot, 'lib/host-zod.js')).length <= 262144, 'host Zod bundle exceeds DSH STORE bound')
 
+writeFileSync(resolve(projectRoot, 'lib/codex-reset-forecast.js'),
+  '// Generated from src/codex-reset-forecast.js by scripts/build.mjs.\n' + readFileSync(resolve(projectRoot, 'src/codex-reset-forecast.js'), 'utf8'))
+
 // Only routing metadata is needed before the first RPC. Keep wire types in
 // typert.host.js as the single source for validation and the public schema API.
 const { TYPERT } = await import('../lib/typert.host.js')
