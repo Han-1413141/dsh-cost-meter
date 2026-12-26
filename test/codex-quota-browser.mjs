@@ -22,17 +22,21 @@ const state = { config: sanitizeConfig({ locale: 'zh', codexQuotaEnabled: true, 
   today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] }
 const code = `
 import React from ${JSON.stringify(req.resolve('react'))};
+import * as ReactDOM from ${JSON.stringify(req.resolve('react-dom'))};
 import {createRoot} from ${JSON.stringify(req.resolve('react-dom/client'))};
 window.__ModuleLoader__={load:mod=>window.connectionUI=mod.factory(()=>({}))};
 ${connectionSource}
 // Render the supplied tooltip label for browser assertions; positioning is fixture-only.
 function TestTooltip({children,label}){const[open,setOpen]=React.useState(false);return React.createElement('span',{style:{display:'contents'},onMouseEnter:()=>setOpen(true),onMouseLeave:()=>setOpen(false),onFocus:()=>setOpen(true),onBlur:()=>setOpen(false)},children,open?React.createElement('span',{role:'tooltip',className:'quota-test-tooltip'},label):null)}
-const costRequire=name=>name==='react'?React:{Tooltip:TestTooltip};
+const costRequire=name=>name==='react'?React:name==='react-dom'?ReactDOM:{Tooltip:TestTooltip};
 costRequire.async=async path=>{
   if(path==='./client.codex.js')return window.codexUI;
   if(path==='./client.sidebar-icons.js')return window.iconUI;
+  if(path==='./client.footer-chip.js')return window.footerUI;
   throw Error('Unexpected chunk')
 };
+window.__ModuleLoader__={load:mod=>window.footerUI=mod.factory(costRequire)};
+${readFileSync('lib/client.footer-chip.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.iconUI=mod.factory(costRequire)};
 ${readFileSync('lib/client.sidebar-icons.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.codexUI=mod.factory(costRequire)};
@@ -48,17 +52,22 @@ const context={fiber:{uid:1},remote:{$mount:async()=>()=>{}},on:()=>()=>{},injec
  effect:fn=>{const cleanup=fn();if(typeof cleanup==='function')disposers.push(cleanup);return cleanup},get:name=>services[name]};
 connectionUI.installConnection(context);
 services['remote.costMeter']={getLocalState:async()=>({ok:true,value:state}),getState:async()=>({ok:true,value:state}),
- getCodexResetForecast:async()=>{window.forecastReads++;return {ok:true,value:{updatedAt:Date.now(),expiresAt:Date.now()+(window.testTTL ?? 1800000),
-   deadline:window.testDeadline,probability:{p24:18,p48:33,combined:true}}}},
+ getCodexResetForecast:async()=>{
+   window.forecastReads++
+   const deadline=window.testDeadline,expiresAt=Date.now()+(window.testTTL ?? 1800000),updatedAt=expiresAt-1800000
+   const announcement=deadline?{kind:window.kind??'global',deadline,at:window.testSignalAt ?? updatedAt-60000,score:window.strong?93:62,strong:!!window.strong}:null
+   return {ok:true,value:window.unavailable?null:{updatedAt,expiresAt,deadline,announcement,events:window.events??[],
+     global:{p24:10,p48:19},probability:{p24:18,p48:33,combined:true}}}
+ },
  getPiAiCodexQuota:async()=>{window.nativeReads++;return{ok:true,value:nativeQuota}},
  getChatgptSubQuota:async()=>{window.chatgptSubReads++;return{ok:true,value:chatgptSubQuota}},
- updateConfig:async patch=>{state={...state,config:{...state.config,...patch}};return{ok:true,value:state}}};
+ updateConfig:async patch=>{if(window.rejectSave)return{ok:false,error:{message:'Save failed'}};state={...state,config:{...state.config,...patch}};return{ok:true,value:state}}};
 services.slots={entries:()=>[],inject:(name,fn)=>fn(),register:(options,component)=>{entries.set(options.name+':'+options.id,{options,component});return()=>{}}};
 await costUI.apply(context);
 await new Promise(resolve=>setTimeout(resolve,0));
 const slot=entries.get('sidebar.footer.action:cost-meter'),stripSlot=entries.get('conversation.input.dock:cost-meter-qstrip'),injected=slot.options.inject(),store=injected.hooks.cost;
 function useCost(pick){return pick(React.useSyncExternalStore(store.subscribe,store.getSnapshot))}
-window.configure=patch=>injected.api.updateConfig(patch);
+window.configure=patch=>injected.api.updateConfig(patch);window.current=()=>state.config;
 window.setWorkBuddyBalance=text=>{state={...state,codingPlans:{...state.codingPlans,workbuddy:{...state.codingPlans.workbuddy,windows:{balance:{text,resetsAt:''}}}}}};
 window.dispose=()=>{root.unmount();for(const fn of disposers.reverse())fn()};
 function App(){const[wide,setWide]=React.useState(true);window.setWide=setWide;return React.createElement(React.Fragment,null,React.createElement(slot.component,{...injected,useCost,wide}),React.createElement('div',{id:'composer'},React.createElement(stripSlot.component,{...injected,useCost})))}
@@ -128,6 +137,10 @@ try {
   await card.locator('.cm-codex-resets').getByText('7d · 10/25 08:10 重置', { exact: true }).waitFor()
   assert.equal(await card.locator('.cm-mm-row .cm-bbox-fill').evaluateAll(nodes => nodes.map(n => n.style.width).join(',')), '60%,83%')
   assert.equal(calls.length, 2, 'sign-in recovers through the real RPC without remounting')
+  await page.waitForFunction(() => window.forecastReads === 1)
+  assert.equal(await page.locator('.cm-codex-alert,.cm-forecast-marker').count(), 0, 'ordinary odds do not trigger default alerts')
+  await page.evaluate(() => window.configure({ codexResetAlerts: false }))
+  const quietReads = await page.evaluate(() => window.forecastReads)
   await page.locator('#composer .cm-qchip').hover()
   const tooltip = page.getByRole('tooltip')
   await tooltip.waitFor()
@@ -200,7 +213,7 @@ try {
   await card.hover()
   await tooltip.waitFor()
   assert.match(await tooltip.innerText(), /券到期 2026-10-20 14:14:43 HKT ×3/)
-  assert.match(await tooltip.innerText(), /本窗口内随时可用/)
+  assert.match(await tooltip.innerText(), /到期不早于本轮恢复/)
   assert.doesNotMatch(await tooltip.innerText(), /private|5h/)
   await page.mouse.move(590, 5)
   await page.locator('#composer .cm-qchip').hover()
@@ -390,7 +403,7 @@ try {
   await card.getByText('剩余 72%', { exact: true }).waitFor()
   assert.equal(chatgptCalls.length, otherReads.multi, 'auto discovers ChatGPT sub before multi-provider fallback')
   await card.screenshot({ path: join(output, 'chatgpt-sub-quota-weekly.png') })
-  assert.equal(await page.evaluate(() => window.forecastReads), 0)
+  assert.equal(await page.evaluate(() => window.forecastReads), quietReads)
   assert.equal(await page.locator('.cm-reset-forecast,.cm-forecast-marker').count(), 0)
   // Same synthetic week and credit in all modes. Place the credit directly above the deadline.
   const hour = 3600000, now = Date.parse('2026-12-26T04:00:00Z'), deadline = now + 20 * hour
@@ -469,7 +482,7 @@ try {
       assert.equal(await diamond.getAttribute('href'), 'https://codex-reset.com/')
       assert.equal(await diamond.getAttribute('target'), '_blank')
       assert.equal(await diamond.getAttribute('rel'), 'noopener noreferrer')
-      for (const attr of ['aria-label', 'title']) assert.match(await diamond.getAttribute(attr), /预计 12\/27 08:00 前重置 UTC\+8 · 第三方 · codex-reset.com/)
+      for (const attr of ['aria-label', 'title']) assert.match(await diamond.getAttribute(attr), /预计 12\/27 08:00 前全局重置 UTC\+8 · 第三方 · codex-reset.com/)
       assert.equal(await diamond.locator('xpath=ancestor::*[@aria-hidden="true"]').count(), 0)
       assert.ok(await card.evaluate(n => n.scrollWidth <= n.clientWidth))
       if (mode !== 'standard') {
@@ -481,13 +494,14 @@ try {
       await card.screenshot({ path: join(output, 'forecast-' + mode + '-' + width + '-' + theme + '.png') })
     } else assert.equal(await card.locator('a').count(), 0)
     if (mode === 'compact' && width === 324 && theme === 'light') {
-      assert.equal(await page.evaluate(() => window.forecastReads), 1)
+      assert.equal(await page.evaluate(() => window.forecastReads), quietReads + 1)
       for (const target of [diamond, credit, chip]) {
         await target.hover()
         await tooltip.waitFor()
         const label = await tooltip.innerText()
-        assert.match(label, /◆ 预计 12\/27 08:00 前重置 UTC\+8/)
+        assert.match(label, /◆ 预计 12\/27 08:00 前全局重置 UTC\+8/)
         assert.match(label, /24h 18% · 48h 33%/)
+        assert.match(label, /仅全局重置预测 · 24h 10% · 48h 19%/)
         assert.match(label, /更新于 12\/26 12:00 \(UTC\+8\)/)
         assert.match(label, /非官方/)
         assert.match(label, /券到期|最早到期/)
@@ -530,7 +544,7 @@ try {
   await enabled(true)
   await diamond.waitFor()
   assert.equal(await card.locator('.cm-codex-timeline').first().locator('.cm-forecast-marker').count(), 0)
-  assert.match(await diamond.getAttribute('aria-label'), /Reset expected by .*UTC\+8/)
+  assert.match(await diamond.getAttribute('aria-label'), /Global reset expected by .*UTC\+8/)
   await enabled(false)
   await diamond.waitFor({ state: 'detached' })
   // Equality is in range. One millisecond later, the 5h marker must disappear.
@@ -583,8 +597,135 @@ try {
   assert.equal(chatgptCalls.length, stopped, 'hiding both ChatGPT quota positions stops reads')
   assert.equal(await page.evaluate(()=>window.nativeReads),stoppedNative,'hiding both native quota positions stops reads')
   assert.equal(await page.evaluate(()=>window.chatgptSubReads),stoppedSub,'hiding both ChatGPT sub positions stops reads')
+  await checkResetNotices(reads)
   assert.deepEqual(errors, []); assert.deepEqual(external, [])
   writeFileSync(join(output, 'result.json'), JSON.stringify({ passed: true, calls: calls.length, chatgptCalls, layouts, workbuddyLayouts, forecastLayouts, remainingBars: true, resetTopRight: true, composerResetTooltip: true, weeklyOnly: true, missingReset: true, externalRequests: 0, browserErrors: errors }, null, 2))
   await page.evaluate(() => window.dispose())
   console.log('[ok] Codex quota: shipped assets, DSH Connection RPC, native pi-ai and ChatGPT HTTP, login recovery, weekly-only/dual windows, source fallback and disable cleanup')
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)) }
+
+async function checkResetNotices(baseline) {
+  const notice = page.locator('.cm-codex-alert')
+  const hits = () => page.evaluate(() => window.forecastReads)
+  const toggle = patch => page.evaluate(p => window.configure(p), patch)
+  const advance = async () => { await page.clock.fastForward(61_000); await page.evaluate(() => new Promise(r => requestAnimationFrame(r))) }
+  const absent = () => notice.waitFor({ state: 'detached', timeout: 3000 })
+  const button = name => notice.getByRole('button', { name, exact: true })
+  const expectNotice = async title => {
+    await notice.getByText(title, { exact: true }).waitFor({ timeout: 5000 })
+    assert.equal(await notice.count(), 1)
+    assert.ok(await notice.evaluate(node => node.scrollWidth <= node.clientWidth))
+  }
+  await page.mouse.move(590, 5)
+  await page.evaluate(() => {
+    window.testTTL = undefined
+    window.testSignalAt = Date.now() - 60000
+    window.testDeadline = Date.now() + 6 * 3600000
+    window.strong = true
+    const typed = document.createElement('textarea')
+    document.body.append(typed)
+    typed.id = 'typing'
+    typed.focus()
+  })
+  await toggle({ locale: 'zh', codexResetAlerts: true, codexResetForecast: false, codexQuotaSidebar: true, codexQuotaStrip: true })
+  await expectNotice('Codex 全局重置预告')
+  assert.equal(await hits(), baseline + 1, 'one shared RPC for sidebar and composer')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'typing', 'notice must not steal keyboard focus')
+  assert.equal(await page.locator('.cm-forecast-marker').count(), 0, 'default popup does not enable forecast details')
+  assert.match(await notice.innerText(), /剩余 97%/)
+  assert.match(await notice.innerText(), /不会累加|不叠加/)
+  assert.equal(await notice.locator('a').getAttribute('href'), 'https://codex-reset.com/')
+  await notice.screenshot({ path: join(output, 'reset-notice.png') })
+  await button('详细设置').click()
+  await expectNotice('Codex 提醒设置')
+  const choices = notice.getByRole('checkbox')
+  assert.deepEqual(await choices.evaluateAll(list => list.map(c => c.checked)), [true, false, false])
+  await choices.nth(1).check()
+  await notice.screenshot({ path: join(output, 'reset-settings.png') })
+  await page.evaluate(() => { window.rejectSave = true })
+  await button('保存设置').click()
+  await notice.getByRole('alert').waitFor({ timeout: 3000 })
+  await page.evaluate(() => { window.rejectSave = false })
+  await button('保存设置').click()
+  await absent()
+  await page.locator('.cm-forecast-marker').first().waitFor({ timeout: 3000 })
+  assert.equal(await page.evaluate(() => window.current().codexResetForecast), true)
+  await advance()
+  await absent()
+  assert.equal(await hits(), baseline + 2, 'one shared refresh per minute')
+  await toggle({ codexQuotaSidebar: false, codexResetForecast: false })
+  await advance()
+  await absent()
+  await page.evaluate(() => { window.kind = 'banked' })
+  await advance()
+  await expectNotice('Codex 发券消息')
+  assert.match(await notice.innerText(), /发券不会自动恢复额度/)
+  await button('关闭重置提醒').click()
+  await absent()
+  assert.equal(await page.evaluate(() => window.current().codexResetAlerts), false)
+  const off = await hits()
+  await advance()
+  assert.equal(await hits(), off)
+  await toggle({ codexResetExpiryAlerts: true })
+  await expectNotice('Codex 重置券即将到期')
+  assert.equal(await notice.locator('a').count(), 0)
+  await button('保留提醒').click()
+  await advance()
+  await absent()
+  assert.equal(await hits(), off, 'known expiry works locally with both online features disabled')
+  await page.evaluate(() => {
+    window.testDeadline = null
+    window.events = [{kind:'global',at:Date.now()}]
+    Object.defineProperty(document,'hidden',{configurable:true,value:true})
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await toggle({ codexResetAlerts: true, codexResetExpiryAlerts: false, locale: 'en' })
+  await advance()
+  assert.equal(await hits(), off, 'background tab does not poll')
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')) })
+  await expectNotice('Codex global reset reported')
+  assert.match(await notice.innerText(), /Refresh your quota/)
+  await page.evaluate(() => { window.events = [{kind:'banked',at:Date.now()}] })
+  await advance()
+  await expectNotice('Codex reset credit update')
+  await button('Keep alerts').click()
+  await absent()
+  await page.evaluate(() => {
+    window.events = []
+    window.kind = 'global'
+    window.testDeadline = Date.now() + 3600000
+    window.testSignalAt = Date.now()
+    window.strong = false
+  })
+  await advance()
+  await absent()
+  await page.evaluate(() => { window.strong = true })
+  await advance()
+  await expectNotice('Codex global reset expected')
+  await page.evaluate(() => { window.unavailable = true })
+  await advance()
+  await absent()
+  await toggle({ codexQuotaStrip: false, codexQuotaSidebar: false, sidebarStyle: 'entry' })
+  const collapsed = await hits()
+  await toggle({ codexQuotaSidebar: true })
+  const wallet = page.locator('.cm-chip')
+  await wallet.waitFor({ timeout: 3000 })
+  const before = await hits()
+  await advance()
+  assert.equal(await hits(), before, 'collapsed footer cannot keep a monitor alive')
+  await wallet.click()
+  await page.waitForFunction(n => window.forecastReads > n, before, { timeout: 3000 })
+  await wallet.click()
+  await advance()
+  assert.equal(await hits(), before + 1, 'closing the wallet stops polling')
+  await toggle({ sidebarStyle: 'icons' })
+  await page.locator('button[data-cm-display="codex"]').waitFor({ timeout: 3000 })
+  const icons = await hits()
+  await advance()
+  assert.ok(await hits() > icons && before >= collapsed, 'visible Codex icon monitors the public feed')
+  await toggle({ codexQuotaEnabled: false })
+  const stopped = await hits()
+  await advance()
+  assert.equal(await hits(), stopped)
+  console.log('[ok] default reset popup, preference changes, focus, errors, deduplication, local expiry, visibility, wallet, icon and composer-only lifecycle')
+}

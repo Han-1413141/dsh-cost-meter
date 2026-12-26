@@ -305,6 +305,12 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'comm
   if (chunk === 'trae-quota') source = source.replace('/* TRAE_QUOTA_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/trae-quota.js'), 'utf8').replace(/^export /gm, ''))
   if (chunk === 'agy-quota') source = source.replace('/* AGY_POOL_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/agy-link-pool.js'), 'utf8').replace(/^export /gm, ''))
   if (chunk === 'subscriptions-quota' || chunk === 'codex') source = source.replace('/* SUBSCRIPTIONS_QUOTA_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/subscriptions-quota.js'), 'utf8').replace(/^export /gm, ''))
+  if (chunk === 'codex') {
+    const code = name => readFileSync(resolve(projectRoot, 'src/codex/' + name + '.js'), 'utf8').replace(/^export /gm, '')
+    source = source.replace('/* RESET_ADVICE_SOURCE */', () => [code('advice'), code('reset-events'), code('alerts')].join('\n'))
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src/codex/alerts.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace("'RESET_ALERT_STYLES'", () => javascriptLiteral(styles.code))
+  }
   if (chunk === 'pricing') source = source.replace('/* PEAK_PANEL_SOURCE */', readFileSync(resolve(projectRoot, 'src/pricing/peak-panel.js'), 'utf8'))
   if (chunk === 'plan-accounts') {
     const logo = readFileSync(resolve(projectRoot, 'src/plan-settings/modelgo.svg')).toString('base64')

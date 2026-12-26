@@ -47,7 +47,9 @@ for (const path of ['../src/codex/index.js', '../lib/client.codex.js']) {
   value = status([null, win(null, 300), win(NaN, 300), win(-1, 300), win(101, 300), win('40', 300), win(40, 60)])
   assert.deepEqual(plain(await page.readChatgptQuota()), {}, 'invalid and unsupported windows are omitted')
   value = { ok: true, value: { authenticated: true, quota: quota([win(17, 10080)], 'stale') } }
-  assert.equal((await page.readChatgptQuota()).weekly.percent, 17, 'the plugin can retain its last quota snapshot')
+  const meta = {}
+  assert.equal((await page.readChatgptQuota(false, meta)).weekly.percent, 17, 'the plugin can retain its last quota snapshot')
+  assert.equal(meta.stale, true, 'a successful HTTP read of stale data must not create a fresh observation')
   for (const invalid of [null, { ok: false }, { ok: true }, { ok: true, value: { authenticated: false, quota: quota([win(17, 10080)]) } },
     { ok: true, value: { authenticated: true, quota: quota([win(17, 10080)], 'error') } }]) {
     value = invalid

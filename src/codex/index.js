@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
       text += '.cm-codex-credits{font-size:11px;white-space:nowrap;grid-column:1/-1}.cm-codex-timeline .cm-codex-elapsed{white-space:normal;min-width:0}'
       text += '.cm-mm-row .cm-bbox-bar:has(>.cm-forecast-marker){position:relative;overflow:visible}'
       text += '.cm-forecast-marker{position:absolute;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:12px;height:10px;z-index:1;cursor:pointer}.cm-forecast-marker:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px}'
-      return text
+      return text + 'RESET_ALERT_STYLES'
     }
     const sheet = defineStyles?.(stylesheetText)
     const React = require('react')
@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     const readSubsCodex = typeof readSubscriptionsCodexQuota === 'function' ? readSubscriptionsCodexQuota : async () => null
 
     // Read quota through the signed-in plugin; only window facts leave this helper.
-    async function readChatgptQuota(force = false) {
+    async function readChatgptQuota(force = false, meta = {}) {
       try {
         const response = await fetch('/api/dsh-chatgpt-subscription/' + (force ? 'quota/refresh' : 'status'), {
           credentials: 'same-origin', signal: AbortSignal.timeout(8000),
@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
         if ((!force && result.value?.authenticated !== true) || !['ready', 'stale'].includes(quota?.state)) return null
         const bucket = Array.isArray(quota.buckets) ? quota.buckets.find(row => row?.id === 'codex') : null
         if (!Array.isArray(bucket?.windows)) return null
+        meta.stale = quota.state === 'stale'
         const out = {}
         for (const window of bucket.windows) {
           const key = window?.windowDurationMins === 300 ? 'five' : window?.windowDurationMins === 10080 ? 'weekly' : null
@@ -237,6 +238,7 @@ window.__ModuleLoader__.load({
     const timers = new WeakMap()
     const windowCooldowns = new WeakMap()
     function watchQuota(cache, fetchQuota) {
+      if (typeof recordQuotaPace === 'function') recordQuotaPace(cache)
       if (timers.has(cache)) {
         clearTimeout(timers.get(cache))
         timers.delete(cache)
@@ -273,7 +275,21 @@ window.__ModuleLoader__.load({
       }, Math.max(0, delay)))
     }
 
-    function creditInfo({ windows, resetCredits, fetchedAt }, en, now = Date.now()) {
+    let forecast
+    /* RESET_ADVICE_SOURCE */
+
+    function quotaAdvice(snap, info, config, en, now, inNotice = false) {
+      if (snap.stale) return en ? 'Last known quota. Refresh before planning work.' : '额度是上次的读数，请刷新后再安排任务。'
+      const feed = (config.codexResetForecast || config.codexResetAlerts !== false) && activeForecast(forecast, now)
+      if (feed?.events?.some(event => event.kind === 'global' && event.at >= snap.fetchedAt && event.at <= now && event.at > now - 2 * hour)) {
+        return en ? 'A global reset was reported since the last quota check. Refresh before using a credit.'
+          : '上次查额度后有全局重置记录，先刷新核对，再决定是否用券。'
+      }
+      return resetAdvice(snap, info, feed?.announcement, en, now, inNotice)
+    }
+
+    function creditInfo(snap, en, now = Date.now(), config) {
+      const { windows, resetCredits, fetchedAt } = snap
       const text = (zh, english) => en ? english : zh
       const format = ms => hongKongTime(ms, en)
       const raw = resetCredits?.availableCount
@@ -297,9 +313,9 @@ window.__ModuleLoader__.load({
         })
         if (end <= now) continue
         ends.push({ name, end })
-        if (available) {
+        if (available && windows[key].percent > 0) {
           const lead = leadTime(end - now, en)
-          detail.push(name + ' · ' + text('现在使用可提前 ' + lead + ' 重置', 'Use now to reset ' + lead + ' early'))
+          detail.push(name + ' · ' + text('符合用券条件时可提前 ' + lead + ' 重置', 'If eligible, reset ' + lead + ' early'))
         }
       }
       const groups = new Map()
@@ -311,70 +327,58 @@ window.__ModuleLoader__.load({
       }
       for (const [date, { end, n }] of groups) {
         const anytime = ends.filter(w => end >= w.end).map(w => w.name)
-        const note = anytime.length ? ' · ' + (ends.length > 1 ? anytime.join('/') + ' ' : '') + text('本窗口内随时可用', 'usable anytime in this window') : ''
+        const note = anytime.length ? ' · ' + (ends.length > 1 ? anytime.join('/') + ' ' : '') + text('到期不早于本轮恢复', 'expires at or after this refresh') : ''
         detail.push(text('券到期 ', 'Credit expires ') + date + ' ×' + n + note)
       }
       if (available > active.length) detail.push(text('未提供到期时间', 'Expiry unknown') + ' ×' + (available - active.length))
       if (available) detail.push(
-        text('使用一张券会同时重置所有适用窗口至 100% 并重新计时。', 'One credit restores all applicable windows to 100% and restarts their timers.'),
+        text('用券后，适用窗口恢复至 100%，已满的窗口不重新计时。', 'A credit refills covered windows. Full windows keep their timers.'),
         text('券过期不会自动重置额度。', 'Credit expiry does not automatically reset quota.'))
       if (active.length && ends.length) detail.push(text('▽ 为券到期位置，最右端表示到期不早于窗口重置。', '▽ marks credit expiry. At the right edge, expiry is at or after the window reset.'))
       const summary = label + (active.length ? text(' · 最早到期 ', ' · Earliest expiry ') + format(active[0]) : '')
-      return { available, label, active, color, badge, summary, shortResets, resets,
-        fetched: fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
+      const advice = config && typeof resetAdvice === 'function'
+        ? quotaAdvice(snap, { available, active }, config, en, now) : ''
+      return { available, label, active, color, badge, summary, shortResets, resets, advice,
+        fetched: !snap.stale && fetchedAt > 0 ? new Date(fetchedAt).toLocaleTimeString() : '', detail: detail.join('\n') }
     }
 
-    // The sidebar, icon panel and composer share one clock and one remote read.
-    let forecast, forecastTimer, expiryTimer, generation = 0, viewers = 0
-    function watchForecast(read, notify) {
-      if (++viewers === 1) {
-        const id = ++generation
-        // Keep expiry independent of network latency during a refresh.
-        const publish = () => {
-          const now = Date.now()
-          const next = Math.min(...[forecast?.deadline, forecast?.expiresAt].filter(t => t > now))
-          clearTimeout(expiryTimer)
-          if (Number.isFinite(next)) expiryTimer = setTimeout(publish, next - now)
-          notify()
-        }
-        const poll = async () => {
-          let value
-          try { value = await read() } catch {}
-          if (id !== generation) return
-          forecast = value
-          forecastTimer = setTimeout(poll, 600000)
-          publish()
-        }
-        void poll()
-      }
-      return () => {
-        if (--viewers === 0) {
-          generation++
-          clearTimeout(forecastTimer)
-          clearTimeout(expiryTimer)
-          forecast = null
-        }
-      }
+    const link = {
+      href: 'https://codex-reset.com/', target: '_blank', rel: 'noopener noreferrer',
+      onClick: event => event.stopPropagation(), onKeyDown: event => event.stopPropagation(),
+    }
+    function sourceLink(en) {
+      return el('a', { ...link, className: 'cm-reset-forecast', style: { color: 'inherit', textDecoration: 'underline' } },
+        (en ? 'Data from ' : '数据来自 ') + 'codex-reset.com')
     }
 
+    const forecastClocks = new Map()
     function forecastInfo(config, en, now = Date.now()) {
-      if (config?.codexResetForecast !== true || config.codexQuotaEnabled !== true || !(forecast?.expiresAt > now)) return
-      const { deadline, updatedAt, probability: p } = forecast
-      const format = time => new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', {
+      if (config?.codexQuotaEnabled !== true || !forecast || !activeForecast(forecast, now)) return
+      if (config.codexResetForecast !== true) {
+        // Attribute only the strong signal used by local advice. Detailed
+        // probabilities and timeline markers still require explicit opt-in.
+        const signal = forecast.announcement
+        if (config.codexResetAlerts !== false && ((signal?.strong && signal.kind === 'global' && signal.deadline > now)
+          || forecast.events.some(e => e.kind === 'global' && e.at <= now && e.at > now - 2 * hour))) return { tooltip: sourceLink(en) }
+        return
+      }
+      const { deadline, updatedAt, probability: p, global, announcement } = forecast
+      if (!forecastClocks.has(en)) forecastClocks.set(en, new Intl.DateTimeFormat(en ? 'en-GB' : 'zh-CN', {
         month: en ? 'short' : '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai',
-      }).format(time)
-      const upcoming = deadline > now ? (en ? 'Reset expected by ' + format(deadline) : '预计 ' + format(deadline) + ' 前重置') + ' UTC+8' : ''
-      if (!upcoming && !p) return
-      const model = p?.combined ? (en ? 'Global reset or new reset credit' : '全局重置或新发券') : (en ? 'Global reset' : '全局重置')
-      const tip = [upcoming && '◆ ' + upcoming, p && model + (en ? ' forecast · ' : '预测 · ') + '24h ' + p.p24 + '% · 48h ' + p.p48 + '%',
+      }))
+      const format = time => forecastClocks.get(en).format(time)
+      const target = announcement?.kind === 'global' ? (en ? 'Global reset' : '全局重置')
+        : announcement?.kind === 'banked' ? (en ? 'New reset credit' : '发放重置券') : (en ? 'Reset or grant' : '重置或发券')
+      const upcoming = deadline > now ? (en ? target + ' expected by ' + format(deadline) : '预计 ' + format(deadline) + ' 前' + target) + ' UTC+8' : ''
+      if (!upcoming && !p) return forecast.events.length ? { tooltip: sourceLink(en) } : undefined
+      const odds = (pair, combined) => {
+        const model = combined ? (en ? 'Global reset or new reset credit' : '全局重置或新发券') : (en ? 'Global reset only' : '仅全局重置')
+        return model + (en ? ' forecast · ' : '预测 · ') + '24h ' + pair.p24 + '% · 48h ' + pair.p48 + '%'
+      }
+      const tip = [upcoming && '◆ ' + upcoming, p && odds(p, p.combined), global && odds(global, false),
         (en ? 'Updated ' : '更新于 ') + format(updatedAt) + ' (UTC+8)',
         en ? 'Unofficial estimate. May be late or wrong. Check your account.' : '第三方预测，非官方，可能延迟或误报。以账户为准。'].filter(Boolean).join('\n')
-      const source = (en ? 'Data: ' : '数据：') + 'codex-reset.com'
-      const link = {
-        href: 'https://codex-reset.com/', target: '_blank', rel: 'noopener noreferrer',
-        onClick: event => event.stopPropagation(), onKeyDown: event => event.stopPropagation(),
-      }
-      const tooltip = el('a', { ...link, className: 'cm-reset-forecast', style: { color: 'inherit', textDecoration: 'underline' } }, source)
+      const tooltip = sourceLink(en)
       function marker(key, win) {
         if (!upcoming || config.sidebarTextOnly || (key !== 'five' && key !== 'weekly')) return
         const end = Date.parse(win.resetsAt)
@@ -387,7 +391,7 @@ window.__ModuleLoader__.load({
           el('svg', { width: 10, height: 10, viewBox: '0 0 10 10', 'aria-hidden': true },
             el('path', { d: 'M5 .6 9.4 5 5 9.4 .6 5Z', fill: '#9333ea', stroke: '#fff', strokeLinejoin: 'round' })))
       }
-      return { tip, source, tooltip, marker }
+      return { tip, tooltip, marker }
     }
 
     function renderCard(props, views, snap, info, title, BillingStatistics) {
@@ -405,8 +409,8 @@ window.__ModuleLoader__.load({
       return wide === false ? rail : body
     }
 
-    function stripTip(snap, t, en, forecastView) {
-      const info = creditInfo(snap, en)
+    function stripTip(snap, t, en, forecastView, config) {
+      const info = creditInfo(snap, en, Date.now(), config)
       const lines = [t('codexQuotaTitle')]
       for (const key of ['five', 'weekly']) {
         const win = snap.windows[key]
@@ -416,7 +420,7 @@ window.__ModuleLoader__.load({
         lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
           + (time ? ' · ' + t('goResetAt', { time }) : ''))
       }
-      return [...lines, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched }), forecastView?.tip].filter(Boolean).join('\n')
+      return [...lines, info.advice, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched }), forecastView?.tip].filter(Boolean).join('\n')
     }
 
     // Keep the tips at their true positions. Only merge when neither lane fits.
@@ -481,6 +485,7 @@ window.__ModuleLoader__.load({
     function mount() {
       return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
-    return { watchForecast, forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
+    return { monitor: typeof monitor === 'function' ? monitor : null, decodeForecast: typeof decodeForecast === 'function' ? decodeForecast : null,
+      forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
   },
 })

@@ -173,11 +173,19 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   }
   if (selected === 'codex' || selected === 'strip-codex') controls = [
     check(t('codexQuotaEnabled'), config.codexQuotaEnabled === true, value => set({ codexQuotaEnabled: value }), { 'data-display-option': 'codex-enabled' }),
+    check(text('全局重置和发券提醒', 'Global reset and grant alerts'), config.codexResetAlerts !== false,
+      value => set({ codexResetAlerts: value }), { 'data-display-option': 'codex-alerts' }),
+    el('p', { className: 'cm-inspector-note' }, text(
+      '默认开启。仅在有明确时间的高可信预告或近期重置、发券记录出现时弹窗。一般概率变化不提醒。',
+      'On by default. Alerts require a strong dated announcement or a recent reset or grant report. Odds alone never trigger a popup.')),
     check(text('第三方重置预告与预测', 'Third-party reset forecast'), config.codexResetForecast === true,
       value => set({ codexResetForecast: value }), { 'data-display-option': 'codex-forecast' }),
     el('p', { className: 'cm-inspector-note' }, text(
-      '默认关闭。开启后，显示 Codex 额度时会向 codex-reset.com 查询预告和概率。非 OpenAI 官方，可能延迟或误报，以账户为准。',
-      'Off by default. While showing Codex quota, query codex-reset.com for notices and probabilities. Unofficial and potentially delayed or inaccurate. Check your account.')),
+      '默认关闭。开启后，◆ 标记预告截止时间，悬停可看 24h / 48h 概率。前两项任一开启时，显示额度会匿名查询 codex-reset.com，网站可见 IP 和插件标识，不发送账号、凭据或额度。关闭两项即停查。第三方消息可能延迟或误报，以账户为准。',
+      'Off by default. ◆ marks deadlines. Hover for 24h / 48h odds. Either option queries codex-reset.com while quota is displayed. The site sees your IP and plugin identifier, never your account, credentials or quota. Turn both off to stop. Unofficial data may be late or incorrect. Check your account.')),
+    check(text('重置券到期前 24 小时提醒', 'Alert 24h before reset credit expiry'), config.codexResetExpiryAlerts === true,
+      value => set({ codexResetExpiryAlerts: value }), { 'data-display-option': 'codex-expiry-alerts' }),
+    el('p', { className: 'cm-inspector-note' }, text('仅在已知有效期时提醒。用券建议和到期提醒在本地计算，不会自动使用券。', 'Only for known expiries. Advice and expiry alerts run locally. Credits are never redeemed automatically.')),
     choice(text('数据源', 'Data source'), config.codexQuotaSource ?? 'auto',
       [['auto', text('自动检测', 'Auto-detect')], ['pi-ai', text('DSH pi-ai 登录', 'DSH pi-ai login')], ['chatgpt-sub', 'dsh-chatgpt-sub'], ['connect', 'dsh-codex-connect'], ['subscription', 'dsh-codex-subscription'], ['chatgpt', '@eddyskywalker/dsh-chatgpt-subscription'], ['subscriptions', 'dsh-plugin-subscriptions']],
       value => set({ codexQuotaSource: value })),
