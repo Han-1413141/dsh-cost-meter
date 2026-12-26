@@ -9,13 +9,13 @@
   默认查询 npm 当前稳定版，不限制 DSH 版本。
   -Repair 只修复已有安装。自动识别 desktop 或 web，同时安装时请指定 -Profile。
   需要装其它 rev 时用 -Rev 参数覆盖(如 CI 冒烟装被测提交):
-   - git 源固定到 tag:  github:Han-1413141/dsh-cost-meter#v1.9.129
+   - git 源固定到 tag:  github:Han-1413141/dsh-cost-meter#v1.9.130
    - 无 git 时用 tag 打包直链(内容与 tag 一一对应)
    - pnpm 固定版本:     11.21.0(corepack prepare / npm i -g pnpm@11.21.0)
   已安装时重跑本脚本即可更新到当前稳定版。
 
   一键用法(复制整行到 PowerShell 粘贴回车;先审阅再运行):
-    irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.129/install.ps1 | iex
+    irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.130/install.ps1 | iex
 
   手动用法(先下载本文件审阅):
     powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 $Package      = 'dsh-cost-meter'
 $Owner        = 'Han-1413141'
 $Repo         = 'dsh-cost-meter'
-$ScriptRev    = 'v1.9.129'
+$ScriptRev    = 'v1.9.130'
 $InstallRev   = $Rev
 $PnpmVersion  = '11.21.0'   # 固定 pnpm 版本,保证安装链可复现
 $GitSpec = "github:$Owner/$Repo#$InstallRev"

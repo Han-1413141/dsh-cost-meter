@@ -2,7 +2,7 @@
 // real browser Registry and Gateway. Only the connection carrier/UI are fakes.
 // DSH_TEST_NODE_MODULES must point to the host generation under test.
 import assert from 'node:assert/strict'
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
@@ -46,9 +46,15 @@ function moduleFrom(source, require) {
   })
   return factory(require)
 }
-const runtimeClient = id => moduleFrom(readFileSync(join(dirname(req.resolve(id)), 'client.js'), 'utf8'), name => {
-  assert.equal(name, '@deepseek-ai/cordis'); return cordis
-})
+const runtimeClient = id => {
+  const dir = dirname(req.resolve(id))
+  const browser = join(dir, 'client.browser.js')
+  return moduleFrom(readFileSync(existsSync(browser) ? browser : join(dir, 'client.js'), 'utf8'), name => {
+    if (name === 'zod') return req('zod')
+    assert.equal(name, '@deepseek-ai/cordis')
+    return cordis
+  })
+}
 const pluginSource = file => baseline
   ? execFileSync('git', ['show', 'v1.8.1:lib/' + file], { encoding: 'utf8' })
   : readFileSync(new URL('../lib/' + file, import.meta.url), 'utf8')
@@ -261,7 +267,8 @@ try {
     await first.api.updateConfig({ sessionListCosts: true })
     await new Promise(resolve => setImmediate(resolve))
     assert.ok(registrations.has('sidebar.workspaces.session.row.action:cost-meter-session-list'), 'enabling amounts mounts the shipped lazy session list')
-    assert.equal((await client.get('remote.costMeter').getSessionListCosts({ sessionIds: ['selected'], period: 'total' })).value.length, 0)
+    const costMeter = client.get('remote:costMeter') ?? client.get('remote.costMeter')
+    assert.equal((await costMeter.getSessionListCosts({ sessionIds: ['selected'], period: 'total' })).value.length, 0)
     const hasCommandCodeRuntime = () => client.typert.remotes.list().some(d => d.method === 'commandCodeRuntime')
     assert.equal(hasCommandCodeRuntime(), false, 'CommandCode runtime RPC stays lazy until the provider settings open')
     const [Provider, sameProvider] = await Promise.all([first.api.loadCommandCode(), first.api.loadCommandCode()])

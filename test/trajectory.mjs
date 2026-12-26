@@ -115,6 +115,8 @@ assert.ok(distribution.find(row => row.key === 'tiny').steps >= 850)
 for (const [tools, kind] of [
   [['tools.read_file', 'stat'], 'read'], [['functions.read_file', 'mcp__filesystem__list_directory'], 'read'],
   [['grep', 'glob'], 'local-search'], [['web_search'], 'search'], [['web_fetch', 'functions.web_fetch', 'mcp__web__web_fetch'], 'fetch'],
+  [['session_search', 'tools.session_event_search', 'session_trace', 'session_event_trace', 'session_event_read'], 'local-search'],
+  [['session_search', 'web_search'], 'multi-tool'],
   [['web_search', 'web_fetch'], 'multi-tool'],
   [['apply_patch', 'edit_file'], 'write'], [['functions.exec_command', 'bash'], 'command'], [['pwsh'], 'command'], [['tools.pwsh', 'bash'], 'command'],
   [['spawn_agent', 'wait_agent'], 'coordination'], [['read_file', 'write_file'], 'multi-tool'],

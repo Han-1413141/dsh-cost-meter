@@ -110,17 +110,21 @@ window.__ModuleLoader__.load({
           button(text('下一页', 'Next'), () => { session.page = current + 1; setPage(session.page) }, (current + 1) * 50 >= rows.length)),
         el('p', { className: 'cm-note' }, text('显示当前公开 token 参考价；— 表示目录未提供。具体路由、阶梯价格和图片、搜索等附加费用请点模型查看。优惠与实际结算以 OpenRouter 为准。', 'Current public token reference rates; — means unavailable. Open a model for routing, price tiers and extra image/search fees. Promotions and final charges are determined by OpenRouter.')))
     }
-    // The host model picker exposes no per-option slot. Preserve its native title
-    // tooltip, resolving each row through the host catalog instead of guessing IDs
-    // from display names or touching React internals / selection handlers.
+    // DSH wraps the option label in its provider/model IDs. Badges and label
+    // slots can change its text, so only older rows without IDs use names.
     function pickerModel(button, groups) {
-      const name = button.querySelector('span[class$="_modelName"]')?.textContent
+      const label = button.querySelector('span[class$="_modelName"]')
+      if (!label) return null
+      const identity = label.querySelector(':scope > [data-provider-id], :scope > [data-model-id]')
+      const { providerId, modelId } = identity?.dataset ?? {}
+      const name = label.textContent
+      if (identity ? !providerId || !modelId : !name) return null
       const section = button.closest('section[role="group"][aria-labelledby]')
       const heading = section && document.getElementById(section.getAttribute('aria-labelledby'))
-      if (!name || !heading || !section.contains(heading)) return null
-      const matches = groups.filter(group => group.name === heading.textContent)
+      if (!heading || !section.contains(heading)) return null
+      const matches = groups.filter(group => group.name === heading.textContent && (!identity || group.id === providerId))
       if (matches.length !== 1 || !['openrouter', 'llm-openrouter'].includes(matches[0].id)) return null
-      const models = matches[0].models.filter(model => model.name === name)
+      const models = matches[0].models.filter(row => identity ? row.id === modelId : row.name === name)
       return models.length === 1 ? models[0] : null
     }
     function priceTooltip(model, value, locale, error = '') {

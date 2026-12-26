@@ -5357,7 +5357,29 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   const dayRev11 = Object.values(replayedRev11.days)[0]
   assert.deepEqual(Object.keys(dayRev11), ['opencode-go:deepseek-v4-flash'], '反序急切对只落上游键')
   assert.equal(dayRev11['opencode-go:deepseek-v4-flash'].calls, 1, '反序急切对恰记一次(预扫描窗口覆盖后到包装层)')
-  console.log('[ok] 回放两遍扫(包装单链改挂计入/反序急切对单记)通过')
+  // Alpha.2 can fork after a completed step while the parent's turn is still open.
+  // Identical usage on opposite sides of the boundary represents two distinct requests.
+  const message = (seq, turn, provider) => ({ type: 'assistant/message', seq, time: T0,
+    data: { turn, step: 1, usage: usageRow11, message: { source: { provider, model: 'mock' } } } })
+  for (const [parent, child] of [['mock', 'modlens-mock'], ['modlens-mock', 'modlens-mock'], ['modlens-mock', 'mock']]) {
+    // Also cover legacy logs reusing turn/step numbers across the fork.
+    for (const [cut, childTurn] of [[{ seedLength: 4 }, 2], [{}, 1]]) {
+      const replay = replaySessionRecords([
+        { type: 'session', id: 'fork', createdAt: T0, isSeeded: true, ...cut },
+        { type: 'turn/start', time: T0, seq: 0, data: { turn: 1 } },
+        { type: 'step/start', time: T0, seq: 1, data: { turn: 1, step: 1 } },
+        message(2, 1, parent),
+        { type: 'step/end', time: T0, seq: 3, data: { turn: 1, step: 1 } },
+        { type: 'session/end-seed', time: T0, seq: 4, data: { inherited: true } },
+        message(5, childTurn, child),
+        message(6, childTurn, 'modlens-mock'),
+      ], cfg11, null, true)
+      assert.deepEqual(replay.samples.map(row => [row.seed, row.logSeq, row.provider]), [
+        [true, 2, 'mock'], [false, 5, 'mock'],
+      ], 'deduplicate forwarding within the child without dropping an equal parent or child call')
+    }
+  }
+  console.log('[ok] 包装路由回放在继承段和子会话内分别去重')
 }
 
 // 11-4) 本地模型零价(issue #76 附带):不再误套云端价 + 云端回归 + 覆盖逃生门。

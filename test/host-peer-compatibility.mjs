@@ -26,18 +26,19 @@ const rc3 = '0.3.0-rc.3'
 const rc4 = '0.3.0-rc.4'
 const rc5 = '0.3.0-rc.5'
 const alpha04 = '0.4.0-alpha.1'
+const alpha04_2 = '0.4.0-alpha.2'
 const admitted = [
   '0.2.0-rc.1', '0.2.0-rc.2', '0.2.0', '0.2.1-alpha.1', '0.2.1-alpha.5', '0.2.1-rc.1', '0.2.1-rc.2',
   '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3',
-  '0.2.3-alpha.4', alpha, rc, rc2, rc3, rc4, rc5, '0.3.0', '0.3.1', alpha04, hostVersion,
+  '0.2.3-alpha.4', alpha, rc, rc2, rc3, rc4, rc5, '0.3.0', '0.3.1', alpha04, alpha04_2, hostVersion,
   '0.4.0', '1.0.0', '2.3.4',
 ]
-const futurePrereleases = ['0.3.1-rc.1', '0.4.0-alpha.2', '0.4.0-rc.1', '1.0.0-beta.2', '2.3.4-rc.5']
+const futurePrereleases = ['0.3.1-rc.1', '0.4.0-alpha.3', '0.4.0-rc.1', '1.0.0-beta.2', '2.3.4-rc.5']
 const hostAdmitted = [
   ...admitted, ...futurePrereleases,
   '0.0.0', '0.1.0', '0.1.0-rc.5', '0.1.5-alpha.1', '0.1.7-rc.2', '0.2.0-alpha.1', '0.2.0-rc.0',
 ]
-for (const version of [alpha, rc, rc2, rc3, rc4, rc5]) {
+for (const version of [alpha, rc, rc2, rc3, rc4, rc5, alpha04_2]) {
   assert.equal(pkg.dsh.compatibility.dshReleases[version], 'compatible', version)
 }
 const rc1Gate = { ...pkg, engines: { dsh: '>=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1' } }
