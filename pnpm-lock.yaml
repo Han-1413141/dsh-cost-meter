@@ -11,6 +11,9 @@ importers:
       acorn:
         specifier: 8.15.0
         version: 8.15.0
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: 4.2.1
@@ -235,6 +238,11 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   zod@4.6.6:
     resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
@@ -375,5 +383,7 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
+
+  playwright-core@1.66.1: {}
 
   zod@4.6.6: {}

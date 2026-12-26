@@ -52,6 +52,9 @@ export async function apply(ctx) {
   const captured = Date.now() - 1000
   try {
     const enabled = await ctx.costMeter.updateConfig({ codingPlans: { scnet: { enabled: true, planCredits: 60000 } } })
+    const consoleStatus = await ctx.costMeter.scnetConsole('status')
+    assert.equal(consoleStatus.ok, true)
+    assert.equal(consoleStatus.state.codingPlans.scnet.scnetWeb, 'idle')
     if (customRoute) assert.deepEqual(enabled.codingPlans.scnet.scnetRoutes.plans, [scnetProvider])
     assert.match(enabled.codingPlans.scnet.windows.credits.text, /^1\.05 \/ 60,000 Credits \(est\.\)/)
     writeFileSync(snapshotPath, JSON.stringify({ used: 24338.72, total: 60000, fetchedAt: captured,
@@ -127,6 +130,7 @@ export async function apply(ctx) {
     sharedHostModules: peers,
     installMode,
     scnetSnapshotAndFallback: true,
+    scnetConsoleStatus: true,
     scnetProvider,
     scnetTool,
     syntheticCalls: after.today.calls - before.today.calls,

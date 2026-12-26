@@ -2,15 +2,23 @@
 
 ## 直接查看账号用量
 
-从 1.9.127 起，在同一 DSH 配置中启用并登录 [dsh-scnet-plan](https://github.com/Ronnie-Young/dsh-scnet-plan)，开启其 `get_scnet_plan` 工具，再在「费用 → 额度 → SCNet」勾选「通过 dsh-scnet-plan 查询账号用量」。默认关闭。请确认登录账号与需要查询的主账号一致。此方式只读取该工具返回的控制台额度，不复制登录凭据，不把控制台用量累加到本地账本。副账号仍按各自渠道估算。
+从 1.9.128 起，费用插件可以直接读取 [SCNet 官网](https://www.scnet.cn/ui/console/index.html#/llm/token-plan)显示的主账号当期用量，不需要安装其他 DSH 插件。
 
-手动刷新会重新调用工具，对方可能复用其缓存。未登录、工具不可用、套餐失效、读数过期或返回公开套餐目录时，卡片会显示原因，并尝试读取外部文件。可在 [SCNet 控制台](https://www.scnet.cn/ui/console/index.html#/llm/token-plan)核对。
+1. 在「费用 → 额度」勾选「SCNet 超算互联网 Token Plan」，点击「登录 SCNet 查用量」。
+2. 在运行 DSH 的电脑上会打开独立的 Edge 或 Chrome 窗口。在 SCNet 官网完成登录和验证，若未自动跳转，进入「模型服务 → Token Plan」。请在五分钟内完成，也可随时取消。
+3. 成功读取后窗口自动关闭。额度卡显示已用和总 Credits、百分比及读取时间，来源为「SCNet 控制台」。手动点「刷新」可重新查询。会话有效时，费用页更新状态会按刷新间隔在后台检查，默认间隔为 15 分钟。登录过期后请重新登录。
+
+用量来自该登录账号的当前套餐，包括其他设备产生的消耗。确认账号后再登录，切换账号时先点「断开连接」并确认。浏览器在当前 DSH 配置下单独保存登录状态，断开时删除该专用配置。停用额度卡会停止查询，保留登录。费用插件不读取日常浏览器的登录数据，不要求填写密码、验证码或 Cookie，不把账号用量累加到本地账本。副账号仍按各自渠道估算。
+
+查询依赖 SCNet 控制台的网页请求，具体字段可能随官网变更。网页请求失败时，卡片提示原因，本地估算标为 `Credits (est.)`。无匹配的本地记录时显示「—」，只有明确查到零用量才显示 0。已连接期间不会用其他来源的账号读数替代当前账号。可在[官网说明](https://www.scnet.cn/help/docs/mainsite/maas/plans/usage-quota.html)核对统计口径。
+
+Web 端的登录窗口也在 DSH 所在的电脑上打开。仅能远程访问或没有图形桌面时，可直接查看官网或使用下方快照。此前已开启 [dsh-scnet-plan](https://github.com/Ronnie-Young/dsh-scnet-plan) 的用户，未连接官网或断开后仍可沿用原来的额度工具。
 
 ## 外部快照
 
-未采用上述账号读数时，插件读取当前账本目录下的 `scnet_official.json`，通常为 `$DSH_HOME/storages/cost-meter/scnet_official.json`。缺失或无效时继续使用本地账本估算。此功能只影响 SCNet 额度显示，不修改账本用量、费用、订阅配置或其他提供商的统计。
+未连接官网且没有可用的旧版工具读数时，插件读取当前账本目录下的 `scnet_official.json`，通常为 `$DSH_HOME/storages/cost-meter/scnet_official.json`。缺失或无效时继续使用本地账本估算。此功能只影响 SCNet 额度显示，不修改账本用量、费用、订阅配置或其他提供商的统计。
 
-外部采集器需要由用户另外提供。本插件不登录 SCNet 控制台、不采集浏览器 Cookie，也不负责自动生成此文件。文件名沿用 PR #114；本地 JSON 无法证明数据来自官方，所以界面标记为“外部控制台快照”，并保留采集时间。
+外部采集器需要由用户另外提供。网页登录不依赖这个文件，也不会生成此文件。文件名沿用 PR #114；本地 JSON 无法证明数据来自官方，所以界面标记为“外部控制台快照”，并保留采集时间。
 
 ## 数据格式
 
@@ -50,12 +58,16 @@
 
 ## English
 
-As of 1.9.127, the optional “Read account usage from dsh-scnet-plan” setting uses the signed-in plugin’s `get_scnet_plan` tool for the primary account. Check the account in that plugin. Its own cache may apply. Failed reads fall back to the file below and then to local estimates. Extra accounts remain local.
+In 1.9.128 or later, enable SCNet under Quota, then select **Sign in to SCNet to check usage**. No additional DSH plugin is required. A dedicated Edge or Chrome window opens on the computer running DSH, including when using the Web client. Complete sign-in on the SCNet website within five minutes. Open **Model Services → Token Plan** if needed. The window closes when the plugin reads the primary account's usage. Look for `Credits (SCNet console)`, the usage percentage and the fetch time.
 
-The plugin supports an external SCNet console snapshot at `$DSH_HOME/storages/cost-meter/scnet_official.json`, next to the active ledger. A valid snapshot overrides only the SCNet quota display; it does not add external usage to the local ledger or billing totals. The user supplies the collector separately. The plugin does not log in to the console or collect cookies, and labels the source as an **external console snapshot** rather than a live verified API response.
+Choose **Refresh** for an immediate check. The host checks periodically as the panel updates (every 15 minutes by default). Sign in again if the session expires. The browser saves the session in a separate profile. Disabling the card stops queries. Select **Disconnect** to delete that profile before changing accounts. No passwords or cookies need to be provided to the plugin. Extra accounts use local estimates.
 
-The example above is illustrative. Replace it with actual values: `used` and `total` must be finite JSON numbers (`used >= 0`, `total > 0`); `fetchedAt` is the capture time, as timezone-qualified ISO text or Unix milliseconds. Legacy `at` is accepted when `fetchedAt` is absent. Optional `resetsAt` is the actual reset time, never the capture time. Preserve the capture timestamp on repeated reads. Missing reset times remain undisplayed.
+The SCNet website may change. If a connected account cannot be read, the card shows the error and falls back to local estimates. With no active connection, an existing dsh-scnet-plan integration can still supply usage. When no graphical desktop is available, check the website directly or supply an external snapshot.
 
-Files must be regular files of at most 16 KiB. Future timestamps and captures older than 24 hours are rejected. Explicit reset times must be in the future; otherwise the capture must belong to the current configured subscription period. Missing, unreadable, malformed, expired or out-of-period snapshots fall back to the existing local `Credits (est.)` estimate. The configured credit limit continues to control that fallback. A manual refresh rereads the file without running the external collector. Use a temporary file and an atomic rename when updating. Replace/remove the snapshot when switching accounts or plans; the plugin cannot verify account ownership from this file. No credentials are required in the snapshot.
+The plugin supports an external SCNet console snapshot at `$DSH_HOME/storages/cost-meter/scnet_official.json`, next to the active ledger. A valid snapshot overrides only the SCNet quota display. It does not add external usage to the local ledger or billing totals. The user supplies the collector separately. The card labels this source as an **external console snapshot**. Signing in through the card does not create this file.
+
+The example above is illustrative. Replace it with actual values: `used` and `total` must be finite JSON numbers (`used >= 0`, `total > 0`). `fetchedAt` is the capture time, as timezone-qualified ISO text or Unix milliseconds. Legacy `at` is accepted when `fetchedAt` is absent. Optional `resetsAt` is the actual reset time, never the capture time. Preserve the capture timestamp on repeated reads. Missing reset times remain undisplayed.
+
+Files must be regular files of at most 16 KiB. Future timestamps and captures older than 24 hours are rejected. Explicit reset times must be in the future. Otherwise the capture must belong to the current configured subscription period. Missing, unreadable, malformed, expired or out-of-period snapshots fall back to the existing local `Credits (est.)` estimate. The configured credit limit continues to control that fallback. A manual refresh rereads the file without running the external collector. Use a temporary file and an atomic rename when updating. Replace/remove the snapshot when switching accounts or plans. The plugin cannot verify account ownership from this file. No credentials are required in the snapshot.
 
 For official endpoints, the host checks the configured credential type locally. Only route classifications are cached. Bind distinct subscription keys to separate accounts. A dash indicates missing usage, while a confirmed zero remains zero. Local estimates recognize `scnet`, `scnet-tp`, `scnet-tokenplan`, `scnet-token-plan` and their `llm-` prefixes, case insensitive. For a dedicated custom provider, use it in DSH first and select it on the SCNet quota card. Clear the selection to remove the binding. For a shared provider, assign individual models to their subscription under Usage. Explicit API calls and other subscriptions are excluded. If a model lacks a [rate](https://www.scnet.cn/help/docs/mainsite/maas/plans/faq.html), the card labels any known subtotal and hides the total percentage. External snapshots are independent of these filters.

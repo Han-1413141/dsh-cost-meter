@@ -714,6 +714,11 @@
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
           },
         {
+          method: 'scnetConsole',
+          parameters: [rpcParam('action', 'ScnetConsoleAction', codecOf(v =>
+            ['login', 'status', 'cancel', 'disconnect'].includes(v) ? v : fail('action', 'SCNet')))],
+        },
+        {
           method: 'loginCodingPlan',
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
           },

@@ -460,6 +460,88 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           : el('p', { className: 'cm-note' }, text('启用并刷新后自动读取 dsh-connect-trae 中已登录的国内版、企业版和国际版状态。', 'Enable and refresh to read signed-in CN, Enterprise and International editions from dsh-connect-trae.')),
         el('p', { className: 'cm-note', style: { marginTop: 8 } }, text('全部 Trae 调用 API 等值：今日 ', 'API-equivalent value of all Trae calls: today ') + formatMoneyUsd(equiv(state.today), state.config) + text('；累计 ', '; total ') + formatMoneyUsd(equiv(state.total), state.config) + text('。', '.')))
     }
+    function ScnetConsole({ api, live, en, ready, busy }) {
+      const phase = live.scnetWeb ?? 'idle'
+      const pending = phase === 'pending'
+      const connected = phase === 'connected' || phase === 'refreshing'
+      const [confirm, setConfirm] = useState(false)
+      const [action, setAction] = useState('')
+      const [error, setError] = useState('')
+      const mounted = useRef(false), acting = useRef(false), polling = useRef(null)
+      const client = useRef(api)
+      const text = (zh, english) => en ? english : zh
+      const failure = text('无法连接 SCNet 控制台，请重试。', 'Could not reach the SCNet console. Try again.')
+      useEffect(() => { client.current = api }, [api])
+      useEffect(() => {
+        mounted.current = true
+        return () => { mounted.current = false }
+      }, [])
+      useEffect(() => {
+        setConfirm(false)
+        setError('')
+        if (phase !== 'pending' && phase !== 'refreshing') return
+        // Only check the operation already started by the host. Never start a refresh from this timer.
+        let active = true
+        const timer = setInterval(async () => {
+          if (acting.current || polling.current) return
+          try {
+            polling.current = client.current.scnetConsole('status')
+            const result = await polling.current
+            if (!active || acting.current) return
+            if (result.state) clearInterval(timer)
+            setError(result.ok || result.state ? '' : result.message || failure)
+          } catch {
+            if (active && !acting.current) setError(failure)
+          } finally {
+            polling.current = null
+          }
+        }, 2000)
+        return () => { active = false; clearInterval(timer) }
+      }, [phase, failure])
+
+      const run = async command => {
+        if (acting.current) return
+        acting.current = true
+        setAction(command)
+        setError('')
+        setConfirm(false)
+        try {
+          // A cancel click can arrive while the last status check is in flight.
+          const finished = polling.current && await polling.current.catch(() => null)
+          if (!mounted.current || finished?.state) return
+          const result = await api.scnetConsole(command)
+          if (mounted.current && !result.ok) setError(result.message || failure)
+        } catch {
+          if (mounted.current) setError(failure)
+        } finally {
+          acting.current = false
+          if (mounted.current) setAction('')
+        }
+      }
+      const button = (label, onClick, disabled = false) => el('button', {
+        type: 'button', className: 'cm-btn small', onClick, disabled: !!action || disabled,
+      }, label)
+      const canDisconnect = connected || phase === 'expired' || phase === 'failed'
+      return el('div', { className: 'cm-field', 'data-scnet-web': phase },
+        !connected && !pending && el('p', { className: 'cm-note' }, text(
+          '将在运行 DSH 的电脑上打开专用 Edge 或 Chrome 窗口。请仅在 SCNet 官网登录，打开「模型服务 → Token Plan」。插件会自动读取用量并关闭窗口。登录状态保存在该电脑的独立浏览器配置中，断开连接即可清除。',
+          'A dedicated Edge or Chrome window will open on the computer running DSH. Sign in only on the SCNet website and open Model Services → Token Plan. The plugin reads usage and closes the window automatically. Disconnect to clear the sign-in saved in a separate browser profile on that computer.')),
+        el('div', { className: 'cm-account-actions' },
+          pending ? el(Fragment, null,
+            el('span', { className: 'cm-note', role: 'status' }, text('请在官网完成登录并打开「模型服务 → Token Plan」。', 'Finish signing in on SCNet and open Model Services → Token Plan.')),
+            button(text('取消登录', 'Cancel sign-in'), () => run('cancel')))
+          : connected ? el('span', { className: 'cm-note', role: 'status' }, phase === 'refreshing'
+            ? text('正在读取 SCNet 账号用量…', 'Reading SCNet account usage…')
+            : text('已连接 SCNet', 'Connected to SCNet'))
+          : button(text('登录 SCNet 查用量', 'Sign in to SCNet to check usage'), () => run('login'), !ready || busy),
+          canDisconnect && (confirm ? el(Fragment, null,
+            el('span', { className: 'cm-note' }, text('断开后会清除此电脑上专用浏览器的 SCNet 登录状态。', 'Disconnecting clears the SCNet sign-in from the dedicated browser profile on the DSH computer.')),
+            button(text('确认断开', 'Confirm disconnect'), () => run('disconnect'), busy),
+            button(text('取消', 'Cancel'), () => setConfirm(false)))
+          : button(text('断开连接', 'Disconnect'), () => setConfirm(true), busy || phase === 'refreshing'))),
+        error && error !== live.message && el('p', { className: 'cm-msg err', role: 'alert' }, error))
+    }
+
     function ScnetProviderField({ config, setPlan, state }) {
       const en = resolveLocale(state.config) === 'en'
       const label = en ? 'Custom provider for the primary SCNet account' : 'SCNet 主账号的自定义渠道'
@@ -686,12 +768,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
         planId === 'scnet' && el(Fragment, null,
           el('div', { className: 'cm-field' },
-            el('label', { className: 'cm-check' },
-              el('input', { type: 'checkbox', checked: cfgEntry.useScnetPlan === true,
-                onChange: event => setPlan('useScnetPlan', event.target.checked) }),
-              en ? 'Read account usage from dsh-scnet-plan' : '通过 dsh-scnet-plan 查询账号用量'),
+            cfgEntry.useScnetPlan === true && el('label', { className: 'cm-check' },
+              el('input', { type: 'checkbox', checked: true, onChange: () => setPlan('useScnetPlan', false) }),
+              en ? 'Use legacy dsh-scnet-plan source' : '使用旧版 dsh-scnet-plan 来源'),
             el('p', { className: 'cm-note' },
-              en ? 'Optional. Requires the signed-in plugin and its quota tool. ' : '可选。需已安装并登录该插件，且已开启额度工具。',
               el('a', { href: 'https://www.scnet.cn/ui/console/index.html#/llm/token-plan', target: '_blank', rel: 'noopener noreferrer' },
                 en ? 'View SCNet subscription ↗' : '查看 SCNet 套餐 ↗'))),
           el(ScnetProviderField, { config: cfgEntry, setPlan, state })),
@@ -902,9 +982,12 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
           el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
           el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,
-        name: t(labelKey), enabled, saved: config.codingPlans?.[planId], busy, open, errorMsg: msg?.text === live.message ? null : msg,
+        name: t(labelKey), enabled, saved: config.codingPlans?.[planId], open, errorMsg: msg?.text === live.message ? null : msg,
+        busy: busy || planId === 'scnet' && ['pending', 'refreshing'].includes(live.scnetWeb),
         statusNode: modelGo ? el(Fragment, null, el(ModelGoOffer, { en }), enabled && statusNode)
-          : el(Fragment, null, feeNode, live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
+          : el(Fragment, null, feeNode,
+            planId === 'scnet' && enabled && el(ScnetConsole, { api, live, en, busy, ready: config.codingPlans?.scnet?.enabled === true }),
+            live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
             ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
         onToggle: value => {
           if (modelGo && value && !live.keyConfigured) setOpen(true)
