@@ -116,6 +116,18 @@ const config = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, 'utf8'));
 const which = process.argv[2] === 'auth' ? (process.argv[3] === 'status' ? 'auth' : 'login') : process.argv[2] === 'console' ? 'tokenRaw' : process.argv.includes('token-plan') ? 'token' : 'coding';
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 const spec = config[which] ?? {};
+if (config.expectedDir && fs.realpathSync(process.env.BAILIAN_CONFIG_DIR) !== fs.realpathSync(config.expectedDir)) process.exit(1);
+if (config.expectedDir && !config.oldCli && process.env.BAILIAN_CONFIG_DIR !== '.bailian') process.exit(1);
+if (which === 'login' && config.oldCli && process.argv.includes('--no-browser')) {
+  process.stderr.write('Unknown flag --no-browser\\n'); process.exit(2);
+}
+if (spec.lines) {
+  for (const part of spec.lines) { process.stderr.write(part); await new Promise(r => setTimeout(r, 10)); }
+  if (spec.opened) {
+    for (let i = 0; i < 100 && !fs.existsSync(spec.opened); i++) await new Promise(r => setTimeout(r, 10));
+    if (!fs.existsSync(spec.opened)) process.exit(1);
+  }
+}
 if (which === 'coding' && config.tokenFinished && !fs.existsSync(config.tokenFinished)) process.exit(3);
 if (spec.wait) await new Promise(r => setTimeout(r, spec.wait));
 if (spec.stdin) await new Promise(r => { process.stdin.on('end', r); process.stdin.resume(); });
@@ -213,7 +225,45 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   setResponse({ auth: { payload: { authenticated: false } }, login: { raw: 'SECRET_LOGIN_OUTPUT', stdin: true }, afterLogin: DEFAULT().auth.payload })
   const loginStart = count()
   assert.deepEqual(await loginBailianCli('en', options), { ok: true, message: '' })
-  assert.deepEqual(readCalls().slice(loginStart), [BAILIAN_LOGIN_ARGS, BAILIAN_AUTH_STATUS_ARGS])
+  const windowsLogin = [...BAILIAN_LOGIN_ARGS, '--no-browser']
+  const loginArgs = process.platform === 'win32' ? windowsLogin : BAILIAN_LOGIN_ARGS
+  assert.deepEqual(readCalls().slice(loginStart), [loginArgs, BAILIAN_AUTH_STATUS_ARGS])
+
+  // #748: exercise the Windows npm layout on every platform. A callback must
+  // open while bl is waiting. Never open a real browser or emit its state.
+  const home = join(root, '中文用户名 & 空格'), configDir = join(home, '.bailian')
+  mkdirSync(configDir, { recursive: true })
+  const opened = join(root, 'opened')
+  const url = 'https://bailian.console.aliyun.com/console-login?notice=127.0.0.1:4084?state=' + 'ab'.repeat(16)
+  const winEnv = { ...env, USERPROFILE: home }
+  for (const key of Object.keys(winEnv)) if (key.toUpperCase() === 'BAILIAN_CONFIG_DIR') delete winEnv[key]
+  const urls = []
+  const win = { env: winEnv, platform: 'win32', openBrowser: link => { urls.push(link); writeFileSync(opened, '') } }
+  const winStart = count()
+  setResponse({ expectedDir: configDir, login: { lines: [
+    'SECRET_DO_NOT_DISPLAY\n', url.replace('aliyun.com', 'aliyun.com.invalid') + '\n',
+    url.replace('127.0.0.1', 'example.com') + '\n', url.replace('4084', '65536') + '\n',
+    url + '&redirect=elsewhere\n', url + "'\n", url.slice(0, 45), url.slice(45) + '\r\n' + url + '\n',
+  ], opened } })
+  assert.equal((await loginBailianCli('zh', win)).ok, true)
+  assert.deepEqual(urls, [url])
+  assert.equal((await queryBailianCli('zh', win)).windows.weekly.percent, 2)
+  assert.deepEqual(readCalls().slice(winStart), [windowsLogin, BAILIAN_AUTH_STATUS_ARGS, BAILIAN_TOKEN_PLAN_ARGS, BAILIAN_CODING_PLAN_ARGS])
+  assert.equal(winEnv.BAILIAN_CONFIG_DIR, undefined)
+  const firstLogin = url.replace('bailian.console.aliyun.com', 'modelstudio.console.alibabacloud.com') + '&needapikey=true'
+  setResponse({ login: { lines: [firstLogin + '&extra=bad\n', firstLogin + '\n'] } })
+  assert.equal((await loginBailianCli('en', win)).ok, true)
+  assert.deepEqual(urls, [url, firstLogin])
+  const customDir = join(root, 'config')
+  mkdirSync(customDir)
+  setResponse({ expectedDir: customDir, oldCli: true })
+  assert.equal((await loginBailianCli('en', { ...win, env: { ...winEnv, BAILIAN_CONFIG_DIR: customDir } })).ok, true)
+  assert.deepEqual(readCalls().slice(-3), [windowsLogin, BAILIAN_LOGIN_ARGS, BAILIAN_AUTH_STATUS_ARGS])
+  setResponse({ login: { lines: [url + '\n'], wait: 5000 } })
+  await assert.rejects(loginBailianCli('en', { ...win, openBrowser: async () => { throw new Error(url) } }),
+    e => e.code === 'loginBrowser' && !e.message.includes('state=') && !JSON.stringify(e).includes('state='))
+  setResponse({ login: { exit: 1, stderr: 'EPERM: operation not permitted, mkdtemp SECRET/config.json.lock.XXXXXX\n' } })
+  await assert.rejects(loginBailianCli('zh', win), e => e.code === 'loginConfig' && !e.message.includes('SECRET'))
   setResponse({ auth: { payload: { authenticated: true, api_key: {} } } })
   await assert.rejects(loginBailianCli('en', options), { code: 'auth' })
   for (const locale of ['zh', 'en']) {
@@ -321,7 +371,7 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   setResponse({ login: { wait: 500 }, afterLogin: DEFAULT().auth.payload })
   const concurrentLoginStart = count()
   const logins = [api.loginCodingPlan('qwen'), api.loginCodingPlan('qwen'), api.loginCodingPlan('qwen')]
-  await until(() => readCalls().slice(concurrentLoginStart).some(args => args.join('|') === BAILIAN_LOGIN_ARGS.join('|')))
+  await until(() => readCalls().slice(concurrentLoginStart).some(args => args.join('|') === loginArgs.join('|')))
   const whileLogin = count()
   await api.getState(); await api.getState()
   assert.equal(count(), whileLogin, 'polling does not query quota during login')
@@ -334,6 +384,11 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
     codec(completed.state)
   }
   assert.equal(count(), concurrentLoginStart + 4, 'concurrent login shares one login, status check and quota pair')
+  setResponse({ token: { exit: 3 }, coding: { exit: 3 } })
+  result = await api.loginCodingPlan('qwen')
+  assert.equal(result.ok, false, 'a saved console entry cannot override a rejected session')
+  assert.equal(result.state.codingPlans.qwen.loginRequired, true)
+  assert.doesNotMatch(result.message, /login completed/)
   setResponse({ login: { exit: 1, stderr: 'SECRET_SERVICE_LOGIN' } })
   result = await api.loginCodingPlan('qwen')
   assert.equal(result.ok, false)
