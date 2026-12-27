@@ -19,6 +19,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
       .cm-quota-intro>.cm-check{margin-right:auto}
       .cm-budget-head.cm-quota-intro{justify-content:flex-end;margin-bottom:5px;flex-wrap:wrap}
+      .cm-quota-provider{margin:10px 0;min-width:0}
+      .cm-quota-provider .cm-input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+      .cm-quota-provider .cm-field{min-width:0}
+      .cm-provider-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
       .cm-quota-list{display:flex;flex-direction:column;gap:8px;container:cm-quotas / inline-size}
       .cm-quota-card>.cm-budget-head{flex-wrap:wrap;justify-content:flex-start}
       .cm-check.cm-quota-toggle{

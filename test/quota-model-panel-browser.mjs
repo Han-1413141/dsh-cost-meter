@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
-import { sanitizeConfig } from '../lib/store.js'
+import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { QUOTA_MODEL_CATALOG } from '../lib/quota-model-catalog.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 
@@ -92,20 +92,36 @@ window.testPlugins = async () => {
     window.quotaUpdates = []
     document.head.append(style)
     const day = { input:0, output:0, calls:0, cost:0, apiCost:0, byProviderModel:{} }
-    const config = ${literal(sanitizeConfig({ locale: 'zh', codingPlans: { siliconflow: { enabled: true } } }))}
+    const config = ${literal(sanitizeConfig({ locale: 'zh', hideCustomBalance: true, codingPlans: { siliconflow: { enabled: true } } }))}
     if (commandCode) config.codingPlans.commandcode = { ...config.codingPlans.commandcode, enabled: true }
-    const state = { config, today: day, month: day, total: day, history: [], codingPlans: {}, goQuota: { status: 'off' },
+    let state = { config, today: day, month: day, total: day, history: [], codingPlans: {}, goQuota: { status: 'off' },
       budgetUsed: 0, balance: { status: 'ok', totalBalance: 10, grantedBalance: 0, toppedUpBalance: 10, currency: 'USD', keyConfigured: true } }
     const api = { loadPricing: async () => () => null, loadCommunity: async () => () => null,
       loadCommandCode: async () => () => React.createElement('div', { 'data-command-setup': true }, 'CommandCode'),
-      setCredential: async target => {
+      setCredential: async (target, value) => {
+        if (target.startsWith('customVar:')) {
+          if (window.failWrite) { window.failWrite = false; return { ok: false } }
+          const saved = state.config.customBalances.at(-1)
+          window.boundQuotaKey = !saved.enabled && saved.request.headers.Authorization === 'Bearer {{' + target.slice(10) + '}}'
+            && value === 'quota-fixture-only'
+          return { ok: window.boundQuotaKey }
+        }
         if (window.pauseSave) await new Promise(resolve => { window.finishSave = resolve })
         window.sharedConfigured = target === 'codingPlans.siliconflow@default'
         return { ok: true, state }
       },
       loadQuotaModels: async () => window.models.mount(ctx),
-      updateConfig: async patch => { window.quotaUpdates.push(patch.codingPlans?.siliconflow?.enabled); return state } }
-    root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
+      updateConfig: async patch => {
+        if (patch.customBalances) {
+          state = { ...state, config: await window.saveQuotas(state.config, patch) }
+          window.keepHidden = state.config.hideCustomBalance
+          window.quotaCards = state.config.customBalances
+          render()
+        } else window.quotaUpdates.push(patch.codingPlans?.siliconflow?.enabled)
+        return state
+      } }
+    const render = () => root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
+    render()
   }
 }
 `
@@ -117,6 +133,12 @@ try {
   const page = await browser.newPage({ viewport: { width: 296, height: 800 } })
   page.setDefaultTimeout(5000)
   const errors = [], external = []
+  await page.exposeFunction('saveQuotas', (config, patch) => {
+    assert.ok(!JSON.stringify(patch).includes('quota-fixture-only'))
+    const result = applyConfigPatch(config, patch)
+    assert.deepEqual(result.errors, [])
+    return result.config
+  })
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/*', route => { external.push(route.request().method()); return route.abort() })
   await page.setContent('<!doctype html><meta charset="utf-8"><div id="root"></div>')
@@ -390,6 +412,55 @@ try {
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await sponsorSwitch.isChecked(), false)
   assert.deepEqual(await page.evaluate(() => window.quotaUpdates), [false, true])
+  const addQuota = page.getByRole('button', { name: '添加额度服务商', exact: true })
+  const form = page.locator('[data-quota-provider]')
+  const endpoint = form.locator('input[name=endpoint]')
+  const quotaKey = form.locator('input[type=password]')
+  const submit = form.getByRole('button', { name: '添加并启用查询' })
+  await addQuota.click()
+  await form.waitFor()
+  assert.equal(await panel.count(), 0)
+  assert.equal(await form.evaluate(node => node.scrollWidth > node.clientWidth), false)
+  for (const url of ['http://quota.example/test','https://user:pass@quota.example/test','https://quota.example/test?key=private']) {
+    await endpoint.fill(url)
+    await submit.click()
+    await form.getByRole('alert').waitFor()
+    assert.equal(await quotaKey.isDisabled(), true)
+  }
+  await endpoint.fill('https://wrong.example/api/balance')
+  await quotaKey.fill('quota-fixture-only')
+  await endpoint.fill('https://quota.example/api/balance')
+  assert.equal(await quotaKey.inputValue(), '')
+  await quotaKey.fill('Bearer quota-fixture-only')
+  const modelCount = await page.evaluate(() => window.calls.length)
+  await page.evaluate(() => { window.failWrite = true })
+  await submit.click()
+  const retryKey = form.getByRole('button', { name: '重试保存密钥' })
+  await retryKey.waitFor()
+  assert.equal(await page.evaluate(() => window.quotaCards[0].enabled), false)
+  assert.equal(await quotaKey.inputValue(), '')
+  await quotaKey.fill('Bearer quota-fixture-only')
+  await retryKey.click()
+  await page.waitForFunction(() => window.quotaCards?.[0]?.enabled === true)
+  assert.equal(await page.evaluate(() => window.keepHidden), true)
+  assert.equal(await page.evaluate(() => window.quotaCards.length), 1)
+  assert.equal(await page.evaluate(() => window.boundQuotaKey), true)
+  await form.waitFor({ state: 'detached' })
+  const custom = await page.evaluate(() => window.quotaCards[0])
+  assert.equal(custom.label, 'quota.example')
+  assert.deepEqual(custom.allowedHosts, ['quota.example'])
+  assert.deepEqual(custom.extract.remaining, { op: 'auto-balance' })
+  assert.equal(await page.getByRole('switch', { name: /额度查询 · #1 · quota.example/ }).isChecked(), true)
+  await addQuota.click()
+  await endpoint.fill('https://second.example/credits')
+  await form.getByLabel('认证方式').selectOption('none')
+  await form.locator('[name=balancePath]').fill('data.left')
+  await submit.click()
+  await page.waitForFunction(() => window.quotaCards?.[1]?.enabled === true)
+  const second = await page.evaluate(() => window.quotaCards[1])
+  assert.deepEqual(second.request.headers, {})
+  assert.equal(second.extract.remaining, 'data.left')
+  assert.equal(await page.evaluate(() => window.calls.length), modelCount)
   assert.deepEqual(errors, [])
   assert.deepEqual(external, [])
   console.log('[ok] quota model panel: credentials, ModelGo, discovery, retry, account changes and narrow layouts')

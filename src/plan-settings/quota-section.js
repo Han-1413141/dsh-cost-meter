@@ -92,6 +92,7 @@
       const entries = draft?.customBalances ?? config.customBalances ?? []
       const [removed, setRemoved] = useState(null)
       const [access, setAccess] = useState(null)
+      const [newQuota, setNewQuota] = useState(null)
       const launcher = useRef(null)
       const version = useRef(0)
       const closePanel = () => {
@@ -131,6 +132,11 @@
       const identities = useRef({ next: 0, keys: [] }).current
       while (identities.keys.length < entries.length) identities.keys.push(identities.next++)
       identities.keys.length = entries.length
+      const addQuotaProvider = entry => {
+        if (!draft || entries.length >= 8) return
+        setNewQuota('cb-' + identities.next)
+        setEntries([...entries, entry])
+      }
       const removeEntry = index => {
         if (!draft) return
         setRemoved({ kind: 'custom', source: entries[index], index })
@@ -212,6 +218,9 @@
       const sponsor = visible.findIndex(item => item.planId === 'modelgo' && !item.enabled)
       const firstDisabled = visible.findIndex(item => !item.enabled)
       if (sponsor > firstDisabled) visible.splice(firstDisabled, 0, ...visible.splice(sponsor, 1))
+      // Keep the new card and its first query result next to the add form.
+      const recent = visible.findIndex(item => item.key === newQuota)
+      if (recent > 0) visible.unshift(...visible.splice(recent, 1))
       const setHidden = (item, settingsHidden) => {
         if (!draft) return
         const next = { ...item.config, settingsHidden }
@@ -226,7 +235,8 @@
           : item.kind === 'custom' ? 'custom:' + item.config.adapter : '']
       const canOpen = item => canConnect && !!presetFor(item)
       const globalOpen = access?.key === 'all'
-      const available = !access || globalOpen || visible.some(item => item.key === access.key && canOpen(item) && presetFor(item) === access.id)
+      const addingQuota = access?.key === 'quota'
+      const available = !access || globalOpen || addingQuota || visible.some(item => item.key === access.key && canOpen(item) && presetFor(item) === access.id)
       useEffect(() => {
         if (!available) {
           launcher.current = null
@@ -304,10 +314,14 @@
               onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
             t('translateGatewayQuotaLabels')),
           el('div', { className: 'cm-quota-actions' },
-            canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': globalOpen,
+            el('button', { type: 'button', className: 'cm-btn small primary', disabled: !draft,
+              'aria-expanded': addingQuota, 'data-add-quota-provider': true, onClick: togglePanel('quota', '') },
+              addingQuota ? (en ? 'Close form' : '收起添加') : (en ? 'Add quota provider' : '添加额度服务商')),
+            canConnect && el('button', { type: 'button', className: 'cm-btn small', 'aria-expanded': globalOpen,
               'data-connect-model': 'all', onClick: togglePanel('all', '') },
-              globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
+              globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add models' : '接入模型')),
             el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay')))),
+        addingQuota && el(QuotaProviderForm, { en, api, config, entries, onAdd: addQuotaProvider, setDraft, onClose: closePanel, saveError: props.saveError }),
         globalOpen && modelPanel(),
         el(QuotaSettingsCard, { mode: 'recovery', api, sources, entries, removed, restore, locale: resolveLocale(config) }),
         el('div', { className: 'cm-quota-list' }, visible.map(cardOf)),
