@@ -64,11 +64,12 @@ if (process.argv.includes('--browser')) {
     ${stats}
     ${read('lib/client.settings-overview.js')}
     const ui = chunks['client.ui.js'].ui, stats = chunks['client.statistics.js']
+    const { state, detail, wireTurn, report } = window.billingFixture
     const noop = async () => () => null
     const api = { loadSettingsOverview: async () => chunks['client.settings-overview.js'].mount(), loadPricing: noop, loadCommunity: noop,
-      getDaySessions: async () => state.today, getSessionBilling: async () => (${JSON.stringify(detail)}), getTurnCost: async () => (${JSON.stringify(wireTurn)}),
-      getBillingStatistics: async () => (${JSON.stringify(report)}) }
-    const state = ${JSON.stringify(state)}, root = createRoot(document.getElementById('root'))
+      getDaySessions: async () => state.today, getSessionBilling: async () => detail, getTurnCost: async () => wireTurn,
+      getBillingStatistics: async () => report }
+    const root = createRoot(document.getElementById('root'))
     window.draw = (en, plan) => {
       state.config = { ...state.config, locale: en ? 'en' : 'zh', showTotalWithPlan: plan, statisticsBasis: plan ? 'plan' : 'api' }
       const props = { state, api, useCost: () => ({ state }), formatTokens: String }
@@ -88,6 +89,7 @@ if (process.argv.includes('--browser')) {
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
     page.setDefaultTimeout(5000)
     await page.setContent('<div id="root"></div>')
+    await page.evaluate(data => { window.billingFixture = data }, { state, detail, wireTurn, report })
     await page.addScriptTag({ content: output.outputFiles[0].text })
     const cards = page.locator('.cm-overview-grid .cm-card')
     await cards.last().waitFor()
