@@ -239,9 +239,9 @@ try {
   }
   assert.deepEqual(PLAN_PROVIDER_ALIASES.codex, ['codex', 'openai-codex', 'dsh-openai-codex', 'codex-chatgpt'])
   assert.deepEqual(PLAN_PROVIDER_ALIASES.anthropic, ['anthropic', 'claude-subscription'])
-  assert.deepEqual(PLAN_PROVIDER_ALIASES.zai, ['zai', 'glm-coding-plan'])
-  assert.deepEqual(PLAN_PROVIDER_ALIASES.minimax, ['minimax', 'minimax-code', 'minimax-m-plan', 'minimax-mplan', 'minimax-token-plan'])
-  assert.deepEqual(PLAN_PROVIDER_ALIASES.kimi, ['kimi', 'kimi-code', 'kimi-coding', 'kimi-coding-plan'])
+  assert.deepEqual(PLAN_PROVIDER_ALIASES.zai, ['zai', 'zai-coding-cn', 'glm-coding-plan'])
+  assert.deepEqual(PLAN_PROVIDER_ALIASES.minimax, ['minimax', 'minimax-cn', 'minimax-code', 'minimax-m-plan', 'minimax-mplan', 'minimax-token-plan'])
+  assert.deepEqual(PLAN_PROVIDER_ALIASES.kimi, ['kimi', 'kimi-code', 'kimi-coding', 'kimi-coding-plan', 'kimi-coding-global'])
   assert.deepEqual(PLAN_PROVIDER_ALIASES.commandcode, ['commandcode', 'command-code'])
   assert.deepEqual(PLAN_PROVIDER_ALIASES.workbuddy, ['workbuddy', 'workbuddy-subscription', 'workbuddy-ai', 'workbuddy-global', 'xdpool', 'xdpool-global'])
   assert.deepEqual(PLAN_PROVIDER_ALIASES.antigravity, ['antigravity'])

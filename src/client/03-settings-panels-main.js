@@ -520,29 +520,34 @@
       const { name, enabled, saved, busy, open, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, onToggleOpen, t } = props
       const expandable = configNode != null
       const [confirmRemove, setConfirmRemove] = useState(false)
+      const toggleLabel = props.toggleLabel ?? t('quotaQuery')
+      const pending = saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true
       const buttonAction = loginRequired ? onLogin : onRefresh
       const buttonText = busy === true ? t(loginRequired ? 'loggingIn' : 'refreshing') : loginRequired ? t('loginCodingPlan') : t('refresh')
       return el('div', { ref: card, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
         el('div', { className: 'cm-budget-head' },
-          el('label', { className: 'cm-check' },
-            el('input', { type: 'checkbox', 'aria-label': t('enable') + ': ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) })),
+          el('label', { className: 'cm-check cm-quota-toggle' },
+            el('input', { type: 'checkbox', role: 'switch', 'aria-label': toggleLabel + ' · ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) }),
+            toggleLabel),
           el('div', { className: 'cm-quota-name' },
             expandable ? collapseHeader(open === true, onToggleOpen, props.heading ?? name) : el('h3', { className: 'cm-h' }, name)),
           enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
             el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
               'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
-          props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
-            'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
-          onRemove ? confirmRemove ? el(Fragment, null,
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
-            : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
-          el('button', {
-            className: 'cm-btn small', onClick: buttonAction,
-            disabled: busy === true || enabled !== true || saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true,
-            title: enabled !== true ? t('quotaEnableFirst') : saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true ? t('quotaRefreshReady') : loginRequired ? t('loginCodingPlan') : t('refresh'),
-          }, buttonText)),
-        statusNode, props.priceAction,
+          el('div', { className: 'cm-quota-actions' },
+            props.modelSetup?.trigger,
+            props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
+              'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
+            onRemove ? confirmRemove ? el(Fragment, null,
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
+              : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
+            el('button', {
+              className: 'cm-btn small', onClick: buttonAction,
+              disabled: busy === true || enabled !== true || pending,
+              title: t(enabled !== true ? 'quotaEnableFirst' : pending ? 'quotaRefreshReady' : loginRequired ? 'loginCodingPlan' : 'refresh'),
+            }, buttonText))),
+        statusNode, props.priceAction, props.modelSetup?.panel,
         expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
         errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
     }
@@ -640,8 +645,9 @@
             ? el('div', { className: 'cm-bal-line err' }, goQuota.message || t('unknownError'))
             : goQuota.status === 'off' && goQuota.message
               ? el('p', { className: 'cm-note' }, goQuota.message)
-              : el('div', { className: 'cm-bal-line' }, t('goQuotaNotQueried'))
+              : null
       return el(QuotaCard, {
+        modelSetup: props.modelSetup,
         display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
         onHide: props.onHide, name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
         configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
@@ -1128,6 +1134,7 @@
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
         tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
+          modelPage: BillingStatistics, saveError: saveState.status === 'error',
           useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
           openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,
@@ -1425,7 +1432,7 @@
 
       const receive = async (promise, errorKey = 'rpcSyncFailed', valueMessage = false) => {
         const result = await promise
-        if (result === null || typeof result !== 'object' || result.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
+        if (result?.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
         if (result.value.state !== undefined) store.set({ status: 'ready', error: null, state: result.value.state })
         return result.value
       }
@@ -1447,6 +1454,7 @@
         loadStatistics: () => loadPage('statistics'),
         loadOpenRouter: () => loadPage('openrouter'),
         loadCommandCode: () => loadPage('commandcode'),
+        loadQuotaModels: () => loadPage('quota-models'),
         // The lazy chunk mounts its own auth descriptor; call only after that page is loaded.
         superGrokAuth: request => loadPage('supergrok-auth').then(() => call('superGrokAuth', [request])),
         loadCommunity: () => loadPage('community'),
@@ -1553,7 +1561,10 @@
         // OpenDesign 设备码授权:一次点击 = 开授权页 + 轮询 + 写凭据库 + 立刻刷新额度。
         loginOpenDesign: async () => receive(costMeter.loginOpenDesign()),
         // 密钥写入/清除(v1.6.8):值只沿此通道单向送入 DSH 凭据库,服务端永不回传明文。
-        setCredential: async (target, value) => receive(costMeter.setCredential(target, value), 'rpcSyncFailed', true),
+        async setCredential(target, value) {
+          try { return await receive(costMeter.setCredential(target, value)) }
+          catch { return { ok: false, message: rpcT()('rpcSyncFailed') } }
+        },
         clearCredential: async target => receive(costMeter.clearCredential(target), 'rpcSyncFailed', true),
       }
 

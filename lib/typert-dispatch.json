@@ -760,6 +760,24 @@
       "result": "dsh-cost-meter#ContextCosts"
     },
     {
+      "id": "dsh-cost-meter#costMeter/quotaModelAccess",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "quotaModelAccess",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "request",
+          "wire": "request",
+          "source": "json",
+          "codec": "dsh-cost-meter#QuotaModelQuery"
+        }
+      ],
+      "result": "dsh-cost-meter#QuotaModelResult"
+    },
+    {
       "id": "dsh-cost-meter#costMeter/commandCodeAuth",
       "service": "costMeter",
       "namespace": "costMeter",
@@ -1036,6 +1054,12 @@
             "signature": "getSessionCost(sessionId: string): SessionCost",
             "summary": "读取本会话跨日期账本及可选的子代理费用汇总。Read a session ledger and optional descendant costs.",
             "jsDoc": "/** 只读会话费用;后代合计不改变每日账本。Read-only cost summary; descendant costs never rewrite daily totals. */"
+          },
+          {
+            "kind": "method",
+            "name": "quotaModelAccess",
+            "signature": "quotaModelAccess(request: QuotaModelQuery): Promise<QuotaModelResult>",
+            "summary": "在额度页保存模型凭据、查找模型或将所选模型添加到 DSH。Manage model access from Quotas."
           },
           {
             "kind": "method",

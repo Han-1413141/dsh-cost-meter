@@ -64,9 +64,11 @@ const pricing = baseline ? null : moduleFrom(pluginSource('client.pricing.js'), 
 const sessionList = baseline ? null : moduleFrom(pluginSource('client.session-list.js'), () => React)
 const commandCode = baseline ? null : moduleFrom(pluginSource('client.commandcode.js'), () => React)
 const superGrok = baseline ? null : moduleFrom(pluginSource('client.supergrok-auth.js'), () => React)
+const quotaModels = baseline ? null : moduleFrom(pluginSource('client.quota-models.js'), () => React)
 const chunks = new Map([
   ['./client.statistics.js', statistics], ['./client.openrouter.js', catalog], ['./client.pricing.js', pricing],
   ['./client.session-list.js', sessionList], ['./client.commandcode.js', commandCode], ['./client.supergrok-auth.js', superGrok],
+  ['./client.quota-models.js', quotaModels],
 ])
 let loadCalls = 0, failLoad = false
 const requireMain = id => id === 'react' ? React : {}
@@ -99,6 +101,7 @@ class Connection extends Service {
         }
         if (endpoint === 'costMeter/updateConfig') { state.config = applyConfigPatch(state.config, payload.args.patch).config; return { ok: true, value: state } }
         if (endpoint === 'costMeter/billingStorage') return { ok: true, value: await manageBillionStorage(ledger.path, payload.args.options) }
+        if (endpoint === 'costMeter/quotaModelAccess') return { ok: true, value: { status: 'ready', configured: false } }
         if (endpoint === 'costMeter/superGrokAuth') return { ok: true, value: {
           available: true, connected: false, busy: false, phase: 'idle', account: '', expiresAt: 0,
           authorizeUrl: '', code: 'disconnected', message: '',
@@ -279,6 +282,13 @@ try {
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/commandCodeRuntime', { options: runtimeOptions }])
     assert.equal((await first.api.superGrokAuth({ action: 'status' })).code, 'disconnected')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/superGrokAuth', { request: { action: 'status' } }])
+    const hasQuotaModels = () => client.typert.remotes.list().some(d => d.method === 'quotaModelAccess')
+    assert.equal(hasQuotaModels(), false, 'model access stays lazy until the quota panel opens')
+    const [Models, sameModels] = await Promise.all([first.api.loadQuotaModels(), first.api.loadQuotaModels()])
+    assert.equal(Models, sameModels, 'provider cards and global access share one mount')
+    const request = { action: 'status', preset: 'modelgo', accountId: 'default' }
+    assert.equal((await costMeter.quotaModelAccess(request)).value.status, 'ready')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/quotaModelAccess', { request }])
     const expectedMethods = TYPERT.invocations.filter(d => d.namespace === 'costMeter').map(d => d.method).sort()
     const actualMethods = Array.from(client.typert.remotes.list().filter(d => d.namespace === 'costMeter'), d => d.method).sort()
     assert.deepEqual(actualMethods, expectedMethods, 'main and all mounted lazy methods coexist exactly once')
@@ -290,6 +300,9 @@ try {
     state.config.sessionListCosts = false
     const second = await activate()
     assert.equal(hasCommandCodeRuntime(), false, 'reactivation starts without the previous provider mount')
+    assert.equal(hasQuotaModels(), false, 'reactivation drops the model access mount')
+    assert.equal(typeof await second.api.loadQuotaModels(), 'function')
+    assert.equal(hasQuotaModels(), true)
     assert.equal(typeof await second.api.loadCommandCode(), 'function')
     const Reopened = await second.api.loadStatistics()
     assert.equal(typeof await second.api.loadPricing(), 'function', 'pricing contribution supports plugin reload')

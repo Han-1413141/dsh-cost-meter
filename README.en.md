@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.131-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.132-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -93,20 +93,20 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.131/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.132/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.131
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.132
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.131**: [release notes](docs/release-notes/v1.9.131.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.132**: [release notes](docs/release-notes/v1.9.132.md) · [troubleshooting](docs/install-troubleshooting.md)
 
 After you enable Codex quota in **Settings → Cost → Display → Sidebar or Composer → Codex quota**, global reset and grant alerts are on by default. You can turn them off there or in the popup settings. Hover over your quota for credit advice. [Alerts and third-party requests](docs/features.en.md#codex-reset-alerts-and-credit-advice)
 
@@ -121,6 +121,9 @@ Enable SCNet under Quota and choose **Sign in to SCNet to check usage**. Sign in
 The Magpie gateway can group credits by provider across accounts and show only the total remaining credits.
 
 ## Feature overview
+
+- **[Add a quota provider](docs/custom-balance-sources.en.md)** — Use the switch on a card for quota checks or click **Add quota provider** to add a balance endpoint. Enter the quota key and the plugin will look for common balance fields.
+- **[Quick model setup](docs/quota-models.md)** — Click **Add models** on a provider card or at the top right. Paste an API key to fetch the provider’s model list. Press Enter to save the key in DSH and add the selected models. You can also enter model IDs manually or use the standalone [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect) plugin.
 
 - **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
 - **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.

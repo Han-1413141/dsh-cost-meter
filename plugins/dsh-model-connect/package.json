@@ -1,0 +1,122 @@
+{
+  "name": "dsh-model-connect",
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Han-1413141/dsh-cost-meter.git",
+    "directory": "plugins/dsh-model-connect"
+  },
+  "description": "DSH 快捷接入模型。选择服务商、粘贴 API Key，将模型添加到当前 DSH 配置。Quick model setup for DeepSeek Harness.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./typert": "./lib/typert.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    },
+    "compatibility": {
+      "dsh": "*"
+    }
+  },
+  "dshhub": {
+    "schemaVersion": 1,
+    "displayName": "快捷接入模型",
+    "summary": "选择服务商，自动配置模型接口并使用 DSH 凭据库。",
+    "categories": [
+      "模型",
+      "Web UI"
+    ],
+    "surfaces": [
+      "host",
+      "web"
+    ],
+    "capabilities": {
+      "provides": [
+        "service:modelConnect"
+      ]
+    },
+    "compatibility": {
+      "dsh": "*",
+      "node": ">=20"
+    },
+    "permissions": {
+      "network": [
+        "https://amr-link.open-design.ai",
+        "https://ap-southeast-1.maas.qwencloudapi.com",
+        "https://api.anthropic.com",
+        "https://api.cerebras.ai",
+        "https://api.cline.bot",
+        "https://api.deepseek.com",
+        "https://api.fireworks.ai",
+        "https://api.groq.com",
+        "https://api.kimi.ai",
+        "https://api.kimi.com",
+        "https://api.minimax.cn",
+        "https://api.minimax.io",
+        "https://api.mistral.ai",
+        "https://api.modelgo.ai",
+        "https://api.moonshot.ai",
+        "https://api.moonshot.cn",
+        "https://api.openai.com",
+        "https://api.openkodo.dev",
+        "https://api.scnet.cn",
+        "https://api.siliconflow.cn",
+        "https://api.siliconflow.com",
+        "https://api.stepfun.ai",
+        "https://api.stepfun.com",
+        "https://api.together.ai",
+        "https://api.tokenplus.cn",
+        "https://api.x.ai",
+        "https://api.xiaomimimo.com",
+        "https://api.z.ai",
+        "https://ark.cn-beijing.volces.com",
+        "https://cn-beijing.maas.qianwenaiapi.com",
+        "https://dashscope.aliyuncs.com",
+        "https://generativelanguage.googleapis.com",
+        "https://integrate.api.nvidia.com",
+        "https://ollama.com",
+        "https://open.bigmodel.cn",
+        "https://opencode.ai",
+        "https://openrouter.ai",
+        "https://qianfan.baidubce.com",
+        "https://token-plan-ams.xiaomimimo.com",
+        "https://token-plan-cn.xiaomimimo.com",
+        "https://token-plan-sgp.xiaomimimo.com",
+        "https://token-plan.cn-beijing.maas.aliyuncs.com",
+        "https://token-plan.maas.qianwenaiapi.com",
+        "https://token-plan.maas.qwencloudapi.com",
+        "https://tokenhub.tencentmaas.com",
+        "https://tokenrhythm.studio"
+      ]
+    }
+  },
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "THIRD_PARTY_NOTICES.md",
+    "providers.md"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-credentials": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0 || >=0.4.0-0"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "api-key",
+    "model-provider"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": "*"
+  },
+  "license": "MIT"
+}

@@ -1,3 +1,120 @@
+    // Only non-secret metadata enters the settings draft. Wait for the host
+    // to acknowledge the disabled card before writing its new credential.
+    function QuotaProviderForm({ en, api, config, entries, onAdd, setDraft, onClose, saveError }) {
+      const text = (zh, english) => en ? english : zh
+      const [address, setAddress] = useState('')
+      const [auth, setAuth] = useState('bearer')
+      const [error, setError] = useState('')
+      const [pending, setPending] = useState(null)
+      const password = useRef(null), writing = useRef(null)
+      const looksPrivate = /(?:\b(?:sk[-_]|mgpat_|gsk_|gh[pousr]_|AIza|Bearer\s|eyJ[\w-]{10})|[\w-]{48,})/i
+      let endpoint
+      try {
+        const raw = address.trim()
+        const url = new URL(raw)
+        if (/^https:\/\/[^/]+\/[^/]/i.test(raw) && !/[\s\\?#@%]/.test(raw)
+          && !url.username && !url.password && !looksPrivate.test(raw) && url.pathname !== '/') endpoint = url
+      } catch {}
+      const submitting = pending !== null
+      const retry = pending?.failed === true
+      const keyValue = () => {
+        const raw = password.current?.value.trim() ?? ''
+        return raw.replace(auth === 'bearer' ? /^(?:authorization:\s*)?bearer\s+/i : /^x-api-key:\s*/i, '')
+      }
+      const submit = e => {
+        e.preventDefault()
+        if (!retry && (submitting || entries.length >= 8)) return
+        if (!endpoint) return setError(text('请填完整的 HTTPS 额度接口地址，不含密钥、参数或片段。', 'Use a full HTTPS quota endpoint without credentials, query or fragment.'))
+        const fields = e.currentTarget.elements
+        const label = fields.providerName.value.trim() || endpoint.hostname
+        const path = fields.balancePath.value.trim()
+        const key = auth === 'none' ? '' : keyValue()
+        if (auth !== 'none' && !/^[\x21-\x7e]{1,4096}$/.test(key)) return setError(text('请填写单行查询密钥。', 'Enter a single-line quota key.'))
+        if (path && !/^[\w-]+(?:\.[\w-]+)*$/.test(path)) return setError(text('请用点分隔字段名，例如 data.balance。', 'Use a field path such as data.balance.'))
+        const publicFields = [label, path, endpoint.href, decodeURIComponent(endpoint.href)]
+        if (publicFields.some(value => looksPrivate.test(value) || key && value.includes(key))) {
+          return setError(text('密钥只能填在查询密钥栏。', 'Only enter a key in the quota key field.'))
+        }
+        if (retry) {
+          writing.current = null
+          setError('')
+          setPending({ ...pending, failed: false })
+          return
+        }
+        const headers = {}
+        let variable
+        if (key) {
+          if (!globalThis.crypto?.getRandomValues) return setError(text('当前环境无法创建独立凭据。', 'This environment cannot create an isolated credential.'))
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
+          variable = 'DSH_QUOTA_KEY_' + id
+          headers[auth === 'bearer' ? 'Authorization' : 'X-API-Key'] = (auth === 'bearer' ? 'Bearer ' : '') + '{{' + variable + '}}'
+        }
+        const entry = {
+          enabled: !variable, label, labelEn: label, display: 'both', unit: fields.unit.value, refreshMinutes: 15,
+          request: { url: endpoint.href, method: 'GET', headers }, allowedHosts: [endpoint.host], allowInsecureHttp: false,
+          extract: { remaining: path || { op: 'auto-balance' } },
+        }
+        setError('')
+        setPending({ entry, variable, index: entries.length })
+        onAdd(entry)
+      }
+      useEffect(() => {
+        if (!pending || pending.failed) return
+        const { entry, variable, index } = pending
+        const matches = row => row?.request?.url === entry.request.url && row.request.method === 'GET'
+          && row.allowedHosts?.length === 1 && row.allowedHosts[0] === entry.allowedHosts[0]
+          && JSON.stringify(row.request.headers) === JSON.stringify(entry.request.headers)
+        if (!matches(entries[index])) { onClose(); return }
+        const saved = config.customBalances?.[index]
+        if (!matches(saved)) return
+        if (!variable || writing.current) {
+          if (saved.enabled && entries[index].enabled) {
+            onClose()
+            // Reuse the host's in-flight first query instead of making a second request.
+            setTimeout(() => { void api.reload?.() }, 0)
+          }
+          return
+        }
+        writing.current = pending
+        const failed = () => {
+          setError(text('密钥未保存，请重新填写。查询仍处于关闭状态。', 'Enter the key again. Quota checks are still off.'))
+          setPending({ ...pending, failed: true })
+        }
+        api.setCredential('customVar:' + variable, keyValue()).then(result => {
+          if (!result?.ok) { failed(); return }
+          setDraft(latest => {
+            if (!matches(latest?.customBalances?.[index])) return latest
+            return { ...latest, customBalances: latest.customBalances.map((row, i) => i === index ? { ...row, enabled: true } : row) }
+          })
+        }, failed)
+        password.current.value = ''
+      }, [pending, config, entries])
+      if (!pending && entries.length >= 8) return el('p', { role: 'status', className: 'cm-note' },
+        text('已有 8 条自定义额度，请先移除不再使用的配置。', 'All 8 custom quota slots are in use. Remove an unused entry first.'))
+      const input = props => el('input', { className: 'cm-input', disabled: submitting, ...props })
+      const field = (name, control) => el('label', { className: 'cm-field' }, name, control)
+      const select = (props, choices) => el('select', { className: 'cm-input', disabled: submitting, ...props },
+        choices.map(([id, label]) => el('option', { key: id, value: id }, label)))
+      return el('form', { className: 'cm-budget cm-quota-provider', 'data-quota-provider': true, autoComplete: 'off', noValidate: true, onSubmit: submit },
+        field(text('额度查询地址', 'Quota endpoint'), input({ name: 'endpoint', type: 'url', value: address, placeholder: 'https://api.example.com/v1/balance',
+          onChange: event => { setAddress(event.target.value); setError(''); if (password.current) password.current.value = '' } })),
+        el('div', { className: 'cm-provider-fields' },
+          field(text('服务商名称', 'Provider name'), input({ name: 'providerName', maxLength: 80, placeholder: endpoint?.hostname || text('默认使用域名', 'Defaults to host name') })),
+          field(text('额度单位', 'Unit'), select({ name: 'unit' }, [['USD', 'USD ($)'], ['CNY', 'CNY (¥)'], ['EUR', 'EUR (€)'], ['CREDITS', text('积分', 'Credits')]])),
+          field(text('认证方式', 'Authentication'), select({ value: auth, onChange: event => { setAuth(event.target.value); setError('') } },
+            [['bearer', 'API Key · Bearer'], ['apiKey', 'X-API-Key'], ['none', text('无需密钥', 'No key')]]))),
+        auth !== 'none' && field(text('查询密钥', 'Quota key'), input({ key: auth, ref: password, type: 'password', autoComplete: 'new-password',
+          disabled: submitting && !retry || !endpoint, placeholder: endpoint ? text('仅发送至 ', 'Send only to ') + endpoint.host : text('请先填写查询地址', 'Enter the endpoint first'),
+          onPaste: event => { if (/[\r\n]/.test(event.clipboardData.getData('text').trim())) { event.preventDefault(); event.currentTarget.value = ''; setError(text('请仅粘贴密钥。', 'Paste only the key.')) } } })),
+        field(text('剩余额度字段（可选）', 'Remaining quota field (optional)'), input({ name: 'balancePath', maxLength: 180, placeholder: text('自动识别，也可填写 data.balance 等路径', 'Auto-detect, or enter a path such as data.balance') })),
+        error && el('div', { role: 'alert', className: 'cm-msg err' }, error),
+        el('div', { className: 'cm-quota-actions' },
+          el('button', { type: 'button', className: 'cm-btn small', onClick: onClose }, text('关闭', 'Close')),
+          retry ? el('button', { type: 'submit', className: 'cm-btn primary small' }, text('重试保存密钥', 'Retry saving key'))
+          : submitting ? el('span', { role: 'status' }, saveError ? text('配置未保存，请检查页面提示。', 'Settings not saved. Check the page for errors.') : text('正在保存…', 'Saving…'))
+            : !submitting && el('button', { type: 'submit', className: 'cm-btn primary small' }, text('添加并启用查询', 'Add and enable quota checks'))))
+    }
+
     function CustomBalanceEntryPanel(props) {
       const { state, api, t, entry, index, canRemove, onPatch, onRemove } = props
       const aliyun = entry.adapter === 'aliyun'
@@ -161,7 +278,7 @@
             })))
         : custom !== null && custom.status === 'error'
           ? el('div', { className: 'cm-bal-line err' }, custom.message || t('unknownError'))
-          : el('div', { className: 'cm-bal-line' }, custom?.message || t('balanceNotQueried'))
+          : custom?.message && el('div', { className: 'cm-bal-line' }, custom.message)
       const providerList = 'cm-balance-channels-' + index
       const channelsField = el('label', { className: 'cm-field' },
         en ? 'DSH providers for spend and API pricing (optional)' : '当日已用与 API 倍率的归属渠道（可选）',
@@ -329,9 +446,15 @@
             !fixedAdapter && !fireworks && el('label', { className: 'cm-check', style: { gridColumn: '1 / -1' } },
               el('input', { type: 'checkbox', checked: entry.allowInsecureHttp === true, onChange: event => setField('allowInsecureHttp', event.target.checked) }),
               t('customBalanceHttp')),
+            !fixedAdapter && (entry.extract?.remaining?.op === 'auto-balance' || typeof entry.extract?.remaining === 'string')
+              && el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+                en ? 'Remaining quota field' : '剩余额度字段',
+                el('input', { className: 'cm-input', placeholder: en ? 'Auto-detect or enter data.balance' : '自动识别，也可填写 data.balance 等路径',
+                  value: typeof entry.extract.remaining === 'string' ? entry.extract.remaining : '',
+                  onChange: e => applyJsonText('extract', JSON.stringify({ ...entry.extract, remaining: e.target.value || { op: 'auto-balance' } }, null, 2)) })),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
-        priceAction: props.priceAction,
+        priceAction: props.priceAction, modelSetup: props.modelSetup, toggleLabel: manual ? (en ? 'Enable quota' : '启用额度') : undefined,
         onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },
