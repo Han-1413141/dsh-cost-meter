@@ -544,7 +544,8 @@
           }, buttonText)),
         statusNode, props.priceAction,
         expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
-        errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
+        errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null,
+        props.modelSetup)
     }
 
     /** 四类共用的刷新状态机(原四块各写一遍 try/catch,这里只留一份)。 */
@@ -640,8 +641,9 @@
             ? el('div', { className: 'cm-bal-line err' }, goQuota.message || t('unknownError'))
             : goQuota.status === 'off' && goQuota.message
               ? el('p', { className: 'cm-note' }, goQuota.message)
-              : el('div', { className: 'cm-bal-line' }, t('goQuotaNotQueried'))
+              : null
       return el(QuotaCard, {
+        modelSetup: props.modelSetup,
         display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
         onHide: props.onHide, name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
         configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
@@ -1128,7 +1130,7 @@
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
         tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
-          modelPage: BillingStatistics, openCommandCode: () => setTab('commandcode'),
+          modelPage: BillingStatistics,
           useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
           openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,

@@ -61,22 +61,18 @@
       return [...models]
     }
 
-    function QuotaRateAction({ choices, channels, en, openPrice, name, custom }) {
+    function QuotaRateAction({ choices, en, openPrice, name }) {
       const [picked, setPicked] = useState('')
       const target = choices.includes(picked) ? picked : choices[0]
       const label = key => key.replace(':', ' · ')
-      const hint = channels.length
-        ? (en ? 'Use a model on this channel first.' : '使用此渠道调用模型后可调整倍率')
-        : custom ? (en ? 'Expand and enter the DSH provider ID.' : '展开此项，填写 DSH 归属渠道')
-          : (en ? 'Link a DSH channel first.' : '请先关联 DSH 渠道')
       return el('div', { className: 'cm-quota-rate' },
         choices.length > 1
           ? el('select', { className: 'cm-rate-model', 'aria-label': name + (en ? ' · Channel and model' : ' · 渠道和模型'),
             value: target, title: label(target), onChange: e => setPicked(e.target.value) },
             ...choices.map(key => el('option', { key, value: key }, label(key))))
-          : el('span', { className: 'cm-rate-model', title: target ? label(target) : hint }, target ? label(target) : hint),
+          : target && el('span', { className: 'cm-rate-model', title: label(target) }, label(target)),
         el('button', { type: 'button', className: 'cm-btn small cm-rate-open', disabled: !target,
-          title: target ? label(target) : hint, onClick: () => { if (target) openPrice(target) } },
+          title: target && label(target), onClick: () => { if (target) openPrice(target) } },
           el('svg', { width: 14, height: 14, viewBox: '0 0 20 20', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' },
             el('path', { d: 'M2 6h3m4 0h9M2 14h9m4 0h3' }), el('circle', { cx: 7, cy: 6, r: 2 }), el('circle', { cx: 13, cy: 14, r: 2 })),
           en ? 'Adjust API multiplier' : '去调整 API 倍率'))
@@ -96,21 +92,35 @@
       const entries = draft?.customBalances ?? config.customBalances ?? []
       const [removed, setRemoved] = useState(null)
       const [access, setAccess] = useState(null)
-      const anchor = useRef(null), launcher = useRef(null)
+      const launcher = useRef(null)
       const version = useRef(0)
-      useEffect(() => {
-        if (!access) return
-        anchor.current?.scrollIntoView?.({ block: 'start' })
-        anchor.current?.focus?.({ preventScroll: true })
-      }, [access])
-      const launch = id => event => {
-        launcher.current = event.currentTarget
-        setAccess({ id, version: ++version.current })
-      }
       const closePanel = () => {
+        version.current++
         setAccess(null)
-        launcher.current?.focus?.()
+        launcher.current?.focus?.({ preventScroll: true })
+        launcher.current = null
       }
+      const togglePanel = (key, id) => event => {
+        if (access?.key === key) return closePanel()
+        const button = event.currentTarget
+        launcher.current = button
+        setAccess({ key, id, version: ++version.current, top: access && button.getBoundingClientRect().top })
+      }
+      // Collapsing an earlier card can move the newly clicked button above
+      // the viewport. Preserve its visual position in the host scroll area.
+      useLayoutEffect(() => {
+        const button = launcher.current
+        if (access?.top == null || !button?.isConnected) return
+        const delta = button.getBoundingClientRect().top - access.top
+        if (delta >= -1) return
+        let parent = button.parentElement
+        const doc = button.ownerDocument
+        while (parent && parent !== doc.scrollingElement) {
+          if (parent.scrollHeight > parent.clientHeight && /auto|scroll/.test(doc.defaultView.getComputedStyle(parent).overflowY)) break
+          parent = parent.parentElement
+        }
+        if (parent) parent.scrollTop += delta
+      }, [access])
       // 多配置形态(v1.7.0,issue #79):entries 为运行期真源;旧单配置 customBalance
       // 由 parseConfig/sanitizeConfig 迁移包装为 entries(编辑写回也走数组,单条键
       // 由服务端镜像),旧宿主快照自动兼容。
@@ -211,37 +221,41 @@
         else setEntry(item.index, { settingsHidden })
       }
       const hidden = items.filter(item => item.config?.settingsHidden)
+      const presetFor = item => item.planId === 'commandcode' && item.enabled && config.codingPlans?.commandcode?.enabled === true && api.loadCommandCode
+        ? 'commandcode' : modelBySource[item.kind === 'go' ? 'goQuota' : item.kind === 'plan' ? 'codingPlans.' + item.planId
+          : item.kind === 'custom' ? 'custom:' + item.config.adapter : '']
+      const canOpen = item => canConnect && !!presetFor(item)
+      const globalOpen = access?.key === 'all'
+      const available = !access || globalOpen || visible.some(item => item.key === access.key && canOpen(item) && presetFor(item) === access.id)
+      useEffect(() => {
+        if (!available) {
+          launcher.current = null
+          setAccess(null)
+        }
+      }, [available])
+      const modelPanel = () => el(props.modelPage, {
+        key: access.version, api, state, draft, en, initialId: access.id, savedAccount: access.accountId,
+        inline: !globalOpen, onClose: closePanel, load: access.id === 'commandcode' ? api.loadCommandCode : api.loadQuotaModels,
+      })
       const cardOf = item => {
         const shared = { key: item.key, state, api, t, draft, setDraft, onHide: draft ? () => setHidden(item, true) : undefined }
         const source = item.config
-        const preset = modelBySource[item.kind === 'go' ? 'goQuota' : item.kind === 'plan' ? 'codingPlans.' + item.planId
-          : item.kind === 'custom' ? 'custom:' + source.adapter : '']
-        const command = item.planId === 'commandcode' && config.codingPlans?.commandcode?.enabled === true
-        if (canConnect && (item.enabled || item.planId === 'modelgo') && (preset || command)) {
-          const label = en ? 'Add models' : '接入模型'
-          const shareKey = sharedModelKeys.includes(preset)
-          if (shareKey) {
-            // Reuse the credential saved by the original quota editor. Never
-            // pass a key, cookie or token through the model panel props.
-            const source = item.kind === 'go' ? 'goQuota' : 'codingPlans.' + item.planId
-            shared.api = { ...api, async setCredential(target, value) {
-              const result = await api.setCredential(target, value)
-              const [savedSource, accountId = 'default'] = target.split('@')
-              const selected = result?.state?.config?.queryAccounts?.[source]?.selected ?? 'default'
-              if (result?.ok && savedSource === source && selected === accountId) {
-                launcher.current = null
-                setAccess({ id: preset, version: ++version.current, accountId })
-              }
-              return result
-            } }
-          }
-          shared.modelAction = el('div', { className: 'cm-model-entry' },
-            el('button', { type: 'button', className: 'cm-btn small', 'data-connect-model': preset ?? 'commandcode',
-              'aria-label': label + ' · ' + item.name, onClick: command ? props.openCommandCode : launch(preset) }, label),
-            shareKey && el('span', { className: 'cm-hint' }, en
-              ? 'Saving this API key also loads the model list.' : '保存此额度的 API Key 后会自动获取模型列表。'),
-            item.planId === 'modelgo' && el('span', { className: 'cm-hint' }, en
-              ? 'Use a model API key. Balance checks are optional.' : '只需模型 API Key，可单独接入，无需开启余额查询。'))
+        const preset = presetFor(item)
+        if (canOpen(item) && sharedModelKeys.includes(preset)) {
+          // Reuse the credential saved by the original quota editor. A late
+          // save must not reopen a card after the user switched to another.
+          const accountSource = item.kind === 'go' ? 'goQuota' : 'codingPlans.' + item.planId
+          shared.api = { ...api, async setCredential(target, value) {
+            const pending = ++version.current
+            const result = await api.setCredential(target, value)
+            const [savedSource, accountId = 'default'] = target.split('@')
+            const selected = result?.state?.config?.queryAccounts?.[accountSource]?.selected ?? 'default'
+            if (result?.ok && savedSource === accountSource && selected === accountId && version.current === pending) {
+              launcher.current = null
+              setAccess({ key: item.key, id: preset, version: pending, accountId })
+            }
+            return result
+          } }
         }
         if (item.enabled && props.openPrice && (item.kind === 'custom'
           || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
@@ -263,12 +277,22 @@
             const split = key.indexOf(':'), channel = key.slice(0, split)
             return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
           })
-          shared.priceAction = el(QuotaRateAction, { choices, channels,
-            en: locale === 'en', openPrice: props.openPrice, name: item.name, custom: item.kind === 'custom' })
+          shared.priceAction = el(QuotaRateAction, { choices, en, openPrice: props.openPrice, name: item.name })
+        }
+        if (canOpen(item)) {
+          const expanded = access?.key === item.key && access.id === preset
+          const label = expanded ? (en ? 'Close setup' : '收起接入') : (en ? 'Add models' : '接入模型')
+          shared.modelSetup = el(Fragment, null,
+            el('div', { className: 'cm-model-entry' },
+              el('button', { type: 'button', className: 'cm-btn small', 'data-connect-model': preset,
+                'aria-label': label + ' · ' + item.name, 'aria-expanded': expanded, onClick: togglePanel(item.key, preset) }, label),
+              shared.priceAction),
+            expanded && el('div', { className: 'cm-model-inline', 'data-model-card': item.key }, modelPanel()))
+          shared.priceAction = undefined
         }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
         if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }),
-          accountRows: el(Fragment, null, state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })), shared.modelAction) })
+          accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })
         return el(CustomBalanceEntryPanel, { ...shared, entry: entries[item.index], index: item.index, canRemove: true,
           sidebarHidden: base.hideCustomBalance, onPatch: (patch, showSidebar) => setEntry(item.index, patch, showSidebar),
@@ -276,20 +300,16 @@
         })
       }
       return el('div', null,
-        el('div', { className: 'cm-budget-head cm-quota-intro' }, el('p', { className: 'cm-note' }, en
-          ? 'Enabled sources appear first. Select a name for settings. You can add up to 8 custom balances and 4 gateways.'
-          : '勾选后置顶，点击名称展开设置。最多可添加 8 条自定义余额和 4 个网关。'),
-          canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': !!access,
-            'data-connect-model': 'all', onClick: access ? closePanel : launch('') },
-            access ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
+        el('div', { className: 'cm-budget-head cm-quota-intro' },
+          el('label', { className: 'cm-check', title: t('translateGatewayQuotaLabelsHint') },
+            el('input', { type: 'checkbox', checked: base.translateGatewayQuotaLabels !== false,
+              onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
+            t('translateGatewayQuotaLabels')),
+          canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': globalOpen,
+            'data-connect-model': 'all', onClick: togglePanel('all', '') },
+            globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay'))),
-        access && el('div', { className: 'cm-model-anchor', ref: anchor, tabIndex: -1 },
-          el(props.modelPage, { key: access.version, api, state, draft, en, initialId: access.id, savedAccount: access.accountId,
-            onClose: closePanel, load: api.loadQuotaModels })),
-        el('label', { className: 'cm-check', title: t('translateGatewayQuotaLabelsHint') },
-          el('input', { type: 'checkbox', checked: base.translateGatewayQuotaLabels !== false,
-            onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
-          t('translateGatewayQuotaLabels')),
+        globalOpen && modelPanel(),
         el(QuotaSettingsCard, { mode: 'recovery', api, sources, entries, removed, restore, locale: resolveLocale(config) }),
         el('div', { className: 'cm-quota-list' }, visible.map(cardOf)),
         el('div', { className: 'cm-buttons' },

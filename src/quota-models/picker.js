@@ -57,7 +57,7 @@
       OpenRouter: ['openrouter', 'OpenRouter'], ClinePass: ['cline', 'ClinePass'],
     }
 
-    function ProviderPicker({ preset, catalog, enabled, onChange, en }) {
+    function ProviderPicker({ preset, catalog, enabled, inline, onChange, en }) {
       const [query, setQuery] = useState('')
       const [expanded, setExpanded] = useState(false)
       const routes = useRef(null)
@@ -128,6 +128,12 @@
           heading, el('div', { className: 'cm-provider-routes' }, rows.map(row =>
             el('button', { ...choice(row), className: 'cm-provider-route' }, row.detail || row.label))))
       }
+      const routeSelect = el('label', { className: 'cm-provider-current' }, text('当前线路', 'Current route'),
+        el('select', { className: 'cm-input', ref: current, value: preset.id,
+          'aria-label': text('服务商', 'Provider'), onChange: e => choose(e.target.value) },
+          options.map(({ item, label, sponsor }) => el('option', { key: item.id, value: item.id },
+            sponsor ? label + ' · ' + sponsor : label))))
+      if (inline) return routeSelect
       return el('div', { className: 'cm-provider-picker' },
         el('div', { className: 'cm-provider-bar' },
           el('input', { type: 'search', className: 'cm-input', value: query, autoComplete: 'off', spellCheck: false,
@@ -146,9 +152,5 @@
               expanded ? text('收起', 'Show less') : text('全部线路', 'All routes') + ' (' + catalog.length + ')')),
         visible.length ? el('div', { className: 'cm-provider-grid', ref: routes }, visible.map(tile))
           : el('div', { role: 'status', className: 'cm-note' }, text('没有匹配的线路，请换个关键词。', 'No matching routes. Try another search.')),
-        el('label', { className: 'cm-provider-current' }, text('当前线路', 'Current route'),
-          el('select', { className: 'cm-input', ref: current, value: preset.id,
-            'aria-label': text('服务商', 'Provider'), onChange: e => choose(e.target.value) },
-            options.map(({ item, label, sponsor }) => el('option', { key: item.id, value: item.id },
-              sponsor ? label + ' · ' + sponsor : label)))))
+        routeSelect)
     }

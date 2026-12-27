@@ -331,7 +331,7 @@
               t('customBalanceHttp')),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
-        priceAction: el(Fragment, null, props.priceAction, props.modelAction),
+        priceAction: props.priceAction, modelSetup: props.modelSetup,
         onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },

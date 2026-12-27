@@ -10,7 +10,9 @@ export function withCustomBalanceEditor(source) {
   const begin = source.indexOf('    function QuotasSection(props)')
   const endQuota = source.indexOf('    // ── Token 用量统计', begin)
   if (begin < 0 || endQuota < 0) throw new Error('Quota section wrapper not found')
-  source = source.slice(0, begin) + quota.replaceAll('el(QuotaSettingsCard,', 'el(PlanQuotaCard,') + source.slice(endQuota)
+  // 这里绕过了 plan-settings/index.js，补上额度面板使用的布局钩子。
+  const layoutHook = '    const { useLayoutEffect = useEffect } = React\n'
+  source = source.slice(0, begin) + layoutHook + quota.replaceAll('el(QuotaSettingsCard,', 'el(PlanQuotaCard,') + source.slice(endQuota)
   const start = source.indexOf('    function CustomBalanceEntryPanel(props)')
   const end = source.indexOf('    function GoQuotaSettings', start)
   if (start < 0 || end < start) throw new Error('Custom balance editor wrapper not found')

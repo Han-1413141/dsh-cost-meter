@@ -27,7 +27,7 @@
       return source === 'codingPlans.volcengine-agent' ? 'codingPlans.volcengine' : source
     }
 
-    function ModelPanel({ state, draft, initialId, savedAccount, en, api, onClose, request }) {
+    function ModelPanel({ state, draft, initialId, savedAccount, inline, en, api, onClose, request }) {
       const text = (zh, english) => en ? english : zh
       const config = draft ?? state.config
       const enabled = ({ source }) => {
@@ -35,7 +35,8 @@
         if (source.startsWith('codingPlans.')) return config.codingPlans?.[source.slice('codingPlans.'.length)]?.enabled
         return config[source]?.enabled
       }
-      const catalog = QUOTA_MODEL_CATALOG
+      const origin = inline && QUOTA_MODEL_CATALOG.find(row => row.id === initialId)
+      const catalog = origin ? QUOTA_MODEL_CATALOG.filter(row => row.source === origin.source) : QUOTA_MODEL_CATALOG
       const [choice, setChoice] = useState(() => initialId || catalog.find(enabled)?.id)
       const [picked, setPicked] = useState(false)
       useEffect(() => { if (initialId) setChoice(initialId) }, [initialId])
@@ -50,17 +51,18 @@
       const protocol = { openai: 'OpenAI Chat Completions', anthropic: 'Anthropic Messages', responses: 'OpenAI Responses', gemini: 'Gemini API' }
       const format = preset.id === 'opencode-go' ? text('OpenCode Go · 自动', 'OpenCode Go · Auto') : protocol[preset.protocol]
       return el('section', { className: 'cm-budget cm-model-panel', 'data-quota-model-panel': preset.id },
-        el('div', { className: 'cm-budget-head' },
+        !inline && el('div', { className: 'cm-budget-head' },
           el('strong', null, text('接入 DSH 模型', 'Add models to DSH')),
           onClose && el('button', { type: 'button', className: 'cm-btn small', onClick: onClose }, text('关闭', 'Close'))),
-        el(ProviderPicker, { preset, catalog, enabled, onChange: id => { setPicked(true); setChoice(id) }, en }),
-        el('div', { className: 'cm-note' }, label, ' · ', text('已自动配置 ', 'Auto-configured · '), format, el('br'), el('code', null, preset.baseURL)),
+        (!inline || catalog.length > 1) && el(ProviderPicker, { preset, catalog, enabled, inline, onChange: id => { setPicked(true); setChoice(id) }, en }),
+        el('div', { className: 'cm-note' }, label, ' · ', !inline && text('已自动配置 ', 'Auto-configured · '), format,
+          inline ? ' · ' : el('br'), el('code', null, preset.baseURL)),
         pending ? el('p', { role: 'status', className: 'cm-note' }, text('正在保存额度账号，请稍候。', 'Waiting for the quota account to be saved.'))
-          : el(ModelAccountForm, { key: preset.id + '/' + accountId, preset, accountId, en, text, api, request, standalone,
+          : el(ModelAccountForm, { key: preset.id + '/' + accountId, preset, accountId, en, text, api, request, standalone, inline,
             loadStored: picked || !!initialId && (savedAccount == null || savedAccount === accountId) }))
     }
 
-    function ModelAccountForm({ preset, accountId, en, text, api, request, standalone, loadStored }) {
+    function ModelAccountForm({ preset, accountId, en, text, api, request, standalone, inline, loadStored }) {
       const password = useRef(null)
       const active = useRef(null)
       const [busy, setBusy] = useState('status')
@@ -277,21 +279,23 @@
       return el(Fragment, null,
         el('div', { className: 'cm-stack cm-model-section' },
           el('div', { className: 'cm-budget-head' },
-            el('strong', null, text('模型 API 密钥', 'Model API key')),
+            el('strong', null, text('模型 API 密钥', 'Model API key'),
+              inline && preset.shared && !configured && text(' · 与额度共用', ' · Shared with quota')),
             !configured && preset.keyUrl && el('a', { href: preset.keyUrl, target: '_blank', rel: 'noopener noreferrer' }, text('获取密钥 ↗', 'Get a key ↗'))),
           presetNote && note(presetNote),
           info.provider?.endsWith('-quick') && note(text('同名线路已保留，本次使用独立线路 ', 'Keeping the original provider. Using a separate route · '), info.provider),
           configured ? note(accountHint) : el(Fragment, null,
             modelGo && !presetNote?.includes('mgpat_') && note(el('strong', null, text('请使用 ModelGo 调用密钥。不能填写查询余额的 mgpat_ 个人令牌。', 'Use a ModelGo inference key. Never enter a personal mgpat_ token.'))),
-            note(preset.shared
+            !inline && note(preset.shared
               ? text('模型和额度查询共用此密钥。保存不会自动开启查询。', 'Models and quota checks share this key. Saving does not enable quota checks.')
               : text('密钥仅用于模型调用，额度查询凭据保持不变。', 'This key is for models only. Quota credentials stay unchanged.')),
-            note(preset.id === 'opencode-go' ? text('填好密钥后自动读取 Go 模型列表。', 'Entering a key loads the Go model list.')
+            !inline && note(preset.id === 'opencode-go' ? text('填好密钥后自动读取 Go 模型列表。', 'Entering a key loads the Go model list.')
               : text('填好密钥后自动向 ' + preset.name + ' 获取模型列表。点击保存或按回车后才会存入 DSH。', 'Entering a key fetches models from ' + preset.name + '. Save or press Enter to store it in DSH.')),
             el('form', { className: 'cm-model-key', autoComplete: 'off', onSubmit: e => { e.preventDefault(); void run('connect') } },
               el('input', { ref: password, type: 'password', name: 'cm-model-key-' + preset.id, className: 'cm-input', autoComplete: 'new-password', spellCheck: false,
                 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-bwignore': 'true',
-                disabled: !!busy, 'aria-label': text('模型 API 密钥', 'Model API key'), placeholder: text('粘贴 API Key 或 Bearer 令牌', 'Paste API key or Bearer token'),
+                disabled: !!busy, 'aria-label': text('模型 API 密钥', 'Model API key'),
+                placeholder: inline ? text('粘贴 API Key 自动获取模型', 'Paste API key to fetch models') : text('粘贴 API Key 或 Bearer 令牌', 'Paste API key or Bearer token'),
                 onPaste: e => {
                   if (/[\r\n]/.test(e.clipboardData.getData('text').trim())) {
                     e.preventDefault()
@@ -339,8 +343,8 @@
           invalid && note(text('请检查追加的模型 ID。', 'Check the additional model IDs.')),
           missingPrefix && note(text('ClinePass 模型 ID 需要以 cline-pass/ 开头。', 'ClinePass model IDs must start with cline-pass/.')),
           tooMany && note(text('每次最多接入 100 个模型。请缩小搜索范围后分批选择。', 'Add up to 100 at a time. Search and select smaller groups.'))),
-        el('div', { className: 'cm-budget-head cm-model-section' },
-          note(text('保持当前默认模型不变。', 'Your default model stays the same.')),
+        (!inline || configured) && el('div', { className: 'cm-budget-head cm-model-section' },
+          !inline && note(text('保持当前默认模型不变。', 'Your default model stays the same.')),
           configured && connectButton),
         feedback === 'connect' && configured && !notice?.stored && message())
     }

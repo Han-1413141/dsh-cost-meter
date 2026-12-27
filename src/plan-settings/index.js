@@ -1,7 +1,7 @@
 /** On-demand subscription settings, including WorkBuddy account statistics. */
 window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-accounts.js', factory: (require, defineStyles) => {
     const sheet = defineStyles?.(() => accountEditorCss)
-  const { createElement: el, useState, useEffect, useRef, Fragment } = require('react')
+  const { createElement: el, useState, useEffect, useLayoutEffect = useEffect, useRef, Fragment } = require('react')
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
   const modelGoLogo = /* MODELGO_LOGO_SOURCE */ null
   const modelGoUrl = 'https://modelgo.ai/zh?utm_source=dsh-cost-meter&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=quota'
@@ -18,11 +18,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       @media (max-width:560px){.cm-cred-row{grid-template-columns:minmax(0,1fr)}.cm-cred-row>.cm-field{margin-top:2px}}
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
       .cm-quota-intro>.cm-btn{white-space:nowrap}
-      .cm-quota-intro>.cm-note{flex:1 1 210px}
-      .cm-quota-intro{margin-bottom:5px;flex-wrap:wrap}
-      .cm-model-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0}
+      .cm-quota-intro>.cm-check{margin-right:auto}
+      .cm-budget-head.cm-quota-intro{justify-content:flex-end;margin-bottom:5px;flex-wrap:wrap}
+      .cm-model-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+      .cm-model-entry>.cm-quota-rate{flex:1 1 200px}
       .cm-model-entry .cm-btn{max-width:100%;white-space:normal}
-      .cm-model-anchor{scroll-margin-top:48px;outline:none}
+      .cm-model-inline{min-width:0}
+      .cm-model-inline .cm-model-panel{display:grid;gap:10px;border:0;border-radius:0;padding:0;background:transparent}
       .cm-quota-recovery{margin:4px 0 8px}
       .cm-quota-hidden{margin-top:16px}.cm-quota-hidden>summary{cursor:pointer}.cm-quota-hidden>.cm-budget-head{padding:6px 0;justify-content:space-between}
       .cm-account-editor{gap:14px}
@@ -612,7 +614,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         el('button', { type: 'button', className: 'cm-btn small', disabled: busy, onClick: refresh }, t('refreshCodingPlan')),
         row.status === 'ok' ? codingPlanWindowEntries(row.windows, planId, config).map(([name, win]) =>
           quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, planId === 'go' ? 'go' : 'plan'), false, name))
-          : el('p', { className: 'cm-note' }, row.message || t('codingPlanNotQueried')),
+          : row.message && el('p', { className: 'cm-note' }, row.message),
         planId === 'scnet' && row.status === 'ok' && row.message && el('p', { className: 'cm-note' }, row.message),
         msg?.text && el('p', { className: 'cm-note' }, msg.text))
     }
@@ -742,7 +744,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         return [(en ? 'Monthly fee ' : '月费 ') + money(payback?.fee ?? feeEntry.monthlyFee, payback?.currency ?? feeEntry.feeCurrency), used, full].filter(Boolean).join(' · ')
       })()) : null
       const statusNode = enabled === false
-        ? el('p', { className: 'cm-note' }, (resolveLocale(state.config) === 'en' ? 'Disabled. Enable it to query this vendor\'s coding plan quota on the refresh interval and show it here.' : '未启用。开启后将按刷新间隔查询该厂商的 coding plan 额度并显示在这里。'))
+        ? null
         : live.status === 'ok'
           ? el('div', { className: 'cm-go-list' },
             live.message ? el('p', { className: 'cm-note' }, live.message) : null,
@@ -757,16 +759,16 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                   direction: barDirectionOf(config, 'plan'),
                 })
                 : codingPlanWindowEntries(windows, planId, config).map(([name, win]) => quotaWindowRow(t, codingPlanWindowLabel(name, t), win, barDirectionOf(config, 'plan'), false, name)))
-              : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried')),
-            el('div', { className: 'cm-go-time' }, t('goQuotaFetchedAt', {
-              time: live.fetchedAt > 0 ? new Date(live.fetchedAt).toLocaleTimeString() : '—',
+              : null,
+            live.fetchedAt > 0 && el('div', { className: 'cm-go-time' }, t('goQuotaFetchedAt', {
+              time: new Date(live.fetchedAt).toLocaleTimeString(),
             })))
           : live.status === 'error'
             ? el('div', { className: 'cm-bal-line err' }, live.message || t('unknownError'))
             : live.status === 'loading' ? el('div', { className: 'cm-bal-line' }, t('refreshing'))
             : live.status === 'off' && live.message
               ? el('p', { className: 'cm-note' }, live.message)
-              : el('div', { className: 'cm-bal-line' }, t('codingPlanNotQueried'))
+              : null
       const configNode = el(Fragment, null,
         modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
         planId === 'scnet' && el(Fragment, null,
@@ -981,7 +983,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
-        planId, targeted: props.targeted, priceAction: el(Fragment, null, props.priceAction, props.modelAction),
+        planId, targeted: props.targeted, priceAction: props.priceAction, modelSetup: props.modelSetup,
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
           el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
           el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,

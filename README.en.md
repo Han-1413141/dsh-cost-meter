@@ -122,7 +122,7 @@ The Magpie gateway can group credits by provider across accounts and show only t
 
 ## Feature overview
 
-- **[Quick model setup](docs/quota-models.md)** — In Quotas, select a provider and paste a model API key to fetch its model list. Press Enter to save the key in DSH and add the selected models. Presets and manual model IDs also work. The same setup is available separately as `dsh-model-connect`.
+- **[Quick model setup](docs/quota-models.md)** — In Quotas, click **Add models** on a provider card or **Add API key & models** at the top right. Paste an API key to fetch the provider’s model list. Press Enter to save the key in DSH and add the selected models. You can also enter model IDs manually or use the standalone `dsh-model-connect` plugin.
 
 - **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
 - **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.
