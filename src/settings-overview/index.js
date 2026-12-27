@@ -5,6 +5,88 @@ window.__ModuleLoader__.load({
   factory: require => {
     const { createElement: el, Fragment, useState, useRef, useEffect } = require('react')
 
+    // ── Token 用量统计(历史总量 + 每日格子热图;显示位置可配) ────────────────
+
+    const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+    /** 单日 token 总量(输入 + 缓存读写 + 输出)。 */
+    const dayTokensOf = day => (day.input ?? 0) + (day.output ?? 0) + (day.cacheRead ?? 0) + (day.cacheWrite ?? 0)
+
+    function UsagePanel({ state, resolveLocale, makeT, ledgerMoney, formatTokens, Tooltip }) {
+      const config = state.config
+      const locale = resolveLocale(config)
+      const t = makeT(locale)
+      const history = Array.isArray(state.history) ? state.history : []
+      if (history.length === 0) {
+        return el('div', null,
+          el('h3', { className: 'cm-h' }, t('usageTitle')),
+          el('p', { className: 'cm-empty' }, t('usageEmpty')))
+      }
+      const todayKey = state.meta?.dayKey ?? ''
+      // Codex 用量图风格:最近 26 周的方格热图(列 = 周、行 = 周一至周日),
+      // 格子 aspect-ratio 自适应,横向铺满整个设置页宽度;未来日与零消耗日同款格子,矩形完整;
+      // 月份标签在网格下方,标在月份变化的列;无星期标签(与参考样式一致)。
+      const byDate = new Map(history.map(day => [day.date, day]))
+      const dayKeyOf = d => {
+        const pad = n => String(n).padStart(2, '0')
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      }
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const end = new Date(today)
+      end.setDate(end.getDate() + (6 - (today.getDay() + 6) % 7)) // 对齐到本周周日
+      const WEEKS = 26
+      const columns = []
+      const monthLabels = []
+      let lastMonth = -1
+      for (let w = WEEKS - 1; w >= 0; w -= 1) {
+        for (let i = 0; i < 7; i += 1) {
+          const d = new Date(end)
+          d.setDate(d.getDate() - (w * 7 + (6 - i)))
+          const day = byDate.get(dayKeyOf(d))
+          columns.push(day !== undefined ? { day, tokens: dayTokensOf(day) } : { day: { date: dayKeyOf(d) }, tokens: 0 })
+        }
+        const m = new Date(end)
+        m.setDate(m.getDate() - (w * 7 + 6))
+        monthLabels.push(m.getMonth() !== lastMonth ? (locale === 'en' ? EN_MONTHS[m.getMonth()] : String(m.getMonth() + 1) + '月') : '')
+        lastMonth = m.getMonth()
+      }
+      const maxDay = Math.max(...columns.map(x => x.tokens), 1)
+      const levelOf = tokens => {
+        const ratio = tokens / maxDay
+        return ratio < 0.25 ? 1 : ratio < 0.5 ? 2 : ratio < 0.75 ? 3 : 4
+      }
+      const cell = entry => {
+        const { day, tokens } = entry
+        const cls = 'cm-ug-cell' + (tokens > 0 ? ' l' + levelOf(tokens) : '') + (day.date === todayKey ? ' today' : '')
+        const tip = t('usageDay', {
+          date: day.date,
+          tokens: formatTokens(tokens),
+          input: formatTokens(day.input ?? 0),
+          cache: formatTokens((day.cacheRead ?? 0) + (day.cacheWrite ?? 0)),
+          output: formatTokens(day.output ?? 0),
+          calls: day.calls ?? 0,
+          cost: ledgerMoney(day, config),
+        })
+        return el(Tooltip, { key: day.date, label: tip, side: 'top', delayMs: 200 },
+          el('div', { className: cls }))
+      }
+      const total = state.total
+      return el('div', { className: 'cm-ug' },
+        el('h3', { className: 'cm-h' }, t('usageTitle')),
+        el('div', { className: 'cm-ug-total' }, t('usageTotal', {
+          tokens: formatTokens(dayTokensOf(total)),
+          input: formatTokens(total.input ?? 0),
+          cache: formatTokens((total.cacheRead ?? 0) + (total.cacheWrite ?? 0)),
+          output: formatTokens(total.output ?? 0),
+          calls: total.calls ?? 0,
+        })),
+        el('div', { className: 'cm-ug-grid', style: { gridTemplateColumns: 'repeat(' + WEEKS + ',1fr)' } },
+          columns.map(cell)),
+        el('div', { className: 'cm-ug-months', style: { gridTemplateColumns: 'repeat(' + WEEKS + ',1fr)' } },
+          monthLabels.map((m, i) => el('span', { key: 'm' + String(i), className: 'cm-ug-monthc' }, m))))
+    }
+
     function Overview({ state, snapshot, helpers: h, resolveLocale, formatMoneyUsd, formatTokens }) {
       const config = state?.config ?? { activeLocale: snapshot?.locale }
       const locale = resolveLocale(config), t = h.makeT(locale)
@@ -72,8 +154,8 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-overview-grid' }, el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
           [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].filter(([key]) => key !== 'today' || config.hideTodayCost !== true).map(([key, label]) => {
             const day = state[key]
-            return el(h.Card, { key, title: t(label), value: formatMoneyUsd(h.displayCostOf(day, config), config),
-              sub: t('callsTokens', { calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output) }) })
+            return el(h.Card, { key, title: t(label), value: h.ledgerMoney(day, config),
+              breakdown: key === 'total' ? h.attemptCosts(day, config) : null, sub: t('callsTokens', { calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output) }) })
           }))),
         note(t('cardsFootnote')),
         el(h.BillingAccuracyNote, { state }),
@@ -81,12 +163,12 @@ window.__ModuleLoader__.load({
         config.budget?.enabled && config.hideBudget !== true ? el(h.BudgetBoxContent, { state, wide: true }) : null,
         el('h3', { className: 'cm-h' }, text('余额与额度', 'Balances and quotas')),
         cards.length ? el('div', { className: 'cm-quota-list' }, cards) : note(text('尚未启用余额或额度来源。', 'No balance or quota sources enabled.')),
-        el(h.UsagePanel, { state, t, locale }),
+        el(UsagePanel, { state, resolveLocale, formatMoneyUsd, formatTokens, ...h }),
         el('h3', { className: 'cm-h' }, t('todaySessions')), el(h.TodaySessions, { state }))
     }
     // 历史记录折叠面板(issue #22):三角展开/收起,内部为按天表格(日期行再展开会话明细)。
     function HistoryPanel(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, formatMoneyUsd, displayCostOf, collapseHeader, sessionCell } = props
+      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
       const t = makeT(resolveLocale(state.config))
       const [open, setOpen] = useState(false)
       return el('div', { className: 'cm-budget' },
@@ -96,7 +178,7 @@ window.__ModuleLoader__.load({
     }
 
     function HistoryTable(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, formatMoneyUsd, displayCostOf, collapseHeader, sessionCell } = props
+      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
       const t = makeT(resolveLocale(state.config))
       // 点击日期行展开当日会话明细(issue #22):按需经 getDaySessions 拉取并缓存。
       const [openDate, setOpenDate] = useState(null)
@@ -130,7 +212,7 @@ window.__ModuleLoader__.load({
         el('td', { className: 'num' }, formatTokens(session.input)),
         el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
         el('td', { className: 'num' }, formatTokens(session.output)),
-        el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config))))
+        el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config))))
       return el('div', { className: 'cm-scroll' },
         el('p', { className: 'cm-hint', style: { padding: '6px 10px 0' } }, t('historyExpandHint')),
         el('table', { className: 'cm-table' },
@@ -145,7 +227,7 @@ window.__ModuleLoader__.load({
               el('td', { className: 'num' }, formatTokens(day.input)),
               el('td', { className: 'num' }, formatTokens(day.cacheRead + day.cacheWrite)),
               el('td', { className: 'num' }, formatTokens(day.output)),
-              el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(day, state.config), state.config)))
+              el('td', { className: 'num', title: props.attemptCosts(day, state.config, null, true) }, props.ledgerMoney(day, state.config)))
             if (openDate !== day.date) return [base]
             const cached = cache[day.date]
             const detail = busyDates.has(day.date) && cached === undefined
@@ -166,7 +248,7 @@ window.__ModuleLoader__.load({
 
     // 按会话统计(issue #22 不分日期视角):全部历史会话排行,默认收起、展开时按需拉取;排序可切换。
     function SessionRankPanel(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, formatMoneyUsd, displayCostOf, collapseHeader, sessionCell } = props
+      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
       const t = makeT(resolveLocale(state.config))
       const [open, setOpen] = useState(false)
       const [limit, setLimit] = useState(100)
@@ -246,7 +328,7 @@ window.__ModuleLoader__.load({
                       el('td', { className: 'num' }, formatTokens(session.input)),
                       el('td', { className: 'num' }, formatTokens((session.cacheRead ?? 0) + (session.cacheWrite ?? 0))),
                       el('td', { className: 'num' }, formatTokens(session.output)),
-                      el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config))))))))
+                      el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config))))))))
           : null)
     }
 
@@ -278,6 +360,7 @@ window.__ModuleLoader__.load({
     }
 
     function SettingsOverview(props) {
+      if (props.view === 'usage') return el(UsagePanel, props)
       if (props.view === 'extras') return el(TurnExtras, props)
       const Page = props.view === 'history' ? HistoryPanel : props.view === 'rank' ? SessionRankPanel : Overview
       return el(Page, props)

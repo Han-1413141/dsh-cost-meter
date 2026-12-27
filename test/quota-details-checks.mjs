@@ -9,6 +9,9 @@ export async function checkQuotaDetails(page, output) {
   })
   const host = page.locator('#actual-sidebar')
   await host.locator('.cm-inline-ready').waitFor()
+  const inlineSizes = await host.evaluate(node => ['.cm-inline-today', '.cm-inline-balance']
+    .map(selector => getComputedStyle(node.querySelector(selector)).fontSize))
+  assert.equal(inlineSizes[0], inlineSizes[1], 'the Go card must not shrink the adjacent inline balance')
   for (const width of [220, 256, 352]) for (const metric of ['cost', 'both']) {
     await page.evaluate(metric => window.configure({ sidebarTodayMetric: metric }), metric)
     await host.evaluate((node, width) => node.style.width = width + 'px', width)
@@ -38,5 +41,9 @@ export async function checkQuotaDetails(page, output) {
   await chip.click()
   const sidebarGo = host.locator('details[data-cm-display=go]>summary'); await sidebarGo.click(); await host.locator('.cm-quota-detail').waitFor({ state: 'visible' })
   await cdp.detach()
+  await page.evaluate(() => window.configure({ sidebarSimple: true, sidebarTextOnly: false }))
+  await host.locator('.simple .cm-go-card .cm-bbox-head').waitFor()
+  assert.match(await host.locator('.simple .cm-go-card .cm-bbox-head').innerText(), /Go/)
+  assert.equal(await host.locator('.simple .cm-go-card .cm-mm-row').count(), 1, 'the simple layout shows only the primary window')
   return { alignedLayouts: 6, touch: true, keyboard: true, refresh: true }
 }

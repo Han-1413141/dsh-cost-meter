@@ -1377,7 +1377,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.ok(clientSource.includes('&& state?.config?.hideOfficialBalance !== true'), 'footer 注册同口径门控官方余额')
   assert.ok(clientSource.includes('&& state?.config?.hideTodayCost !== true'), 'footer 注册同口径门控今日消耗')
   // 概览卡片 / BalancePanel / 预算明细今日行。
-  assert.ok(clientSource.includes('config.hideTodayCost === true ? null : el(Card,'), '概览今日卡片可整体隐藏')
+  assert.ok(clientSource.includes("if (key === 'today' && config.hideTodayCost === true) return null"), '概览今日卡片可整体隐藏')
   assert.ok(clientSource.includes("&& config.hideOfficialBalance !== true\n          ? el(BalancePanel"), '设置页官方余额面板可整体隐藏')
   const budgetBody = clientSource.slice(clientSource.indexOf('function budgetBoxBody('), clientSource.indexOf('function goBoxBody('))
   assert.ok(!budgetBody.includes("'data-cm-display': 'today'") && !budgetBody.includes('peakNoticeEl('), '预算容器不再包裹今日用量或峰谷组件；独立显示由运行时组合回归覆盖')
@@ -2007,7 +2007,7 @@ console.log('[ok] 宽泛匹配与跨厂商兑底(路由 provider 费用为零修
   // 旧 v3 checkpoint(ver 不匹配)隔离——宿主 ver 检查拒绝旧行并全量 refold,
   // 不会对旧结构 state 调用 parse。
   const projRow = { ver: def.stateVersion, seq: events.length, val: structuredClone(projState) }
-  assert.equal(projRow.ver, 14, 'stateVersion 为 14（按宿主继承边界重放旧 checkpoint）')
+  assert.equal(projRow.ver, 15, 'stateVersion 为 15（按请求尝试重放旧 checkpoint）')
   usageProjectionStateSchema.parse(projRow.val)
   // ⑤ issue #43 崩溃点复现对照:缺 stateSchema 的定义(fork 0.2.0 场景)在
   // restore 路径抛出与 issue 报错完全一致的 TypeError。
@@ -2516,7 +2516,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.ok(scheduled >= 1, '清洗后调度落盘')
   // 投影与启动接线:源码结构断言(投影无独立运行时入口,行为经宿主重放自愈)。
   const indexSource = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
-  assert.ok(indexSource.includes('stateVersion: 14'), '投影 stateVersion 14：按宿主继承边界重放旧 checkpoint')
+  assert.ok(indexSource.includes('stateVersion: 15'), '投影 stateVersion 15：按请求尝试重放旧 checkpoint')
   assert.ok(indexSource.includes("if (event.type === 'session')") && indexSource.includes('createdAt') && indexSource.includes('seedLength'), '投影记录会话创建时刻与 seedLength(旧宿主兼容+多 end-seed 延迟扣除)')
   assert.ok(indexSource.includes("if (event.type === 'session/end-seed')"), '投影识别 session/end-seed fork 种子边界(issue #55)')
   assert.ok(indexSource.includes('isSeedBySeq') && indexSource.includes('hasExactBoundary') && indexSource.includes('seedEndSeq'), '投影优先使用精确继承边界，兼容旧日志(issue #55/#61)')
@@ -3087,7 +3087,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   // 9) 接线:index.js 实时钩子走指纹窗口去重(包装层改挂上游,不再一律丢弃,
   // issue #76)+ 投影改挂去重 + 启动清洗迁移门控。
   const indexSrc70 = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
-  assert.ok(indexSrc70.includes('usageDeduper.admit(sessionId, model, provider, buckets, atMs)'), '实时 llm/stream 计费回调经指纹窗口去重入账(包装层单链不再漏计)')
+  assert.ok(indexSrc70.includes('usageDeduper.admit(sessionId, model, provider, buckets, atMs, attempt?.retryKey)'), '实时 llm/stream 计费回调经指纹窗口去重入账(包装层单链不再漏计)')
   assert.ok(indexSrc70.includes('isWrapperProviderId(rawProvider)') && indexSrc70.includes('wrapperUpstreamProvider(rawProvider) ?? rawProvider'), 'costUsage 投影对包装层 provider 改挂上游(不再一律跳过)')
   assert.ok(indexSrc70.includes('dedupeWrapperProviderDays(ledger.days') && indexSrc70.includes("'modlens-wrapper-dedup-v1'"), '启动清洗接入一次性迁移(migrations 标记防重跑)')
   const backfillSrc70 = readFileSync(new URL('../lib/backfill.js', import.meta.url), 'utf8')
@@ -7116,6 +7116,12 @@ await import('./deepseek-pricing-september.mjs')
 await import('./deepseek-pricing-official.mjs')
 await import('./model-history-reprice.mjs')
 await import('./history-reprice-usage.mjs')
+await import('./deepseek-attempt-usage.mjs')
+await import('./retry-ledger.mjs')
+await import('./retry-stream.mjs')
+await import('./retry-replay.mjs')
+await import('./retry-history.mjs')
+await import('./retry-ui.mjs')
 await import('./timeline-history-repricing.mjs')
 await import('./dynamic-pricing.mjs')
 await import('./sidebar-simple.mjs')

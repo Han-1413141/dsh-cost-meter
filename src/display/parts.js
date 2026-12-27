@@ -16,7 +16,9 @@ function sidebarPreviewParts(config, selected, text) {
   const part = (id, label, selector, on, control) => ({ key: selected, part: id, label, selector, on, control })
   if (selected === 'balance' || selected === 'customBalance') return config.sidebarTextOnly ? [] : [part('balance-progress', text('余额进度条', 'Balance progress'), '.cm-bbox-bar.segments', config.balance?.showProgressBar === true, '[data-display-option="balance-progress"]')]
   if (selected === 'budget') return [part('budget-detail', text('预算明细', 'Budget details'), '.cm-bbox-line', normal && config.budget?.detail !== false, '[data-display-option="budget-detail"]')]
-  if (selected === 'go') return [part('go-detail', text('其他时段与重置时间', 'Other windows and reset time'), '.cm-bbox-line', normal && config.goQuota?.detail !== false, '[data-display-option="go-detail"]')]
+  // The first row is always the selected main window. Secondary rows are
+  // adjustable even when the provider has not supplied a reset timestamp.
+  if (selected === 'go') return [part('go-detail', text('其他时段与重置时间', 'Other windows and reset time'), '.cm-bbox-head .cm-bbox-line, .cm-mm-row ~ .cm-mm-row', normal && config.goQuota?.detail !== false, '[data-display-option="go-detail"]')]
   if (selected === 'today') return [
     part('today-cost', text('今日费用', 'Today’s cost'), '[data-cm-today=cost]', config.sidebarTodayMetric !== 'tokens', 'input[data-display-option=today-cost]'),
     part('today-tokens', 'Token', '[data-cm-today=tokens]', config.sidebarTodayMetric !== 'cost', 'input[data-display-option=today-tokens]'),

@@ -8,7 +8,7 @@ const loginSites = readFileSync(new URL('../lib/balance-login-sites.js', import.
 export function withCustomBalanceEditor(source) {
   const quota = readFileSync(new URL('../src/plan-settings/quota-section.js', import.meta.url), 'utf8')
   const begin = source.indexOf('    function QuotasSection(props)')
-  const endQuota = source.indexOf('    // ── Token 用量统计', begin)
+  const endQuota = source.indexOf('    function UsagePanel(props)', begin)
   if (begin < 0 || endQuota < 0) throw new Error('Quota section wrapper not found')
   // 这里绕过了 plan-settings/index.js，补上额度面板使用的布局钩子。
   const layoutHook = '    const { useLayoutEffect = useEffect } = React\n'

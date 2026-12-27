@@ -106,6 +106,7 @@ window.__ModuleLoader__.load({
       '.cm-card,.cm-budget{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:14px 16px;background:var(--dsw-alias-bg-layer-1)}',
       '.cm-card-title{font-size:12px;color:var(--dsw-alias-label-tertiary);margin:0 0 8px}',
       '.cm-card-value{font-size:20px;line-height:28px;font-weight:600}',
+      '.cm-attempts{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.cm-attempts[open]>summary{margin-bottom:4px}',
       '.cm-card-sub{font-size:12px;color:var(--dsw-alias-label-tertiary);margin-top:4px}',
       '.cm-h{font-size:13px;font-weight:600;margin:0}',
       // 可折叠分节:常规三角展开按钮(caret 三角形,展开朝下/收起朝右)。
@@ -391,6 +392,9 @@ window.__ModuleLoader__.load({
       '.cm-footer-stack.text-only:not(.rail) .cm-mm>.cm-mm-title,.cm-footer-stack.text-only:not(.rail) .cm-codex-head,.cm-footer-stack.text-only:not(.rail) .cm-mm-reset{flex:1 0 100%;min-width:0}',
       '.cm-footer-stack.text-only:not(.rail) .cm-mm-row:not(.cm-mm-title){gap:4px;padding:0;min-width:0;max-width:100%}',
       '.cm-footer-stack.text-only .cm-mm-row .cm-bbox-label{max-width:115px;flex:0 1 auto}.cm-footer-stack.text-only .cm-mm-row .cm-bbox-pct{min-width:0}',
+      // 只在标准独立行中缩小余额，避免改变今日费用和余额并排时的字号与基线。
+      '.cm-footer-stack:not(.same-line,.simple,.text-only):has(.cm-go-card:not(.rail)) .cm-foot[data-cm-display="balance"]{height:26px;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+      '.cm-go-card .cm-bbox-bar{height:4px}',
       '@media (max-width:640px){.cm-cards,.cm-grid,.cm-budget-controls{grid-template-columns:1fr}}',
       // ── dsh-pocket 手机端适配(task-10):双判据 —— @media (max-width:1023px) 覆盖真实窄屏,
       //    data-dsh-pocket-layout="mobile" 覆盖宽屏强制移动布局;两条判据都只新增覆盖,桌面不变。──
@@ -579,6 +583,7 @@ window.__ModuleLoader__.load({
         quotaCreditsUsed: '已用 {amount}',
         refreshCustomBalance: '刷新自定义余额',
         goQuotaTitle: 'OpenCode Go 订阅额度', goLimited: '已达限额',
+        goResetInMinutes: '约 {m} 分钟后重置', goResetInHours: '约 {h} 小时后重置', goResetInDays: '约 {d} 天后重置',
         goQuotaRowLabel: 'Go',
         goWindowRolling: '滚动 5 小时',
         goWindowWeekly: '本周',
@@ -1117,6 +1122,7 @@ window.__ModuleLoader__.load({
         quotaCreditsUsed: 'Used {amount}',
         refreshCustomBalance: 'Refresh custom balance',
         goQuotaTitle: 'OpenCode Go subscription quota', goLimited: 'Limit reached',
+        goResetInMinutes: 'Resets in ~{m}m', goResetInHours: 'Resets in ~{h}h', goResetInDays: 'Resets in ~{d}d',
         goQuotaRowLabel: 'Go',
         goWindowRolling: 'Rolling 5h',
         goWindowWeekly: 'Weekly',

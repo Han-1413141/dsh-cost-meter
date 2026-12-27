@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { apply } from '../lib/bootstrap.js'
 import { applyGui } from '../lib/gui-startup.js'
 import { ledgerLockOwner } from '../lib/ledger-lock-owner.js'
@@ -21,7 +21,13 @@ for (const [i, method] of dispatch.invocations.entries()) {
 
 const dir = mkdtempSync(join(tmpdir(), 'dsh-cm-before-gui-'))
 const previousHome = process.env.DSH_HOME
-const services = new Map([['profileContext', { name: 'web' }]])
+// #751: the profile is a copy of Web. Cordis has created its runtime row,
+// but it may still be importing while Cost Meter registers its hooks.
+const webApp = '@deepseek-ai/dsh-web-app'
+const services = new Map([
+  ['profileContext', { name: 'linux', startedBundles: ['@deepseek-ai/dsh-base', webApp, 'dsh-cost-meter'] }],
+  ['loader', { *entries() { yield { options: { id: 'web-runtime', name: webApp } } } }],
+])
 const effects = [], streams = [], events = []
 const path = join(dir, 'storages', 'cost-meter', 'ledger.json')
 try {
@@ -34,7 +40,7 @@ try {
     on(name, listener) { if (name === 'llm/stream') streams.push(listener); if (name === 'session/event') events.push(listener); return () => {} },
   }
   await apply(ctx)
-  assert.equal(existsSync(path), false, 'installing GUI hooks does not open or populate a ledger')
+  assert.equal(existsSync(dirname(path)), false, 'a renamed Web profile waits to create the ledger directory')
   assert.equal(streams.length, 1)
   const options = { sessionId: 'first-live-call', provider: 'deepseek', model: 'deepseek-v4-flash' }
   const emit = (type, step, seq, data = {}) => {
@@ -73,6 +79,7 @@ try {
   }
   // #691: a profile check must not start the ledger, scan all installed
   // packages or sit on the event loop while another process holds a lock.
+  services.delete('loader')
   services.set('profileContext', { name: 'desktop' })
   let scans = 0
   services.set('pluginManager', {
@@ -122,6 +129,24 @@ try {
     assert.equal(existsSync(oldOwner), true, 'the first zero-wait request does not probe a live PID')
     await first
     assert.equal(existsSync(oldOwner), false, 'GUI retries clear a proven stale owner')
+  }
+  // #751: bundles identify Web on hosts without a loader. A patched-out
+  // Web runtime or a standalone HTTP server must not defer CLI accounting.
+  for (const dispose of effects.splice(0).reverse()) await dispose()
+  const webProfile = { name: 'custom', startedBundles: [webApp] }
+  const disabledWeb = { options: { name: webApp }, disabled: true }
+  for (const [label, deferred, host] of [
+    ['legacy-web', true, { profileContext: { name: 'web' }, loader: { entries: () => [] } }],
+    ['web-bundle', true, { profileContext: webProfile, loader: { entries: () => [{ name: 'dsh-cost-meter' }] } }],
+    ['web-service', true, { webApp: {} }],
+    ['web-row', true, { loader: { entries: () => [{ options: { name: webApp } }] } }],
+    ['disabled', false, { profileContext: webProfile, loader: { entries: () => [disabledWeb] } }],
+    ['headless', false, { profileContext: { name: 'batch', startedBundles: ['@deepseek-ai/dsh-headless'] }, webServer: {} }],
+  ]) {
+    process.env.DSH_HOME = join(dir, label)
+    await apply({ ...ctx, get: key => host[key] })
+    assert.equal(existsSync(join(process.env.DSH_HOME, 'storages', 'cost-meter')), !deferred, label)
+    for (const dispose of effects.splice(0).reverse()) await dispose()
   }
 } finally {
   for (const dispose of effects.reverse()) await dispose()

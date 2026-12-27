@@ -7,11 +7,13 @@ import { join, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { Ledger, sanitizeConfig, localDayKey } from '../lib/store.js'
+import { replaySessionRecords } from '../lib/backfill.js'
+import { installStepBilling } from '../lib/session-step-billing.js'
 import { createLlmStreamBilling } from '../lib/billing-stream.js'
 import { installBillionContextBilling } from '../lib/billion-context-billing.js'
 import { sendWithBillionMeter } from '../lib/billion-context-native.js'
 import { normalizeBillionUsage } from '../lib/billion-context-proxy.js'
-import { billionRoot, billionSessionKey, billionRecordsFor, listBillionFiles, iterateBillionCalls, excludeBillionReportedUsage } from '../lib/billion-context-history.js'
+import { billionAttempt, billionRoot, billionSessionKey, billionRecordsFor, listBillionFiles, iterateBillionCalls, excludeBillionReportedUsage } from '../lib/billion-context-history.js'
 import { getSessionBilling, getTurnCost } from '../lib/turn-cost.js'
 import { sessionBillingSchema, turnCostSchema } from '../lib/typert.host.js'
 import { getSessionCost } from '../lib/session-tree.js'
@@ -259,6 +261,8 @@ try {
   near(ledger.sumDays().cost, 1450 / 1e6)
   near(ledger.sumDays().apiCost, 1290 / 1e6)
   assert.equal(ledger.sumDays().calls, 6, 'every billed compression, retry and additional call is counted')
+  assert.equal(ledger.sumDays().attempts.failed.calls, 1, 'the HTTP 503 kept its numeric usage')
+  assert.equal(ledger.sumDays().attempts.retried.calls, 1, 'only the successful transport retry is in the retry subtotal')
   const fingerprint = await sessionCostSource(ledger, ctx, 'root')
   await Promise.all([run('child-a'), run('child-b')])
   assert.equal(nativeCalls, 0)
@@ -272,6 +276,8 @@ try {
   assert.equal(detail.totalCalls, 8); near(detail.cost, ledger.sumDays().cost); near(detail.recorded.cost, detail.cost)
   assert.equal(detail.calls.filter(call => call.kind === 'compaction').length, 1)
   assert.equal(detail.calls.filter(call => call.metering?.attempt === 2).length, 1)
+  assert.equal(detail.calls.filter(call => call.failed && call.metering.status === 'error').length, 1)
+  assert.equal(detail.calls.filter(call => call.retry && !call.failed).length, 1)
   assert.ok(detail.calls.every(call => call.metering?.source === 'billion-context'))
   const turn = turnCostSchema.parse(await getTurnCost(ledger, ctx, 'root', 1, 4))
   assert.equal(turn.calls.length, 6); near(turn.cost, cost.own.cost)
@@ -318,6 +324,123 @@ try {
     chunk: { type: 'usage', usage: { ...reported, outputTokens: index } } } }))
   assert.equal(excludeBillionReportedUsage([...replacements, ...chunks]).filter(row => row.type === 'assistant/chunk').length, 0,
     'all cumulative usage chunks for the covered step are replaced even beyond the exact-sequence link limit')
+  const cancelled = { model: 'main', kind: 'model', status: 'cancelled' }
+  assert.deepEqual(billionAttempt({ model: 'main' }, { ...cancelled, complete: true }), {})
+  assert.deepEqual(billionAttempt({ model: 'main' }, { ...cancelled, complete: false }), { failed: true })
+  assert.deepEqual(billionAttempt({ model: 'main', failed: true, retry: true }, { kind: 'compaction', model: 'main' }), {})
+  for (const explicit of [true, false]) {
+    const id = 'host-retry-' + explicit
+    const events = hostEvents.get('root').slice(0, 3)
+    hostEvents.set(id, events)
+    const emit = (type, data = {}) => {
+      const event = { type, seq: events.length, time: Date.now(), data: { turn: 1, step: 1, ...data } }
+      events.push(event)
+      listeners.get('session/event')({ id }, event)
+      return event
+    }
+    const send = async failed => {
+      const stream = pipeline({ sessionId: id, provider: 'fixture', model: 'main' }, async function* () {
+        await (await sendWithBillionMeter(fetch, proxy + '/bili/' + upstream + '/v1/chat/completions', options())).json()
+        yield { type: 'usage', usage: reported }
+        yield { type: 'finish', reason: { kind: failed ? 'error' : 'stop' } }
+      })
+      for await (const _ of stream) {}
+    }
+    await send(true)
+    const failure = emit('assistant/attempt', { stream: [{ chunk: { type: 'usage', usage: reported } }] })
+    if (explicit) { emit('llm/retry-started'); emit('step/start') }
+    await send(false)
+    const success = emit('assistant/message', { usage: reported })
+    emit('turn/end')
+    const records = await billionRecordsFor(ledgerPath, id)
+    const links = records.filter(row => row.type.endsWith('replacement'))
+    assert.deepEqual(links.map(row => row.data.sourceSeqs).sort(), [[failure.seq], [success.seq]])
+    const own = ledger.today().sessions.find(session => session.id === id)
+    assert.equal(own.calls, 2)
+    assert.equal(own.attempts.failed.calls, 1)
+    assert.equal(own.attempts.retried.calls, 1)
+    const replay = replaySessionRecords([...events, ...records], config, null, true)
+    assert.equal(replay.samples.length, 2, 'both streams are covered once despite identical host tokens')
+    assert.equal(replay.samples.filter(row => row.failed).length, 1)
+    assert.equal(replay.samples.filter(row => row.retry).length, 1)
+    assert.equal(replay.unknownAttempts.length, 0)
+    near(replay.samples.reduce((sum, row) => sum + row.cost, 0), own.cost)
+    const legacy = { ...links[0], data: { ...links[0].data, startedAtMs: at, sourceSeqs: [] } }
+    const fork = excludeBillionReportedUsage([{ type: 'session', id, seedLength: success.seq }, ...events, legacy])
+    assert.ok(fork.includes(failure) && !fork.includes(success), 'a child receipt must not replace a matching inherited attempt')
+    for (const [match, other] of [[failure, success], [success, failure]]) {
+      const link = links.find(row => row.data.sourceSeqs.includes(match.seq))
+      const retained = excludeBillionReportedUsage([...events, link])
+      assert.ok(!retained.includes(match) && retained.includes(other), 'one exact link cannot suppress a distinct host request')
+    }
+  }
+  // The adapter finishes normally, then the agent rejects the response.
+  // Exercise both listener orders, a lost settlement, and the once-per-stream
+  // host fallback when the proxy has no numeric samples.
+  for (const mode of ['reject', 'fallback', 'timeout']) {
+    const id = 'late-' + mode
+    const events = hostEvents.get('root').slice(0, 3)
+    hostEvents.set(id, events)
+    const step = new Map()
+    let settle, expire
+    installStepBilling({ on: (name, handler) => step.set(name, handler) }, () => ({
+      billMessage() { assert.fail('the proxy owns this receipt') },
+      billStream(opts, next, done) {
+        return pipeline(opts, next, (covered, charge, failed) => {
+          assert.equal(covered, true)
+          assert.equal(failed, false)
+          settle = charge
+          done(covered, charge, failed)
+        })
+      },
+    }))
+    step.get('session/event')({ id }, events[2])
+    const stream = step.get('llm/stream')({ sessionId: id, provider: 'fixture', model: 'main' }, async function* () {
+      const variant = mode === 'fallback' ? 'unknown' : 'simple'
+      await (await sendWithBillionMeter(fetch, proxy + '/bili/' + upstream + '/v1/chat/completions?mode=' + variant, options())).json()
+      yield { type: 'usage', usage: reported }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    })
+    const schedule = globalThis.setTimeout
+    try {
+      if (mode === 'timeout') globalThis.setTimeout = (fn, ms, ...args) => {
+        if (ms === 30_000 && fn.name === 'settle') expire = fn
+        return schedule(fn, ms, ...args)
+      }
+      for await (const _ of stream) {}
+    } finally { globalThis.setTimeout = schedule }
+    assert.equal(typeof settle, 'function')
+    const find = book => book.today().sessions.find(row => row.id === id)
+    await bridge.ingest()
+    assert.equal(find(ledger), undefined, 'background ingestion cannot commit an undecided step')
+    ledger.flush()
+    const observer = Ledger.load(ledgerPath)
+    const reader = installBillionContextBilling({ get() {}, on() {}, effect() {} }, observer)
+    try {
+      await reader.ingest()
+      assert.equal(find(observer), undefined, 'another reader respects the pending classification on disk')
+    } finally { await reader.dispose(); await observer.close() }
+    if (mode === 'timeout') {
+      assert.equal(typeof expire, 'function')
+      expire()
+    } else {
+      const failure = { type: 'assistant/attempt', seq: 3, time: Date.now(), data: { turn: 1, step: 1, usage: reported } }
+      events.push(failure)
+      const callbacks = [listeners.get('session/event'), step.get('session/event')]
+      if (mode === 'fallback') callbacks.reverse()
+      for (const callback of callbacks) callback({ id }, failure)
+    }
+    assert.equal(settle({ failed: mode === 'timeout', retry: true }), true)
+    await bridge.ingest()
+    assert.equal(find(ledger).calls, 1)
+    assert.equal(find(ledger).attempts?.failed?.calls ?? 0, mode === 'timeout' ? 0 : 1)
+    assert.equal(find(ledger).attempts?.retried, undefined)
+    const rows = await billionRecordsFor(ledgerPath, id)
+    const result = replaySessionRecords([...events, ...rows], config, null, true)
+    assert.equal(result.samples.length, 1)
+    assert.equal(!!result.samples[0].failed, mode !== 'timeout')
+    near(result.samples[0].cost, find(ledger).cost)
+  }
   const blockedId = 'storage-failure'
   hostEvents.set(blockedId, [...hostEvents.get('root').slice(0, 3)])
   writeFileSync(join(billionRoot(ledgerPath), 'calls', billionSessionKey(blockedId)), '')

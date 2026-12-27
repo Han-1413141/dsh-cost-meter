@@ -46,11 +46,33 @@ const loadCore = () => loaded ?? require(entry)
 const loadingTimer = releaseLoading && setTimeout(releaseLoading, 0)
 loadingTimer?.unref?.()
 
+const webApp = '@deepseek-ai/dsh-web-app'
+function usesGui(ctx) {
+  // Cordis imports sibling plugins concurrently. The patched runtime row is
+  // already present even when webApp has not yet been provided.
+  let disabled = false
+  try {
+    const loader = ctx.get?.('loader')
+    if (typeof loader?.entries === 'function') {
+      for (const entry of loader.entries()) {
+        if (entry.options?.name !== webApp || entry.options.group) continue
+        if (!entry.disabled) return true
+        disabled = true
+      }
+    }
+  } catch { /* Older loaders may not expose the full tree during startup. */ }
+  if (disabled) return false
+  if (ctx.get?.('webApp')) return true
+  // Older and embedded hosts may only expose the launch bundle list or name.
+  const profile = ctx.get?.('profileContext')
+  if (Array.isArray(profile?.startedBundles)) return profile.startedBundles.includes(webApp)
+  return profile?.name === 'web' || profile?.name === 'desktop'
+}
+
 export function apply(ctx) {
   clearTimeout(loadingTimer)
   try {
-    const profile = ctx.get?.('profileContext')?.name
-    if (profile === 'web' || profile === 'desktop') return applyGui(ctx, loadCore, TYPERT)
+    if (usesGui(ctx)) return applyGui(ctx, loadCore, TYPERT)
     return loadCore().apply(ctx)
   } finally { releaseLoading?.() }
 }
