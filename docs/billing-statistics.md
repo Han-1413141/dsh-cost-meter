@@ -39,6 +39,14 @@ Open a conversation: the cost entry in the composer footer row (the same row as 
 
 From **1.8.15**, the conversation dialog centers within the area below the Desktop title bar, including older Windows hosts and macOS clearance. Fullscreen and Web use the full viewport; narrow windows include padding in the width limit and scroll long content inside the dialog. Client hot reload replaces outdated styles. Automatic refresh keeps existing results and expanded turns, updates both overview and detail when usage or pricing changes, and displays background errors without clearing previous values.
 
+### Failed requests and retries
+
+**Failed calls** and **Successful retries** are already included in your totals. If a request fails twice and succeeds on its third try, the first two receipts go under failed calls and the third under successful retries. A queued retry costs nothing by itself. A tool returning an error after a successful model response does not turn that response into a failed request.
+
+A failure with no usage receipt is shown as **cost unknown**. It contributes neither estimated tokens nor a priced call. A receipt with no matching rate is marked unpriced. Older ledgers keep their original totals. Details can identify attempts still present in the session log, but cannot reconstruct a missing receipt.
+
+On the two built-in DeepSeek routes, an invalid tool argument can hide the usage of a completed Messages response. When the runtime exposes a single complete, uncompressed official SSE response for that stream, the plugin can restore its numeric usage before the error finish. It observes local Undici diagnostics, never changes the request or error, and saves no response text. An ambiguous or incomplete response is left unknown. Failed attempts do not add a conversation message.
+
 ### What the numbers mean
 
 Overview amounts come from the retained DSH ledger and refresh records written by other host processes. Opening statistics does not reprice history. Rankings combine days into one row per conversation. With subagent costs enabled, each agent is grouped under its owning conversation so the ranking matches its detail. Otherwise sessions stay separate. Each cost is counted once. Historical amounts without a known model or conversation are explicitly listed as unassigned costs.
@@ -95,6 +103,18 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 - **界面：**使用 DSH 的主题颜色、轻边框、紧凑分段按钮和可折叠说明，替换原来的彩色顶部卡片；支持浅色、深色和窄窗口。
 
 从 **1.8.15** 起，单对话弹窗在桌面标题栏下方的区域居中，兼容旧版 Windows 和 macOS 顶部空间；全屏与 Web 使用完整视口。窄窗口的宽度限制包含内边距，长内容在弹窗内滚动，热更新会替换陈旧样式。自动刷新保留已有结果和展开轮次，用量或计费配置变化后同时更新概览和明细，后台失败显示错误并保留旧值。
+
+### 失败请求与重试
+
+**其中失败**和**重试成功**都已计入总费用。假设同一步请求失败两次，第三次成功，三次都有用量回执，前两笔计入失败，第三笔计入重试成功。排队等待重试不会增加调用次数。模型正常返回工具调用后，工具执行报错仍按普通模型请求统计。
+
+![模拟账本中的今日、本月和累计费用分类](retry-overview.png)
+
+图中有回执的 5 次调用包含 2 次失败、1 次重试成功和 2 次普通调用。另有 3 次失败没有回执，金额未知。
+
+失败但没有用量回执时，只显示失败笔数和“费用未知”，不推算 token、不增加有用量的调用次数。有回执但没有匹配单价时会标出未定价笔数。旧账本保留原有金额，逐次明细可以识别日志中保留的尝试，无法补回已经丢失的用量。
+
+DSH 内置的 DeepSeek 账号和官方 API 渠道可能在校验工具参数失败时跳过用量。插件通过本机 Undici 诊断通道核对本次流的官方 Messages 响应。只有唯一匹配、未压缩、已收到完整结束标记且缺少标准用量的工具参数错误，才会在错误结束前补回数字回执。请求和原始错误保持不变，插件不保存响应正文。归属不明或响应不完整时，费用仍标为未知。失败尝试不会因此新增一条对话消息。
 
 ### 统计口径
 

@@ -1,11 +1,44 @@
 // dsh-cost-meter 客户端源码片段 3/3:非独立模块,按文件名排序由 scripts/build.mjs 拼接构建(见片段 01 头注释)。
     // ── 设置页「费用」 ──────────────────────────────────────────────────────
 
+    function ledgerMoney(row, config) {
+      if (row.attempts?.unknown && !row.calls && !row.cost) return '—'
+      const usd = displayCostOf(row, config)
+      const shown = formatMoneyUsd(usd, config)
+      // A tiny charge must not look free just because the configured precision is low.
+      return usd > 0 && shown === formatMoneyUsd(0, config) ? formatMoneyUsd(usd, { ...config, decimals: 10 }) : shown
+    }
+
+    // These are parts of the displayed amount, never additional charges.
+    function attemptCosts({ attempts }, config, money, hint = false) {
+      if (!attempts) return null
+      const en = resolveLocale(config) === 'en'
+      const parts = [], labels = []
+      for (const [key, label] of [['failed', en ? 'Failed calls' : '其中失败'], ['retried', en ? 'Successful retries' : '重试成功']]) {
+        const row = attempts[key]
+        if (!row?.calls) continue
+        const value = displayCostOf(row, config)
+        const shown = row.unpriced && !value ? null : money ? money(value) : ledgerMoney(row, config)
+        labels.push(label + ' ' + (shown ?? (en ? 'unpriced' : '未定价')))
+        parts.push(el('div', { key }, label + ' ' + row.calls + (en ? '' : ' 次'),
+          shown ? el('strong', null, ' · ' + shown) : null,
+          row.unpriced ? (en ? ' · unpriced ' : ' · 无单价 ') + row.unpriced + (en ? '' : ' 次') : null))
+      }
+      if (attempts.unknown) labels.push(attempts.unknown + (en ? ' unknown' : ' 次费用未知'))
+      if (hint) return labels.join(' · ') || undefined
+      if (attempts.unknown) parts.push(el('div', { key: 'unknown' }, en
+        ? 'Failed without usage: ' + attempts.unknown + ' · cost unknown'
+        : attempts.unknown + ' 次失败无回执，费用未知'))
+      if (!parts.length) return null
+      return el(money ? 'div' : 'details', { className: 'cm-attempts' },
+        money ? null : el('summary', { style: { cursor: 'pointer' } }, labels.join(' · ')), parts)
+    }
+
     function Card(props) {
       return el('div', { className: 'cm-card' },
         el('p', { className: 'cm-card-title' }, props.title),
         el('div', { className: 'cm-card-value cm-num' }, props.value),
-        el('p', { className: 'cm-card-sub' }, props.sub))
+        el('p', { className: 'cm-card-sub' }, props.sub), props.breakdown)
     }
 
     const loadedPages = new WeakMap()
@@ -105,7 +138,7 @@
     // History and cross-day ranking are only used on the usage tab.
     function sessionPanel(props, view) {
       return el(BillingStatistics, { ...props, view, load: props.api.loadSettingsOverview,
-        makeT, displayCostOf, collapseHeader, sessionCell })
+        makeT, displayCostOf, collapseHeader, sessionCell, ledgerMoney, attemptCosts, Tooltip })
     }
     const HistoryPanel = props => sessionPanel(props, 'history')
     const SessionRankPanel = props => sessionPanel(props, 'rank')
@@ -128,7 +161,7 @@
             el('td', { className: 'num' }, formatTokens(session.input)),
             el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
             el('td', { className: 'num' }, formatTokens(session.output)),
-            el('td', { className: 'num' }, formatMoneyUsd(displayCostOf(session, state.config), state.config)))))))
+            el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config)))))))
     }
 
     function sessionCell(session, showId, t, config) {
@@ -696,89 +729,10 @@
       return el(PlanQuotaCard, { ...props, mode: 'quotas' })
     }
 
-    // ── Token 用量统计(历史总量 + 每日格子热图;显示位置可配) ────────────────
-
-    const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-    /** 单日 token 总量(输入 + 缓存读写 + 输出)。 */
-    const dayTokensOf = day => (day.input ?? 0) + (day.output ?? 0) + (day.cacheRead ?? 0) + (day.cacheWrite ?? 0)
-
     function UsagePanel(props) {
-      const costStore = props.useCost ? props.useCost(s => s) : undefined
-      const state = props.state ?? costStore?.state
-      if (!state) return null
-      const config = state.config
-      const locale = resolveLocale(config)
-      const t = props.t ?? makeT(locale)
-      const history = Array.isArray(state.history) ? state.history : []
-      if (history.length === 0) {
-        return el('div', null,
-          el('h3', { className: 'cm-h' }, t('usageTitle')),
-          el('p', { className: 'cm-empty' }, t('usageEmpty')))
-      }
-      const todayKey = state.meta?.dayKey ?? ''
-      // Codex 用量图风格:最近 26 周的方格热图(列 = 周、行 = 周一至周日),
-      // 格子 aspect-ratio 自适应,横向铺满整个设置页宽度;未来日与零消耗日同款格子,矩形完整;
-      // 月份标签在网格下方,标在月份变化的列;无星期标签(与参考样式一致)。
-      const byDate = new Map(history.map(day => [day.date, day]))
-      const dayKeyOf = d => {
-        const pad = n => String(n).padStart(2, '0')
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
-      }
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const end = new Date(today)
-      end.setDate(end.getDate() + (6 - (today.getDay() + 6) % 7)) // 对齐到本周周日
-      const WEEKS = 26
-      const columns = []
-      const monthLabels = []
-      let lastMonth = -1
-      for (let w = WEEKS - 1; w >= 0; w -= 1) {
-        for (let i = 0; i < 7; i += 1) {
-          const d = new Date(end)
-          d.setDate(d.getDate() - (w * 7 + (6 - i)))
-          const day = byDate.get(dayKeyOf(d))
-          columns.push(day !== undefined ? { day, tokens: dayTokensOf(day) } : { day: { date: dayKeyOf(d) }, tokens: 0 })
-        }
-        const m = new Date(end)
-        m.setDate(m.getDate() - (w * 7 + 6))
-        monthLabels.push(m.getMonth() !== lastMonth ? (locale === 'en' ? EN_MONTHS[m.getMonth()] : String(m.getMonth() + 1) + '月') : '')
-        lastMonth = m.getMonth()
-      }
-      const maxDay = Math.max(...columns.map(x => x.tokens), 1)
-      const levelOf = tokens => {
-        const ratio = tokens / maxDay
-        return ratio < 0.25 ? 1 : ratio < 0.5 ? 2 : ratio < 0.75 ? 3 : 4
-      }
-      const cell = entry => {
-        const { day, tokens } = entry
-        const cls = 'cm-ug-cell' + (tokens > 0 ? ' l' + levelOf(tokens) : '') + (day.date === todayKey ? ' today' : '')
-        const tip = t('usageDay', {
-          date: day.date,
-          tokens: formatTokens(tokens),
-          input: formatTokens(day.input ?? 0),
-          cache: formatTokens((day.cacheRead ?? 0) + (day.cacheWrite ?? 0)),
-          output: formatTokens(day.output ?? 0),
-          calls: day.calls ?? 0,
-          cost: formatMoneyUsd(displayCostOf(day, config), config),
-        })
-        return el(Tooltip, { key: day.date, label: tip, side: 'top', delayMs: 200 },
-          el('div', { className: cls }))
-      }
-      const total = state.total
-      return el('div', { className: 'cm-ug' },
-        el('h3', { className: 'cm-h' }, t('usageTitle')),
-        el('div', { className: 'cm-ug-total' }, t('usageTotal', {
-          tokens: formatTokens(dayTokensOf(total)),
-          input: formatTokens(total.input ?? 0),
-          cache: formatTokens((total.cacheRead ?? 0) + (total.cacheWrite ?? 0)),
-          output: formatTokens(total.output ?? 0),
-          calls: total.calls ?? 0,
-        })),
-        el('div', { className: 'cm-ug-grid', style: { gridTemplateColumns: 'repeat(' + WEEKS + ',1fr)' } },
-          columns.map(cell)),
-        el('div', { className: 'cm-ug-months', style: { gridTemplateColumns: 'repeat(' + WEEKS + ',1fr)' } },
-          monthLabels.map((m, i) => el('span', { key: 'm' + String(i), className: 'cm-ug-monthc' }, m))))
+      const snapshot = props.useCost?.(s => s)
+      const state = props.state ?? snapshot?.state
+      return state ? sessionPanel({ ...props, state }, 'usage') : null
     }
 
     // ── Codex 订阅兼容(契约 E) ────────────────────────────────────────────────
@@ -800,8 +754,8 @@
     function CostOverview(props) {
       const snapshot = props.useCost?.(s => s)
       return el(BillingStatistics, { state: snapshot?.state, snapshot, api: props.api, load: props.api.loadSettingsOverview,
-        helpers: { makeT, Card, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, formatBalanceMoney,
-          formatCustomBalanceMoney, CODING_PLAN_ROWS, UsagePanel, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
+        helpers: { makeT, Card, ledgerMoney, attemptCosts, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, formatBalanceMoney,
+          formatCustomBalanceMoney, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
     // 只提示这次新增的额度。两个设置入口共用标记，存储不可用时在本次加载内去重。
@@ -1059,30 +1013,14 @@
         // 汇总卡片(今日卡片受 hideTodayCost 门控,issue #46;金额为真金白银口径,issue #64)
         el('div', { className: 'cm-overview-grid' },
         el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
-          config.hideTodayCost === true ? null : el(Card, {
-            title: t('cardToday'),
-            value: formatMoneyUsd(displayCostOf(state.today, config), config),
-            sub: t('callsTokens', {
-              calls: state.today.calls,
-              input: formatTokens(state.today.input),
-              cache: formatTokens(state.today.cacheRead + state.today.cacheWrite),
-              output: formatTokens(state.today.output),
-            }),
-          }),
-          el(Card, {
-            title: t('cardMonth'),
-            value: formatMoneyUsd(displayCostOf(state.month, config), config),
-            sub: t('callsTokens', {
-              calls: state.month.calls,
-              input: formatTokens(state.month.input),
-              cache: formatTokens(state.month.cacheRead + state.month.cacheWrite),
-              output: formatTokens(state.month.output),
-            }),
-          }),
-          el(Card, {
-            title: t('cardTotal'),
-            value: formatMoneyUsd(displayCostOf(state.total, config), config),
-            sub: t('cardTotalSub', { calls: state.total.calls }),
+          [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
+            if (key === 'today' && config.hideTodayCost === true) return null
+            const day = state[key]
+            return el(Card, { key, title: t(label), value: ledgerMoney(day, config),
+              breakdown: key === 'total' ? attemptCosts(day, config) : null,
+              sub: key === 'total' ? t('cardTotalSub', { calls: day.calls }) : t('callsTokens', {
+                calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output),
+              }) })
           }))),
         el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf } }),
         // 快照时点与 tokens 口径脚注(用户实测对账疑问:官方 5.64 vs 本地 5.78):
@@ -1135,7 +1073,7 @@
         tab === 'usage' ? el(Fragment, { key: 'usage' },
         // Token 用量统计(position=cost 时留在费用分节;移至通用/独立分节后不在此渲染)
         (!USAGE_POSITION_SWITCHABLE || (config.usage?.position ?? 'cost') === 'cost')
-          ? el(UsagePanel, { state, t, locale })
+          ? el(UsagePanel, { state, api })
           : null,
         // 按模型统计(今日/近90天:费用、token、缓存命中率、性价比)
         el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft }),

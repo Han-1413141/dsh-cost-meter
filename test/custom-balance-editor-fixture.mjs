@@ -8,7 +8,7 @@ const loginSites = readFileSync(new URL('../lib/balance-login-sites.js', import.
 export function withCustomBalanceEditor(source) {
   const quota = readFileSync(new URL('../src/plan-settings/quota-section.js', import.meta.url), 'utf8')
   const begin = source.indexOf('    function QuotasSection(props)')
-  const endQuota = source.indexOf('    // ── Token 用量统计', begin)
+  const endQuota = source.indexOf('    function UsagePanel(props)', begin)
   if (begin < 0 || endQuota < 0) throw new Error('Quota section wrapper not found')
   source = source.slice(0, begin) + quota.replaceAll('el(QuotaSettingsCard,', 'el(PlanQuotaCard,') + source.slice(endQuota)
   const start = source.indexOf('    function CustomBalanceEntryPanel(props)')

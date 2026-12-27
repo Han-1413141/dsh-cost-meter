@@ -1,4 +1,18 @@
 // Completed-turn summaries and the optional native reply action.
+    // Shared by the day/session ledger readers and the per-turn RPC.
+    function parseAttempts(value) {
+      if (!value) return {}
+      const attempts = {}
+      for (const key of ['failed', 'retried']) {
+        const row = value[key]
+        if (row) attempts[key] = { ...parseFrozenMoney(row),
+          ...mapFields(row, ['calls', 'cost', 'apiCost'], n => needNum(n, key)),
+          ...(row.unpriced === undefined ? {} : { unpriced: needNum(row.unpriced, key) }) }
+      }
+      if (value.unknown !== undefined) attempts.unknown = needNum(value.unknown, 'unknown')
+      return { attempts }
+    }
+
     /* QWEN_CREDIT_RATES_SOURCE */
     function sessionCreditsText(usage, config) {
       const rates = qwenCreditRateLookup(config?.codingPlans?.qwen)
@@ -126,16 +140,19 @@
         prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (en ? 'Fetch requests' : '抓取请求') : (en ? 'Search requests' : '搜索请求'))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (en ? ' requests' : ' 次') : row.tokens.toLocaleString()) + ' × ' + (row.priced ? unitPrice(row.rate) : '?') + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + (row.priced ? money(row.cost) : '?'),
         !row.priced ? (en ? ' (price unavailable)' : '（未配置价格）') : row.bucket === 'reasoning' && row.rate === 0 ? (en ? ' (no separate charge)' : '（不单独收费）') : '')
       const title = en ? 'Calls in this session and turn. Find team and subagent totals in session billing details.' : '本轮费用按当前会话的调用估算。团队和子代理费用见会话账单明细。'
-      const amount = value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
+      const unknownOnly = value?.attempts?.unknown && !value.calls.length && !value.cost
+      const amount = unknownOnly ? (en ? ' · cost unknown' : ' · 费用未知')
+        : value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
         : value?.found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(displayCostOf(value, config), config) : money(displayCostOf(value, config))) + (value.rows.some(r => !r.priced) ? (en ? ' + unpriced usage' : ' + 未定价用量') : '') : value?.inherited ? (en ? ' · inherited history' : ' · 继承历史') : error ? ' ⚠' : ''
       const label = en ? 'Turn cost' : '本轮费用'
       const mainBody = open && (error ? el('div', { role: 'alert' }, error) : !value ? (en ? 'Loading…' : '加载中…') : !value.found ? value.inherited ? (en ? 'Inherited usage is not billed again in this conversation.' : '继承的历史用量不在本会话重复计费。') : (en ? 'Complete usage records unavailable' : '没有完整用量记录') :
           el(Fragment, null, el('p', null, en ? 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.' : '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。'),
-            el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (en ? ' (equivalent)' : '（等值）')),
+            unknownOnly ? null : el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (en ? ' (equivalent)' : '（等值）')),
+            attemptCosts(value, config, money),
             value.rows.map(rowView),
             el('details', null, el('summary', { style: { cursor: 'pointer' } }, (en ? 'Individual calls' : '逐次调用明细') + ' (' + value.calls.length + ')'),
               value.calls.map((call, i) => el('details', { key: i, style: { margin: '6px 0' } },
-                el('summary', { title: call.provider + ':' + call.model, style: { cursor: 'pointer', overflowWrap: 'anywhere' } }, '#' + (i + 1) + ' ' + kinds[call.kind] + ' · ' + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleTimeString() + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? '≈ ' + money(call.cost) : (en ? 'price unavailable' : '未配置价格')) + (call.longContext ? (en ? ' · long context' : ' · 长上下文价格') : '')),
+                el('summary', { title: call.provider + ':' + call.model, style: { cursor: 'pointer', overflowWrap: 'anywhere' } }, '#' + (i + 1) + ' ' + kinds[call.kind] + (call.retry ? (en ? ' · Retry' : ' · 重试') : '') + (call.failed ? (en ? ' · Failed' : ' · 失败') : '') + ' · ' + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleTimeString() + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? '≈ ' + money(call.cost) : (en ? 'price unavailable' : '未配置价格')) + (call.longContext ? (en ? ' · long context' : ' · 长上下文价格') : '')),
                 call.metering ? el('p', null, 'billion-context · ' + call.metering.upstream + (call.metering.attempt > 1 ? (en ? ' · Retry ' : ' · 重试 ') + call.metering.attempt : '') + (!call.metering.complete ? (en ? ' · partial usage' : ' · 用量回执不完整') : '')) : null,
                 call.rows.map(rowView))))))
       const body = el(Fragment, null, mainBody, open && extras && canShowExtras
