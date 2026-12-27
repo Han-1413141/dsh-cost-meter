@@ -1713,6 +1713,11 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.supergrok-auth.js', impor
   window: { __ModuleLoader__: { load: value => { superGrokFactory = value.factory } } },
 })
 descriptors.push(...superGrokFactory(() => ({})).CONTRIBUTION.descriptors)
+let quotaModelFactory
+vm.runInNewContext(readFileSync(new URL('../lib/client.quota-models.js', import.meta.url), 'utf8'), {
+  window: { __ModuleLoader__: { load: value => { quotaModelFactory = value.factory } } },
+})
+descriptors.push(...quotaModelFactory(() => ({})).CONTRIBUTION.descriptors)
 const clientMethods = Array.from(descriptors, d => d.method).sort()
 const serverMethods = TYPERT.invocations.map(i => i.method).sort()
 assert.deepEqual(clientMethods, serverMethods, '客户端 descriptor 与服务端 typert 清单方法一一对齐')
@@ -7055,6 +7060,7 @@ await import('./gateway-retry.mjs')
 await import('./gateway-magpie.mjs')
 await import('./openkodo-quota.mjs')
 await import('./modelgo-balance.mjs')
+await import('./quota-model-access.mjs')
 await import('./cache-lifecycle.mjs')
 await import('./core-boundaries.mjs')
 await import('./go-credentials.mjs')
@@ -7253,6 +7259,7 @@ await import('./catalog-october-28.mjs')
 await import('./catalog-november-05.mjs')
 await import('./minimax-m4-pricing.mjs')
 await import('./custom-balance-expressions.mjs')
+await import('./auto-quota-fields.mjs')
 await import('./provider-peak-schedule.mjs')
 await import('./peak-timezone.mjs')
 await import('./native-search-manual.mjs')

@@ -2,6 +2,14 @@
 
 [简体中文](custom-balance-sources.md) · [Features](features.en.md)
 
+## Add a quota provider
+
+In **Settings → Cost → Quotas**, click **Add quota provider** for a service that has no built-in card. For an existing card, turn on **Check quota**. **Add models** opens [model setup](quota-models.md) separately.
+
+Enter the provider’s full HTTPS balance endpoint without credentials, query parameters or fragments. Select the unit returned by the provider and choose Bearer, X-API-Key or no key. Check the hostname before entering the quota key. **Add and enable quota checks** creates a card and stores its key separately in the DSH credential store.
+
+The quick form supports GET endpoints returning JSON. It recognizes fields such as `balance`, `data.balance`, `data.available_balance` and `result.remaining`. Enter an explicit field path if detection fails. For POST requests, multiple headers, sign-in or conversion rules, open the card settings or use **Add entry** at the bottom. The limit is eight custom balances.
+
 ## OpenAI API credits
 
 In Settings → Cost → Quotas, choose Add OpenAI API credits. Enter the grant amount, start date and expiration date in UTC from [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) for the linked API organization. Save its Admin API key and enable the card. DSH keeps the key in its credential store. You can also set `DSH_OPENAI_COST_ADMIN_KEY` on the server.

@@ -1426,9 +1426,9 @@
       codex: ['codex', 'openai-codex', 'dsh-openai-codex', 'codex-chatgpt'],
       // 以下别名来自 ChatGPT 订阅渠道的订阅线路(与 lib/plan-billing.js PLAN_PROVIDER_ALIASES 同步)。
       anthropic: ['anthropic', 'claude-subscription'],
-      zai: ['zai', 'glm-coding-plan'],
-      minimax: ['minimax', 'minimax-code', 'minimax-m-plan', 'minimax-mplan', 'minimax-token-plan'],
-      kimi: ['kimi', 'kimi-code', 'kimi-coding', 'kimi-coding-plan'],
+      zai: ['zai', 'zai-coding-cn', 'glm-coding-plan'],
+      minimax: ['minimax', 'minimax-cn', 'minimax-code', 'minimax-m-plan', 'minimax-mplan', 'minimax-token-plan'],
+      kimi: ['kimi', 'kimi-code', 'kimi-coding', 'kimi-coding-plan', 'kimi-coding-global'],
       commandcode: ['commandcode', 'command-code'],
       clinepass: ['clinepass', 'cline-pass'],
       workbuddy: ['workbuddy', 'workbuddy-subscription', 'workbuddy-ai', 'workbuddy-global', 'xdpool', 'xdpool-global'],
@@ -1442,7 +1442,7 @@
       tokenplus: ['tokenplus', 'tokenplus.cn'],
       'baidu-coding': ['baidu-coding-plan', 'qianfan-coding-plan', 'baidu-token-plan', 'qianfan-token-plan', 'baidu-tokenplan', 'qianfan-tokenplan'],
 
-      qwen: ['qwen', 'qwen-tokenplan', 'qianwen-tokenplan', 'qwen-token-plan', 'qianwen-token-plan', 'qwen-token-plan-cn'],
+      qwen: ['qwen', 'qwen-tokenplan', 'qianwen-tokenplan', 'qwen-token-plan', 'qianwen-token-plan', 'qwen-token-plan-cn', 'bailian-token-plan'],
       scnet: ['scnet', 'scnet-tokenplan', 'scnet-token-plan'],
       mimo: ['mimo', 'xiaomimimo', 'mimo-token-plan', 'xiaomi-token-plan', 'xiaomi-token-plan-cn', 'xiaomi-token-plan-sgp', 'xiaomi-token-plan-ams'],
       factory: ['factory', 'droid', 'factory-a', 'factory-g', 'factory-o'],
@@ -1516,10 +1516,12 @@
       }
       return null
     }
+    function modelRouteBase(id) { return id.replace(/(?:-cm-[a-f0-9]{16})?(?:-cm-quick)?$/i, '') }
     function planProviderIdOfLocal(provider, config, modelId) {
-      const name = String(provider ?? '').trim().toLowerCase().replace(/^llm-/, '')
+      let name = String(provider ?? '').trim().toLowerCase().replace(/^llm-/, '')
       const assigned = config?.planBilling?.modelPlans?.[provider + ':' + modelId] ?? config?.planBilling?.modelPlans?.[name + ':' + modelId]
       if (PLAN_PROVIDER_IDS_LOCAL.includes(assigned)) return assigned
+      name = modelRouteBase(name)
       if (name.length === 0) return null
       for (const [id, aliases] of Object.entries(PLAN_PROVIDER_ALIASES_LOCAL)) {
         if (aliases.includes(name)) return id
@@ -1610,11 +1612,11 @@
       if (override) return override
       if (planId === null) return 'api'
       const route = routedPlanProviderLocal(provider, modelId)
-      const subscriptionProvider = route?.id === planId ? route.provider : provider
-      if (planId === 'go' && /^(?:llm-)?(?:dsh-opencode-go|opencode-go(?:-plus)?)$/i.test(String(subscriptionProvider).trim())) return 'plan'
-      if (planId === 'trae' && /^(?:llm-)?(?:trae(?:-cn|-global|-enterprise)?|dsh-connect-trae)$/i.test(String(subscriptionProvider).trim())) return 'plan'
-      if (planId === 'kimi' && /^(?:llm-)?kimi-coding(?:-plan)?$/i.test(String(subscriptionProvider).trim())) return 'plan'
-      if (planId === 'minimax' && /^(?:llm-)?minimax-(?:m-?plan|token-plan)$/i.test(String(subscriptionProvider).trim())) return 'plan'
+      const subscriptionProvider = modelRouteBase(String(route?.id === planId ? route.provider : provider).trim())
+      if (planId === 'go' && /^(?:llm-)?(?:dsh-opencode-go|opencode-go(?:-plus)?)$/i.test(subscriptionProvider)) return 'plan'
+      if (planId === 'trae' && /^(?:llm-)?(?:trae(?:-cn|-global|-enterprise)?|dsh-connect-trae)$/i.test(subscriptionProvider)) return 'plan'
+      if (planId === 'kimi' && /^(?:llm-)?kimi-coding(?:-plan|-global)?$/i.test(subscriptionProvider)) return 'plan'
+      if (planId === 'minimax' && /^(?:llm-)?minimax-(?:m-?plan|token-plan)$/i.test(subscriptionProvider)) return 'plan'
       return enabledPlanSetOfLocal(config).has(planId) ? 'plan' : 'api'
     }
     /**
