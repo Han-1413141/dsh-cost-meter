@@ -1,5 +1,15 @@
 # 宿主兼容验证
 
+## DSH 0.4.0-rc.1
+
+[官方 RC.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1) 要求 Node.js `^24.22.3 || >=26.13.1`。插件开发依赖已更新到该版本的凭据与路径模块、Cordis 4.3.0。运行时继续复用宿主模块，旧版 DSH 的安装范围不变。
+
+[DSH 的请求处理逻辑](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.1/packages/core/agent-loop/src/agent.ts) 会把未采纳的回复写入 `assistant/attempt`。这类记录只有流式数据，没有最终消息。v1.9.134 从当前请求的 `finish` 中读取实际模型。费用索引只保留计费所需的模型名和用量，排除回复正文、推理内容和签名。
+
+用 RC.1 的 `AssistantStreamAccumulator` 模拟 OpenRouter 自动选模。第一次请求返回 Kimi K3.1 Pro，输入 100 万、输出 10 万 Token，按每百万 Token 输入 2 美元、输出 10 美元计算。修复前实时账本记 3 美元，会话统计和回放均为 0 美元。修复后三者均为 3 美元。相同步骤内再次请求时，若未返回实际模型，插件不会套用上一次的价格。
+
+在 Windows 上使用 Node.js 24.23.0 和 npm 发布的 RC.1 测试 Web 安装与 HTTP 响应、桌面端解包加载与费用接口、JSONL 和 SQLite 分叉及重启、上下文面板、模型选择器和 Chromium 四种脚本及样式隔离组合。模型用量与额度响应使用测试数据，未调用付费模型或启动完整 Electron 应用。
+
 ## DSH 0.4.0-alpha.2
 
 [官方 Alpha 2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-alpha.2) 要求 Node.js `^24.22.3 || >=26.13.1`。插件安装范围保持不变。宿主兼容测试使用 npm 发布的 `@deepseek-ai/dsh@0.4.0-alpha.2`，覆盖 Web 安装与 HTTP 响应、共享宿主模块、桌面端解包加载、费用 RPC 和 Chromium 脚本及样式隔离。

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
+// Keep the HTTP check and concurrent context lookups on the same host set.
+export const checkWebStartup = version => version.startsWith('0.4.') ||
+  ['0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5'].includes(version)
+
 // A listening TCP port alone does not imply the DSH event loop is responsive.
 export async function assertHostHttp(port, profile) {
   const signal = AbortSignal.timeout(15000)

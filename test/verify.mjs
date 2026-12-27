@@ -2007,7 +2007,7 @@ console.log('[ok] 宽泛匹配与跨厂商兑底(路由 provider 费用为零修
   // 旧 v3 checkpoint(ver 不匹配)隔离——宿主 ver 检查拒绝旧行并全量 refold,
   // 不会对旧结构 state 调用 parse。
   const projRow = { ver: def.stateVersion, seq: events.length, val: structuredClone(projState) }
-  assert.equal(projRow.ver, 15, 'stateVersion 为 15（按请求尝试重放旧 checkpoint）')
+  assert.equal(projRow.ver, 16, 'stateVersion 为 16（重放未采纳请求的实际模型）')
   usageProjectionStateSchema.parse(projRow.val)
   // ⑤ issue #43 崩溃点复现对照:缺 stateSchema 的定义(fork 0.2.0 场景)在
   // restore 路径抛出与 issue 报错完全一致的 TypeError。
@@ -2516,7 +2516,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.ok(scheduled >= 1, '清洗后调度落盘')
   // 投影与启动接线:源码结构断言(投影无独立运行时入口,行为经宿主重放自愈)。
   const indexSource = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
-  assert.ok(indexSource.includes('stateVersion: 15'), '投影 stateVersion 15：按请求尝试重放旧 checkpoint')
+  assert.ok(indexSource.includes('stateVersion: 16'), '投影 stateVersion 16：重放未采纳请求的实际模型')
   assert.ok(indexSource.includes("if (event.type === 'session')") && indexSource.includes('createdAt') && indexSource.includes('seedLength'), '投影记录会话创建时刻与 seedLength(旧宿主兼容+多 end-seed 延迟扣除)')
   assert.ok(indexSource.includes("if (event.type === 'session/end-seed')"), '投影识别 session/end-seed fork 种子边界(issue #55)')
   assert.ok(indexSource.includes('isSeedBySeq') && indexSource.includes('hasExactBoundary') && indexSource.includes('seedEndSeq'), '投影优先使用精确继承边界，兼容旧日志(issue #55/#61)')
@@ -4801,13 +4801,13 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
     assert.equal(pkg.dependencies[name], undefined, `${name} 由宿主提供，不打包独立生产副本(#106)`)
     assert.equal(typeof pkg.peerDependencies[name], 'string', `${name} 声明宿主 peer 契约`)
     const pinned = pkg.devDependencies[name]
-    assert.equal(pinned, '0.3.0-rc.5', `${name} 开发依赖与当前验证的 DSH 版本一致`)
+    assert.equal(pinned, '0.4.0-rc.1', `${name} 开发依赖与当前验证的 DSH 版本一致`)
     assert.ok(wsYaml.includes(`'${name}@${pinned}'`), `workspace 排除表与锁版一致(${name}@${pinned})`)
   }
-  // DSH 0.3 的宿主模块要求 Cordis 4.2；开发回归显式锁定同一代，
+  // DSH 0.4 RC.1 的宿主模块要求 Cordis 4.3；开发回归显式锁定同一代，
   // 避免传递解析回旧 Cordis，或升级宿主后漏改 workspace 年龄排除表。
   const cordis = pkg.devDependencies['@deepseek-ai/cordis']
-  assert.equal(cordis, '4.2.1', '开发回归显式锁定 DSH 0.3 使用的 Cordis 4.2.1')
+  assert.equal(cordis, '4.3.0', '开发回归显式锁定 DSH 0.4 RC.1 使用的 Cordis 4.3.0')
   assert.ok(wsYaml.includes(`'@deepseek-ai/cordis@${cordis}'`), `workspace 排除表与锁版一致(@deepseek-ai/cordis@${cordis})`)
   assert.ok(wsYaml.includes(`esbuild@${String(pkg.devDependencies.esbuild ?? '').replace(/^\^/, '')}`), 'workspace 排除表包含 esbuild 当前开发版')
   console.log('[ok] 生产依赖精确锁版门禁(#72 防回归)通过')

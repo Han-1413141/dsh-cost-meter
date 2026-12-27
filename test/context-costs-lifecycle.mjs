@@ -13,7 +13,7 @@ const req = createRequire(join(host, '__context_lifecycle.cjs'))
 const uiReq = createRequire(join(resolve(process.env.DSH_TEST_UI_MODULES ?? host), '__context_lifecycle.cjs'))
 const React = uiReq('react'), reactDom = uiReq('react-dom'), reactDomClient = uiReq('react-dom/client')
 const cordis = await import(pathToFileURL(req.resolve('@deepseek-ai/cordis')).href)
-const slotsCore = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-client-ui-slots')).href)
+let slotsCore = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-client-ui-slots')).href)
 const documentListeners = new Map(), windowListeners = new Map()
 const events = listeners => ({
   addEventListener(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn) },
@@ -25,22 +25,26 @@ const window = { localStorage, ...events(windowListeners) }
 function moduleFrom(source) {
   let factory
   window.__ModuleLoader__ = { load: value => { factory = value.factory } }
-  vm.runInNewContext(source, { window, document, localStorage, setTimeout, clearTimeout, setInterval, clearInterval, console })
+  vm.runInNewContext(source, { window, document, localStorage, queueMicrotask, setTimeout, clearTimeout, setInterval, clearInterval, console })
   return factory(name => {
     const modules = { react: React, 'react-dom': reactDom, 'react-dom/client': reactDomClient,
-      'react/jsx-runtime': uiReq('react/jsx-runtime'), '@deepseek-ai/cordis': cordis, '@deepseek-ai/dsh-client-ui-slots': slotsCore }
+      'react/jsx-runtime': uiReq('react/jsx-runtime'), '@deepseek-ai/cordis': cordis, '@deepseek-ai/dsh-client-ui-slots': slotsCore,
+      '@deepseek-ai/dsh-client-ui-slots/client': slotsCore }
     assert.ok(name in modules, 'unexpected browser dependency ' + name)
     return modules[name]
   })
 }
+// Newer hosts ship the browser implementation separately from the host entry.
+if (!slotsCore.SlotCore) slotsCore = moduleFrom(readFileSync(req.resolve('@deepseek-ai/dsh-client-ui-slots/client'), 'utf8'))
 const { SlotRegistry } = moduleFrom(readFileSync(req.resolve('@deepseek-ai/dsh-client-ui-renderer/client'), 'utf8'))
 const ui = moduleFrom(readFileSync(resolve(process.env.CM_TEST_STATISTICS_BUNDLE ?? 'lib/client.statistics.js'), 'utf8'))
 const conversationSource = readFileSync(join(dirname(req.resolve('@deepseek-ai/dsh-client-ui-conversation')), 'client.js'), 'utf8')
-const viewTabsSource = conversationSource.match(/const viewTabs = \(\) => \{([\s\S]*?)\n\s*\};\n\s*const activateView =/)
+const viewTabsSource = conversationSource.match(/const viewTabs\s*=\s*\(\)\s*=>\s*\{([\s\S]*?)\};\s*const activateView\s*=/)
 assert.ok(viewTabsSource, 'published conversation header viewTabs function is present')
 const hostHeaderTabs = slots => vm.runInNewContext('(() => {' + viewTabsSource[1] + '})()', {
   slots, ctx: { configForms: { developerTools: { enabled: { getSnapshot: () => false } } } },
   _deepseek_ai_dsh_client_ui_slots: slotsCore,
+  _deepseek_ai_dsh_client_ui_slots_client: slotsCore,
 })
 const targets = [['conversation.view', 'id', 'context'], ['sidebar.right.pane.tab', 'key', 'dsh-context'], ['conversation.input.overlay', 'id', 'context-modal']]
 const registrant = 'dsh-cost-meter-context-bridge'

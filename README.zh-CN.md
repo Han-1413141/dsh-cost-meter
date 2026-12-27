@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.133-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.134-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -89,7 +89,7 @@ DeepSeek 图标显示余额和当前计价时段，点击可展开明细。
 
 已启用却提示「未运行」或版本不兼容，请看[原位升级方法](docs/install-troubleshooting.md#已启用却显示未运行提示与当前-dsh-版本不兼容)。桌面端与 Web 端需要分别更新。
 
-插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 和 0.3.0-rc.5，均要求 Node.js `^24.22.3 || >=26.13.1`。DSH 0.4.0-alpha.2 也要求该 Node.js 版本。见 [Alpha 2 兼容说明](docs/host-compatibility.md)。
+插件需要 **Node.js ≥ 20** 和 DSH 可用的 pnpm。插件不限制 DSH 版本。已验证的 0.3 版本包括 0.3.0-alpha.1、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 和 0.3.0-rc.5，均要求 Node.js `^24.22.3 || >=26.13.1`。DSH 0.4.0-alpha.2 和 0.4.0-rc.1 的 Node.js 要求相同。见 [DSH 0.4 兼容说明](docs/host-compatibility.md)。
 
 在「价格 → 参考价格表」中搜索 `Kimi K3.2Flash` 可查看人民币和美元报价。搜索「词元之河」可查看 TokenRiver 零售价，并按账号协议切换折扣。查看[本月新增模型、报价来源与计费范围](docs/provider-pricing-2026-12.md)。
 
@@ -105,20 +105,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.133/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.134/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.133
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.134
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.133**：[更新说明](docs/release-notes/v1.9.133.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.134**：[更新说明](docs/release-notes/v1.9.134.md) · [安装排障](docs/install-troubleshooting.md)
 
 展开「累计费用」可查看失败与重试成功的金额，两项均已计入总额。没有用量回执的失败只记笔数。[查看统计口径与核对旧账的方法](docs/billing-statistics.md#失败请求与重试)
 

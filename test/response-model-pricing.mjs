@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import {
   providerPriceEntryFor,
   costOf,
@@ -230,6 +232,57 @@ try {
   for (const file of cacheFiles) {
     assert.doesNotMatch(readFileSync(join(ledgerPath + '.usage-cache', file), 'utf8'), /PRIVATE-SIGNATURE-MARKER/)
   }
+
+  // The 0.4 agent can discard a routed completion and resend on the same step.
+  // Only the first request has a finish replayState, never a message.source.
+  const chunks = [
+    { type: 'text-delta', index: 0, text: 'PRIVATE-TEXT' },
+    { type: 'usage', usage },
+    { type: 'finish', reason: { kind: 'max-tokens' }, replayState: events[4].data.message.source.replayState },
+  ]
+  let attemptStream = chunks.map(chunk => ({ type: 'chunk', time: at, chunk }))
+  if (process.argv.includes('--host')) {
+    const host = createRequire(resolvePath(process.env.DSH_TEST_NODE_MODULES, '__routed_attempt.cjs'))
+    const version = host('@deepseek-ai/dsh-llm/package.json').version
+    assert.equal(version, process.env.DSH_TEST_HOST_VERSION)
+    const { AssistantStreamAccumulator } = await import(pathToFileURL(host.resolve('@deepseek-ai/dsh-llm')).href)
+    const accumulator = new AssistantStreamAccumulator()
+    for (const chunk of chunks) accumulator.push({ chunk, time: at })
+    attemptStream = accumulator.snapshot()
+    console.log('[ok] routed attempt recorded with DSH', version, 'AssistantStreamAccumulator')
+  }
+  const attempt = { type: 'assistant/attempt', seq: 3, time: at + 10, data: { turn: 0, step: 0, stream: attemptStream } }
+  const emptyReply = { ...chunks[2], reason: { kind: 'error', failure: { code: 'EMPTY_RESPONSE' } } }
+  assert.equal(responseModelOfEvent({ ...attempt, data: { stream: [{ chunk: emptyReply }] } }), 'moonshotai/kimi-k3.1-pro')
+  assert.equal(responseModelOfEvent({ ...attempt, data: { stream: [{ chunk: { ...emptyReply, type: 'usage' } }] } }), '')
+  assert.equal(responseModelOfEvent({ ...attempt, data: { stream: [{ chunk: { type: 'finish' } }] } }), '')
+  const resend = { type: 'assistant/message', seq: 4, time: at + 20, data: { turn: 0, step: 0, usage } }
+  const retried = [{ ...events[0], id: 'routed-attempt' }, events[1], events[2], attempt, resend, events[5]]
+  const folded = retried.slice(1).reduce(projDef.apply, projDef.init(retried[0], 0))
+  assert.equal(folded.totals.cost, expectedKimiCost)
+  assert.equal(folded.totals.input, 2 * usage.inputTokens)
+  assert.equal(folded.byProviderModel['openrouter:moonshotai/kimi-k3.1-pro'].cost, expectedKimiCost)
+  const retryDir = join(root, 'sessions', 'proj', 'routed-attempt')
+  mkdirSync(retryDir, { recursive: true })
+  writeFileSync(join(retryDir, 'session.jsonl'), retried.map(row => JSON.stringify(row)).join('\n') + '\n')
+  const slim = retried.map(billingSessionRecord).filter(Boolean)
+  const indexed = await sessionUsageRecords(null, 'routed-attempt', ledgerPath)
+  for (const rows of [retried, slim, slim.map(billingSessionRecord), indexed]) {
+    const result = replaySessionRecords(rows, ledger.config, null, true)
+    assert.deepEqual(result.samples.map(s => [s.model, s.cost, !!s.failed, !!s.retry]), [
+      ['moonshotai/kimi-k3.1-pro', expectedKimiCost, true, false],
+      ['openrouter/auto', 0, false, true],
+    ], 'the response model must not leak into the retry')
+  }
+  assert.equal(turnCostFromRecords(indexed, ledger.config, 1, 5).cost, expectedKimiCost)
+  assert.doesNotMatch(JSON.stringify([slim, indexed]), /PRIVATE-/)
+  for (const file of readdirSync(ledgerPath + '.usage-cache')) {
+    assert.doesNotMatch(readFileSync(join(ledgerPath + '.usage-cache', file), 'utf8'), /PRIVATE-/)
+  }
+  const freeHeader = { ...events[2], data: { header: { config: { provider: 'openrouter', model: 'openrouter/free' } } } }
+  const freeAttempt = replaySessionRecords([retried[0], freeHeader, attempt], ledger.config, null, true)
+  assert.equal(freeAttempt.samples[0].model, 'openrouter/free')
+  assert.equal(freeAttempt.samples[0].cost, 0)
 
   // 6. Repricing after price change stays aligned between ledger and replayed session log
   ledger.config.prices.providers.openrouter.models['moonshotai/kimi-k3.1-pro'] = { cacheMiss: 4, cacheHit: 0.4, output: 20, billingMode: 'flat' }

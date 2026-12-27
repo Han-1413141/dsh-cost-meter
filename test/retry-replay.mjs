@@ -180,7 +180,7 @@ try {
   verify(await readUsageCache(ledgerPath, path, 'test-revision', billingSessionRecord))
   const file = join(cache, (await readdir(cache))[0])
   const stale = JSON.parse(await readFile(file, 'utf8'))
-  await writeFile(file, JSON.stringify({ ...stale, version: 4 }))
+  await writeFile(file, JSON.stringify({ ...stale, version: 5 }))
   assert.equal(await readUsageCache(ledgerPath, path, 'test-revision', billingSessionRecord), null)
   const ledger = new Ledger(structuredClone(config), {}, ledgerPath)
   ledger.scheduleWrite = () => {}
