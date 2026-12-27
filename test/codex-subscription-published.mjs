@@ -318,6 +318,28 @@ try {
 } finally { disposeReal() }
 assert.equal(routes.size, 0)
 
+// 3.6.5 removes aliases before applying the account transition. A failure
+// there must not leave the removed account's quota in the shared cache.
+if (rpcHandler.includes('accountAliases')) {
+  let cleanupFailures = 0
+  const handler = upstream.createSubscriptionRpcHandler({
+    authHandler: async (endpoint, payload) => {
+      assert.equal(endpoint, 'account/remove')
+      assert.equal(payload.id, 'b')
+      account = 'a'
+      return { ok: true, value: {} }
+    },
+    accountAliases: { remove() { throw Error('fixture-alias-cleanup') } },
+    onCleanupFailure: () => { cleanupFailures++ },
+    usageReader: { read: authenticatedRead.read, clearCache: authenticatedRead.clear },
+  })
+  assert.equal((await handler('account/remove', { id: 'b' }, signal)).ok, true)
+  assert.equal(cleanupFailures, 1)
+  const current = await handler('usage', {}, signal)
+  assert.equal(current.value.rateLimits[0].windows[0].remainingPercent, 83)
+  assert.doesNotMatch(JSON.stringify(current), /fixture-|authorization/)
+}
+
 let forbiddenFetches = 0
 const noFetch = async () => { forbiddenFetches++; throw Error('missing auth must not fetch') }
 for (const overrides of [
