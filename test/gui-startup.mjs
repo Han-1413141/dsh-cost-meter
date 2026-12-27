@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/bootstrap.js'
 import { applyGui } from '../lib/gui-startup.js'
+import { ledgerLockOwner } from '../lib/ledger-lock-owner.js'
 import { TYPERT as dispatch } from '../lib/typert-registration.js'
 import { TYPERT as contract } from '../lib/typert.host.js'
 
@@ -105,6 +107,21 @@ try {
     if (existsSync(lock)) rmdirSync(lock)
     server.closeAllConnections()
     await new Promise(done => server.close(done))
+  }
+  if (process.platform === 'win32') {
+    // #749: no model call is required to recover a reused PID on Desktop.
+    for (const dispose of effects.splice(0).reverse()) await dispose()
+    const previous = JSON.parse(ledgerLockOwner())
+    previous.identity.startedAtMs -= 60000
+    previous.identity.start = String(Math.round(previous.identity.startedAtMs))
+    mkdirSync(lock)
+    const oldOwner = join(lock, `${process.pid}-${randomUUID()}`)
+    writeFileSync(oldOwner, JSON.stringify(previous))
+    await apply(ctx)
+    const first = services.get('costMeter').getLocalState()
+    assert.equal(existsSync(oldOwner), true, 'the first zero-wait request does not probe a live PID')
+    await first
+    assert.equal(existsSync(oldOwner), false, 'GUI retries clear a proven stale owner')
   }
 } finally {
   for (const dispose of effects.reverse()) await dispose()
