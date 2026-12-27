@@ -1195,6 +1195,9 @@
       }
       return null
     }
+    function unmatchedClientPrice() {
+      return { entry: null, priced: false, billingMode: 'flat', matched: false }
+    }
     function resolveClientPriceRaw(providerRaw, modelId, config) {
       const prices = config?.prices ?? {}
       const mode = config?.priceMatch === 'exact' ? 'exact' : 'auto'
@@ -1234,14 +1237,18 @@
           return { entry, priced: entry != null && entry.unpriced !== true, billingMode: priceBillingMode(entry), matched: true }
         }
       }
-      const canonical = targetProvider === 'ark' ? 'volcengine' : targetProvider === 'togetherai' ? 'together' : targetProvider === 'fireworks-ai' ? 'fireworks' : null
-      if (canonical && prices?.channelAliases !== false) return resolveClientPriceRaw(canonical, targetModel, { ...config, priceOverrides: {} })
+      const river = targetProvider === 'api.tokenriver.cn' && targetModel === 'deepseek-v4.1-flash-1214'
+      const preset = river && prices.providers?.tokenriver?.models?.[targetModel]
+      const canonical = river && (prices.tokenRiverAlias ?? (preset?.providerOnly === true
+        && preset.sourceUrl === 'https://github.com/Han-1413141/dsh-cost-meter/issues/746')) ? 'tokenriver'
+        : targetProvider === 'ark' ? 'volcengine' : targetProvider === 'togetherai' ? 'together' : targetProvider === 'fireworks-ai' ? 'fireworks' : null
+      if (canonical && prices.channelAliases !== false) return resolveClientPriceRaw(canonical, targetModel, { ...config, priceOverrides: {} })
       if (/(?:^|[-_])free(?:$|[-_])/.test(targetProvider)
-        && !['our-free-model', 'our-free-model-region'].includes(targetProvider)) return { entry: null, priced: false, billingMode: 'flat', matched: false }
+        && !['our-free-model', 'our-free-model-region'].includes(targetProvider)) return unmatchedClientPrice()
       if (targetProvider !== 'opencode-go' && PLAN_PROVIDER_ALIASES_LOCAL.go.includes(targetProvider)) {
         const go = resolveClientPriceRaw('opencode-go', targetModel, { ...config, priceOverrides: {} })
         return targetProvider === 'opencode' && go.entry?.providerOnly
-          ? { entry: null, billingMode: 'flat', priced: false, matched: false } : go
+          ? unmatchedClientPrice() : go
       }
       if (OPENDESIGN_PROVIDER_IDS.includes(targetProvider) && targetProvider !== 'opendesign') {
         return resolveClientPriceRaw('opendesign', targetModel, { ...config, priceOverrides: {} })
@@ -1263,10 +1270,10 @@
           ? { entry: null, priced: false, billingMode: 'flat', matched: true }
           : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true }
       }
-      if (SCOPED_PRICE_PROVIDERS.has(targetProvider)) return { entry: null, priced: false, billingMode: 'flat', matched: false }
+      if (SCOPED_PRICE_PROVIDERS.has(targetProvider)) return unmatchedClientPrice()
       const deepseekCompatible = mode === 'auto' && !override
         && /^deepseek/i.test(modelNameText(targetModel).replace(/^deepseek(?:-ai)?[/:]\s*/, ''))
-      if (!directDeepSeek && Object.hasOwn(MODEL_VENDOR_PREFIXES, targetProvider) && !deepseekCompatible) return { entry: null, priced: false, billingMode: 'flat', matched: false }
+      if (!directDeepSeek && Object.hasOwn(MODEL_VENDOR_PREFIXES, targetProvider) && !deepseekCompatible) return unmatchedClientPrice()
       // 跨厂商兑底(与 pricing.js 同口径):provider 未在价格表登记时按模型名全库查找。
       if (mode === 'auto') {
         let bestEntry = null
@@ -1292,14 +1299,14 @@
             bestMode = prov === 'deepseek' ? 'deepseek-peak' : priceBillingMode(entry)
           } else if (score === bestLen) ambiguous = true
         }
-        if (ambiguous) return { entry: null, priced: false, billingMode: 'flat', matched: false }
+        if (ambiguous) return unmatchedClientPrice()
         if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true }
       }
       // issue #56 镜像:v1.5.42 及之前设置页下拉框把 DeepSeek 目标存成裸名,被按
       // 「同渠道换名」解析后查无此价。此处对「裸值覆盖 + 非 DeepSeek 渠道解析失败」
       // 回退 DeepSeek 主表再查一次(仅显式条目/归一化匹配,不吃默认兜底价),
       // 与宿主计费口径保持一致,存量裸名配置自愈且不进未命中列表。
-      return { entry: null, priced: false, billingMode: 'flat', matched: false }
+      return unmatchedClientPrice()
     }
     // Magpie keeps upstream/account prefixes in model IDs. Explicit assignments and full catalog IDs win.
     function magpiePriceTarget(provider, modelId, prices, mode, overrides) {

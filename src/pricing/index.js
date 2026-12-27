@@ -916,7 +916,7 @@ window.__ModuleLoader__.load({
       deepseek: 'DeepSeek', stepfun: 'StepFun', openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google Gemini',
       moonshot: 'Moonshot (Kimi)', 'z-ai': 'Z.ai / 智谱', xai: 'xAI', alibaba: '阿里云百炼',
       minimax: 'MiniMax', tencent: '腾讯混元', xiaomi: '小米', upstage: 'Upstage', nvidia: 'NVIDIA', mistral: 'Mistral',
-      meta: 'Meta', meituan: '美团 LongCat', 'opencode-go': 'OpenCode Go',
+      meta: 'Meta', meituan: '美团 LongCat', 'opencode-go': 'OpenCode Go', tokenriver: 'TokenRiver · 词元之河',
     }
 
     /** 已挂载的第三方模型价格卡(与 DeepSeek 卡片同区展示,可编辑/取消挂载)。
@@ -984,6 +984,15 @@ window.__ModuleLoader__.load({
             el('button', { className: 'cm-btn small danger', onClick: remove }, t('unmountBtn')))),
         lockError ? el('p', { className: 'cm-err', role: 'alert' }, lockError) : null,
         entry?.notes ? el('p', { className: 'cm-note', style: { overflowWrap: 'anywhere' } }, entry.notes) : null,
+        provider === 'tokenriver' && modelId === 'deepseek-v4.1-flash-1214' && entry.providerOnly
+          && entry.sourceUrl === 'https://github.com/Han-1413141/dsh-cost-meter/issues/746' && !entry.unpriced && !entry.separateMultipliers
+          ? el('div', { className: 'cm-source-choices', role: 'group', style: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))' },
+            'aria-label': locale === 'en' ? 'TokenRiver rate' : 'TokenRiver 折扣' },
+            ...[[0.35, '零售 3.5 折', 'Retail · 35%'], [0.32, '协议 3.2 折', 'Negotiated · 32%']].map(([multiplier, zh, en]) =>
+              el('button', { key: multiplier, type: 'button', className: 'cm-source-choice' + (entry.multiplier === multiplier ? ' active' : ''),
+                'aria-pressed': entry.multiplier === multiplier,
+                onClick: () => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...rawEntry, multiplier } }),
+              }, locale === 'en' ? en : zh))) : null,
         entry?.unpriced === true
           ? null
           : el(Fragment, null,
