@@ -282,13 +282,11 @@
         if (canOpen(item)) {
           const expanded = access?.key === item.key && access.id === preset
           const label = expanded ? (en ? 'Close setup' : '收起接入') : (en ? 'Add models' : '接入模型')
-          shared.modelSetup = el(Fragment, null,
-            el('div', { className: 'cm-model-entry' },
-              el('button', { type: 'button', className: 'cm-btn small', 'data-connect-model': preset,
-                'aria-label': label + ' · ' + item.name, 'aria-expanded': expanded, onClick: togglePanel(item.key, preset) }, label),
-              shared.priceAction),
-            expanded && el('div', { className: 'cm-model-inline', 'data-model-card': item.key }, modelPanel()))
-          shared.priceAction = undefined
+          shared.modelSetup = {
+            trigger: el('button', { type: 'button', className: 'cm-btn small cm-model-toggle', 'data-connect-model': preset,
+              'aria-label': label + ' · ' + item.name, 'aria-expanded': expanded, onClick: togglePanel(item.key, preset) }, label),
+            panel: expanded && el('div', { className: 'cm-model-inline', 'data-model-card': item.key }, modelPanel()),
+          }
         }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
         if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }),
@@ -305,10 +303,11 @@
             el('input', { type: 'checkbox', checked: base.translateGatewayQuotaLabels !== false,
               onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),
             t('translateGatewayQuotaLabels')),
-          canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': globalOpen,
-            'data-connect-model': 'all', onClick: togglePanel('all', '') },
-            globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay'))),
+          el('div', { className: 'cm-quota-actions' },
+            canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': globalOpen,
+              'data-connect-model': 'all', onClick: togglePanel('all', '') },
+              globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay')))),
         globalOpen && modelPanel(),
         el(QuotaSettingsCard, { mode: 'recovery', api, sources, entries, removed, restore, locale: resolveLocale(config) }),
         el('div', { className: 'cm-quota-list' }, visible.map(cardOf)),

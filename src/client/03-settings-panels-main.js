@@ -520,32 +520,36 @@
       const { name, enabled, saved, busy, open, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, onToggleOpen, t } = props
       const expandable = configNode != null
       const [confirmRemove, setConfirmRemove] = useState(false)
+      const toggleLabel = props.toggleLabel ?? t('quotaQuery')
+      const pending = saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true
       const buttonAction = loginRequired ? onLogin : onRefresh
       const buttonText = busy === true ? t(loginRequired ? 'loggingIn' : 'refreshing') : loginRequired ? t('loginCodingPlan') : t('refresh')
       return el('div', { ref: card, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
         el('div', { className: 'cm-budget-head' },
-          el('label', { className: 'cm-check' },
-            el('input', { type: 'checkbox', 'aria-label': t('enable') + ': ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) })),
+          el('label', { className: 'cm-check cm-quota-toggle' },
+            el('input', { type: 'checkbox', role: 'switch', 'aria-label': toggleLabel + ' · ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) }),
+            toggleLabel),
           el('div', { className: 'cm-quota-name' },
             expandable ? collapseHeader(open === true, onToggleOpen, props.heading ?? name) : el('h3', { className: 'cm-h' }, name)),
           enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
             el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
               'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
-          props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
-            'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
-          onRemove ? confirmRemove ? el(Fragment, null,
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
-            : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
-          el('button', {
-            className: 'cm-btn small', onClick: buttonAction,
-            disabled: busy === true || enabled !== true || saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true,
-            title: enabled !== true ? t('quotaEnableFirst') : saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true ? t('quotaRefreshReady') : loginRequired ? t('loginCodingPlan') : t('refresh'),
-          }, buttonText)),
-        statusNode, props.priceAction,
+          el('div', { className: 'cm-quota-actions' },
+            props.modelSetup?.trigger,
+            props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
+              'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
+            onRemove ? confirmRemove ? el(Fragment, null,
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
+              : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
+            el('button', {
+              className: 'cm-btn small', onClick: buttonAction,
+              disabled: busy === true || enabled !== true || pending,
+              title: t(enabled !== true ? 'quotaEnableFirst' : pending ? 'quotaRefreshReady' : loginRequired ? 'loginCodingPlan' : 'refresh'),
+            }, buttonText))),
+        statusNode, props.priceAction, props.modelSetup?.panel,
         expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
-        errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null,
-        props.modelSetup)
+        errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
     }
 
     /** 四类共用的刷新状态机(原四块各写一遍 try/catch,这里只留一份)。 */

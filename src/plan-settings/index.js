@@ -17,13 +17,52 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-cred-row>.cm-field{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:0}
       @media (max-width:560px){.cm-cred-row{grid-template-columns:minmax(0,1fr)}.cm-cred-row>.cm-field{margin-top:2px}}
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
-      .cm-quota-intro>.cm-btn{white-space:nowrap}
       .cm-quota-intro>.cm-check{margin-right:auto}
       .cm-budget-head.cm-quota-intro{justify-content:flex-end;margin-bottom:5px;flex-wrap:wrap}
-      .cm-model-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-      .cm-model-entry>.cm-quota-rate{flex:1 1 200px}
-      .cm-model-entry .cm-btn{max-width:100%;white-space:normal}
-      .cm-model-inline{min-width:0}
+      .cm-quota-list{display:flex;flex-direction:column;gap:8px;container:cm-quotas / inline-size}
+      .cm-quota-card>.cm-budget-head{flex-wrap:wrap;justify-content:flex-start}
+      .cm-check.cm-quota-toggle{
+        --toggle-color:var(--dsw-alias-state-business-primary,#375fe1);
+        min-height:30px;white-space:nowrap;font-weight:500;gap:7px;user-select:none
+      }
+      .cm-quota-toggle::after{content:"";width:1px;height:16px;margin:0 4px 0 6px;background:var(--dsw-alias-border-l1)}
+      .cm-quota-toggle input[role=switch]{
+        appearance:none;display:flex;align-items:center;cursor:pointer;box-sizing:border-box;
+        width:34px;height:20px;flex:none;margin:0;border:0;border-radius:12px;padding:3px;
+        background:color-mix(in srgb,var(--dsw-alias-label-primary) 31%,var(--dsw-alias-bg-layer-1))
+      }
+      .cm-quota-toggle input[role=switch]::before{content:"";width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 2px #0002}
+      .cm-quota-toggle input[role=switch]:checked{background:var(--toggle-color)}
+      .cm-quota-toggle input[role=switch]:checked::before{transform:translateX(14px)}
+      .cm-quota-toggle input:focus-visible{outline:2px solid var(--toggle-color);outline-offset:2px}
+      @media (forced-colors:active){
+        .cm-quota-toggle input[role=switch]{appearance:auto}
+        .cm-quota-toggle input[role=switch]::before{display:none}
+      }
+      .cm-quota-card .cm-quota-name{flex:1 1 max-content;max-width:100%;overflow-wrap:anywhere}
+      .cm-quota-name .cm-collapse-h{max-width:100%}
+      .cm-quota-sidebar{white-space:nowrap}
+      .cm-quota-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto;max-width:100%}
+      .cm-quota-actions .cm-btn{white-space:nowrap}
+      @container cm-quotas (max-width:360px){
+        .cm-quota-card{padding-inline:10px}
+        .cm-quota-card .cm-quota-name{flex-basis:50%}
+        .cm-check.cm-quota-toggle{font-size:12px;gap:5px}
+        .cm-quota-toggle::after{display:none}
+        .cm-quota-actions{gap:5px}
+        .cm-quota-actions .cm-btn.small{padding-inline:7px}
+      }
+      .cm-quota-actions .cm-model-toggle{
+        --accent:var(--dsw-alias-state-business-primary,#375fe1);
+        display:inline-flex;align-items:center;gap:8px;font-weight:500;
+        color:color-mix(in srgb,var(--accent) 86%,var(--dsw-alias-label-primary));
+        border-color:color-mix(in srgb,var(--accent) 24%,transparent);background:color-mix(in srgb,var(--accent) 6%,transparent)
+      }
+      .cm-model-toggle::after{content:"";width:5px;height:5px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+      .cm-model-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+      .cm-model-toggle:hover,.cm-model-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 44%,transparent)}
+      .cm-model-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .cm-model-inline{min-width:0;border-top:1px solid var(--dsw-alias-border-l1);padding-top:12px}
       .cm-model-inline .cm-model-panel{display:grid;gap:10px;border:0;border-radius:0;padding:0;background:transparent}
       .cm-quota-recovery{margin:4px 0 8px}
       .cm-quota-hidden{margin-top:16px}.cm-quota-hidden>summary{cursor:pointer}.cm-quota-hidden>.cm-budget-head{padding:6px 0;justify-content:space-between}
@@ -42,8 +81,6 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         background-image:linear-gradient(105deg,rgba(39,123,242,.035),rgba(19,193,140,.055));
         container:cm-modelgo / inline-size
       }
-      [data-quota-plan=modelgo]>.cm-budget-head{flex-wrap:wrap}
-      [data-quota-plan=modelgo] .cm-quota-name{flex:1 0 max-content}
       .cm-mg-name,.cm-mg-offer,.cm-mg-deal,.cm-mg-brand{display:flex;align-items:center;gap:6px}
       .cm-mg-name{flex-wrap:wrap}
       .cm-mg-brand{white-space:nowrap}
@@ -61,6 +98,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-rate .cm-btn.cm-rate-open:hover:enabled{background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
       .cm-quota-rate .cm-rate-open:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       .cm-quota-rate .cm-rate-open:disabled{opacity:.58}
+      /* 尚无可调模型时，灰色倍率按钮只在额度设置展开后显示。 */
+      .cm-quota-card:has(.cm-model-toggle)>.cm-quota-rate:has(.cm-rate-open:disabled):not(:has(~.cm-collapse-body)){display:none}
       [data-quota-plan=modelgo] .cm-collapse-body{margin-top:2px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
       .cm-mg-credentials{display:flex;flex-direction:column;gap:6px}
       .cm-mg-credentials .cm-hint{line-height:1.6;overflow-wrap:anywhere}
@@ -70,14 +109,6 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       @container cm-modelgo (max-width:455px){
         .cm-mg-deal{order:1;width:100%}
         .cm-mg-deal::before{display:none}
-      }
-      @container cm-modelgo (max-width:390px){
-        [data-quota-plan=modelgo] .cm-quota-name:has(+.cm-quota-sidebar),[data-quota-plan=modelgo] .cm-quota-name:has(.cm-mg-name[lang=en]){flex-basis:calc(100% - 36px)}
-        [data-quota-plan=modelgo]>.cm-budget-head{justify-content:flex-start}
-        [data-quota-plan=modelgo]>.cm-budget-head>.cm-btn:first-of-type{margin-left:auto}
-      }
-      @container cm-modelgo (max-width:280px){
-        [data-quota-plan=modelgo] .cm-quota-name{flex-basis:calc(100% - 36px)}
       }
     `
   return { mount(helpers) {

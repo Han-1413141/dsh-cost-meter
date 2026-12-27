@@ -450,7 +450,10 @@ for (const locale of ['zh', 'en']) {
     [true, { enabled: false }, false, true], [true, { enabled: true, display: 'off' }, false, true],
     [true, { enabled: true, display: 'settings' }, false, false], [true, { enabled: true }, true, true]]) {
     const tree = e.mount(e.ui.QuotaCard, { name: 'Gateway', enabled, saved, busy, onRemove() {}, t: tx }).tree
-    assert.ok(input(tree, tx('enable') + ': Gateway'))
+    const toggle = input(tree, tx('quotaQuery') + ' · Gateway')
+    assert.equal(toggle.props.role, 'switch')
+    assert.equal(toggle.props.checked, enabled)
+    assert.equal(textOf(withClass(tree, 'cm-quota-toggle')[0]).trim(), locale === 'zh' ? '额度查询' : 'Check quota')
     const buttons = nodes(tree).filter(n => n.type === 'button')
     assert.equal(textOf(buttons.at(-1)), tx(busy ? 'refreshing' : 'refresh'), '刷新按钮位于最右')
     assert.equal(buttons.at(-1).props.disabled, disabled)

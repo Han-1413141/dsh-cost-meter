@@ -89,6 +89,7 @@ window.testPlugins = async () => {
   root.render(React.createElement(slots['settings.section']))
   window.openQuotas = (commandCode = false) => {
     window.missing = false
+    window.quotaUpdates = []
     document.head.append(style)
     const day = { input:0, output:0, calls:0, cost:0, apiCost:0, byProviderModel:{} }
     const config = ${literal(sanitizeConfig({ locale: 'zh', codingPlans: { siliconflow: { enabled: true } } }))}
@@ -102,7 +103,8 @@ window.testPlugins = async () => {
         window.sharedConfigured = target === 'codingPlans.siliconflow@default'
         return { ok: true, state }
       },
-      loadQuotaModels: async () => window.models.mount(ctx), updateConfig: async () => state }
+      loadQuotaModels: async () => window.models.mount(ctx),
+      updateConfig: async patch => { window.quotaUpdates.push(patch.codingPlans?.siliconflow?.enabled); return state } }
     root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
   }
 }
@@ -270,19 +272,41 @@ try {
   await page.locator('.cm-tab').filter({ hasText: /^额度$/ }).first().click()
   const sponsorCard = page.locator('[data-quota-plan=modelgo]')
   const card = page.locator('[data-quota-plan=siliconflow]')
-  const launchSponsor = sponsorCard.locator('[data-connect-model=modelgo]')
-  const launchCard = card.locator('[data-connect-model=siliconflow]')
+  const launchSponsor = sponsorCard.locator('> .cm-budget-head .cm-quota-actions [data-connect-model=modelgo]')
+  const launchCard = card.locator('> .cm-budget-head .cm-quota-actions [data-connect-model=siliconflow]')
   const all = page.locator('[data-connect-model=all]')
   await launchSponsor.waitFor()
+  const quotaSwitch = card.getByRole('switch', { name: /额度查询 · SiliconFlow/ })
+  const sponsorSwitch = sponsorCard.getByRole('switch', { name: /额度查询 · ModelGo/ })
+  assert.equal(await quotaSwitch.isChecked(), true)
+  assert.equal(await sponsorSwitch.isChecked(), false)
+  const callsBefore = await page.evaluate(() => window.calls.length)
+  await card.getByText('额度查询', { exact: true }).click()
+  await page.waitForFunction(() => window.quotaUpdates.at(-1) === false)
+  assert.equal(await quotaSwitch.isChecked(), false)
+  assert.equal(await panel.count(), 0)
+  await quotaSwitch.press('Space')
+  await page.waitForFunction(() => window.quotaUpdates.at(-1) === true)
+  assert.equal(await quotaSwitch.isChecked(), true)
+  assert.equal(await page.evaluate(() => window.calls.length), callsBefore)
+  for (const entry of [card, sponsorCard]) {
+    const header = entry.locator('> .cm-budget-head')
+    const name = await header.locator('.cm-quota-name').boundingBox()
+    const setup = await header.locator('.cm-model-toggle').boundingBox()
+    const hide = await header.locator('.cm-quota-actions > button').nth(1).boundingBox()
+    assert.ok(setup.x >= name.x + name.width && hide.x >= setup.x + setup.width)
+    assert.ok(Math.abs(name.y + name.height / 2 - setup.y - setup.height / 2) < 2)
+  }
   assert.doesNotMatch(await body.innerText(), /勾选后置顶|最多可添加 8 条|未查询额度|未启用。开启后将按|使用此渠道调用模型后可调整倍率|保存此额度的 API Key 后|只需模型 API Key，可单独接入/)
   assert.equal(await card.locator('.cm-rate-open').isDisabled(), true)
+  assert.equal(await card.locator('.cm-rate-open').isVisible(), false)
   await launchSponsor.click()
   await panel.locator('input[type=password]').waitFor()
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await panel.locator('.cm-provider-picker').count(), 0)
   assert.equal(await launchSponsor.getAttribute('aria-expanded'), 'true')
   assert.equal(await all.getAttribute('aria-expanded'), 'false')
-  assert.equal(await page.locator('[data-quota-plan=modelgo] input[type=checkbox]').first().isChecked(), false)
+  assert.equal(await sponsorSwitch.isChecked(), false)
   if (process.env.CM_TEST_SCREENSHOTS) await panel.screenshot({ path: resolve(process.env.CM_TEST_SCREENSHOTS, 'quota-models.png') })
   await panel.locator('input[type=password]').fill('sponsor-draft')
   await check('example/model-0').waitFor()
@@ -323,6 +347,7 @@ try {
   await command.locator('[data-connect-model]').click()
   await page.setViewportSize({ width: 860, height: 1040 })
   await card.locator('.cm-collapse-h').first().click()
+  assert.equal(await card.locator('.cm-rate-open').isVisible(), true)
   await card.getByRole('button', { name: '编辑凭据', exact: true }).click()
   await card.locator('input[type=password]').fill('shared-draft')
   await card.getByRole('button', { name: '保存', exact: true }).click()
@@ -341,6 +366,13 @@ try {
   assert.equal(await panel.count(), 1)
   await page.setViewportSize({ width: 340, height: 700 })
   assert.equal(await panel.evaluate(el => el.scrollWidth > el.clientWidth), false)
+  for (const entry of [card, sponsorCard]) {
+    assert.ok(await entry.locator('> .cm-budget-head').evaluate(header => {
+      const buttons = [...header.querySelectorAll('.cm-quota-actions > button')]
+      return header.scrollWidth <= header.clientWidth && buttons.length === 3
+        && buttons.every(button => button.offsetTop === buttons[0].offsetTop && button.scrollWidth <= button.clientWidth)
+    }))
+  }
   await launchSponsor.click()
   await all.click()
   await panel.getByText('关闭', { exact: true }).click()
@@ -356,6 +388,8 @@ try {
   await page.evaluate(() => window.finishSave())
   await card.getByRole('button', { name: '编辑凭据', exact: true }).waitFor()
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
+  assert.equal(await sponsorSwitch.isChecked(), false)
+  assert.deepEqual(await page.evaluate(() => window.quotaUpdates), [false, true])
   assert.deepEqual(errors, [])
   assert.deepEqual(external, [])
   console.log('[ok] quota model panel: credentials, ModelGo, discovery, retry, account changes and narrow layouts')
