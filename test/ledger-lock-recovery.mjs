@@ -61,7 +61,8 @@ if (process.argv[2] === '--holder') {
 
     // An incomplete/unknown live owner cannot be expired using file age.
     const malformed = plant(path, process.pid, '{incomplete')
-    assert.throws(() => withLedgerLock(path, () => assert.fail('must not enter'), 25), /Ledger is busy/)
+    assert.throws(() => withLedgerLock(path, () => assert.fail('must not enter'), 25),
+      { code: 'EBUSY', path: path + '.lock', message: /Ledger is busy.*Stop all writers.*ledger\.json\.lock/ })
     assert.equal(readFileSync(malformed, 'utf8'), '{incomplete')
     rmSync(malformed); rmdirSync(`${path}.lock`)
     const recent = plant(path, process.pid, '', false)

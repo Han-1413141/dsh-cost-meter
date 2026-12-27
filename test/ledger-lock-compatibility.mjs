@@ -31,17 +31,23 @@ if (process.argv[2] === '--holder') {
     let text = '', probes = 0
     const context = {
       process: { platform: 'win32', pid, env: {}, uptime: () => 50,
-        kill: () => { if (options.dead) throw Object.assign(new Error(), { code: 'ESRCH' }) } },
+        kill: () => {
+          if (options.dead || options.killError) throw Object.assign(new Error(), { code: options.killError ?? 'ESRCH' })
+        } },
       Date: { now: () => start + 50000 + (options.clockOffset ?? 0) },
       performance: { timeOrigin: start },
       hostname: () => 'test-host', join,
       readFileSync: () => text, statSync: () => ({ mtimeMs: start - 60000 }),
-      execFileSync: () => { probes++; if (options.unavailable) throw new Error('unavailable'); return ticks },
+      execFileSync: () => { probes++; if (options.unavailable) throw new Error('unavailable'); return options.output ?? ticks },
+      execFile: options.execFile,
     }
     const exports = new vm.Script(code.replace(/^import .*\n/gm, '').replace(/export function /g, 'function ')
       + '\n;({ledgerLockOwner, staleLedgerLockOwner})').runInNewContext(context)
     return { ...exports, pid, foreign, start, ticks, probes: () => probes,
-      probe: (record, ownerPid = pid, identities) => { text = typeof record === 'string' ? record : JSON.stringify(record); return exports.staleLedgerLockOwner('owner', ownerPid, identities) } }
+      probe: (record, ownerPid = pid, identities, tryOnly = false, guiProbe, path = 'owner') => {
+        text = typeof record === 'string' ? record : JSON.stringify(record)
+        return exports.staleLedgerLockOwner(path, ownerPid, identities, undefined, tryOnly, guiProbe)
+      } }
   }
   const now = load(source, { clockOffset: -60000 })
   const record = JSON.parse(now.ledgerLockOwner())
@@ -78,6 +84,51 @@ if (process.argv[2] === '--holder') {
   const originalPrRecord = { ...record, version: 1 }
   assert.equal(old.probe(originalPrRecord), true, 'control reproduces the original PR double-entry bug')
   console.log('[ok] #327: Windows v1/v2 units, PID reuse, native precision, clock shift, unknown owners and zero startup probes')
+
+  // #749: on Windows, fontdrvhost can deny the zero-signal test and expose
+  // only CIM CreationDate. Its lower precision cannot evict a matching v1.
+  const earlier = { ...record, identity: { ...record.identity, start: String(now.start - 60000) } }
+  const cim = 'cim:' + now.ticks
+  for (const killError of [undefined, 'EPERM', 'EACCES']) {
+    const reader = load(source, { killError, output: cim })
+    const cache = new Map()
+    assert.equal(reader.probe(earlier, reader.foreign, cache, true), false)
+    assert.equal(reader.probes(), 0, 'a zero-timeout caller never spawns PowerShell')
+    assert.equal(reader.probe(earlier, reader.foreign, cache), true)
+    assert.equal(reader.probe(record, reader.foreign, cache), false)
+    assert.equal(reader.probe(reusedNative, reader.foreign, cache), false, 'one tick is not evidence of reuse with CIM')
+    assert.equal(reader.probe({ ...native, identity: { ...native.identity, start: String(BigInt(now.ticks) - 600000000n) } }, reader.foreign, cache), true)
+    assert.equal(reader.probe('', reader.foreign, cache), true, 'legacy pre-birth file')
+    assert.equal(reader.probes(), 1, 'one probe per acquisition')
+  }
+  for (const fixture of [{ unavailable: true }, { output: '' }, { output: 'cim:0' }, { output: cim + '\n' + now.ticks }]) {
+    const reader = load(source, { ...fixture, killError: 'EPERM' })
+    const cache = new Map()
+    for (let i = 0; i < 3; i++) assert.equal(reader.probe(earlier, reader.foreign, cache), false)
+    assert.equal(reader.probes(), 1, 'failed queries are cached within this acquisition')
+    assert.equal(reader.probe(earlier, reader.foreign), false)
+    assert.equal(reader.probes(), 2, 'a new attempt can recover from a transient failure')
+  }
+  const pending = [], guiProbe = {}
+  const gui = load(source, { killError: 'EPERM', execFile: (file, args, options, done) => pending.push({ args, options, done }) })
+  const retry = (owner, path) => gui.probe(owner, gui.foreign, undefined, true, guiProbe, path)
+  assert.equal(retry(earlier, '654-aaa'), false)
+  assert.equal(retry(earlier, '654-aaa'), false)
+  assert.equal(retry(earlier, '654-bbb'), false)
+  assert.equal(pending.length, 1, 'GUI polling never fans out PowerShell processes')
+  assert.match(pending[0].args.at(-1), /Get-CimInstance .*Win32_Process .*ProcessId = 654.*CreationDate/)
+  assert.equal(pending[0].options.timeout, 2000)
+  pending[0].done(null, cim)
+  assert.equal(retry(earlier, '654-bbb'), false, 'an old probe cannot evict a replacement with the same PID')
+  pending[1].done(null, cim)
+  assert.equal(retry(record, '654-bbb'), false, 'the current owner record is always rechecked')
+  assert.equal(retry(earlier, '654-bbb'), true)
+  assert.equal(retry(earlier, '654-ccc'), false)
+  pending[2].done(new Error('timeout'))
+  assert.equal(retry(earlier, '654-ccc'), false)
+  assert.equal(pending.length, 3)
+  assert.equal(gui.probes(), 0, 'GUI retries never synchronously wait on PowerShell')
+  console.log('[ok] #749: Windows protected PID reuse, CIM precision, failed probes and nonblocking GUI owner replacement')
 
   if (process.platform === 'win32') {
     const root = mkdtempSync(join(tmpdir(), 'cm-lock-compat-'))

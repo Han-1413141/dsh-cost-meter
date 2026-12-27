@@ -20,12 +20,13 @@ A previously failed loader entry is not necessarily retried when an unrelated co
 
 ### What changes
 
-- Owner filenames retain their original `PID-UUID` format. The owner file now records process identity: Linux uses the boot ID, PID namespace and process start ticks; Windows uses the native process creation time.
+- Owner filenames retain their original `PID-UUID` format. Linux records the boot ID, PID namespace and process start ticks. Windows records the Node startup time in milliseconds and also reads older native timestamps.
+- On Windows a recycled PID may belong to a protected process that denies the liveness check or hides `StartTime` ([#749](https://github.com/Han-1413141/dsh-cost-meter/issues/749)). If `StartTime` is unavailable, the plugin checks [Win32_Process.CreationDate](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process). Since [CIM timestamps](https://learn.microsoft.com/en-us/windows/win32/wmisdk/cim-datetime) have lower precision, this fallback requires the new process to have started more than two seconds after the recorded start. Both checks share a two-second timeout. Desktop and Web check asynchronously while waiting for the first snapshot.
 - A lock is recovered when its process has exited, or when a comparable native identity confirms PID reuse. Linux locks with identity records from another host or PID namespace are not treated as local owners.
 - Earlier versions wrote empty owner files. These are recovered only when the file predates the identified process's start, with a two-second margin for timestamp precision. The current process also has an uptime-based fallback. A lock is not expired just because it is old.
 - Unknown ownership, inaccessible process information and incomplete owner writes remain locked. A genuine competing writer retains its lock. Only the identified owner file and empty lock directory are removed; the ledger is preserved.
 
-If a genuine writer still holds the lock, let its operation finish and restart the failed host entry. For persistent failures, attach the plugin and DSH versions, other installed plugins, the sanitized startup error, and lock directory filenames/timestamps. Do not include the ledger contents or credentials. Do not delete `ledger.json` to restore the widgets.
+If a genuine writer still holds the lock, let it finish and restart the affected host. If `EBUSY` persists, stop every DSH host and maintenance tool sharing that ledger. Only after confirming the original writer is gone, move `$DSH_HOME/storages/cost-meter/ledger.json.lock` aside and restart DSH. Leave `ledger.json` and its backup intact. If you cannot identify the owner, leave the lock in place. In a report, include the plugin and DSH versions, other installed plugins, the sanitized error, and lock filenames and timestamps. Remove personal paths, ledger contents and credentials.
 
 Implementation references: [Linux process start ticks](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html), [Windows process StartTime](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.starttime).
 
@@ -49,9 +50,10 @@ Issue [#237](https://github.com/Han-1413141/dsh-cost-meter/issues/237) 报告启
 
 ### 修复规则
 
-- 锁文件名继续使用原有 `PID-UUID` 格式，文件内容增加进程身份。Linux 保存系统启动 ID、PID 命名空间和进程启动计数；Windows 保存操作系统提供的进程创建时间。
+- 锁文件名沿用 `PID-UUID` 格式。Linux 保存系统启动 ID、PID 命名空间和进程启动计数。Windows 以毫秒记录 Node 启动时间，兼容旧版原生时间戳。
+- Windows 上，接手旧 PID 的受保护进程可能拒绝存活检查，也可能读不到 `StartTime`（[#749](https://github.com/Han-1413141/dsh-cost-meter/issues/749)）。读不到时，插件改查 [Win32_Process.CreationDate](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process)。考虑到 [CIM 的时间精度](https://learn.microsoft.com/en-us/windows/win32/wmisdk/cim-datetime)，只有新进程比锁记录的启动时间晚超过两秒才据此回收。两种查询共用两秒超时。桌面端和 Web 端等待首次加载时异步查询。
 - 进程已经退出，或原生启动身份能确认 PID 被复用时，回收旧锁。对于有身份记录的 Linux 锁，不会把其他主机或 PID 命名空间中的持有者误当成本机进程。
 - 兼容旧版空锁文件。只有文件早于对应进程启动时间，并留出两秒精度余量时，才认定失效；当前进程还可用运行时长推算启动时间。锁的存放时间长短不是独立回收依据。
 - 身份不明、进程信息不可读取或文件未写完整时，保留锁。真实并发写入者继续持锁。恢复只删除已确认的锁持有者文件和空锁目录，保留账本。
 
-如果是真实写入进程占锁，等待其操作结束后重启加载失败的宿主。持续失败时，请附插件和 DSH 版本、其他已安装插件、脱敏启动错误，以及锁目录中文件的名称和时间。不要附账本内容或凭据，也不要通过删除 `ledger.json` 恢复卡片。
+有进程正在写入时，等它完成后再重启受影响的宿主。如果持续出现 `EBUSY`，先退出共用此账本的所有 DSH 宿主和维护工具。确认原写入进程已退出后，才可移走 `$DSH_HOME/storages/cost-meter/ledger.json.lock` 目录并重启 DSH，保留 `ledger.json` 和备份。无法确认持锁者时请保留锁。反馈问题时请提供插件和 DSH 版本、其他已安装插件、脱敏错误，以及锁文件名和时间，隐去个人路径、账本内容和凭据。
