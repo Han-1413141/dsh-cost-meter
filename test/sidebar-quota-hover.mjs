@@ -8,7 +8,7 @@ let factory
 let now = Date.parse('2026-09-08T08:00:00Z')
 let updates = 0
 class Clock extends Date { static now() { return now } }
-vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { css, makeT, goQuotaDetail, formatResetCountdown, miniMaxResetText, miniMaxRow, MiniMaxPlanCard, CodingPlanBox, GatewayQuotaBox, CodexPlanBox, codexQuotaCache }; exports.apply = apply'), {
+vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { css, makeT, goQuotaDetail, goBoxBody, formatGoResetApprox, formatResetCountdown, miniMaxResetText, miniMaxRow, MiniMaxPlanCard, CodingPlanBox, GatewayQuotaBox, CodexPlanBox, codexQuotaCache }; exports.apply = apply'), {
   Date: Clock,
   window: { __ModuleLoader__: { load: v => { factory = v.factory } }, localStorage: { getItem: () => null } },
   navigator: { language: 'en' },
@@ -33,6 +33,29 @@ assert.equal(ui.formatResetCountdown(new Date(now + 1000).toISOString(), zh, now
 assert.equal(ui.formatResetCountdown(new Date(now + 2 * 86400000 + 3 * 3600000).toISOString(), en, now), '2d 3h left')
 assert.equal(ui.formatResetCountdown(end, zh, now + 90 * 60000), '已到重置时间')
 for (const resetsAt of ['', 'invalid', null, 42, undefined]) assert.equal(ui.miniMaxResetText({ resetsAt }, zh, now), '')
+// 极简 Go 卡：重置时间取整为「约 N 分钟/小时/天后重置」，完整时间保留在详情；三个窗口分行。
+const resetIn = (minutes, t = zh) => ui.formatGoResetApprox(new Date(now + minutes * 60000 + 25000).toISOString(), t, now)
+assert.equal(resetIn(13), '约 13 分钟后重置')
+assert.equal(resetIn(180), '约 3 小时后重置')
+assert.equal(resetIn(180, en), 'Resets in ~3h')
+assert.equal(resetIn(30 * 60, en), 'Resets in ~1d')
+for (const resetsAt of ['', 'invalid', null, 42, undefined]) assert.equal(ui.formatGoResetApprox(resetsAt, zh, now), '')
+assert.equal(ui.formatGoResetApprox(new Date(now - 1000).toISOString(), zh, now), '已到重置时间')
+const goState = { config: {}, goQuota: {
+  rolling: { percent: 13, resetsAt: new Date(now + 13 * 60000 + 25000).toISOString() },
+  weekly: { percent: 93, resetsAt: new Date(now + 3 * 3600000).toISOString() },
+  monthly: { percent: 66, resetsAt: new Date(now + 36 * 3600000).toISOString() },
+} }
+const goView = ui.goBoxBody(goState, {}, zh, now)
+const goRows = goView.body.children[1]
+assert.equal(goRows.length, 3)
+assert.equal(goRows[0].children[2].children[0], '13%')
+assert.match(goRows[1].props.className, /warn/)
+assert.equal(goView.body.children[0].children[1].children[0], '约 13 分钟后重置')
+const goMainOnly = ui.goBoxBody(goState, { goQuota: { main: 'weekly', detail: false } }, zh, now)
+assert.equal(goMainOnly.body.children[1].length, 1)
+assert.equal(goMainOnly.body.children[1][0].children[2].children[0], '93%')
+assert.equal(goMainOnly.body.children[0].children[1], null)
 const win = { percent: 25, resetsAt: end }
 const view = ui.miniMaxRow('完整的长窗口名称', win, 'remaining', zh)
 assert.equal(view.row.props.title, undefined, '行元素不设原生 title，避免与外层卡片 Tooltip 重叠冲突')

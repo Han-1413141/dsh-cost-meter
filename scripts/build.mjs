@@ -195,7 +195,7 @@ for (const packed of [packedMessageKeys, ...packedMessages.map(row => row[1])]) 
     previous = chars.slice(-2).join('')
   }
 }
-for (const [pair] of [...pairs].filter(([, count]) => count >= 5).sort((a, b) => b[1] - a[1])) {
+for (const [pair] of [...pairs].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1])) {
   if (phrases.length >= tokenLast - tokenBase + 1) break
   const saving = phraseBytes(pair) - TOKEN_BYTES
   if (saving <= 0) continue

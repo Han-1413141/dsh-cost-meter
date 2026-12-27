@@ -2840,36 +2840,34 @@
       }
     }
 
-    /** OpenCode Go 额度图框内容(不含外框),与预算图框同风格;主档位可配(默认 5h),其余档位在下方一行展示;详细信息按 goQuota.detail 开关。 */
-    function goBoxBody(state, config, t) {
+    /** 侧栏 Go 卡的重置倒计时取整到分/时/天；完整时间保留在悬停和展开详情中。 */
+    function formatGoResetApprox(resetsAt, t, now = Date.now()) {
+      const diff = typeof resetsAt === 'string' && resetsAt ? Date.parse(resetsAt) - now : NaN
+      if (!Number.isFinite(diff)) return ''
+      if (diff <= 0) return t('resetReached')
+      const m = Math.max(1, Math.round(diff / 60000))
+      return m < 60 ? t('goResetInMinutes', { m }) : m < 1410 ? t('goResetInHours', { h: Math.round(m / 60) }) : t('goResetInDays', { d: Math.max(1, Math.round(m / 1440)) })
+    }
+
+    /** OpenCode Go 图框内容：各窗口一行细进度条，主档位优先；近似重置时间，完整信息见悬停/详情。 */
+    function goBoxBody(state, config, t, now = Date.now()) {
       const goQuota = state.goQuota
       const mainKey = config?.goQuota?.main === 'weekly' || config?.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
       const mainWin = goQuota[mainKey]
       const pct = mainWin !== null && typeof mainWin?.percent === 'number' ? Math.max(0, Math.min(100, Number(mainWin.percent) || 0)) : 0
-      const pctOf = win => (win !== null && typeof win?.percent === 'number') ? Math.round(simpleBarByDirection(win.percent, barDirectionOf(config, 'go')).label) + '%' : '—'
-      const shortOf = k => k === 'rolling' ? t('goShortRolling') : k === 'weekly' ? t('goShortWeekly') : t('goShortMonthly')
-      const others = ['rolling', 'weekly', 'monthly'].filter(k => k !== mainKey)
-      const resets = mainWin !== null && typeof mainWin?.resetsAt === 'string' && mainWin.resetsAt.length > 0
-        ? t('goResetAt', { time: new Date(mainWin.resetsAt).toLocaleString() })
-        : ''
-      const detail = config?.goQuota?.detail !== false
       // 条形方向(issue #67):默认已用方向;剩余方向时填充与标签显示剩余%。
-      const barView = simpleBarByDirection(pct, barDirectionOf(config, 'go'))
+      const direction = barDirectionOf(config, 'go')
+      const detail = config?.goQuota?.detail !== false
+      const keys = ['rolling', 'weekly', 'monthly']
+      const shortOf = k => t(k === 'rolling' ? 'goShortRolling' : k === 'weekly' ? 'goShortWeekly' : 'goShortMonthly')
+      const reset = detail ? formatGoResetApprox(mainWin?.resetsAt, t, now) : ''
+      const bar = simpleBarByDirection(pct, direction)
       return {
-        level: pct >= 100 || [mainKey, ...others].some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: barView.label === null ? '—' : Math.round(barView.label) + '%',
+        level: pct >= 100 || keys.some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
+        rail: bar.label === null ? '—' : Math.round(bar.label) + '%',
         body: el(Fragment, null,
-          el('div', { className: 'cm-bbox-head' },
-            el('span', { className: 'cm-bbox-label' }, [t('goQuotaRowLabel'), goQuota.accountLabel, shortOf(mainKey)].filter(Boolean).join(' ')),
-            el('span', { className: 'cm-bbox-pct cm-num' }, barView.label === null ? '—' : Math.round(barView.label) + '%')),
-          el('div', { className: 'cm-bbox-bar' },
-            el('div', { className: 'cm-bbox-fill', style: { width: barView.width + '%' } })),
-          detail
-            ? el(Fragment, null,
-              el('div', { className: 'cm-bbox-line cm-num' },
-                others.map(k => shortOf(k) + ' ' + pctOf(goQuota[k])).join(' · ')),
-              resets ? el('div', { className: 'cm-bbox-line' }, resets) : null)
-            : null),
+          el('div', { className: 'cm-bbox-head' }, el('span', { className: 'cm-bbox-line' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')), reset ? el('span', { className: 'cm-bbox-line cm-num' }, reset) : null),
+          (detail ? [mainKey, ...keys.filter(k => k !== mainKey)] : [mainKey]).map(k => miniMaxRow(shortOf(k), goQuota[k], direction, t, false, false).row)),
       }
     }
 
@@ -2889,20 +2887,6 @@
         el('div', { className: 'cm-quota-detail', role: 'region', 'aria-label': t('goQuotaRowLabel') },
           el('div', { style: { whiteSpace: 'pre-line' } }, detail),
           refresh ? el('button', { type: 'button', className: 'cm-btn small', disabled: busy, onClick: refresh }, t(busy ? 'refreshing' : 'refresh')) : null))
-    }
-
-    function GoQuotaBox(props) {
-      const { state, wide } = props
-      const goQuota = state.goQuota
-      const t = makeT(resolveLocale(state.config))
-      if (!goQuota || goQuota.status !== 'ok') return null
-      const mainKey = state.config?.goQuota?.main === 'weekly' || state.config?.goQuota?.main === 'monthly' ? state.config.goQuota.main : 'rolling'
-      if (goQuota[mainKey] === null || typeof goQuota[mainKey]?.percent !== 'number') return null
-      const view = goBoxBody(state, state.config, t)
-      const detail = goQuotaDetail(goQuota, state.config, t)
-      return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
-        el(QuotaDetails, { detail, t, trigger: el('summary', { 'data-cm-display': 'go', className: 'cm-bbox' + (view.level === 'ok' ? '' : ' ' + view.level) + (wide ? '' : ' rail') },
-          wide ? view.body : el('div', { className: 'cm-bbox-rail cm-num' }, view.rail)) }))
     }
 
     /** MiniMax Token Plan 窗口的已用百分比(与其它厂商同口径:windows.percent 即已用)。 */
