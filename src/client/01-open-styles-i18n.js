@@ -392,8 +392,8 @@ window.__ModuleLoader__.load({
       '.cm-footer-stack.text-only:not(.rail) .cm-mm>.cm-mm-title,.cm-footer-stack.text-only:not(.rail) .cm-codex-head,.cm-footer-stack.text-only:not(.rail) .cm-mm-reset{flex:1 0 100%;min-width:0}',
       '.cm-footer-stack.text-only:not(.rail) .cm-mm-row:not(.cm-mm-title){gap:4px;padding:0;min-width:0;max-width:100%}',
       '.cm-footer-stack.text-only .cm-mm-row .cm-bbox-label{max-width:115px;flex:0 1 auto}.cm-footer-stack.text-only .cm-mm-row .cm-bbox-pct{min-width:0}',
-      // 极简侧栏 Go 卡：复用 mm 行；细条与弱化余额行（rail/simple 沿用既有布局）。
-      '.cm-footer-stack:has(.cm-go-card:not(.rail)) .cm-foot[data-cm-display="balance"]{height:26px;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+      // 只在标准独立行中缩小余额，避免改变今日费用和余额并排时的字号与基线。
+      '.cm-footer-stack:not(.same-line,.simple,.text-only):has(.cm-go-card:not(.rail)) .cm-foot[data-cm-display="balance"]{height:26px;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
       '.cm-go-card .cm-bbox-bar{height:4px}',
       '@media (max-width:640px){.cm-cards,.cm-grid,.cm-budget-controls{grid-template-columns:1fr}}',
       // ── dsh-pocket 手机端适配(task-10):双判据 —— @media (max-width:1023px) 覆盖真实窄屏,

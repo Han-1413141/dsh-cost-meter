@@ -2868,7 +2868,9 @@
         level: pct >= 100 || keys.some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
         rail: bar.label === null ? '—' : Math.round(bar.label) + '%',
         body: el(Fragment, null,
-          el('div', { className: 'cm-bbox-head' }, el('span', { className: 'cm-bbox-line' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')), reset ? el('span', { className: 'cm-bbox-line cm-num' }, reset) : null),
+          el('div', { className: 'cm-bbox-head' },
+            el('span', { className: 'cm-bbox-label' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')),
+            reset ? el('span', { className: 'cm-bbox-line cm-num' }, reset) : null),
           (detail ? [mainKey, ...keys.filter(k => k !== mainKey)] : [mainKey]).map(k => miniMaxRow(shortOf(k), goQuota[k], direction, t, false, false).row)),
       }
     }
