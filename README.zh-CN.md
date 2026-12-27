@@ -136,6 +136,7 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.131
 
 ## 功能总览
 
+- **[快捷接入模型](docs/quota-models.md)**　进入「额度 → 添加密钥和模型」，选择服务商，粘贴 API Key 即可保存到 DSH 凭据库并接入预选模型。支持批量勾选、从服务商获取列表和手填 ID。也可单独使用 `dsh-model-connect`。
 - **费用明细**：输入区、标题栏和每轮回复显示费用；展开查看单价、Token、输入内容及工具结果。支持父子代理费用归属。
 - **费用统计**：按日期、渠道和模型筛选，查看趋势、模型排行、缓存命中率与 Token 热图；导出单个或全部会话记录；单独查看本地模型的 API 等值费用。
 - **套餐额度**：支持 Codex / ChatGPT、OpenCode Go、MiniMax、Claude、GLM、Kimi、千问、MiMo、OpenDesign 等；提供 CLIProxyAPI 多账号额度及自定义 HTTP 余额查询。

@@ -122,6 +122,8 @@ The Magpie gateway can group credits by provider across accounts and show only t
 
 ## Feature overview
 
+- **[Quick model setup](docs/quota-models.md)** — In Quotas, select a provider and paste a model API key to fetch its model list. Press Enter to save the key in DSH and add the selected models. Presets and manual model IDs also work. The same setup is available separately as `dsh-model-connect`.
+
 - **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
 - **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.
 - **Quotas and balances**: Codex / ChatGPT, OpenCode Go, MiniMax, Claude, GLM, Kimi, Qianwen, MiMo, OpenDesign and other plans, plus CLIProxyAPI multi-account quotas and custom HTTP balance sources.

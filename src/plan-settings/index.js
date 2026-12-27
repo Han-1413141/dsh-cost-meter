@@ -19,7 +19,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
       .cm-quota-intro>.cm-btn{white-space:nowrap}
       .cm-quota-intro>.cm-note{flex:1 1 210px}
-      .cm-quota-intro{margin-bottom:5px}
+      .cm-quota-intro{margin-bottom:5px;flex-wrap:wrap}
+      .cm-model-entry{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0}
+      .cm-model-entry .cm-btn{max-width:100%;white-space:normal}
+      .cm-model-anchor{scroll-margin-top:48px;outline:none}
       .cm-quota-recovery{margin:4px 0 8px}
       .cm-quota-hidden{margin-top:16px}.cm-quota-hidden>summary{cursor:pointer}.cm-quota-hidden>.cm-budget-head{padding:6px 0;justify-content:space-between}
       .cm-account-editor{gap:14px}
@@ -978,7 +981,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
-        planId, targeted: props.targeted, priceAction: props.priceAction,
+        planId, targeted: props.targeted, priceAction: el(Fragment, null, props.priceAction, props.modelAction),
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
           el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
           el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,

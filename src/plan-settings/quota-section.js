@@ -24,7 +24,7 @@
           : en ? 'Quota credential has not been verified.' : '额度凭据尚未验证。'),
         el('p', null, quota.routeConfigured
           ? en ? 'Go model profile detected. Test inference in Models.' : '已找到 Go 模型配置，可在「模型」中测试调用。'
-          : en ? 'To use Go models, add a Go provider in DSH Models and select a model.' : '要调用 Go 模型，请在 DSH「模型」中添加 Go 提供商并选择模型。'),
+          : en ? 'Use Add models to add a Go provider and select models here.' : '点击「接入模型」即可添加 Go 提供商并选择模型。'),
         el('p', null, en ? 'Create a personal API key in OpenCode Console → Account, then copy it to the host credential field below. ' : '在 OpenCode Console 的 Account 页面创建个人 API Key，复制到下方凭据栏后保存在 DSH 宿主。'),
         el('a', { href: 'https://opencode.ai/docs/console/harnesses/#get-an-api-key', target: '_blank', rel: 'noopener noreferrer' }, en ? 'OpenCode setup guide' : 'OpenCode 官方配置说明'),
         el('p', { className: 'cm-note' }, en ? 'Accounts here select which quota to query. Configure inference accounts in your model provider.' : '这里的账号用于查询额度。模型调用使用的账号在模型提供商中设置。'),
@@ -82,6 +82,8 @@
           en ? 'Adjust API multiplier' : '去调整 API 倍率'))
     }
 
+    const modelBySource = /* MODEL_BY_SOURCE */ {}
+    const sharedModelKeys = /* MODEL_SHARED */ []
     /** 额度区总装:四类来源归一成同一串卡片,已启用的排前面(顺序纯由 enabled 派生,不落盘)。 */
     function QuotasSection(props) {
       const { state, api, t, draft, setDraft } = props
@@ -93,6 +95,22 @@
       const sources = base.gatewayQuotas?.sources ?? []
       const entries = draft?.customBalances ?? config.customBalances ?? []
       const [removed, setRemoved] = useState(null)
+      const [access, setAccess] = useState(null)
+      const anchor = useRef(null), launcher = useRef(null)
+      const version = useRef(0)
+      useEffect(() => {
+        if (!access) return
+        anchor.current?.scrollIntoView?.({ block: 'start' })
+        anchor.current?.focus?.({ preventScroll: true })
+      }, [access])
+      const launch = id => event => {
+        launcher.current = event.currentTarget
+        setAccess({ id, version: ++version.current })
+      }
+      const closePanel = () => {
+        setAccess(null)
+        launcher.current?.focus?.()
+      }
       // 多配置形态(v1.7.0,issue #79):entries 为运行期真源;旧单配置 customBalance
       // 由 parseConfig/sanitizeConfig 迁移包装为 entries(编辑写回也走数组,单条键
       // 由服务端镜像),旧宿主快照自动兼容。
@@ -169,6 +187,7 @@
         })
       }
       const locale = resolveLocale(config)
+      const en = locale === 'en', canConnect = !!(props.modelPage && api?.loadQuotaModels)
       const items = [
         ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
           name: source.label || source.id || t('gatewayQuotaTitle') })),
@@ -195,6 +214,35 @@
       const cardOf = item => {
         const shared = { key: item.key, state, api, t, draft, setDraft, onHide: draft ? () => setHidden(item, true) : undefined }
         const source = item.config
+        const preset = modelBySource[item.kind === 'go' ? 'goQuota' : item.kind === 'plan' ? 'codingPlans.' + item.planId
+          : item.kind === 'custom' ? 'custom:' + source.adapter : '']
+        const command = item.planId === 'commandcode' && config.codingPlans?.commandcode?.enabled === true
+        if (canConnect && (item.enabled || item.planId === 'modelgo') && (preset || command)) {
+          const label = en ? 'Add models' : '接入模型'
+          const shareKey = sharedModelKeys.includes(preset)
+          if (shareKey) {
+            // Reuse the credential saved by the original quota editor. Never
+            // pass a key, cookie or token through the model panel props.
+            const source = item.kind === 'go' ? 'goQuota' : 'codingPlans.' + item.planId
+            shared.api = { ...api, async setCredential(target, value) {
+              const result = await api.setCredential(target, value)
+              const [savedSource, accountId = 'default'] = target.split('@')
+              const selected = result?.state?.config?.queryAccounts?.[source]?.selected ?? 'default'
+              if (result?.ok && savedSource === source && selected === accountId) {
+                launcher.current = null
+                setAccess({ id: preset, version: ++version.current, accountId })
+              }
+              return result
+            } }
+          }
+          shared.modelAction = el('div', { className: 'cm-model-entry' },
+            el('button', { type: 'button', className: 'cm-btn small', 'data-connect-model': preset ?? 'commandcode',
+              'aria-label': label + ' · ' + item.name, onClick: command ? props.openCommandCode : launch(preset) }, label),
+            shareKey && el('span', { className: 'cm-hint' }, en
+              ? 'Saving this API key also loads the model list.' : '保存此额度的 API Key 后会自动获取模型列表。'),
+            item.planId === 'modelgo' && el('span', { className: 'cm-hint' }, en
+              ? 'Use a model API key. Balance checks are optional.' : '只需模型 API Key，可单独接入，无需开启余额查询。'))
+        }
         if (item.enabled && props.openPrice && (item.kind === 'custom'
           || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
           || ['modelgo', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
@@ -219,7 +267,8 @@
             en: locale === 'en', openPrice: props.openPrice, name: item.name, custom: item.kind === 'custom' })
         }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
-        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }), accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
+        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }),
+          accountRows: el(Fragment, null, state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })), shared.modelAction) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })
         return el(CustomBalanceEntryPanel, { ...shared, entry: entries[item.index], index: item.index, canRemove: true,
           sidebarHidden: base.hideCustomBalance, onPatch: (patch, showSidebar) => setEntry(item.index, patch, showSidebar),
@@ -227,8 +276,16 @@
         })
       }
       return el('div', null,
-        el('div', { className: 'cm-budget-head cm-quota-intro' }, el('p', { className: 'cm-note' }, t('quotaSectionNote')),
+        el('div', { className: 'cm-budget-head cm-quota-intro' }, el('p', { className: 'cm-note' }, en
+          ? 'Enabled sources appear first. Select a name for settings. You can add up to 8 custom balances and 4 gateways.'
+          : '勾选后置顶，点击名称展开设置。最多可添加 8 条自定义余额和 4 个网关。'),
+          canConnect && el('button', { type: 'button', className: 'cm-btn small primary', 'aria-expanded': !!access,
+            'data-connect-model': 'all', onClick: access ? closePanel : launch('') },
+            access ? (en ? 'Close setup' : '收起接入') : (en ? 'Add API key & models' : '添加密钥和模型')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay'))),
+        access && el('div', { className: 'cm-model-anchor', ref: anchor, tabIndex: -1 },
+          el(props.modelPage, { key: access.version, api, state, draft, en, initialId: access.id, savedAccount: access.accountId,
+            onClose: closePanel, load: api.loadQuotaModels })),
         el('label', { className: 'cm-check', title: t('translateGatewayQuotaLabelsHint') },
           el('input', { type: 'checkbox', checked: base.translateGatewayQuotaLabels !== false,
             onChange: event => setDraft({ ...base, translateGatewayQuotaLabels: event.target.checked }) }),

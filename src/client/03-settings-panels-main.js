@@ -1128,6 +1128,7 @@
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
         tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
+          modelPage: BillingStatistics, openCommandCode: () => setTab('commandcode'),
           useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
           openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,
@@ -1425,7 +1426,7 @@
 
       const receive = async (promise, errorKey = 'rpcSyncFailed', valueMessage = false) => {
         const result = await promise
-        if (result === null || typeof result !== 'object' || result.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
+        if (result?.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
         if (result.value.state !== undefined) store.set({ status: 'ready', error: null, state: result.value.state })
         return result.value
       }
@@ -1447,6 +1448,7 @@
         loadStatistics: () => loadPage('statistics'),
         loadOpenRouter: () => loadPage('openrouter'),
         loadCommandCode: () => loadPage('commandcode'),
+        loadQuotaModels: () => loadPage('quota-models'),
         // The lazy chunk mounts its own auth descriptor; call only after that page is loaded.
         superGrokAuth: request => loadPage('supergrok-auth').then(() => call('superGrokAuth', [request])),
         loadCommunity: () => loadPage('community'),
@@ -1553,7 +1555,10 @@
         // OpenDesign 设备码授权:一次点击 = 开授权页 + 轮询 + 写凭据库 + 立刻刷新额度。
         loginOpenDesign: async () => receive(costMeter.loginOpenDesign()),
         // 密钥写入/清除(v1.6.8):值只沿此通道单向送入 DSH 凭据库,服务端永不回传明文。
-        setCredential: async (target, value) => receive(costMeter.setCredential(target, value), 'rpcSyncFailed', true),
+        async setCredential(target, value) {
+          try { return await receive(costMeter.setCredential(target, value)) }
+          catch { return { ok: false, message: rpcT()('rpcSyncFailed') } }
+        },
         clearCredential: async target => receive(costMeter.clearCredential(target), 'rpcSyncFailed', true),
       }
 
