@@ -2,6 +2,16 @@
 
 [English](custom-balance-sources.en.md) · [功能与截图](features.md)
 
+## 添加额度服务商
+
+在「设置 → 费用 → 额度」右上角点「添加额度服务商」。如果列表里已有这家服务商，直接在原卡片打开「额度查询」即可。只想调用模型时，点[接入模型](quota-models.md)。
+
+1. 填写服务商提供的 HTTPS 余额查询接口，例如 `https://api.example.com/v1/balance`。填写完整路径，地址中不要带密钥、查询参数或片段。名称留空会使用域名。
+2. 选择返回数据的原始单位和认证方式。支持 Bearer、X-API-Key 或无需密钥。核对域名后填写查询密钥，点「添加并启用查询」。每张新卡使用独立的凭据引用，密钥保存到 DSH 凭据库。
+3. 新卡会显示在列表前面。常见的 `balance`、`data.balance`、`data.available_balance`、`result.remaining` 等字段可自动识别。如果识别失败，点卡片名称，在「剩余额度字段」填写实际路径。
+
+快速添加适用于返回 JSON 的 GET 接口。需要 POST、多个请求头、登录或额度换算时，展开卡片编辑高级配置，也可以在页面底部点「添加配置」手动配置。自定义余额共用 8 个名额。
+
 ## OpenAI API 赠送额度
 
 在「设置 → 费用 → 额度」选择「添加 OpenAI API 赠送额度」。填写绑定的 API 组织在 [Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) 显示的赠送金额、生效日期及到期日期（UTC），然后保存该组织的 Admin API Key 并开启查询。密钥通过 DSH 凭据库保存，也可在服务端设置 `DSH_OPENAI_COST_ADMIN_KEY`。

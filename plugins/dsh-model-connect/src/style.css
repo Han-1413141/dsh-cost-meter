@@ -1,0 +1,29 @@
+.dsh-model-connect {
+  --mc-line: var(--dsw-alias-border-l1, #8884);
+  --mc-muted: var(--dsw-alias-label-secondary, #777);
+  --mc-accent: var(--dsw-alias-state-business-primary, #385ecb);
+  width: 100%; max-width: 880px; min-width: 0; box-sizing: border-box;
+  margin: 0 auto; padding: 4px 0 20px; font-size: 14px; line-height: 1.5;
+}
+.dsh-model-connect :is(.cm-model-panel,.cm-stack,.cm-field) { display: grid; min-width: 0; gap: 10px }
+.dsh-model-connect .cm-budget-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.dsh-model-connect .cm-model-panel>.cm-budget-head:first-child { font-size: 18px; margin-bottom: 4px }
+.dsh-model-connect .cm-model-section { border-top: 1px solid var(--mc-line); padding-top: 14px }
+.dsh-model-connect .cm-input,.dsh-model-connect .cm-btn {
+  box-sizing: border-box; min-height: 34px; border: 1px solid var(--mc-line);
+  border-radius: 8px; color: inherit; background: transparent; padding: 6px 10px; font: inherit;
+}
+.dsh-model-connect .cm-input option { color: CanvasText; background: Canvas }
+.dsh-model-connect .cm-buttons,.dsh-model-connect .cm-check { display: flex; align-items: center; gap: 8px }
+.dsh-model-connect .cm-buttons { flex-wrap: wrap }
+.dsh-model-connect .cm-btn,.dsh-model-connect .cm-check { cursor: pointer }
+.dsh-model-connect .cm-btn:hover { background: var(--dsw-alias-interactive-bg-hover,#8881) }
+.dsh-model-connect .cm-btn:disabled { cursor: default }
+.dsh-model-connect .cm-btn.primary { background: var(--mc-accent); color: white; border-color: transparent; padding: 7px 16px; font-weight: 600 }
+.dsh-model-connect .cm-btn.small,.dsh-model-connect .cm-note,.dsh-model-connect .cm-msg { font-size: 13px }
+.dsh-model-connect .cm-note { color: var(--mc-muted); margin: 0 }
+.dsh-model-connect .cm-msg { padding: 8px 12px; border-radius: 6px; background: color-mix(in srgb,currentColor 8%,transparent) }
+.dsh-model-connect .err,.dsh-model-connect .danger { color: var(--dsw-alias-state-error-primary,#cc4a45) }
+.dsh-model-connect .ok { color: var(--dsw-alias-state-success-primary,#198260) }
+.dsh-model-connect :is(button,select,input):focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 1px }
+.dsh-model-connect .cm-check span { font-family: ui-monospace,monospace; font-size: 13px }

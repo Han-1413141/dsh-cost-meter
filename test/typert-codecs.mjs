@@ -40,6 +40,11 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.commandcode.js', import.m
   window: { __ModuleLoader__: { load: module => { commandCodeFactory = module.factory } } },
 })
 contribution.descriptors.push(...commandCodeFactory(() => ({})).CONTRIBUTION.descriptors)
+let modelFactory
+vm.runInNewContext(readFileSync(new URL('../lib/client.quota-models.js', import.meta.url), 'utf8'), {
+  window: { __ModuleLoader__: { load: module => { modelFactory = module.factory } } },
+})
+contribution.descriptors.push(...modelFactory(() => ({})).CONTRIBUTION.descriptors)
 let superGrokFactory
 vm.runInNewContext(readFileSync(new URL('../lib/client.supergrok-auth.js', import.meta.url), 'utf8'), {
   window: { __ModuleLoader__: { load: value => { superGrokFactory = value.factory } } },
