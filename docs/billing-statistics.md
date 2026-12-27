@@ -45,6 +45,10 @@ From **1.8.15**, the conversation dialog centers within the area below the Deskt
 
 A failure with no usage receipt is shown as **cost unknown**. It contributes neither estimated tokens nor a priced call. A receipt with no matching rate is marked unpriced. Older ledgers keep their original totals. Details can identify attempts still present in the session log, but cannot reconstruct a missing receipt.
 
+To check a saved ledger against the original session logs, run `dsh-cost-meter repair-retries --date 2026-12-26`. Omit the date to scan all recorded days, or add `--session <id>`. Use `--ledger <ledger.json> --sessions <directory>` for a separate copy. The preview shows existing receipts to classify (`classified`), missing calls to add (`recovered`), new charges (`cost` in USD, `costCny` in CNY, `attempts` by outcome), failures without usage (`unknown`) and skipped session days (`skipped`). After reviewing, close DSH and repeat with `--apply` to back up and update the ledger. Repeating the same repair does not charge again.
+
+Only existing session days with matching totals and historical rates qualify. Ambiguous matches, incomplete receipts, inherited sessions and unverified prices are skipped. Hourly invoices and exported summaries alone cannot identify missing retries.
+
 On the two built-in DeepSeek routes, an invalid tool argument can hide the usage of a completed Messages response. When the runtime exposes a single complete, uncompressed official SSE response for that stream, the plugin can restore its numeric usage before the error finish. It observes local Undici diagnostics, never changes the request or error, and saves no response text. An ambiguous or incomplete response is left unknown. Failed attempts do not add a conversation message.
 
 ### What the numbers mean
@@ -113,6 +117,10 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 图中有回执的 5 次调用包含 2 次失败、1 次重试成功和 2 次普通调用。另有 3 次失败没有回执，金额未知。
 
 失败但没有用量回执时，只显示失败笔数和“费用未知”，不推算 token、不增加有用量的调用次数。有回执但没有匹配单价时会标出未定价笔数。旧账本保留原有金额，逐次明细可以识别日志中保留的尝试，无法补回已经丢失的用量。
+
+运行 `dsh-cost-meter repair-retries --date 2026-12-26` 可对照原始会话日志预览补记结果。省略日期会核对账本所有日期，也可加 `--session <会话 ID>`。要核对副本，可指定 `--ledger <ledger.json> --sessions <会话日志目录>`。结果中 `classified` 为仅补分类的已入账笔数，`recovered` 为可补记的漏单笔数，`cost` 为美元增量，`costCny` 为人民币增量，`attempts` 与 `alreadyCounted.attempts` 分别列出新增和已入账部分的分类金额，`unknown` 为缺少用量的失败笔数，`skipped` 为跳过的会话日数。核对后退出 DSH，在同一命令后加 `--apply`，会先备份再写入，重复执行不重复计费。
+
+仅核对原账本已有记录的会话日，要求各级汇总和历史费率可验证。缺少回执、继承了其他会话、费率不明或存在多种匹配时跳过。仅凭按小时汇总的账单或导出统计无法认定哪次重试漏记。
 
 DSH 内置的 DeepSeek 账号和官方 API 渠道可能在校验工具参数失败时跳过用量。插件通过本机 Undici 诊断通道核对本次流的官方 Messages 响应。只有唯一匹配、未压缩、已收到完整结束标记且缺少标准用量的工具参数错误，才会在错误结束前补回数字回执。请求和原始错误保持不变，插件不保存响应正文。归属不明或响应不完整时，费用仍标为未知。失败尝试不会因此新增一条对话消息。
 
