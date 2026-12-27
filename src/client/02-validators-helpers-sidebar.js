@@ -2859,7 +2859,7 @@
       const pct = mainWin !== null && typeof mainWin?.percent === 'number' ? Math.max(0, Math.min(100, Number(mainWin.percent) || 0)) : 0
       // 条形方向(issue #67):默认已用方向;剩余方向时填充与标签显示剩余%。
       const direction = barDirectionOf(config, 'go')
-      const detail = config?.goQuota?.detail !== false
+      const detail = config?.sidebarSimple !== true && config?.goQuota?.detail !== false
       const keys = ['rolling', 'weekly', 'monthly']
       const shortOf = k => t(k === 'rolling' ? 'goShortRolling' : k === 'weekly' ? 'goShortWeekly' : 'goShortMonthly')
       const reset = detail ? formatGoResetApprox(mainWin?.resetsAt, t, now) : ''

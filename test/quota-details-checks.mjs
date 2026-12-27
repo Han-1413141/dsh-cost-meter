@@ -44,5 +44,6 @@ export async function checkQuotaDetails(page, output) {
   await page.evaluate(() => window.configure({ sidebarSimple: true, sidebarTextOnly: false }))
   await host.locator('.simple .cm-go-card .cm-bbox-head').waitFor()
   assert.match(await host.locator('.simple .cm-go-card .cm-bbox-head').innerText(), /Go/)
+  assert.equal(await host.locator('.simple .cm-go-card .cm-mm-row').count(), 1, 'the simple layout shows only the primary window')
   return { alignedLayouts: 6, touch: true, keyboard: true, refresh: true }
 }
