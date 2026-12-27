@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as zlib from 'node:zlib'
-import { importLegacyHistory, replaySessionRecords, recomputeLedgerPricingBasis } from '../lib/backfill.js'
+import { importLegacyHistory, replaySessionRecords, recomputeLedgerPricingBasis, repairRetryHistory, restoreDailyModelUsage } from '../lib/backfill.js'
 import { BILLION_USAGE_EVENT } from '../lib/billion-context-history.js'
 import { billingSessionRecord, createSessionRecordSource } from '../lib/session-storage-compat.js'
 import { readUsageCache, saveUsageCache } from '../lib/session-usage-cache.js'
@@ -77,6 +77,85 @@ assert.equal(replay(midnight).samples[1].pricedAtMs, next)
 
 const root = await mkdtemp(join(tmpdir(), 'cm-retry-replay-'))
 try {
+  const logs = join(root, 'retry-logs'), retryFolder = join(logs, 'project', id)
+  await mkdir(retryFolder, { recursive: true })
+  const writeLog = events => writeFile(join(retryFolder, 'session.v4.jsonl'), events.map(e => JSON.stringify(e)).join('\n') + '\n')
+  const bookFor = (name, conf = config) => new Ledger(structuredClone(conf), {}, join(root, name + '.json'))
+  const charge = (book, input, time) => book.account({ input }, 'fixture', id, time, 'deepseek')
+  const restore = (book, date) => restoreDailyModelUsage(book.path, logs, { date, model: key, apply: true })
+  const overnight = log(row('step/start'), row('assistant/attempt', { usage: { inputTokens: 15 } }),
+    { ...started, time: next }, row('assistant/message', { usage: { inputTokens: 70 } }, next + 1))
+  await writeLog(overnight)
+  // v1.9.131 imported both receipts on the first step's date.
+  const old = bookFor('old')
+  charge(old, 15, at)
+  charge(old, 70, at)
+  old.flush(5000)
+  const original = await readFile(old.path)
+  await assert.rejects(restore(old, tomorrow), /重试时间或历史归属/)
+  assert.equal((await importLegacyHistory(old, logs)).sessions, 0)
+  assert.equal(old.sumDays().input, 85)
+  assert.equal(old.days[tomorrow], undefined)
+  assert.deepEqual(await readFile(old.path), original)
+  await old.close()
+  for (const partial of [false, true]) {
+    const fresh = bookFor('session-' + partial)
+    if (partial) charge(fresh, 15, at)
+    assert.equal((await importLegacyHistory(fresh, logs)).sessions, partial ? 1 : 2)
+    assert.equal(fresh.days[day].input, 15)
+    assert.equal(fresh.days[tomorrow].input, 70)
+    assert.equal(fresh.days[tomorrow].attempts.retried.calls, 1)
+    assert.equal((await importLegacyHistory(fresh, logs)).sessions, 0)
+    await fresh.close()
+  }
+  const reset = bookFor('reset')
+  reset.historyReset = { id: 'reset', at }
+  await importLegacyHistory(reset, logs, null, { onlySessionIds: new Set([id]) })
+  assert.equal(reset.days[day], undefined)
+  assert.equal(reset.days[tomorrow].input, 70)
+  await reset.close()
+
+  // An unmarked resend spanning a peak change cannot be priced from its first
+  // attempt. An explicit, chronological retry start makes that rate verifiable.
+  const boundary = new Date(2026, 11, 22, 14).getTime()
+  const start = new Date(boundary).getUTCHours() + new Date(boundary).getUTCMinutes() / 60
+  const offPeak = { cacheHit: 1, cacheMiss: 10, output: 20 }
+  const rates = sanitizeConfig({ peakEnabled: true, prices: { models: { fixture: {
+    ...offPeak, peakSchedule: 'daily', peakWindows: [{ start, end: (start + 1) % 24 }],
+    offPeak, peak: { ...offPeak, cacheMiss: 30 },
+  } } } })
+  const peak = bookFor('peak', rates)
+  charge(peak, 15, boundary - 3000)
+  peak.flush(5000)
+  const pristine = await readFile(peak.path)
+  const resend = (...markers) => [
+    { ...header, createdAt: boundary - 4000 }, { ...request, time: boundary - 3500, seq: 0 },
+    ...[row('step/start', {}, boundary - 3000), row('assistant/attempt', { usage: { inputTokens: 15 } }, boundary - 2000),
+      ...markers, row('assistant/message', { usage: { inputTokens: 70 } }, boundary + 1000)].map((e, i) => ({ ...e, seq: i + 1 })),
+  ]
+  for (const events of [resend(), resend({ ...started, time: boundary - 2500 })]) {
+    await writeLog(events)
+    await assert.rejects(restore(peak, day), /重试时间或历史归属/)
+    assert.equal((await repairRetryHistory(peak, logs, null, { apply: true })).applied, false)
+    assert.deepEqual(await readFile(peak.path), pristine)
+  }
+  await writeLog(resend())
+  const flat = bookFor('flat')
+  charge(flat, 15, boundary - 3000)
+  flat.flush(5000)
+  assert.equal((await repairRetryHistory(flat, logs)).recovered, 1)
+  assert.equal((await restore(flat, day)).addedCalls, 1)
+  await flat.close()
+  await writeLog(resend({ ...started, time: boundary }))
+  const preview = await repairRetryHistory(peak, logs)
+  assert.equal(preview.recovered, 1)
+  assert.equal(preview.cost, 70 * 30 / 1e6)
+  assert.equal((await restore(peak, day)).addedCalls, 1)
+  const updated = JSON.parse(await readFile(peak.path))
+  assert.equal(updated.days[day].attempts.retried.cost, preview.cost)
+  assert.equal((await restore(peak, day)).addedCalls, 0)
+  await peak.close()
+
   const dir = join(root, 'project', id)
   await mkdir(dir, { recursive: true })
   const raw = Buffer.from(series.map(e => JSON.stringify(e)).join('\n') + '\n')
