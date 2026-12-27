@@ -1,6 +1,11 @@
 {
   "name": "dsh-model-connect",
   "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Han-1413141/dsh-cost-meter.git",
+    "directory": "plugins/dsh-model-connect"
+  },
   "description": "DSH 快捷接入模型。选择服务商、粘贴 API Key，将模型添加到当前 DSH 配置。Quick model setup for DeepSeek Harness.",
   "type": "module",
   "main": "lib/index.js",
