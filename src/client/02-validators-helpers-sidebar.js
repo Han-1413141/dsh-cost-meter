@@ -536,7 +536,6 @@
         codingPlans: v.codingPlans !== null && typeof v.codingPlans === 'object' && !Array.isArray(v.codingPlans) ? v.codingPlans : {},
         // Token Plan 统计(issue #64):宽容解析,缺失/畸形回落 null(UI 隐藏面板)。
         planStats: parsePlanStats(v.planStats),
-        deepseekProjects: v.deepseekProjects,
         // Codex 订阅兼容(契约 C):宿主未检出插件/旧宿主时无此键,回落 undefined。
         codexCompat: parseCodexCompat(v.codexCompat),
         ourFreeModel: v.ourFreeModel?.enabled === true ? { enabled: true, version: typeof v.ourFreeModel.version === 'string' ? v.ourFreeModel.version : '' } : undefined,
@@ -720,11 +719,6 @@
           method: 'refreshCodingPlan',
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
           },
-        {
-          method: 'deepseekProjects',
-          parameters: [rpcParam('action', 'DeepSeekProjectsAction', codecOf(v =>
-            ['login', 'refresh', 'cancel', 'disconnect', 'status'].includes(v) ? v : fail('action', 'DeepSeek projects')))],
-        },
         {
           method: 'scnetConsole',
           parameters: [rpcParam('action', 'ScnetConsoleAction', codecOf(v =>
@@ -4022,16 +4016,6 @@
         el(GoQuotaBox, { state, wide }), ...(state.goQuota?.accountQuotas ?? []).map(row => el(CodingPlanBox, { key: row.accountId, account: row, id: 'go', state, wide, api }))))
       if (budgetOn) nodes.push(el(BudgetBoxContent, { key: 'budget', state, wide, summary: simple && wide }))
       if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))
-      const projects = state.deepseekProjects?.reading
-      if (showToday && wide && !showIcons && config.sidebarTodayMetric !== 'tokens' && projects?.validUntil > Date.now()) {
-        const en = resolveLocale(config) === 'en'
-        const total = projectTotal(projects)
-        nodes.push(el('div', { key: 'projects', 'data-cm-display': preview ? undefined : 'projects', className: simple ? 'cm-simple-summary' : 'cm-foot',
-          style: { flexWrap: 'wrap', height: 'auto', gridColumn: '1 / -1' },
-          title: (en ? 'DeepSeek across all projects · Updated ' : 'DeepSeek 全项目今日费用 · 更新于 ') + new Date(projects.fetchedAt).toLocaleTimeString() },
-          el('span', null, en ? 'DeepSeek projects today' : 'DeepSeek 全项目今日'),
-          el('span', { className: 'cm-num', style: { whiteSpace: 'normal', overflowWrap: 'anywhere' } }, total)))
-      }
       // Each display target owns its visibility; hiding another card cannot hide it.
       if (peakOn) nodes.push(el(Fragment, { key: 'peak' }, wide ? peakNoticeEl(state, config.sidebarStyle === 'summary' && !config.sidebarSimple ? { ...peakConfig, peakProgressVariant: 'summary' } : peakConfig, t) : peakNoticeRailEl(state, peakConfig, t)))
       if (modelsOn) nodes.splice(config.sidebarModels.position === 'first' ? 0 : config.sidebarModels.position === 'afterBalance' ? afterBalance : nodes.length, 0,
@@ -4040,9 +4024,9 @@
       const order = config.sidebarOrder?.length ? config.sidebarOrder : config.sidebarStyle === 'summary' && !simple ? ['today', 'balance', 'peak'] : []
       if (order.length) {
         const rank = node => {
-          let index = order.indexOf(node.key === 'projects' ? 'today' : node.key)
+          let index = order.indexOf(node.key)
           if (index < 0 && node.key?.startsWith('customBalance:')) index = order.indexOf('customBalance')
-          return (index < 0 ? 999 : index) + (node.key === 'projects' ? 0.5 : 0)
+          return index < 0 ? 999 : index
         }
         nodes.sort((a, b) => rank(a) - rank(b))
       }
