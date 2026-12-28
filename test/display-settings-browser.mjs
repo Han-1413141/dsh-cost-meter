@@ -125,6 +125,7 @@ window.attachFixtureStrip=container=>createRoot(container).render(h(window.mainU
 window.attachFixtureRail=container=>{const root=createRoot(container);root.render(h(SidebarFooter,{useCost,api,wide:false}));return()=>root.unmount()};
 function App(){return h(React.Fragment,null,h(CostSection,{useCost,api}),h('div',{id:'actual-sidebar',style:{position:'fixed',left:-2000,width:352,fontSize:14,lineHeight:1.6}},h(SidebarFooter,{useCost,api,wide:true})))}
 const root=createRoot(document.getElementById('root'));window.remount=()=>root.render(h(App,{key:++window.mounts}));window.remount();
+window.unmountSettings=()=>root.unmount();
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'iife', platform: 'browser' })
 const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
@@ -315,7 +316,23 @@ try {
     window.outsideStyleReads=0;window.historyReads=0;window.historyClones=0;window.previewObservers=0;window.previewResizeObservers=0
     const read=window.getComputedStyle;window.getComputedStyle=(node,...args)=>{if(node.closest?.('#host-fixture'))window.outsideStyleReads++;if(node.closest?.('#long-conversation'))window.historyReads++;return read(node,...args)}
     const clone=Node.prototype.cloneNode;Node.prototype.cloneNode=function(...args){if(this.closest?.('#host-fixture'))window.historyClones++;return clone.apply(this,args)}
-    const Resize=window.ResizeObserver;window.ResizeObserver=class extends Resize{active=false;observe(...args){if(!this.active){window.previewResizeObservers++;this.active=true}return super.observe(...args)}disconnect(){if(this.active){window.previewResizeObservers--;this.active=false}return super.disconnect()}}
+    // The settings tab strip stays mounted when the display preview closes.
+    // Track it separately so a leaked observer in either component fails this test.
+    window.tabResizeObservers = 0
+    const Resize = window.ResizeObserver
+    window.ResizeObserver = class extends Resize {
+      observe(target, options) {
+        super.observe(target, options)
+        if (this.counter) return
+        this.counter = target.matches('.cm-tabs[role=tablist]') ? 'tabResizeObservers' : 'previewResizeObservers'
+        window[this.counter]++
+      }
+      disconnect() {
+        if (this.counter) window[this.counter]--
+        this.counter = null
+        super.disconnect()
+      }
+    }
     const Observe=window.MutationObserver
     window.MutationObserver=class extends Observe{active=false;observe(...args){if(args[1]?.attributeFilter?.includes('data-theme')&&!this.active){window.previewObservers++;this.active=true}return super.observe(...args)}disconnect(){if(this.active){window.previewObservers--;this.active=false}return super.disconnect()}}
   })
@@ -556,9 +573,11 @@ try {
     await page.getByRole('tab',{name:'概览',exact:true}).click()
     await page.locator('.cm-display').waitFor({state:'detached'})
     await page.waitForFunction(()=>window.previewObservers===0&&window.previewResizeObservers===0)
+    assert.equal(await page.evaluate(()=>window.tabResizeObservers),1,'one settings tab strip observer remains on Overview')
     assert.equal(await page.evaluate(()=>window.previewObservers),0,'preview observer is cleaned on close')
     const duration=await page.evaluate(async()=>{const start=performance.now();[...document.querySelectorAll('[role=tab]')].find(n=>n.textContent==='显示').click();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return performance.now()-start})
     await page.locator('.cm-preview').waitFor();timings.push(duration)
+    assert.equal(await page.evaluate(()=>window.tabResizeObservers),1,'reopening Display does not accumulate tab observers')
     assert.equal(await page.evaluate(()=>window.previewObservers),1,'only one small theme observer exists');assert.equal(await page.evaluate(()=>window.previewResizeObservers),1,'one local preview resize observer')
   }
   await session.send('Emulation.setCPUThrottlingRate',{rate:1})
@@ -612,6 +631,8 @@ try {
   const sidebarUpdates=await checkSidebarUpdates(page,output);assert.deepEqual(errors,[]);
   const sidebarAlignment=await checkSidebarAlignment(page,output);assert.deepEqual(errors,[]);
   const feedback=await checkFeedbackSidebar(page,output);assert.deepEqual(errors,[]);console.log('[ok] feedback '+JSON.stringify(feedback));
+  await page.evaluate(()=>window.unmountSettings())
+  await page.waitForFunction(()=>window.tabResizeObservers===0 && window.previewResizeObservers===0 && window.previewObservers===0)
   const result={sidebarUpdates,sidebarAlignment,themes:2,widths:[1100,720,390],regions:3,normalFontSize:true,skinSurfaces:true,autosave:true,keyboard:true,...previewChecks,reopenCount:25,hostConversationNodes:20000,cpuThrottle:4,openMedianMs:Math.round(sorted[Math.floor(sorted.length/2)]),openP95Ms:Math.round(p95),...metrics,externalRequests:external.length,browserErrors:errors.length}
   writeFileSync(join(output,'result.json'),JSON.stringify(result,null,2));console.log('[ok] '+JSON.stringify(result))
   }
