@@ -7122,7 +7122,6 @@ await import('./retry-stream.mjs')
 await import('./retry-replay.mjs')
 await import('./retry-history.mjs')
 await import('./retry-ui.mjs')
-await import('./timeline-history-repricing.mjs')
 await import('./dynamic-pricing.mjs')
 await import('./sidebar-simple.mjs')
 await import('./sidebar-regressions.mjs')
@@ -7194,7 +7193,9 @@ await import('./billion-context-compatibility.mjs')
 await import('./billion-context-history-cache.mjs')
 {
   // These fixtures instrument process globals and require a clean module cache.
-  for (const file of ['test/billion-context-peer.mjs', 'test/optional-integrations.mjs',
+  // On Windows, deleting TZ after Timeline changes it can leave V8 and child processes on different dates.
+  for (const file of ['test/timeline-history-repricing.mjs',
+    'test/billion-context-peer.mjs', 'test/optional-integrations.mjs',
     'test/codex-reset-forecast.mjs', 'test/codex-reset-events.mjs', 'test/codex-advice.mjs']) {
     const result = spawnSync(process.execPath, [file], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })
     assert.equal(result.status, 0, result.stderr || result.stdout)
