@@ -223,6 +223,16 @@ try {
   await api.refreshGoQuota()
   const goPair = stateCheck((await api.refreshCodingPlan('go@' + b)).state).goQuota
   assert.equal(goPair.rolling.percent, 11); assert.equal(goPair.accountQuotas[0].windows.rolling.percent, 22)
+  const goRequests = () => requests.filter(row => row.url.endsWith('/inference/go/v1/usage')).length
+  const goCount = goRequests()
+  for (const textLayout of ['vertical', 'horizontal']) {
+    const saved = stateCheck(await api.updateConfig({ goQuota: { textLayout } }))
+    assert.equal(saved.config.goQuota.textLayout, textLayout)
+    assert.equal(saved.goQuota.status, 'ok', 'rearranging Go windows keeps the latest reading visible')
+    assert.deepEqual(saved.goQuota, goPair, 'both accounts keep their cached readings')
+    await api.getState()
+    assert.equal(goRequests(), goCount, 'changing the text layout never starts a quota request')
+  }
   const local = { id: 'local-001', label: 'Qwen 2', provider: 'my-qwen-account', enabled: true, planCredits: 1000, planStart: dayKey }
   await api.updateConfig({ codingPlans: { qwen: { enabled: true, display: 'both', localAccounts: [local] } } })
   const localResult = await api.refreshCodingPlan('qwen@local-001')
