@@ -1170,7 +1170,83 @@ window.__ModuleLoader__.load({
         el('p', { className: 'cm-note' }, text('适用于该渠道的所有模型，模型单独设置优先。修改后更新历史 API/Plan 归属，保留 Token 和 API 等值金额。额度查询开关单独控制。', 'Applies to all models on this channel; model overrides take priority. Changes update historical API/Plan classification while preserving tokens and API-equivalent amounts. Quota queries are controlled separately.')))
     }
 
-    function ExternalUsagePanel({ state, t, formatMoneyUsd, formatTokens, helpers }) {
+    function ProjectCosts({ state, api, helpers, resolveLocale }) {
+      const live = state.deepseekProjects
+      const { projectMoney, projectTotal } = helpers
+      const en = resolveLocale(state.config) === 'en'
+      const text = (zh, english) => en ? english : zh
+      const hidden = state.config.hideTodayCost
+      const pending = live.status === 'pending'
+      const busy = pending || live.status === 'refreshing'
+      const [sending, setSending] = useState(false)
+      const [failed, setFailed] = useState(false)
+      const run = async action => {
+        setSending(true)
+        setFailed(false)
+        try { await api.deepseekProjects(action) }
+        catch { setFailed(true) }
+        finally { setSending(false) }
+      }
+      useEffect(() => {
+        if (!busy || sending || failed) return
+        const timer = setTimeout(() => void run('status'), 1800)
+        return () => clearTimeout(timer)
+      }, [busy, sending, failed, api])
+      if (hidden && live.status === 'idle') return null
+      const reading = !hidden && live.reading?.validUntil > Date.now() ? live.reading : null
+      const button = (action, caption) => el('button', { type: 'button', className: 'cm-btn small',
+        disabled: sending, onClick: () => void run(action) }, caption)
+      const error = {
+        browser: text('无法启动专用浏览器，请在运行 DSH 的电脑上安装 Edge 或 Chrome。', 'Install Edge or Chrome on the computer running DSH.'),
+        filters: text('请重新登录，将项目和 API Key 都选为“全部”，日期范围包含今天。', 'Sign in again, select all projects and keys and include today.'),
+        login: text('登录已失效，请重新登录。', 'Session expired. Sign in again.'),
+        timeout: text('等待用量页超时，请重新登录。', 'The usage page timed out. Sign in again.'),
+        closed: text('专用窗口已关闭，未读取费用。', 'The window closed before costs were available.'),
+        cleanup: text('请关闭专用窗口，再点断开连接。', 'Close the dedicated window and disconnect again.'),
+      }[live.error]
+      const message = failed ? text('连接失败，请重试。', 'Connection failed. Please retry.')
+        : pending ? text('请在专用窗口登录。打开用量页，项目与 API Key 选“全部”，日期包含今天。', 'Sign in in the dedicated window. On Usage, select all projects and keys and include today.')
+          : busy ? text('正在更新…', 'Refreshing…')
+            : live.error ? error || text('无法读取完整账单，请重试或到开放平台核对。', 'Unable to read the full bill. Retry or check the platform.')
+              : null
+      const notice = text('专用浏览器在 DSH 所在电脑保留登录状态，约每 15 分钟读取用量页。共用此 DSH 的人可见项目名、Key 名和费用。断开连接可清除登录状态。',
+        'A dedicated browser on the DSH computer keeps your sign-in and reads Usage about every 15 minutes. People sharing this DSH instance can see project names, key names and costs. Disconnect to clear the session.')
+      return el('details', { className: 'cm-budget', 'data-cm-projects': '', style: { minWidth: 0, overflowWrap: 'anywhere' } },
+        el('summary', { style: { cursor: 'pointer' } },
+          text('DeepSeek 全项目今日费用', 'DeepSeek today across all projects'), ' · ',
+          hidden ? text('已隐藏', 'Hidden') : reading ? projectTotal(reading) : message || text('连接开放平台', 'Connect to the platform')),
+        el('p', { className: 'cm-note' }, text('包含该平台账号在其他工具中的调用，可能与上方 DSH 费用重叠，单独显示，不计入预算。',
+          'Includes other apps on this platform account. It may overlap with DSH costs above and is excluded from your budget.')),
+        reading && el(Fragment, null,
+          el('p', { className: 'cm-note' }, reading.date, ' · UTC', reading.tz >= 0 ? '+' : '', reading.tz / 3600,
+            text(' · 更新于 ', ' · Updated '), new Date(reading.fetchedAt).toLocaleTimeString()),
+          !reading.bills.length && el('p', null, text('今天暂无费用记录。', 'No charges recorded today.')),
+          ...reading.bills.map(bill => el('div', { key: bill.currency, style: { marginBlock: 10 } },
+            el('strong', null, bill.currency, ' · ', projectMoney(bill)),
+            ...bill.projects.map((project, i) => el('details', { key: i, style: { marginBlock: 6 } },
+              el('summary', { style: { cursor: 'pointer' } }, i + 1, '. ', project.name || text('未标明项目', 'Unspecified project'), ' · ',
+                projectMoney({ ...project, currency: bill.currency })),
+              ...project.keys.map((item, j) => el('div', { key: j, style: { display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 12px', flexWrap: 'wrap' } },
+                el('span', null, 'Key ', j + 1, ' · ', item.name || text('未标明名称', 'Unnamed')),
+                el('span', { className: 'cm-num' }, projectMoney({ ...item, currency: bill.currency }))))))))),
+        el('p', { className: 'cm-note' }, notice),
+        el('div', { role: 'status', className: 'cm-note' }, message),
+        el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
+          pending && button('cancel', text('取消登录', 'Cancel sign-in')),
+          !hidden && !busy && live.error !== 'cleanup' && (live.status === 'connected'
+            ? button('refresh', text('刷新费用', 'Refresh costs'))
+            : button('login', text('登录并读取费用', 'Sign in and read costs'))),
+          failed && button('status', text('重试', 'Retry')),
+          live.status !== 'idle' && !pending && button('disconnect', text('断开连接', 'Disconnect'))))
+    }
+
+    function ExternalUsagePanel(props) {
+      return el(Fragment, null,
+        props.state.deepseekProjects && props.api?.deepseekProjects && el(ProjectCosts, props),
+        el(ExternalUsageSnapshot, props))
+    }
+
+    function ExternalUsageSnapshot({ state, t, formatMoneyUsd, formatTokens, helpers }) {
       const { Card, displayCostOf } = helpers
       const ext = state.externalUsage
       if (!ext) return null

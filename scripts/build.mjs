@@ -243,6 +243,10 @@ for (const pattern of [/(?<=:)[^;{}]+(?=[;{}])/g, /:(?:hover|focus-visible|first
     if (phrase.length > 4 && !phrase.includes('~')) cssCounts.set(phrase, compactCss.split(phrase).length - 1)
   }
 }
+// Component suffixes recur after the shared .cm- prefix has been packed.
+for (const [part] of compactCss.matchAll(/[a-z][a-z-]{3,}/g)) {
+  if (!cssCounts.has(part)) cssCounts.set(part, compactCss.split(part).length - 1)
+}
 const cssCandidates = [...cssCounts].filter(([, count]) => count >= 2).sort((a, b) =>
   (Buffer.byteLength(b[0]) - 2) * (b[1] - 1) - (Buffer.byteLength(a[0]) - 2) * (a[1] - 1) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 const cssPhrases = [], cssTokenBase = 0x0180, cssTokenCount = 384
