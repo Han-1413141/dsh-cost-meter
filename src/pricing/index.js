@@ -85,6 +85,22 @@ window.__ModuleLoader__.load({
         // dsh-pocket 手机端适配(task-10):触发单列/换行/表格横向滚动;桌面端规则不变。
         '@media (max-width:1023px){.cm-custom-grid,.cm-effective-grid,.cm-rate-summary{grid-template-columns:1fr}.cm-model-toolbar,.cm-custom-head,.cm-catalog-toolbar{flex-wrap:wrap}.cm-repricing-history table{min-width:480px}.cm-model-matching .cm-match-row{padding:8px 10px}}body[data-dsh-pocket-layout="mobile"] .cm-custom-grid{grid-template-columns:1fr}body[data-dsh-pocket-layout="mobile"] .cm-rate-summary{grid-template-columns:1fr}',
       ].join('')
+      text += `
+        .cm-scope{position:relative;width:max-content;max-width:min(172px,100%);margin:0 0 8px auto;font-size:12px}
+        .cm-scope button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;display:flex;align-items:center;gap:6px;padding:6px 9px;border-radius:7px}
+        .cm-scope button:hover,.cm-scope button:focus-visible{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.1))}
+        .cm-scope .cm-scope-trigger{padding:5px 8px;max-width:100%;border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);line-height:17px}
+        .cm-scope-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .cm-scope-trigger:after{content:'';width:5px;height:5px;border-right:1.4px solid;border-bottom:1.4px solid;flex:none;transform:translateY(-1px) rotate(45deg);margin-inline:2px}
+        .cm-scope .cm-scope-trigger[aria-expanded=true]{color:var(--dsw-alias-state-business-primary);border-color:currentColor}
+        .cm-scope-list{box-sizing:border-box;position:absolute;right:0;top:calc(100% + 5px);z-index:20;width:min(190px,78vw,96cqi);max-height:min(340px,50vh);overflow:auto;overscroll-behavior:contain;padding:5px;box-shadow:0 5px 20px #0002;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1,Canvas);color:var(--dsw-alias-label-primary);line-height:1.45}
+        .cm-scope .cm-scope-option{width:100%;text-align:start;overflow-wrap:anywhere;padding:7px 9px}
+        .cm-scope .cm-scope-option[aria-checked=true]{color:var(--dsw-alias-state-business-primary);font-weight:500}
+        .cm-scope-option:before{content:'';flex:none;width:13px}
+        .cm-scope-option[aria-checked=true]:before{content:'✓'}
+        .cm-scope-option[data-local]{border-top:1px solid var(--dsw-alias-border-l1);margin-top:3px}
+        .cm-scope-info{border-top:1px solid var(--dsw-alias-border-l1);margin-top:4px;padding:7px 9px 3px;color:var(--dsw-alias-label-secondary);font-size:12px}
+      `
       return text
     }
     const sheet = defineStyles?.(stylesheetText)
@@ -1157,7 +1173,7 @@ window.__ModuleLoader__.load({
       const providers = [...new Set([...observed, ...Object.keys(config.planBilling?.providers ?? {})])]
       const [chosen, setChosen] = useState(observed[0] ?? 'go')
       const provider = providers.includes(chosen) ? chosen : providers[0] ?? 'go'
-      return el('section', { className: 'cm-budget', 'data-provider-billing': true },
+      return el('section', { className: 'cm-pricing-tool', 'data-provider-billing': true },
         el('h3', { className: 'cm-h' }, text('渠道计费方式', 'Channel billing')),
         el('div', { className: 'cm-grid' },
           el('label', { className: 'cm-field' }, el('span', null, text('渠道', 'Channel')),
@@ -1166,8 +1182,161 @@ window.__ModuleLoader__.load({
           el('label', { className: 'cm-field' }, el('span', null, text('计费方式', 'Billing type')),
             el('select', { className: 'cm-input', 'aria-label': text('渠道计费方式', 'Channel billing type'), value: config.planBilling?.providers?.[provider] ?? 'auto', disabled: draft == null,
               onChange: e => setDraft({ ...config, planBilling: { ...config.planBilling, providers: { ...config.planBilling?.providers, [provider]: e.target.value } } }) },
-              [['auto', text('自动', 'Automatic')], ['plan', text('Plan 订阅', 'Plan subscription')], ['api', text('API 按量', 'Metered API')]].map(([value, label]) => el('option', { value, key: value }, label))))),
-        el('p', { className: 'cm-note' }, text('适用于该渠道的所有模型，模型单独设置优先。修改后更新历史 API/Plan 归属，保留 Token 和 API 等值金额。额度查询开关单独控制。', 'Applies to all models on this channel; model overrides take priority. Changes update historical API/Plan classification while preserving tokens and API-equivalent amounts. Quota queries are controlled separately.')))
+              [['auto', text('自动', 'Automatic')], ['plan', text('Plan 订阅', 'Plan subscription')], ['api', text('API 按量', 'Metered API')]].map(([value, label]) => el('option', { value, key: value }, label))))))
+    }
+
+    // The scope belongs only to the three overview cards. Never substitute a
+    // Platform total into the local ledger, sessions, budget or sidebar.
+    function ProjectScope({ state, api, resolveLocale, project, setProject }) {
+      const en = resolveLocale(state.config) === 'en'
+      const label = (zh, english) => en ? english : zh
+      const root = useRef(null), trigger = useRef(null), menu = useRef(null)
+      const id = useId()
+      const [open, setOpen] = useState(false)
+      const [status, setStatus] = useState('pending')
+      const rows = project?.validUntil > Date.now() ? project.rows : null
+      const selected = rows ? project.selected : ''
+      const all = label('全部项目', 'All projects')
+      const local = label('本机 DSH', 'Local DSH')
+      const unnamed = label('未标明项目', 'Unassigned')
+      const names = new Map([['', all], ['local', local]])
+      if (rows) {
+        const reserved = new Set([all, local])
+        const duplicates = new Set()
+        for (const { id, name } of rows) {
+          if (!id) continue
+          if (reserved.has(name || unnamed)) duplicates.add(name || unnamed)
+          reserved.add(name || unnamed)
+        }
+        for (const { id, name } of rows) {
+          if (!id) continue
+          let title = name || unnamed
+          if (duplicates.has(title)) {
+            // Put the local ordinal first so it survives truncation in the trigger.
+            do { title = '#' + id.slice(1) + ' ' + title } while (reserved.has(title))
+            reserved.add(title)
+          }
+          names.set(id, title)
+        }
+      }
+      const rowName = row => names.get(row.id)
+      const title = !rows ? local : selected === 'local' ? local : rowName(rows.find(row => row.id === selected) || rows[0])
+      useEffect(() => {
+        let mounted = true, loading = false
+        const parent = root.current.ownerDocument
+        const discard = prev => prev?.selected ? { selected: prev.selected } : null
+        async function refresh() {
+          if (loading || parent.visibilityState === 'hidden') return
+          loading = true
+          try {
+            const data = await api.deepseekProjects()
+            if (!mounted || parent.visibilityState === 'hidden') return
+            setStatus(data.status)
+            setProject(prev => data.status === 'ready' && data.validUntil > Date.now()
+              ? { ...data, selected: prev?.selected === 'local' || data.rows.some(row => row.id === prev?.selected) ? prev.selected : '' }
+              : discard(prev))
+          } catch {
+            if (mounted) { setProject(discard); setStatus('unavailable') }
+          } finally { loading = false }
+        }
+        const visibility = () => {
+          if (parent.visibilityState === 'hidden') {
+            setOpen(false)
+            setProject(discard)
+          } else void refresh()
+        }
+        void refresh()
+        const timer = setInterval(refresh, 30000)
+        parent.addEventListener('visibilitychange', visibility)
+        return () => {
+          mounted = false
+          clearInterval(timer)
+          parent.removeEventListener('visibilitychange', visibility)
+          setProject(discard)
+        }
+      }, [api, setProject])
+      const close = () => { setOpen(false); trigger.current?.focus() }
+      useLayoutEffect(() => {
+        if (!open || !menu.current) return
+        const doc = root.current.ownerDocument
+        const checked = menu.current.querySelector('[aria-checked=true]')
+        checked?.focus({ preventScroll: true })
+        // Reveal a selection near the end of a long list without scrolling Settings.
+        if (checked && checked.offsetTop + checked.offsetHeight > menu.current.clientHeight) {
+          menu.current.scrollTop = checked.offsetTop - (menu.current.clientHeight - checked.offsetHeight) / 2
+        }
+        const outside = event => { if (!root.current?.contains(event.target)) setOpen(false) }
+        const escape = event => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          event.preventDefault()
+          close()
+        }
+        doc.addEventListener('pointerdown', outside, true)
+        doc.addEventListener('focusin', outside, true)
+        doc.addEventListener('keydown', escape, true)
+        return () => {
+          doc.removeEventListener('pointerdown', outside, true)
+          doc.removeEventListener('focusin', outside, true)
+          doc.removeEventListener('keydown', escape, true)
+        }
+      }, [open])
+      const option = (value, name) => el('button', {
+        type: 'button', role: 'menuitemradio', key: value, className: 'cm-scope-option',
+        'aria-checked': value === selected, 'data-local': value === 'local' ? '' : undefined,
+        onClick: () => {
+          if (rows) setProject(prev => prev && ({ ...prev, selected: value }))
+          close()
+        },
+      }, name)
+      const navigate = event => {
+        const buttons = [...menu.current.querySelectorAll('button')]
+        const i = buttons.indexOf(event.target)
+        const index = { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: buttons.length - 1 }[event.key]
+        if (!Number.isInteger(index)) return
+        event.preventDefault()
+        buttons[(index + buttons.length) % buttons.length].focus()
+      }
+      const info = rows ? 'DeepSeek · ' + new Date(project.fetchedAt).toLocaleTimeString() + label(' 更新', ' updated')
+        : status === 'pending' ? label('正在读取项目…', 'Loading projects…')
+          : status === 'local' ? label('当前汇总本机 DSH 用量。登录 DSH 后可按项目查看。', 'Local DSH only. Sign in to DSH to filter by project.')
+            : label('项目用量暂不可用，当前显示本机 DSH。', 'Platform usage unavailable. Showing local DSH.')
+      const scope = label('项目范围', 'Project scope')
+      return el('div', { className: 'cm-scope', ref: root },
+        el('button', { ref: trigger, className: 'cm-scope-trigger', type: 'button', title: title + ' · ' + info,
+          'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': open ? id : undefined, 'aria-label': scope + ' · ' + title,
+          onClick: () => setOpen(v => !v) }, el('span', null, title)),
+        open && el('div', { className: 'cm-scope-list', id, ref: menu, role: 'menu', onKeyDown: navigate, 'aria-label': scope },
+          ...(rows ? rows.map(row => option(row.id, rowName(row))) : [option('', local)]),
+          rows && option('local', local),
+          el('div', { className: 'cm-scope-info', role: 'status' }, info)))
+    }
+
+    function ProjectCards({ project, t, formatTokens, resolveLocale, state, helpers: { Card, fixedAmount } }) {
+      const en = resolveLocale(state.config) === 'en'
+      const row = project.rows.find(item => item.id === project.selected) || project.rows[0]
+      const display = period => {
+        const currencies = project.currencies.filter(code => period[code] > 0)
+        if (!currencies.length && project.currencies.length) currencies.push(project.currencies[0])
+        return currencies.map(code => {
+          const amount = period[code]
+          const symbol = code === 'CNY' ? '¥' : '$'
+          const shown = fixedAmount(amount, state.config.decimals ?? 2)
+          return symbol + (amount > 0 && +shown === 0 ? amount < 1e-10 ? '<0.0000000001' : fixedAmount(amount, 10) : shown)
+        }).join(' · ') || '0'
+      }
+      return [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
+        if (key === 'today' && state.config.hideTodayCost === true) return null
+        const period = row[key]
+        if (key === 'total' && !project.complete) return el(Card, { key, title: t(label), value: '—',
+          sub: en ? 'History incomplete' : '历史数据不完整' })
+        return el(Card, { key, title: t(label), value: display(period),
+          sub: key === 'total'
+            ? el('span', null, en ? 'Since ' + project.since : '自 ' + project.since + ' 起',
+              el('br'), en ? 'Calls ' + period.calls : '调用 ' + period.calls + ' 次')
+            : t('callsTokens', { calls: period.calls, input: formatTokens(period.input),
+              cache: formatTokens(period.cache), output: formatTokens(period.output) }) })
+      })
     }
 
     function ExternalUsagePanel({ state, t, formatMoneyUsd, formatTokens, helpers }) {
@@ -1227,7 +1396,9 @@ window.__ModuleLoader__.load({
         sheet?.track(style)
       }
       ctx.effect(() => () => style.remove(), 'cost-meter: pricing settings styles')
-      return props => props.mode === 'external' ? el(ExternalUsagePanel, props) : props.mode === 'check' ? el(BillingCheck, props) : props.mode === 'peak-settings' ? el(PeakPanel, props) : props.mode === 'schedule' ? el(ProviderScheduleSettings, props) : props.mode === 'billing' ? el(ProviderBillingSettings, props) : props.mode === 'matching' ? el(Matching, props) : el(props.mode === 'catalog' ? Catalog : props.mode === 'restore' ? RestorePrices : History, { ...props, rpc })
+      return props => props.mode === 'project-scope' ? el(ProjectScope, props)
+        : props.mode === 'project-cards' ? el(ProjectCards, props)
+          : props.mode === 'external' ? el(ExternalUsagePanel, props) : props.mode === 'check' ? el(BillingCheck, props) : props.mode === 'peak-settings' ? el(PeakPanel, props) : props.mode === 'schedule' ? el(ProviderScheduleSettings, props) : props.mode === 'billing' ? el(ProviderBillingSettings, props) : props.mode === 'matching' ? el(Matching, props) : el(props.mode === 'catalog' ? Catalog : props.mode === 'restore' ? RestorePrices : History, { ...props, rpc })
     }
     return { mount, CONTRIBUTION }
   },

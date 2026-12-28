@@ -2,9 +2,17 @@
 
 DSH 的账号登录模式使用推理令牌，它与开放平台 API Key 是不同凭据：把推理令牌当作 `Authorization: Bearer` 发给 `/user/balance` 会返回 401。旧版插件只读取模型设置指定的凭据名，在该名称被宿主进程环境覆盖时无法选用凭据库里的开放平台 Key（[#201](https://github.com/Han-1413141/dsh-cost-meter/issues/201)）。
 
+## 概览中的项目范围
+
+打开「设置 → 费用 → 概览」，登录了 DeepSeek 官方账号的 DSH 默认汇总全部项目。用费用卡片右上方的下拉框切换到某个项目，今日、本月和累计三张卡会一起更新。选择「本机 DSH」可查看原来的本地统计。项目选择只影响当前概览，侧栏、会话、预算和对账仍使用本机数据。
+
+项目视图使用当前 DSH 登录账号的开放平台账单，可能包含其他工具的调用。人民币和美元分别汇总。日期按 DSH 所在电脑的时区划分，累计卡标出本次统计的起点。历史范围不完整时，累计卡显示「—」。未登录、宿主不支持或本次读取失败时，选择器标明「本机 DSH」。
+
+宿主端通过 `deepseekAccount.getPlatformSession()` 取得当前会话，仅向 `https://platform.deepseek.com` 请求项目列表、费用和用量。请求禁止跳转。登录凭据不写入插件配置或账本，不发给界面。共享同一 DSH 的使用者可以看到项目名和费用，界面不接收 API Key 名称、编号或密钥。余额查询仍按下文的独立规则选择账号。
+
 ## 已登录的官方账号
 
-登录官方账号后，无需另行保存 API Key。未选择其他余额账号、未配置余额专用 Key 或模型 Key 时，插件通过宿主 `deepseekAccount` 服务读取与「设置 → 账号」同源的钱包，包含充值钱包与赠送钱包，再沿用插件自身的多币种挑选规则。凭据由宿主账号服务持有并负责鉴权，插件不接触 token，也不直接请求 `platform.deepseek.com`。账号服务缺席或明确退出时，该来源不可用；已登录账号的查询失败会显示错误。
+登录官方账号后，无需另行保存 API Key。未选择其他余额账号、未配置余额专用 Key 或模型 Key 时，插件通过宿主 `deepseekAccount` 服务读取与「设置 → 账号」同源的钱包，包含充值钱包与赠送钱包，再沿用插件自身的多币种挑选规则。凭据由宿主账号服务持有并负责鉴权，余额查询不接触 token，也不直接请求 `platform.deepseek.com`。账号服务缺席或明确退出时，该来源不可用；已登录账号的查询失败会显示错误。
 
 模型 Key 与登录账号可以属于不同账户。自动模式下，未选择其他余额账号、也未配置专用 Key 时，模型 Key 优先于登录账号钱包。
 
@@ -43,7 +51,11 @@ Desktop 使用相同的费用设置页与宿主凭据接口。更新时使用 De
 
 DSH account login uses an inference token, which is not an Open Platform API key: sending it as `Authorization: Bearer` to `/user/balance` returns 401. Older plugin versions read only the credential name named by the model settings, so a host-provided environment variable of that name could shadow a stored Open Platform key ([#201](https://github.com/Han-1413141/dsh-cost-meter/issues/201)).
 
-**Signed-in official account.** No additional API key is needed. When no other balance account is selected and no dedicated or model Key is configured, the plugin reads the same wallet as **Settings → Account** (topped-up plus bonus) through the host `deepseekAccount` service, then applies its multi-currency selection. The host account service holds and uses the credential; the plugin never sees the token and never requests `platform.deepseek.com` directly. A missing account service or an explicit sign-out makes this source unavailable; a failed query for a signed-in account produces an error.
+**Project scope in Overview.** When signed in to DeepSeek through DSH, open **Settings → Cost → Overview** to see all projects. Use the menu above the cards on the right to filter daily, monthly and cumulative charges by project. DeepSeek charges may include calls from other tools. The cards keep currencies separate and use the host computer's time zone. The cumulative card shows its starting date, or a dash if the history is incomplete. Choose **Local DSH** to see the original totals. Sessions, budgets, the sidebar and reconciliation continue to use local figures. The overview falls back to **Local DSH** if signed out, unsupported or temporarily unavailable.
+
+The plugin calls `deepseekAccount.getPlatformSession()` on the host to request project names, charges and usage only from `https://platform.deepseek.com`. Redirects are blocked. The plugin keeps credentials out of its configuration, ledger and UI. Users sharing the same DSH instance can see project names and costs. The UI does not receive API key names, identifiers or secrets. The balance query selects its account independently.
+
+**Signed-in official account.** No additional API key is needed. When no other balance account is selected and no dedicated or model Key is configured, the plugin reads the same wallet as **Settings → Account** (topped-up plus bonus) through the host `deepseekAccount` service, then applies its multi-currency selection. The host handles wallet authentication. The balance query never sees the token or requests `platform.deepseek.com` directly. A missing account service or an explicit sign-out makes this source unavailable. A failed query for a signed-in account produces an error.
 
 The model Key and the signed-in account can belong to different accounts. In Auto mode, when no other balance account is selected and no dedicated key is configured, a model key takes priority over the signed-in account’s wallet.
 

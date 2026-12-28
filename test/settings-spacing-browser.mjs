@@ -31,7 +31,7 @@ window.__ModuleLoader__={load:m=>{factories[m.chunk??'main']=m.factory;chunks[m.
 ${client}
 ${read('src/codex/index.js')}
 ${read('src/statistics/index.js')}
-${read('src/pricing/index.js')}
+${read('lib/client.pricing.js')}
 ${read('lib/client.display.js')}
 ${read('lib/client.sidebar-icons.js')}
 ${read('lib/client.peak.js')}
@@ -131,6 +131,14 @@ const wait=async test=>{for(let n=0;n<100&&!test();n++)await settle();check(test
 const tab=async label=>{[...document.querySelectorAll('.cm-tabs [role=tab]')].find(n=>n.textContent===label).click();await settle()};
 window.fixtureReset();await settle();await tab('价格');await wait(()=>!!document.querySelector('[data-model-statistics]'));const key='deepseek:deepseek-v4-flash';let details=document.querySelector('[data-model-statistics="'+key+'"]');details.open=true;
 for(const [scope,label]of [['today','今日费用'],['summary','月度与累计'],['budget','预算']]){details=document.querySelector('[data-model-statistics="'+key+'"]');[...details.querySelectorAll('input')].find(n=>n.getAttribute('aria-label').endsWith(' · '+label)).click();await wait(()=>state.config.modelStatistics?.[key]?.[scope]===false);check(!!document.querySelector('[data-model-statistics="'+key+'"]'),'excluded models remain editable');check(state.today.cost===rawAggregates.today.cost-(scope==='today'?3:0),'daily amount follows only its switch');check(state.month.cost===rawAggregates.month.cost-(scope==='summary'?3:0),'monthly amount follows only its switch');check(state.budgetUsed===rawAggregates.month.apiCost-(scope==='budget'?3:0),'budget follows only its switch');details=document.querySelector('[data-model-statistics="'+key+'"]');[...details.querySelectorAll('input')].find(n=>n.getAttribute('aria-label').endsWith(' · '+label)).click();await wait(()=>!state.config.modelStatistics?.[key]);}
+${baseline ? '' : `await tab('概览');
+check(!document.querySelector('[data-provider-billing]'),'channel billing is outside Overview');
+await tab('价格');
+const rules=[...document.querySelectorAll('.cm-pricing-nav [role=tab]')].find(node=>node.textContent==='同步与规则');
+rules.click();
+await wait(()=>document.querySelectorAll('.cm-pricing-tools>[data-provider-billing] select').length===2);
+check(!document.querySelector('[data-provider-billing] .cm-note'),'no redundant channel description');
+`}
 const views=[];for(const width of [840,560,360]){document.getElementById('root').style.width=width+'px';for(const label of ['概览','计费统计','额度','用量','价格','显示']){await tab(label);await wait(()=>!document.querySelector('#root .cm-loading'));const root=document.getElementById('root');check(root.scrollWidth<=root.clientWidth+2,'horizontal overflow: '+label+' at '+width);views.push(label+'/'+width);}await tab('价格');for(const label of ['模型定价','参考价格表','同步与规则']){[...document.querySelectorAll('.cm-pricing-nav [role=tab]')].find(n=>n.textContent===label).click();await settle();check(document.getElementById('root').scrollWidth<=document.getElementById('root').clientWidth+2,'pricing subview overflow '+label+'/'+width);}}
 document.getElementById('root').style.width='';await tab('价格');[...document.querySelectorAll('.cm-pricing-nav [role=tab]')].find(n=>n.textContent==='模型定价').click();await settle();document.querySelector('[data-model-statistics]').open=true;
 check(window.fixtureErrors.length===0,window.fixtureErrors.join(';'));result.textContent='PASS settings: three independent model switches, reversible exclusions, usage, pricing and display layouts at 840/560/360px';
