@@ -7,26 +7,42 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   const toggle = () => page.getByRole('switch', { name: '隐藏进度条，仅显示紧凑文本', exact: true })
   const graphical = '.cm-bbox-bar,.cm-peak-track,.cm-peak-classic-marker,.cm-peak-progress-track,.cm-peak-rail-track,.cm-peak-rail-classic-track'
   const showData = () => page.evaluate(() => {
+    const soon = minutes => new Date(Date.now() + minutes * 60000).toISOString()
     window.setFixtureState({ codingPlans: { commandcode: { status: 'ok', fetchedAt: Date.now(), windows: {
       '5h': { percent: 4, resetsAt: '2026-10-29T03:00:00Z' }, weekly: { percent: 8 }, monthly: { percent: 4 },
-    } } }, balance: { status: 'ok', currency: 'CNY', totalBalance: 120, grantedBalance: 20, toppedUpBalance: 100, fetchedAt: Date.now() } })
+    } } }, goQuota: { status: 'ok', fetchedAt: Date.now(),
+      rolling: { percent: 7, resetsAt: soon(240) },
+      weekly: { percent: 2, resetsAt: soon(3 * 1440) },
+      monthly: { percent: 60, resetsAt: soon(10 * 1440) },
+    }, balance: { status: 'ok', currency: 'CNY', totalBalance: 120, grantedBalance: 20, toppedUpBalance: 100, fetchedAt: Date.now() } })
     document.getElementById('actual-sidebar').style.cssText = 'position:relative;width:320px;font-size:14px;line-height:1.6'
   })
   await page.evaluate(() => window.configure({ sidebarTextOnly: false, sidebarStyle: 'compact', sidebarSimple: false,
     sidebarModels: { ...window.current().sidebarModels, enabled: false }, peakStyle: 'progress', peakEnabled: true, peakNotice: true,
     codingPlans: { ...window.current().codingPlans, commandcode: { enabled: true, display: 'sidebar' } },
+    goQuota: { ...window.current().goQuota, enabled: true, display: 'sidebar', main: 'rolling', detail: true },
     balance: { ...window.current().balance, display: 'both', showProgressBar: true, budgetCap: 200 },
   }))
   await showData()
   await host.locator('.cm-peak-progress-track').waitFor()
   const plan = host.locator('[data-cm-plan=commandcode]')
+  const go = host.locator('.cm-go-card')
+  const goRowTops = () => go.locator('.cm-mm-row').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)))
   const before = await plan.boundingBox()
   assert.equal(await plan.locator('.cm-bbox-bar:visible').count(), 3)
+  assert.equal(await go.locator('.cm-bbox-bar:visible').count(), 3, 'compact Go card shows all three bars')
   await host.screenshot({ path: join(output, 'sidebar-bars-before.png') })
   await toggle().check()
   await page.waitForFunction(() => window.current().sidebarTextOnly && document.querySelector('#actual-sidebar .text-only'))
   assert.equal(await host.locator(graphical).evaluateAll(nodes => nodes.filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden').length), 0)
   assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4%[\s\S]*周[\s\S]*8%[\s\S]*月[\s\S]*4%/)
+  assert.match(await go.innerText(), /Go[\s\S]*5h[\s\S]*7%[\s\S]*周[\s\S]*2%[\s\S]*月[\s\S]*60%/)
+  assert.equal(new Set(await goRowTops()).size, 1, 'OpenCode Go windows share one line in text-only mode')
+  const previewGo = page.locator('.cm-sidebar-live .cm-go-card')
+  assert.match(await previewGo.innerText(), /Go/)
+  assert.equal(await previewGo.locator('.cm-mm-row').count(), 3)
+  assert.equal(new Set(await previewGo.locator('.cm-mm-row').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)))).size, 1,
+    'settings preview also shows the OpenCode Go windows on one line')
   assert.ok((await plan.boundingBox()).height < before.height, 'text-only quota card is shorter')
   const tip = await plan.getAttribute('data-test-tooltip')
   assert.match(tip, /5h[\s\S]*4%[\s\S]*周[\s\S]*8%/)
@@ -46,6 +62,11 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
       assert.equal(await host.locator(graphical).evaluateAll(nodes => nodes.filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden').length), 0)
       assert.equal(await host.evaluate(n => n.scrollWidth > n.clientWidth + 1), false, `${theme}/${sidebarStyle}/${width} sidebar fits`)
       assert.equal(await plan.evaluate(n => n.scrollWidth > n.clientWidth + 1), false, 'quota text does not overflow')
+      if (sidebarStyle === 'simple') {
+        assert.equal(await go.locator('.cm-mm-row').count(), 1, 'simple layout keeps only the Go main window')
+      } else {
+        assert.equal(new Set(await goRowTops()).size, 1, `${theme}/${sidebarStyle}/${width} OpenCode Go windows share one line`)
+      }
       assert.match(await host.locator('[data-cm-display=peak]').innerText(), /平价|峰时|周末|假日/)
       scenes++
     }
@@ -63,6 +84,7 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   await page.waitForFunction(() => window.current().sidebarTextOnly === false)
   await plan.locator('.cm-bbox-bar').first().waitFor()
   assert.equal(await plan.locator('.cm-bbox-bar:visible').count(), 3)
+  assert.equal(await go.locator('.cm-bbox-bar:visible').count(), 1, 'simple layout restores only the Go main bar')
   await english.check()
   await page.waitForFunction(() => window.current().sidebarTextOnly === true)
   assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4%[\s\S]*Wk[\s\S]*8%[\s\S]*Mo[\s\S]*4%/)
@@ -111,6 +133,7 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   await toggle().uncheck()
   await host.locator('.cm-peak-progress-track').waitFor()
   assert.equal(await plan.locator('.cm-bbox-bar:visible').count(), 3, 'turning off text-only restores all quota bars')
+  assert.equal(await go.locator('.cm-bbox-bar:visible').count(), 1, 'simple layout restores the Go main bar')
   await page.evaluate(async initial => {
     await window.configure(initial)
     window.setFixtureState({ codingPlans: {}, balance: { status: 'error', message: 'Synthetic balance error' } })

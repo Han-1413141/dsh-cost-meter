@@ -388,8 +388,9 @@ window.__ModuleLoader__.load({
       // One reversible display preference; values, status colors and actions stay in their original nodes.
       '.cm-footer-stack.text-only .cm-bbox-bar{display:none}',
       '.cm-footer-stack.text-only:not(.rail) .cm-bbox{padding:4px 8px;gap:2px}',
-      '.cm-footer-stack.text-only:not(.rail) .cm-mm{display:flex;flex-direction:row;flex-wrap:wrap;gap:2px 12px;align-items:center}',
-      '.cm-footer-stack.text-only:not(.rail) .cm-mm>.cm-mm-title,.cm-footer-stack.text-only:not(.rail) .cm-codex-head,.cm-footer-stack.text-only:not(.rail) .cm-mm-reset{flex:1 0 100%;min-width:0}',
+      // Go 的 details/summary 卡不是 .cm-mm；纯文字模式同样让三个窗口横向排布，标题独占一行。
+      '.cm-footer-stack.text-only:not(.rail) .cm-mm,.cm-footer-stack.text-only:not(.rail) .cm-go-card>summary{display:flex;flex-direction:row;flex-wrap:wrap;gap:2px 12px;align-items:center}',
+      '.cm-footer-stack.text-only:not(.rail) .cm-mm>.cm-mm-title,.cm-footer-stack.text-only:not(.rail) .cm-go-card .cm-bbox-head,.cm-footer-stack.text-only:not(.rail) .cm-codex-head,.cm-footer-stack.text-only:not(.rail) .cm-mm-reset{flex:1 0 100%;min-width:0}',
       '.cm-footer-stack.text-only:not(.rail) .cm-mm-row:not(.cm-mm-title){gap:4px;padding:0;min-width:0;max-width:100%}',
       '.cm-footer-stack.text-only .cm-mm-row .cm-bbox-label{max-width:115px;flex:0 1 auto}.cm-footer-stack.text-only .cm-mm-row .cm-bbox-pct{min-width:0}',
       // 只在标准独立行中缩小余额，避免改变今日费用和余额并排时的字号与基线。
