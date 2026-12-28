@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.supergrok-auth.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     defineStyles?.(() => `
       .cm-sg-auth{display:grid;gap:10px;margin:0 0 12px;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;min-width:0}
       .cm-sg-auth-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
@@ -62,8 +64,8 @@ window.__ModuleLoader__.load({
     }, label)
 
     function SuperGrokAuthPanel({ api, sourceId, locale = 'zh', onQuotaRefresh }) {
-      const en = locale === 'en'
-      const text = (zh, english) => en ? english : zh
+      const en = uiMode(locale)
+      const text = (zh, english) => uiText(en, zh, english)
       const [status, setStatus] = useState(null)
       const [callback, setCallback] = useState('')
       const [actionBusy, setActionBusy] = useState(false)

@@ -3,6 +3,7 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.settings-overview.js',
   factory: require => {
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const { createElement: el, Fragment, useState, useRef, useEffect } = require('react')
 
     // ── Token 用量统计(历史总量 + 每日格子热图;显示位置可配) ────────────────
@@ -48,7 +49,7 @@ window.__ModuleLoader__.load({
         }
         const m = new Date(end)
         m.setDate(m.getDate() - (w * 7 + 6))
-        monthLabels.push(m.getMonth() !== lastMonth ? (locale === 'en' ? EN_MONTHS[m.getMonth()] : String(m.getMonth() + 1) + '月') : '')
+        monthLabels.push(m.getMonth() !== lastMonth ? (locale.id ? m.toLocaleString(locale.id, { month: 'short' }) : locale === 'en' ? EN_MONTHS[m.getMonth()] : String(m.getMonth() + 1) + '月') : '')
         lastMonth = m.getMonth()
       }
       const maxDay = Math.max(...columns.map(x => x.tokens), 1)
@@ -90,14 +91,14 @@ window.__ModuleLoader__.load({
     function Overview({ state, snapshot, helpers: h, resolveLocale, formatMoneyUsd, formatTokens }) {
       const config = state?.config ?? { activeLocale: snapshot?.locale }
       const locale = resolveLocale(config), t = h.makeT(locale)
-      const text = (zh, en) => locale === 'en' ? en : zh
+      const text = (zh, en) => uiText(locale, zh, en)
       const codex = h.useCodexQuota(config.codexQuotaEnabled === true, config.codexQuotaSource)
       if (!state) return el('div', { className: 'cm-section', role: snapshot?.error ? 'alert' : 'status' },
         snapshot?.error || t(snapshot?.status === 'loading' ? 'readingLedger' : 'ledgerUnavailable'))
       const section = (key, title, body) => el('section', { key, className: 'cm-budget', 'data-overview-source': key },
         el('h3', { className: 'cm-h' }, title), body)
       const note = value => el('p', { className: 'cm-note' }, value)
-      const fetched = live => live?.fetchedAt > 0 ? note(t('goQuotaFetchedAt', { time: new Date(live.fetchedAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') })) : null
+      const fetched = live => live?.fetchedAt > 0 ? note(t('goQuotaFetchedAt', { time: new Date(live.fetchedAt).toLocaleString(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN')) })) : null
       const status = (live, body) => el(Fragment, null,
         ['ok', 'partial'].includes(live?.status) ? body : el('p', { className: live?.status === 'error' ? 'cm-err' : 'cm-note', role: live?.status === 'error' ? 'alert' : undefined }, live?.message || t('codingPlanNotQueried')),
         ['ok', 'partial'].includes(live?.status) && live.message ? note(live.message) : null, fetched(live))
@@ -130,7 +131,7 @@ window.__ModuleLoader__.load({
       customEntries.forEach((entry, index) => {
         if (!entry.enabled || entry.display === 'off') return
         const live = state.customBalances?.find(item => item.index === index) ?? (index === 0 && !state.customBalances?.length ? state.customBalance : null)
-        cards.push(section('custom-' + index, (locale === 'en' ? entry.labelEn || entry.label : entry.label) || t('customBalanceTitle'), status(live,
+        cards.push(section('custom-' + index, (locale !== 'zh' ? entry.labelEn || entry.label : entry.label) || t('customBalanceTitle'), status(live,
           el('div', { className: 'cm-card-value cm-num' }, live?.remaining == null ? '—' : h.formatCustomBalanceMoney(live.remaining, config, live, entry)))))
       })
       const labelOf = value => h.quotaLabel(value, t, config.translateGatewayQuotaLabels, config.activeLocale)
@@ -334,7 +335,7 @@ window.__ModuleLoader__.load({
 
     function TurnExtras({ value, extras, en, money, rowView }) {
       const { agents, background, until, live, unavailable, incomplete } = extras
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const agentName = text('子代理任务', 'Subagents')
       const backgroundName = text('后台自治任务', 'Background tasks')
       const section = (group, heading, isBackground) => {

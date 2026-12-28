@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suivi des coûts (dsh-cost-meter)",
+    "description": "Suivi des coûts et des tokens par session, avec soldes des fournisseurs et alertes de changement de tarif entre heures pleines et heures creuses"
+  }
+}

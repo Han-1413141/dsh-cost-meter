@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.openrouter.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     function stylesheetText() {
       let text = '@media (max-width:1023px){.cm-price-head{flex-wrap:wrap;gap:6px}.cm-scroll>.cm-table{min-width:520px}.cm-price-card{padding:10px 12px}}body[data-dsh-pocket-layout="mobile"] .cm-price-head{flex-wrap:wrap}'
       return text
@@ -51,7 +53,7 @@ window.__ModuleLoader__.load({
       return session.pending
     }
     function PriceBrowser({ api, state, resolveLocale }) {
-      const en = resolveLocale(state.config) === 'en', text = (zh, english) => en ? english : zh
+      const en = uiMode(resolveLocale(state.config)), text = (zh, english) => uiText(en, zh, english)
       const session = priceSession(api)
       const [value, setValue] = useState(() => session.value), [error, setError] = useState(() => session.error), [busy, setBusy] = useState(false)
       const [query, setQuery] = useState(() => session.query), [sort, setSort] = useState(() => session.sort), [page, setPage] = useState(() => session.page)
@@ -128,7 +130,7 @@ window.__ModuleLoader__.load({
       return models.length === 1 ? models[0] : null
     }
     function priceTooltip(model, value, locale, error = '') {
-      const en = locale === 'en', text = (zh, english) => en ? english : zh
+      const en = uiMode(locale), text = (zh, english) => uiText(en, zh, english)
       const row = value?.models.find(row => row.id === model.id)
       const lines = [model.name, 'OpenRouter · ' + model.id]
       if (row) {

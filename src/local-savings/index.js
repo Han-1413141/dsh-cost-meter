@@ -1,12 +1,14 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.local-savings.js',
   factory: require => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const React = require('react'), el = React.createElement
     function mount({ formatMoneyUsd, formatTokens, resolveLocale, Tooltip }) {
       return function LocalSavings({ state, wide = true }) {
         const [open, setOpen] = React.useState(false)
         const config = state.config, data = state.localSavings
-        const en = resolveLocale(config) === 'en', text = (zh, english) => en ? english : zh
+        const en = uiMode(resolveLocale(config)), text = (zh, english) => uiText(en, zh, english)
         const title = text('本地节省', 'Local savings')
         const periods = [['today', text('今日', 'Today')], ['week', text('本周', 'Week')], ['month', text('本月', 'Month')], ['total', text('累计', 'Total')]]
         const money = amount => formatMoneyUsd(amount, config)

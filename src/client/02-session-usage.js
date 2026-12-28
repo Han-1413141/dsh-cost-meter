@@ -89,8 +89,8 @@
     }
 
     function sessionCostStatus(state) {
-      const en = resolveLocale(state.config) === 'en'
-      if (state.waitingForSession === 'error') return en ? 'DSH could not open this session' : 'DSH 未能打开本会话'
-      if (state.waitingForSession) return en ? 'Waiting for DSH to open this session…' : '等待 DSH 打开本会话…'
-      return state.pending ? (en ? 'Loading session cost…' : '正在读取本会话费用…') : state.unrecorded ? (en ? 'Session cost: no ledger records' : '本会话暂无账本记录') : !state.usage ? (en ? 'Session cost unavailable' : '本会话费用暂不可用') : ''
+      const en = uiMode(resolveLocale(state.config))
+      if (state.waitingForSession === 'error') return uiText(en, 'DSH 未能打开本会话', 'DSH could not open this session')
+      if (state.waitingForSession) return uiText(en, '等待 DSH 打开本会话…', 'Waiting for DSH to open this session…')
+      return state.pending ? (uiText(en, '正在读取本会话费用…', 'Loading session cost…')) : state.unrecorded ? (uiText(en, '本会话暂无账本记录', 'Session cost: no ledger records')) : !state.usage ? (uiText(en, '本会话费用暂不可用', 'Session cost unavailable')) : ''
     }

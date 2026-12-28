@@ -5,6 +5,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.codex.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     function stylesheetText() {
       let text = '.cm-codex-compat-dialog{width:min(560px,94vw)}.cm-codex-compat{display:flex;flex-direction:column;gap:8px;font-size:13px}.cm-codex-compat :is(h3,p){margin:0}.cm-codex-compat h3{font-size:14px;font-weight:600}'
       // dsh-pocket 手机端适配(task-10):弹窗铺满窄屏、安全区内边距;桌面端规则不变。
@@ -116,8 +118,8 @@ window.__ModuleLoader__.load({
       const state = props.state
       const compat = state?.codexCompat
       const api = props.api
-      const en = props.locale === 'en'
-      const text = (zh, english) => en ? english : zh
+      const en = uiMode(props.locale)
+      const text = (zh, english) => uiText(en, zh, english)
       const dialog = useRef(null)
       const [busy, error, run] = useCodexAction()
       const [closed, setClosed] = useState(wasDismissed)
@@ -175,8 +177,8 @@ window.__ModuleLoader__.load({
       if (compat?.installed !== true || compat?.enabled !== true) return null
       const api = props.api
       const t = props.t
-      const en = props.locale === 'en'
-      const text = (zh, english) => en ? english : zh
+      const en = uiMode(props.locale)
+      const text = (zh, english) => uiText(en, zh, english)
       const usage = compat.usage ?? {}
       const applied = compat.historyAppliedAt > 0
       const planClass = compat.planClass === 'plan' ? t('billingClassPlan') : compat.planClass === 'api' ? t('billingClassApi') : t('billingClassAuto')
@@ -229,7 +231,7 @@ window.__ModuleLoader__.load({
     function leadTime(ms, en) {
       const seconds = Math.ceil(ms / 1000)
       const values = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
-      const units = en ? ['d', 'h', 'm', 's'] : ['天', '小时', '分', '秒']
+      const units = [uiText(en, '天', 'd'), uiText(en, '小时', 'h'), uiText(en, '分', 'm'), uiText(en, '秒', 's')]
       return values.map((n, i) => n ? n + units[i] : '').filter(Boolean).slice(0, 2).join(en ? ' ' : '')
     }
 
@@ -279,18 +281,17 @@ window.__ModuleLoader__.load({
     /* RESET_ADVICE_SOURCE */
 
     function quotaAdvice(snap, info, config, en, now, inNotice = false) {
-      if (snap.stale) return en ? 'Last known quota. Refresh before planning work.' : '额度是上次的读数，请刷新后再安排任务。'
+      if (snap.stale) return uiText(en, '额度是上次的读数，请刷新后再安排任务。', 'Last known quota. Refresh before planning work.')
       const feed = (config.codexResetForecast || config.codexResetAlerts !== false) && activeForecast(forecast, now)
       if (feed?.events?.some(event => event.kind === 'global' && event.at >= snap.fetchedAt && event.at <= now && event.at > now - 2 * hour)) {
-        return en ? 'A global reset was reported since the last quota check. Refresh before using a credit.'
-          : '上次查额度后有全局重置记录，先刷新核对，再决定是否用券。'
+        return uiText(en, '上次查额度后有全局重置记录，先刷新核对，再决定是否用券。', 'A global reset was reported since the last quota check. Refresh before using a credit.')
       }
       return resetAdvice(snap, info, feed?.announcement, en, now, inNotice)
     }
 
     function creditInfo(snap, en, now = Date.now(), config) {
       const { windows, resetCredits, fetchedAt } = snap
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const format = ms => hongKongTime(ms, en)
       const raw = resetCredits?.availableCount
       const count = Number.isSafeInteger(raw) && raw >= 0 ? raw : null
@@ -348,7 +349,7 @@ window.__ModuleLoader__.load({
     }
     function sourceLink(en) {
       return el('a', { ...link, className: 'cm-reset-forecast', style: { color: 'inherit', textDecoration: 'underline' } },
-        (en ? 'Data from ' : '数据来自 ') + 'codex-reset.com')
+        (uiText(en, '数据来自 ', 'Data from ')) + 'codex-reset.com')
     }
 
     const forecastClocks = new Map()
@@ -367,17 +368,17 @@ window.__ModuleLoader__.load({
         month: en ? 'short' : '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Shanghai',
       }))
       const format = time => forecastClocks.get(en).format(time)
-      const target = announcement?.kind === 'global' ? (en ? 'Global reset' : '全局重置')
-        : announcement?.kind === 'banked' ? (en ? 'New reset credit' : '发放重置券') : (en ? 'Reset or grant' : '重置或发券')
+      const target = announcement?.kind === 'global' ? (uiText(en, '全局重置', 'Global reset'))
+        : announcement?.kind === 'banked' ? (uiText(en, '发放重置券', 'New reset credit')) : (uiText(en, '重置或发券', 'Reset or grant'))
       const upcoming = deadline > now ? (en ? target + ' expected by ' + format(deadline) : '预计 ' + format(deadline) + ' 前' + target) + ' UTC+8' : ''
       if (!upcoming && !p) return forecast.events.length ? { tooltip: sourceLink(en) } : undefined
       const odds = (pair, combined) => {
-        const model = combined ? (en ? 'Global reset or new reset credit' : '全局重置或新发券') : (en ? 'Global reset only' : '仅全局重置')
-        return model + (en ? ' forecast · ' : '预测 · ') + '24h ' + pair.p24 + '% · 48h ' + pair.p48 + '%'
+        const model = combined ? (uiText(en, '全局重置或新发券', 'Global reset or new reset credit')) : (uiText(en, '仅全局重置', 'Global reset only'))
+        return model + (uiText(en, '预测 · ', ' forecast · ')) + '24h ' + pair.p24 + '% · 48h ' + pair.p48 + '%'
       }
       const tip = [upcoming && '◆ ' + upcoming, p && odds(p, p.combined), global && odds(global, false),
-        (en ? 'Updated ' : '更新于 ') + format(updatedAt) + ' (UTC+8)',
-        en ? 'Unofficial estimate. May be late or wrong. Check your account.' : '第三方预测，非官方，可能延迟或误报。以账户为准。'].filter(Boolean).join('\n')
+        (uiText(en, '更新于 ', 'Updated ')) + format(updatedAt) + ' (UTC+8)',
+        uiText(en, '第三方预测，非官方，可能延迟或误报。以账户为准。', 'Unofficial estimate. May be late or wrong. Check your account.')].filter(Boolean).join('\n')
       const tooltip = sourceLink(en)
       function marker(key, win) {
         if (!upcoming || config.sidebarTextOnly || (key !== 'five' && key !== 'weekly')) return
@@ -385,7 +386,7 @@ window.__ModuleLoader__.load({
         const duration = durationOf(key)
         // Unlike credit expiry, a deadline outside this window must never snap to its edge.
         if (!(end >= deadline && end - now <= duration)) return
-        const label = upcoming + (en ? ' · Unofficial · ' : ' · 第三方 · ') + 'codex-reset.com'
+        const label = upcoming + (uiText(en, ' · 第三方 · ', ' · Unofficial · ')) + 'codex-reset.com'
         return el('a', { ...link, className: 'cm-forecast-marker', 'aria-label': label, title: label,
           style: { left: position(deadline, end, duration) + '%' } },
           el('svg', { width: 10, height: 10, viewBox: '0 0 10 10', 'aria-hidden': true },
@@ -444,7 +445,7 @@ window.__ModuleLoader__.load({
 
     // Both edges move to the right: the colored remainder starts at usage, not at zero.
     function CodexTimeline({ views, state, resolveLocale, resetCredits }) {
-      const en = resolveLocale(state.config) === 'en'
+      const en = uiMode(resolveLocale(state.config))
       const track = useRef(null)
       const [width, setWidth] = useState(200)
       useEffect(() => {
@@ -461,7 +462,7 @@ window.__ModuleLoader__.load({
         const remainingMs = end - now
         // Do not imply a fresh or completed window for an expired or inconsistent snapshot.
         const elapsed = remainingMs > 0 && remainingMs <= duration ? position(now, end, duration) : null
-        const time = elapsed === null ? null : en ? Math.round(elapsed) + '% elapsed' : '已过 ' + Math.round(elapsed) + '%'
+        const time = elapsed === null ? null : uiText(en, '已过 ', '') + Math.round(elapsed) + (en === true ? '% elapsed' : '%')
         const markers = creditMarkers(info.active, key, end, width, now)
         const lanes = markers.some(m => m.lane) ? 2 : markers.length ? 1 : 0
         return el('div', { key, className: 'cm-mm-row cm-codex-timeline ' + level },

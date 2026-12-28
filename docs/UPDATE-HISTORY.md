@@ -1,5 +1,11 @@
 # dsh-cost-meter 版本更新历史
 
+## v1.9.140（2026-12-28）—— 费用界面支持 30 种语言
+
+- 打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。新增语言包在本地按需加载。部分服务消息、外部文案及导出内容仍为中文或英文。详见[语言列表和使用说明](display-settings.md#界面语言--interface-language)。
+- 感谢 [@VallCrouge](https://github.com/VallCrouge) 在 [讨论 #768](https://github.com/Han-1413141/dsh-cost-meter/discussions/768) 提议支持俄语，并提供 568 条主界面文案、1,591 条内联文案以及插件标题、简介、软件包说明和 DSHHub 摘要的俄语译稿。其他新增语言由项目另行整理。
+- Thank you to [@VallCrouge](https://github.com/VallCrouge) for proposing Russian support in [Discussion #768](https://github.com/Han-1413141/dsh-cost-meter/discussions/768) and supplying Russian translations for 568 main UI strings, 1,591 inline strings, the plugin title and description, and the package and registry descriptions. The project prepared the other new languages separately.
+
 ## v1.9.139（2026-12-28）—— 在概览中查看全部项目或单个项目的费用
 
 - 登录 DeepSeek 官方账号后，概览默认显示全部项目的今日、本月和累计费用。用右上角的项目选择器切换到单个项目或「本机 DSH」。平台账单包含该账号在其他工具产生的调用，侧栏、会话和预算继续使用本机账本。感谢 [@gaimanjing](https://github.com/gaimanjing) 在 [#764](https://github.com/Han-1413141/dsh-cost-meter/issues/764) 报告自定义项目费用未显示的问题。详见[项目范围说明](balance-credentials.md#概览中的项目范围)。

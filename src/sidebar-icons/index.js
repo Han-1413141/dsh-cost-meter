@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.sidebar-icons.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => css)
     const React = require('react')
     const { createElement: el, Fragment, useState, useEffect, useRef, useId } = React
@@ -78,7 +80,7 @@ window.__ModuleLoader__.load({
         displayCostOf, formatMoneyUsd, formatBalanceMoney, balancePrivacy, isBalanceHidden, sidebarTodayValue, CODING_PLAN_ROWS } = helpers
       return function SidebarIcons({ state, nodes, preview = false }) {
         const config = state.config, locale = resolveLocale(config), t = makeT(locale)
-        const text = (zh, en) => locale === 'en' ? en : zh
+        const text = (zh, en) => uiText(locale, zh, en)
         const native = useNativeLayout(preview)
         const now = usePeakClock(config, preview || (native && config.sidebarStyle !== 'icons') ? Date.now() : undefined)
         const [open, setOpen] = useState(null), root = useRef(null), instance = useId()
@@ -112,7 +114,7 @@ window.__ModuleLoader__.load({
         const weekly = current ? codex.windows?.weekly : null
         const codexEntry = current && !preview && entries.find(entry => entry.kind === 'codex')
         const tools = current && helpers.codexModule?.()
-        const credits = current && tools?.creditInfo?.(codex, locale === 'en', now, !preview && config)?.summary
+        const credits = current && tools?.creditInfo?.(codex, uiMode(locale), now, !preview && config)?.summary
         const close = () => {
           setOpen(null)
           const button = [...(root.current?.querySelectorAll('[data-cm-icon-key]') ?? [])].find(node => node.dataset.cmIconKey === open)

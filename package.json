@@ -1,7 +1,7 @@
 {
   "name": "dsh-cost-meter",
-  "version": "1.9.139",
-  "description": "DeepSeek Harness 会话费用统计插件:本会话成本、当日费用、历史记录与官方价格同步,支持多厂商多模型价格计费(内置 1,000 多条渠道与模型价格记录，支持自动匹配)、主流 Coding Plan 订阅额度查询与显示(含 TokenPlus、OpenKodo、Ollama Cloud、WorkBuddy 官方积分、OpenDesign 工作区查询、含小米 MiMo Token Plan 控制台 Cookie 查询、SCNet Token Plan 官网用量查询和本地 Credits 估算与火山方舟 Coding Plan 与 Agent Plan 独立额度、千问 Token Plan 阿里云 AccessKey 查询)、自定义 Provider 余额查询(可配任意 HTTP 端点)与余额进度条、峰谷计价时段显示与切换前弹窗/系统通知提醒(位置/提前量/类型可配),界面中英双语。Session cost tracking plugin for DeepSeek Harness: per-conversation cost, daily totals, history and official price sync, with multi-vendor model pricing (over 1,000 provider and model entries with auto-matching), Coding Plan quota queries & display for multiple providers (including TokenPlus, OpenKodo, Ollama Cloud, WorkBuddy official credits, OpenDesign workspace queries, Xiaomi MiMo Token Plan via console cookie, SCNet Token Plan console usage and local credit estimates and separate Volcano Ark Coding Plan and Agent Plan quotas, plus Qwen Token Plan via Alibaba Cloud AccessKey), plan/API dual-track billing with per-1% & full-window Token Plan usage estimates, custom provider balance lookup (configurable HTTP endpoint) and balance progress bar, plus peak/off-peak pricing display with pre-switch popup & system-notification alerts (position / lead time / type configurable), in a bilingual (Chinese/English) UI.",
+  "version": "1.9.140",
+  "description": "DeepSeek Harness 会话费用统计插件。查看会话与每日费用、预算、历史记录、服务商余额和 Coding Plan 额度。支持多厂商模型价格自动匹配、官方价格同步、峰谷计价提醒及 30 种界面语言。Track session and daily costs, budgets, history, balances and Coding Plan quotas. Includes model price matching, price sync, peak and off-peak alerts and 30 interface languages. Учёт расходов в DeepSeek Harness за сеанс и за день, бюджет, история, балансы провайдеров, лимиты Coding Plan, синхронизация официальных цен и уведомления о смене тарифа. Интерфейс на 30 языках.",
   "type": "module",
   "main": "lib/bootstrap.js",
   "bin": {
@@ -56,7 +56,7 @@
   "dshhub": {
     "schemaVersion": 1,
     "displayName": "dsh-cost-meter",
-    "summary": "DeepSeek Harness 会话费用统计:本会话费用、预算图框、官方余额、自定义 Provider 余额查询、Coding Plan 额度查询、历史记录,支持峰谷计价(切换前弹窗与系统通知提醒)与官方价格一键同步。",
+    "summary": "DeepSeek Harness 会话费用统计，支持 30 种界面语言。查看会话费用、预算、官方及自定义服务商余额、Coding Plan 额度与历史记录，同步官方价格，接收峰谷计价切换提醒。",
     "categories": [
       "费用",
       "Web UI",
@@ -162,6 +162,7 @@
     "docs/host-price-calculators.md",
     "docs/host-compatibility.md",
     "docs/scnet-official-snapshot.md",
+    "docs/release-notes/v1.9.140.md",
     "docs/release-notes/v1.9.139.md",
     "docs/release-notes/v1.9.137.md",
     "docs/release-notes/v1.9.136.md",
@@ -398,7 +399,7 @@
     "billing",
     "budget",
     "i18n",
-    "bilingual",
+    "multilingual",
     "zh",
     "en",
     "language"

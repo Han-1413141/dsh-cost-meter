@@ -8,7 +8,7 @@
       }
       // 预览与状态行用草稿值,切换开关/样式即时可见效果。
       const previewConfig = draft === null ? config : { ...config, ...draft }
-      const locale = resolveLocale(previewConfig) === 'en' ? 'en' : 'zh-CN'
+      const language = resolveLocale(previewConfig), locale = language.id ?? (language === 'en' ? 'en' : 'zh-CN')
       const timeZone = peakTimeZone(previewConfig)
       const dateText = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat(locale, { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(Date.parse(value)) : t('unknown')
       const peakStatusText = (() => {
@@ -61,7 +61,7 @@
               value: draft?.peakStyle ?? 'compact',
               onChange: event => setField('peakStyle', event.target.value),
             },
-              el('option', { value: 'progress' }, resolveLocale(draft) === 'en' ? 'Time progress' : '时间进度条'),
+              el('option', { value: 'progress' }, uiText(resolveLocale(draft), '时间进度条', 'Time progress')),
               el('option', { value: 'compact' }, t('peakStyleCompact')),
               el('option', { value: 'classic' }, t('peakStyleClassic'))))),
         el('div', { className: 'cm-grid' },

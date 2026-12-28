@@ -1,6 +1,6 @@
 # Peak/Off-Peak Switch Alerts
 
-dsh-cost-meter proactively warns you **before** the billing tier switches between peak and off-peak hours, so you can schedule expensive calls into the cheaper window. Alerts go out over two channels — an **in-page popup** and a **browser (system) notification** — in both English and Chinese, with configurable styling and position.
+dsh-cost-meter proactively warns you **before** the billing tier switches between peak and off-peak hours, so you can schedule expensive calls into the cheaper window. Alerts go out over two channels — an **in-page popup** and a **browser (system) notification** — with configurable styling and position.
 
 ## Overview
 
@@ -11,7 +11,7 @@ dsh-cost-meter proactively warns you **before** the billing tier switches betwee
 | System notification | Via the browser Web Notification API — reaches you even when the page is minimized or backgrounded (permission required) |
 | Alert type | Entering peak only, entering off-peak only, or both (default) |
 | Frequency | One alert per switch point; clicking "Got it" records it and stops the nagging |
-| Language | Follows the plugin UI language (Simplified Chinese / English / follow browser) |
+| Language | Follows the [plugin language](display-settings.md#界面语言--interface-language), set manually or inherited from DSH |
 
 ## In-Page Popup
 

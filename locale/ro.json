@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Monitor de costuri (dsh-cost-meter)",
+    "description": "Monitor de costuri: urmărește tokenurile și costurile pe sesiune, afișează soldurile furnizorilor și avertizează la schimbarea tarifelor orare"
+  }
+}

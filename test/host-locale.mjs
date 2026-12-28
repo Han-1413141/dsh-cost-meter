@@ -5,9 +5,36 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { supportedLocale, hostLocaleOf, localeOf, invalidateHostLocale, forgetHostLocale, HOST_LOCALE_MAX_AGE_MS } from '../lib/locale.js'
 import { apply } from '../lib/index.js'
-import { stateSchema } from '../lib/typert.host.js'
+import { billingExportQuerySchema, stateSchema } from '../lib/typert.host.js'
+import { UI_LOCALES } from '../lib/ui-locales.js'
+import { applyConfigPatch, sanitizeConfig } from '../lib/store.js'
+import { conversationRows } from '../lib/session-tree.js'
 
-for (const [input, expected] of [['zh', 'zh'], ['ZH-CN', 'zh'], ['en_US', 'en'], ['en-GB', 'en'], ['fr', null], ['auto', null], [null, null], [42, null]]) assert.equal(supportedLocale(input), expected)
+for (const [input, expected] of [
+  ['zh', 'zh'], ['ZH-CN', 'zh'], ['zh-Hans-HK', 'zh'], ['zh-Hant', 'zh-TW'], ['ZH_hant_TW', 'zh-TW'],
+  ['zh_HK', 'zh-TW'], ['zh-MO', 'zh-TW'], ['en_US', 'en'], ['en-GB', 'en'], ['fr', 'fr'], ['es-419', 'es'],
+  [' RU_ru ', 'ru'], ['iw-IL', 'he'], ['in_ID', 'id'], ['auto', null], [null, null], [42, null],
+]) assert.equal(supportedLocale(input), expected)
+const baseline = sanitizeConfig({ locale: 'auto' })
+for (const code of Object.keys(UI_LOCALES)) {
+  assert.equal(supportedLocale(code), code)
+  assert.equal(sanitizeConfig({ locale: code }).locale, code)
+  assert.equal(localeOf({ locale: code }), code === 'zh' ? 'zh' : 'en')
+  const { config, errors } = applyConfigPatch(baseline, { locale: code })
+  assert.deepEqual(errors, [])
+  assert.equal(config.locale, code)
+  assert.deepEqual(config.prices, baseline.prices)
+  assert.deepEqual(config.gatewayQuotas, baseline.gatewayQuotas)
+  assert.equal(billingExportQuerySchema.parse({ locale: code }).locale, code)
+}
+for (const invalid of ['xx', 'constructor', '__proto__', 'toString', 'ru--RU', ['ru'], {}]) {
+  assert.equal(supportedLocale(invalid), null)
+  assert.equal(sanitizeConfig({ locale: invalid }).locale, 'auto')
+  const result = applyConfigPatch(baseline, { locale: invalid, decimals: 5 })
+  assert.ok(result.errors.length)
+  assert.equal(result.config, baseline)
+}
+assert.equal(hostLocaleOf({ get: name => name === 'settings' ? { get: () => ({ preference: 'zh-HK' }) } : undefined }), 'zh-TW')
 assert.equal(hostLocaleOf(null), null)
 assert.equal(hostLocaleOf({ get: () => { throw Error('unsupported service') } }), null)
 let preference = 'zh', active, describeCalls = 0
@@ -22,6 +49,23 @@ assert.equal(localeOf({ locale: 'auto' }, ctx), 'en')
 active = { getSnapshot: () => ({ active: 'zh-CN' }) }
 assert.equal(hostLocaleOf(ctx), 'zh')
 active = { getSnapshot: () => ({ active: 'fr' }) }
+assert.equal(hostLocaleOf(ctx), 'fr')
+const background = [{ id: 'run', origin: 'subagent', parentSession: 'mnemon-review-owner-v1-001' }]
+const days = { '2026-10-20': { sessions: [{ id: 'run', cost: 1, calls: 1 }] } }
+const title = config => conversationRows(days, background, false, new Map(), config, undefined, ctx)[0].title
+assert.equal(title({ locale: 'auto' }), 'Mnemon idle review')
+assert.equal(title({ locale: 'zh' }), 'Mnemon 空闲复盘')
+assert.equal(title({ locale: 'ru', backgroundTaskRules: 'mnemon-review-owner-v1-=Моя задача' }), 'Моя задача')
+const cached = { get: name => name === 'settings' ? { describe() {
+  describeCalls++
+  return [{ ns: 'locale', value: { preference: 'ru' } }]
+} } : undefined }
+assert.equal(hostLocaleOf(cached), 'ru')
+invalidateHostLocale(cached)
+const count = describeCalls
+assert.equal(conversationRows(days, background, false, new Map(), baseline, undefined, cached)[0].title, 'Mnemon idle review')
+assert.equal(describeCalls, count, 'task titles never serialize settings, even after invalidation')
+active = { getSnapshot: () => ({ active: 'xx' }) }
 assert.equal(hostLocaleOf(ctx), 'en', 'unsupported optional face falls through to saved supported preference')
 active = undefined; preference = undefined; invalidateHostLocale(ctx)
 assert.equal(hostLocaleOf(ctx), null)
@@ -82,6 +126,22 @@ try {
   assert.equal(state.meta.locale, 'en', 'shared preference remains independent of explicit plugin override')
   await assert.rejects(service.updateConfig({ locale: 'en', decimals: -1 }), /rejected/i)
   await assert.rejects(service.updateConfig({ locale: 'zh', decimals: -1 }), /配置/)
+  preference = 'ru-RU'; emit('settings/document-updated')
+  state = await service.updateConfig({ locale: 'auto' })
+  assert.equal(state.meta.locale, 'ru')
+  assert.equal(state.config.locale, 'auto')
+  assert.match(state.goQuota.message, /key/i)
+  await assert.rejects(service.updateConfig({ decimals: -1 }), /rejected.*decimals must/i)
+  stateSchema.parse(JSON.parse(JSON.stringify(state)))
+  active = { getSnapshot: () => ({ active: 'zh_Hant_HK' }) }; emit('locale/change')
+  state = await service.updateConfig({ locale: 'RU_ru' })
+  assert.equal(state.config.locale, 'ru')
+  assert.equal(state.meta.locale, 'zh-TW')
+  assert.match((await service.refreshBalance()).message, /off/i)
+  stateSchema.parse(JSON.parse(JSON.stringify(state)))
+  await assert.rejects(service.updateConfig({ locale: '__proto__' }), /rejected.*locale must/i)
+  assert.equal((await service.getState()).config.locale, 'ru')
+  active = undefined; emit('locale/change')
   await service.updateConfig({ locale: 'auto' })
   // Hosts lacking events refresh the fallback on the next RPC after the bounded cache age.
   const realNow = Date.now

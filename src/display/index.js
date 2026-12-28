@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.display.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => css + '\n' + skinCss.replace(/\bbody\b/g, 'body:has([data-cm-follow-skin])'))
     const React = require('react')
     const { createElement: el, useState } = React
@@ -72,7 +74,7 @@ window.__ModuleLoader__.load({
     function DisplaySettings(props) {
       const { draft, setDraft, t, locale, formatMoneyUsd, renderSidebar } = props
       const config = draft ?? props.state.config
-      const en = locale === 'en', text = (zh, english) => en ? english : zh
+      const en = uiMode(locale), text = (zh, english) => uiText(en, zh, english)
       const [region, setRegion] = useState('sidebar'), [expanded, setExpanded] = useState(false)
       const [selected, setSelected] = useState('budget'), [selectedPlan, selectPlan] = useState('minimax'), [stylesOpen, setStylesOpen] = useState(true)
       const select = (key, planId) => { setSelected(key); if (planId) selectPlan(planId) }
@@ -269,10 +271,10 @@ window.__ModuleLoader__.load({
       static getDerivedStateFromError() { return { failed: true } }
       render() {
         if (!this.state.failed) return el(DisplaySettings, this.props)
-        const en = this.props.locale === 'en'
+        const en = uiMode(this.props.locale)
         return el('section', { className: 'cm-display' },
-          el('p', { role: 'alert' }, en ? 'Preview unavailable. Display options are still available below.' : '预览暂不可用，可在下方继续调整显示选项。'),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => this.setState({ failed: false }) }, en ? 'Retry preview' : '重试预览'),
+          el('p', { role: 'alert' }, uiText(en, '预览暂不可用，可在下方继续调整显示选项。', 'Preview unavailable. Display options are still available below.')),
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => this.setState({ failed: false }) }, uiText(en, '重试预览', 'Retry preview')),
           el(DetailedSettings, { ...this.props, open: true }), el(ModelSidebarSettings, this.props))
       }
     }
@@ -286,12 +288,12 @@ window.__ModuleLoader__.load({
     }
     function DetailedSettings({ state, draft, setDraft, t, locale, numInput, displayOptions, USAGE_POSITION_SWITCHABLE, open = false }) {
       const config=state.config
-      const text = (zh, en) => locale === 'en' ? en : zh
+      const text = (zh, en) => uiText(locale, zh, en)
       const setField=(key,value)=>setDraft(previous=>({...previous,[key]:value}))
       return el('details', { className: 'cm-display-details', open: open || undefined },
-        el('summary', null, locale === 'en' ? 'More options · layout, currency and refresh intervals' : '详细设置 · 布局、金额格式与刷新频率'),
+        el('summary', null, uiText(locale, '详细设置 · 布局、金额格式与刷新频率', 'More options · layout, currency and refresh intervals')),
         el('div', { className: 'cm-grid' },
-            el(SkinTransparency, { config: draft ?? config, set: patch => setDraft(previous => ({ ...(previous ?? config), ...patch })), text: (zh, en) => locale === 'en' ? en : zh }),
+            el(SkinTransparency, { config: draft ?? config, set: patch => setDraft(previous => ({ ...(previous ?? config), ...patch })), text: (zh, en) => uiText(locale, zh, en) }),
             el('div', { className: 'cm-grid-group' }, t('groupGeneral')),
             ...['includeSubagentCost', 'codexQuotaEnabled', 'codexQuotaSidebar', 'codexQuotaStrip'].map(key => el('label', { key, className: 'cm-check' },
               el('input', { type: 'checkbox', checked: draft?.[key] === true, onChange: event => setField(key, event.target.checked) }),
@@ -378,7 +380,7 @@ window.__ModuleLoader__.load({
                 onChange: event => setField('sidebarTodayMetric', event.target.value) },
                 el('option', { value: 'cost' }, t('sidebarTodayCost')),
                 el('option', { value: 'tokens' }, t('sidebarTodayTokens')),
-                el('option', { value: 'both' }, locale === 'en' ? 'Cost and tokens' : '费用与 Token'))),
+                el('option', { value: 'both' }, uiText(locale, '费用与 Token', 'Cost and tokens')))),
             el('div', { className: 'cm-field' },
               el('label', null, t('balanceDisplayLabel')),
               el('select', {

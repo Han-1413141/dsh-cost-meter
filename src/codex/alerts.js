@@ -121,7 +121,7 @@ function ResetMonitor({ config, api, snap, en, notify, interval }) {
 }
 
 function ResetNotice({ event, snap, config, api, en, dismiss, settings, setSettings }) {
-  const text = (zh, english) => en ? english : zh
+  const text = (zh, english) => en?.text ? en.text(zh, english) : en ? english : zh
   const [busy, error, run] = useCodexAction()
   const [draft, setDraft] = useState({})
   const box = useRef(null)

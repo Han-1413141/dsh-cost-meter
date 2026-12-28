@@ -1,7 +1,7 @@
     // Only non-secret metadata enters the settings draft. Wait for the host
     // to acknowledge the disabled card before writing its new credential.
     function QuotaProviderForm({ en, api, config, entries, onAdd, setDraft, onClose, saveError }) {
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const [address, setAddress] = useState('')
       const [auth, setAuth] = useState('bearer')
       const [error, setError] = useState('')
@@ -122,7 +122,7 @@
       const openAi = entry.adapter === 'openai-credits'
       const fireworks = entry.adapter === 'fireworks'
       const manual = entry.adapter === 'manual-quota'
-      const en = resolveLocale(state.config) === 'en'
+      const en = uiMode(resolveLocale(state.config))
       const [remaining, setRemaining] = useState(String(entry.quotaReading?.remaining ?? ''))
       const [limit, setLimit] = useState(String(entry.quotaReading?.total ?? ''))
       const fixedAdapter = aliyun || tokenrhythm || openAi
@@ -281,7 +281,7 @@
           : custom?.message && el('div', { className: 'cm-bal-line' }, custom.message)
       const providerList = 'cm-balance-channels-' + index
       const channelsField = el('label', { className: 'cm-field' },
-        en ? 'DSH providers for spend and API pricing (optional)' : '当日已用与 API 倍率的归属渠道（可选）',
+        uiText(en, '当日已用与 API 倍率的归属渠道（可选）', 'DSH providers for spend and API pricing (optional)'),
         el('input', { className: 'cm-input', value: channelsText, list: providerList, placeholder: 'cc-switch-apikey-fun',
           onChange: event => {
             const text = event.target.value
@@ -290,10 +290,8 @@
           } }),
         el('datalist', { id: providerList }, ...(state.modelDirectory?.providers ?? []).map(id => el('option', { key: id, value: id }))))
       const configFields = el(Fragment, null,
-          el('p', { className: 'cm-note' }, openAi ? (en ? 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.' : '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。') : t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
-          fireworks && el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
-            ? 'Fireworks documents usage costs. For remaining credit, enter your trusted HTTPS balance endpoint, its hostname and the JSON field containing the balance. You can also check your account in the billing console.'
-            : 'Fireworks 公开接口提供账单用量。查询剩余余额请填写可信的 HTTPS 余额接口、对应主机名和余额字段，也可前往账单控制台查看。',
+          el('p', { className: 'cm-note' }, openAi ? (uiText(en, '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。', 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.')) : t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
+          fireworks && el('p', { className: 'cm-note' }, uiText(resolveLocale(config), 'Fireworks 公开接口提供账单用量。查询剩余余额请填写可信的 HTTPS 余额接口、对应主机名和余额字段，也可前往账单控制台查看。', 'Fireworks documents usage costs. For remaining credit, enter your trusted HTTPS balance endpoint, its hostname and the JSON field containing the balance. You can also check your account in the billing console.'),
             ' ', el('a', { href: 'https://app.fireworks.ai/account/billing', target: '_blank', rel: 'noopener noreferrer' }, 'Fireworks.ai ↗')),
           !tokenrhythm && !openAi && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: entry.convertToDisplayCurrency === true,
@@ -316,8 +314,8 @@
                 onChange: event => setField(field, event.target.value),
               }))),
             channelsField,
-            !openAi && el('label', { className: 'cm-field' }, el('span', null, resolveLocale(config) === 'en' ? 'Dashboard link (optional)' : '跳转链接（可选）'),
-              el('input', { className: 'cm-input', type: 'url', 'aria-label': resolveLocale(config) === 'en' ? 'Dashboard link' : '跳转链接', value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
+            !openAi && el('label', { className: 'cm-field' }, el('span', null, uiText(resolveLocale(config), '跳转链接（可选）', 'Dashboard link (optional)')),
+              el('input', { className: 'cm-input', type: 'url', 'aria-label': uiText(resolveLocale(config), '跳转链接', 'Dashboard link'), value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
             !fixedAdapter && el('div', { className: 'cm-field' },
               el('label', null, t('customBalanceUnitLabel')),
               el('select', {
@@ -367,7 +365,7 @@
               placeholderVars.length > 0
                 ? el(Fragment, null,
                   tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
-                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, en ? 'Fill each row by its purpose; keys go to the DSH credential store only — never echoed back or saved in the ledger:' : '每行按用途填写;密钥只写入 DSH 凭据库,不回显,也不存进账本:'),
+                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, uiText(en, '每行按用途填写;密钥只写入 DSH 凭据库,不回显,也不存进账本:', 'Fill each row by its purpose; keys go to the DSH credential store only — never echoed back or saved in the ledger:')),
                   placeholderVars.map(varName => {
                     const labelKey = tokenrhythm ? varLabelKeys[varName] : varKindKey(varName)
                     return el('div', { key: 'cb-var-' + varName, className: 'cm-cred-row' },
@@ -393,15 +391,15 @@
                 placeholder: 'api.example.com, relay.example.org',
                 onChange: event => applyAllowedHostsText(event.target.value),
               }),
-              el('span', { className: 'cm-hint' }, en ? 'When headers carry credentials only listed hosts are allowed; leave empty to allow with a warning. Protects keys when importing someone else\'s config.' : '请求头带密钥时仅放行列表内主机,留空则放行并警告,防导入他人配置外带密钥。')),
+              el('span', { className: 'cm-hint' }, uiText(en, '请求头带密钥时仅放行列表内主机,留空则放行并警告,防导入他人配置外带密钥。', 'When headers carry credentials only listed hosts are allowed; leave empty to allow with a warning. Protects keys when importing someone else\'s config.'))),
             // 声明式自动重登(v1.9.100):凭据失效(401/403)时按此描述登录一次、换到新会话后
             // 重放余额请求,并写回 applyVar 指向的凭据。地址必须与余额接口同主机且为 HTTPS,
             // 请求体里的 {{VAR}} 是账号密码占位符(值走凭据库,永不回显)。
             !fixedAdapter && !fireworks && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
               el('label', { className: 'cm-check' },
                 el('input', { type: 'checkbox', checked: relogin !== null, onChange: event => toggleRelogin(event.target.checked) }),
-                en ? 'Sign in again automatically when the credential expires' : '凭据失效时自动重登'),
-              el('span', { className: 'cm-hint' }, en ? 'When the balance request returns 401/403, sign in once with the saved account and password, then replay the balance request with the new session. The sign-in URL must use the same host as the balance URL over HTTPS; at most one attempt every 30 seconds.' : '余额接口返回 401/403 时,用已保存的账号密码登录一次,再用新会话重放余额请求。登录地址必须与余额接口同主机且为 HTTPS;30 秒内最多尝试一次。'),
+                uiText(en, '凭据失效时自动重登', 'Sign in again automatically when the credential expires')),
+              el('span', { className: 'cm-hint' }, uiText(en, '余额接口返回 401/403 时,用已保存的账号密码登录一次,再用新会话重放余额请求。登录地址必须与余额接口同主机且为 HTTPS;30 秒内最多尝试一次。', 'When the balance request returns 401/403, sign in once with the saved account and password, then replay the balance request with the new session. The sign-in URL must use the same host as the balance URL over HTTPS; at most one attempt every 30 seconds.')),
               // 模板模式:登录地址与会话来源由代码提供,这里只给一个按钮。
               // 账号密码输入行在下方「凭据」区(占位符来自模板,不是账本)。
               relogin !== null && templateMode && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
@@ -410,21 +408,21 @@
                   : `用下方已保存的账号密码登录${loginSite.label}一次,拿到新会话后立即刷新这张卡。`),
                 el('div', { className: 'cm-account-actions' },
                   el('button', { type: 'button', className: 'cm-btn small', disabled: loginBusy === true, onClick: doLogin },
-                    loginBusy === true ? (en ? 'Signing in…' : '登录中…') : (en ? 'Sign in now' : '立即登录')),
-                  el('a', { href: loginSite.console, target: '_blank', rel: 'noopener noreferrer' }, en ? 'Open console ↗' : '打开控制台 ↗')),
+                    loginBusy === true ? (uiText(en, '登录中…', 'Signing in…')) : (uiText(en, '立即登录', 'Sign in now'))),
+                  el('a', { href: loginSite.console, target: '_blank', rel: 'noopener noreferrer' }, uiText(en, '打开控制台 ↗', 'Open console ↗'))),
                 loginMsg ? el('span', { className: 'cm-hint' }, loginMsg) : null),
               relogin !== null && !templateMode && el('div', { className: 'cm-grid' },
-                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, en ? 'Sign-in URL' : '登录地址',
+                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, uiText(en, '登录地址', 'Sign-in URL'),
                   el('input', { className: 'cm-input', type: 'url', value: relogin.url ?? '', placeholder: 'https://api.example.com/api/user/login', onChange: event => setRelogin('url', event.target.value) })),
-                el('label', { className: 'cm-field' }, en ? 'Session cookie name' : '会话 Cookie 名',
+                el('label', { className: 'cm-field' }, uiText(en, '会话 Cookie 名', 'Session cookie name'),
                   el('input', { className: 'cm-input', value: relogin.sessionCookie ?? '', placeholder: 'session', onChange: event => setRelogin('sessionCookie', event.target.value) })),
-                el('label', { className: 'cm-field' }, en ? 'Session field in the response (optional)' : '响应里的会话字段（可选）',
+                el('label', { className: 'cm-field' }, uiText(en, '响应里的会话字段（可选）', 'Session field in the response (optional)'),
                   el('input', { className: 'cm-input', value: relogin.sessionPath ?? '', placeholder: 'data.token', onChange: event => setRelogin('sessionPath', event.target.value) })),
-                el('label', { className: 'cm-field' }, en ? 'Credential to update' : '要更新的凭据变量',
+                el('label', { className: 'cm-field' }, uiText(en, '要更新的凭据变量', 'Credential to update'),
                   el('input', { className: 'cm-input', value: relogin.applyVar ?? '', placeholder: 'EXAMPLE_COOKIE_HEADER', onChange: event => setRelogin('applyVar', event.target.value) })),
-                el('label', { className: 'cm-field' }, en ? 'Value prefix' : '写回值前缀',
+                el('label', { className: 'cm-field' }, uiText(en, '写回值前缀', 'Value prefix'),
                   el('input', { className: 'cm-input', value: relogin.applyPrefix ?? '', placeholder: 'session=', onChange: event => setRelogin('applyPrefix', event.target.value) })),
-                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, en ? 'Sign-in request body (JSON)' : '登录请求体（JSON）',
+                el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } }, uiText(en, '登录请求体（JSON）', 'Sign-in request body (JSON)'),
                   el('textarea', { className: 'cm-input', rows: 4, value: reloginBody,
                     placeholder: '{"identifier":"{{EXAMPLE_ACCOUNT}}","password":"{{EXAMPLE_PASSWORD}}"}',
                     onChange: event => {
@@ -440,31 +438,29 @@
                       } catch { setReloginErr(t('customBalanceInvalidJson')) }
                     } }),
                   reloginErr ? el('span', { className: 'cm-hint err' }, reloginErr) : null,
-                  el('span', { className: 'cm-hint' }, en
-                    ? 'Use {{NAME}} placeholders for the account and password; their values live in the DSH credential store and are never shown again.'
-                    : '账号密码用 {{变量名}} 占位符,值保存在 DSH 凭据库,保存后不再回显。')))),
+                  el('span', { className: 'cm-hint' }, uiText(en, '账号密码用 {{NAME}} 占位符,值保存在 DSH 凭据库,保存后不再回显。', 'Use {{NAME}} placeholders for the account and password; their values live in the DSH credential store and are never shown again.'))))),
             !fixedAdapter && !fireworks && el('label', { className: 'cm-check', style: { gridColumn: '1 / -1' } },
               el('input', { type: 'checkbox', checked: entry.allowInsecureHttp === true, onChange: event => setField('allowInsecureHttp', event.target.checked) }),
               t('customBalanceHttp')),
             !fixedAdapter && (entry.extract?.remaining?.op === 'auto-balance' || typeof entry.extract?.remaining === 'string')
               && el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-                en ? 'Remaining quota field' : '剩余额度字段',
-                el('input', { className: 'cm-input', placeholder: en ? 'Auto-detect or enter data.balance' : '自动识别，也可填写 data.balance 等路径',
+                uiText(en, '剩余额度字段', 'Remaining quota field'),
+                el('input', { className: 'cm-input', placeholder: uiText(en, '自动识别，也可填写 data.balance 等路径', 'Auto-detect or enter data.balance'),
                   value: typeof entry.extract.remaining === 'string' ? entry.extract.remaining : '',
                   onChange: e => applyJsonText('extract', JSON.stringify({ ...entry.extract, remaining: e.target.value || { op: 'auto-balance' } }, null, 2)) })),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
-        priceAction: props.priceAction, modelSetup: props.modelSetup, toggleLabel: manual ? (en ? 'Enable quota' : '启用额度') : undefined,
+        priceAction: props.priceAction, modelSetup: props.modelSetup, toggleLabel: manual ? (uiText(en, '启用额度', 'Enable quota')) : undefined,
         onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },
-          el('p', { className: 'cm-note' }, en ? 'Use the values from this account’s billing page. The displayed time is when you recorded them.' : '按该账号账单或控制台填写，显示时间取自此次记录。'),
-          el('label', null, en ? 'Plan and account name' : '套餐及账号名称', el('input', { className: 'cm-input', value: entry.label, onChange: e => onPatch({ label: e.target.value, labelEn: e.target.value }) })),
+          el('p', { className: 'cm-note' }, uiText(en, '按该账号账单或控制台填写，显示时间取自此次记录。', 'Use the values from this account’s billing page. The displayed time is when you recorded them.')),
+          el('label', null, uiText(en, '套餐及账号名称', 'Plan and account name'), el('input', { className: 'cm-input', value: entry.label, onChange: e => onPatch({ label: e.target.value, labelEn: e.target.value }) })),
           channelsField,
-          el('label', null, en ? 'Unit' : '单位', el('select', { value: entry.unit, onChange: e => setField('unit', e.target.value) }, ...['CREDITS', 'USD', 'CNY', 'EUR'].map(unit => el('option', { key: unit, value: unit }, unit)))),
-          ...[[en ? 'Remaining' : '剩余额度', remaining, setRemaining], [en ? 'Total (optional)' : '总额度（可选）', limit, setLimit]].map(([label, v, change]) => el('label', { key: label }, label, el('input', { className: 'cm-input', type: 'number', min: 0, step: 'any', value: v, onChange: e => change(e.target.value) }))),
+          el('label', null, uiText(en, '单位', 'Unit'), el('select', { value: entry.unit, onChange: e => setField('unit', e.target.value) }, ...['CREDITS', 'USD', 'CNY', 'EUR'].map(unit => el('option', { key: unit, value: unit }, unit)))),
+          ...[[uiText(en, '剩余额度', 'Remaining'), remaining, setRemaining], [uiText(en, '总额度（可选）', 'Total (optional)'), limit, setLimit]].map(([label, v, change]) => el('label', { key: label }, label, el('input', { className: 'cm-input', type: 'number', min: 0, step: 'any', value: v, onChange: e => change(e.target.value) }))),
           el('button', { type: 'button', className: 'cm-btn small', disabled: remaining === '' || Number(remaining) < 0 || limit !== '' && (Number(limit) <= 0 || Number(limit) < Number(remaining)),
-            onClick: () => onPatch({ quotaReading: { remaining: Number(remaining), total: limit === '' ? null : Number(limit), observedAt: Date.now() } }) }, en ? 'Record quota' : '记录额度')) : configFields, errorMsg: msg,
+            onClick: () => onPatch({ quotaReading: { remaining: Number(remaining), total: limit === '' ? null : Number(limit), observedAt: Date.now() } }) }, uiText(en, '记录额度', 'Record quota'))) : configFields, errorMsg: msg,
         onToggle: value => setField('enabled', value),
         onRefresh: doRefresh,
         onRemove: canRemove ? onRemove : null,

@@ -6,6 +6,7 @@ import vm from 'node:vm'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
+import { UI_LOCALES } from '../lib/ui-locales.js'
 import { sanitizeConfig, zeroDay } from '../lib/store.js'
 
 // Exercises the source and shipped asset against real Cordis service lifetimes.
@@ -158,7 +159,20 @@ async function mixedClients(artifact) {
     document: { querySelector: () => ({}), addEventListener() {}, removeEventListener() {}, hidden: false },
     setInterval: fn => { timers.add(fn); return fn }, clearInterval: fn => timers.delete(fn), console,
   })
-  const main = factory(name => name === 'react' ? React : {})
+  const requireMain = name => name === 'react' ? React : {}
+  const requests = []
+  let releaseRussian, failFrench = true
+  if (artifact) requireMain.async = async path => {
+    if (!path.startsWith('./client.lang-')) return { mount() {} }
+    requests.push(path)
+    if (path.endsWith('-ru.js')) await new Promise(done => { releaseRussian = done })
+    if (path.endsWith('-fr.js') && failFrench) throw Error('Simulated offline locale chunk')
+    let registration
+    vm.runInNewContext(readSource('lib/' + path.slice(2)), { window: { __ModuleLoader__: { load(value) { registration = value } } } })
+    assert.equal(registration.chunk, path.slice(2))
+    return registration.factory()
+  }
+  const main = factory(requireMain)
   class Remote extends Service {
     constructor(owner) { super(owner, 'remote'); const getState = async () => ({ ok: true, value: { config: sanitizeConfig({ locale: 'auto', hideOfficialBalance: true }), meta: {} } }); owner.provide('remote.costMeter', { getState, getLocalState: getState }) }
     async $mount() { return () => {} }
@@ -190,6 +204,49 @@ async function mixedClients(artifact) {
     assert.equal(snapshot(english).state.config.activeLocale, 'zh', 'second client keeps its own language from the same module factory')
     assert.equal(snapshot(chinese).state.config.locale, 'auto')
     assert.equal(snapshot(english).state.config.locale, 'auto')
+    if (artifact) {
+      const label = ctx => ctx.slots.entries.get('cost-meter').options.label
+      const promptLocale = (ctx, preference = 'auto') => {
+        const prompt = ctx.slots.entries.get('cost-meter-codex-compat')
+        const data = snapshot(ctx)
+        const state = { ...data.state, config: { ...data.state.config, locale: preference },
+          codexCompat: { enabled: true, promptDue: true } }
+        const { props } = prompt.component({ useCost: select => select({ ...data, state }) })
+        assert.equal(props.ready, true)
+        return props.locale
+      }
+      const messages = code => JSON.parse(readSource('src/i18n/' + code + '/messages.json'))
+      assert.deepEqual(requests, [], 'built-in locales need no translation downloads')
+      chinese.locale.set('ru_RU')
+      english.locale.set('ru')
+      await waitForMeter(() => releaseRussian)
+      chinese.locale.set('ja-JP')
+      await waitForMeter(() => label(chinese) === messages('ja').sectionLabel)
+      releaseRussian()
+      await waitForMeter(() => label(english) === 'Расходы')
+      assert.equal(label(chinese), messages('ja').sectionLabel, 'a late response cannot replace the newer language')
+      assert.equal(requests.filter(path => path.endsWith('-ru.js')).length, 1)
+      assert.equal(promptLocale(english).id, 'ru', 'history prompt follows the Russian host')
+      assert.equal(promptLocale(chinese, 'ru').id, 'ru', 'explicit plugin language wins for the history prompt')
+      assert.equal(promptLocale(english, 'zh'), 'zh')
+      chinese.locale.set('fr-CA')
+      await wait()
+      assert.equal(label(chinese), 'Cost', 'failed pack falls back to English')
+      assert.equal(promptLocale(chinese), 'en', 'failed language also falls back for the history prompt')
+      failFrench = false
+      chinese.locale.set('zh-Hant-HK')
+      await waitForMeter(() => label(chinese) === messages('zh-TW').sectionLabel)
+      for (const code of Object.keys(UI_LOCALES).slice(2)) {
+        const expected = messages(code).sectionLabel
+        chinese.locale.set(code)
+        await waitForMeter(() => label(chinese) === expected)
+        assert.equal(snapshot(chinese).state.config.activeLocale, code)
+        assert.equal(snapshot(chinese).state.config.locale, 'auto')
+        assert.equal(label(english), 'Расходы')
+      }
+      assert.equal(requests.filter(path => path.endsWith('-fr.js')).length, 2, 'failed pack is retryable')
+      console.log('[ok] all extended languages, shared requests, cross-client isolation and stale responses')
+    }
     await chinese.fiber.dispose()
     assert.equal(timers.size, 1, 'disposing one client leaves the other polling lifetime intact')
     english.locale.set('en'); await wait()
@@ -208,7 +265,7 @@ for (const artifact of [false, true]) {
     { initial: 'zh', late: true }, { initial: 'en', late: true, browser: 'zh-CN' },
     { noService: true, browser: 'en-US' }, { noService: true, browser: 'zh-CN' },
     { noService: true, browser: 'en-US', metaLocale: 'zh' },
-    { initial: 'fr', browser: 'en-US' }, { initial: 'zh', malformed: true, browser: 'en-US' },
+    { initial: 'zz', browser: 'en-US' }, { initial: 'zh', malformed: true, browser: 'en-US' },
   ]) { await scenario({ ...options, artifact }); console.log('[ok]', artifact ? 'bundle' : 'source', JSON.stringify(options)) }
   if (!baseline) await mixedClients(artifact)
 }

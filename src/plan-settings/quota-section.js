@@ -1,34 +1,32 @@
     function GoConnection({ state, draft, setDraft }) {
       const settings = draft?.goQuota ?? state.config.goQuota
       const quota = state.goQuota ?? {}
-      const en = resolveLocale(state.config) === 'en'
+      const en = uiMode(resolveLocale(state.config))
       const group = state.config.queryAccounts?.goQuota
-      const account = group?.accounts?.find(row => row.id === group.selected)?.label || quota.accountLabel || (en ? 'Default account' : '默认账号')
+      const account = group?.accounts?.find(row => row.id === group.selected)?.label || quota.accountLabel || (uiText(en, '默认账号', 'Default account'))
       const source = ({
-        auto: en ? 'OpenCode CLI login' : 'OpenCode CLI 登录凭据',
-        env: en ? 'Host environment variable' : '宿主环境变量',
-        legacy: en ? 'Legacy configuration' : '旧配置',
-      })[quota.keySource] || (en ? 'DSH credential store' : 'DSH 凭据库')
+        auto: uiText(en, 'OpenCode CLI 登录凭据', 'OpenCode CLI login'),
+        env: uiText(en, '宿主环境变量', 'Host environment variable'),
+        legacy: uiText(en, '旧配置', 'Legacy configuration'),
+      })[quota.keySource] || (uiText(en, 'DSH 凭据库', 'DSH credential store'))
       return el('fieldset', { className: 'cm-field' },
-        el('legend', null, en ? 'OpenCode Go connection' : 'OpenCode Go 连接'),
+        el('legend', null, uiText(en, 'OpenCode Go 连接', 'OpenCode Go connection')),
         el('label', { className: 'cm-check' },
           el('input', { type: 'checkbox', checked: settings?.useCliLogin === true, disabled: !draft,
             onChange: event => setDraft({ ...draft, goQuota: { ...settings, useCliLogin: event.target.checked } }) }),
-          en ? 'Allow OpenCode CLI login data' : '允许使用 OpenCode CLI 登录信息'),
-        el('p', { className: 'cm-note' }, en
-          ? 'When quota checks are on and the default account has no DSH or environment key, read OPENCODE_AUTH_CONTENT or auth.json and send the Go key to opencode.ai for quota checks.'
-          : '开启额度查询后，如果默认账号没有宿主凭据或环境变量密钥，插件会读取 OPENCODE_AUTH_CONTENT 或 auth.json，使用其中的 Go 密钥向 opencode.ai 查询额度。'),
-        el('p', null, account, ' · ', quota.keyConfigured ? [source, quota.keyRef].filter(Boolean).join(' · ') : en ? 'No credential found' : '未找到凭据'),
+          uiText(en, '允许使用 OpenCode CLI 登录信息', 'Allow OpenCode CLI login data')),
+        el('p', { className: 'cm-note' }, uiText(en, '开启额度查询后，如果默认账号没有宿主凭据或环境变量密钥，插件会读取 OPENCODE_AUTH_CONTENT 或 auth.json，使用其中的 Go 密钥向 opencode.ai 查询额度。', 'When quota checks are on and the default account has no DSH or environment key, read OPENCODE_AUTH_CONTENT or auth.json and send the Go key to opencode.ai for quota checks.')),
+        el('p', null, account, ' · ', quota.keyConfigured ? [source, quota.keyRef].filter(Boolean).join(' · ') : uiText(en, '未找到凭据', 'No credential found')),
         el('p', null, quota.lastSuccessAt
-          ? (en ? 'Last successful quota check: ' : '上次成功查询额度：') + new Date(quota.lastSuccessAt).toLocaleString()
-          : en ? 'Quota credential has not been verified.' : '额度凭据尚未验证。'),
+          ? (uiText(en, '上次成功查询额度：', 'Last successful quota check: ')) + new Date(quota.lastSuccessAt).toLocaleString()
+          : uiText(en, '额度凭据尚未验证。', 'Quota credential has not been verified.')),
         el('p', null, quota.routeConfigured
-          ? en ? 'Go model profile detected. Test inference in Models.' : '已找到 Go 模型配置，可在「模型」中测试调用。'
-          : en ? 'Use Add models to add a Go provider and select models here.' : '点击「接入模型」即可添加 Go 提供商并选择模型。'),
-        el('p', null, en ? 'Create a personal API key in OpenCode Console → Account, then copy it to the host credential field below. ' : '在 OpenCode Console 的 Account 页面创建个人 API Key，复制到下方凭据栏后保存在 DSH 宿主。'),
-        el('a', { href: 'https://opencode.ai/docs/console/harnesses/#get-an-api-key', target: '_blank', rel: 'noopener noreferrer' }, en ? 'OpenCode setup guide' : 'OpenCode 官方配置说明'),
-        el('p', { className: 'cm-note' }, en ? 'Accounts here select which quota to query. Configure inference accounts in your model provider.' : '这里的账号用于查询额度。模型调用使用的账号在模型提供商中设置。'),
-        el('p', { className: 'cm-note' }, en ? 'When Extra Usage is enabled, Console can charge credits after a limit is reached. DSH token usage does not report that per-request charge. Check Console for actual charges.' : '开启 Extra Usage 后，达到限额的请求可扣除 Console 余额。DSH 提供的 Token 用量没有这笔扣费明细，实际支出请查看 Console。'))
+          ? uiText(en, '已找到 Go 模型配置，可在「模型」中测试调用。', 'Go model profile detected. Test inference in Models.')
+          : uiText(en, '点击「接入模型」即可添加 Go 提供商并选择模型。', 'Use Add models to add a Go provider and select models here.')),
+        el('p', null, uiText(en, '在 OpenCode Console 的 Account 页面创建个人 API Key，复制到下方凭据栏后保存在 DSH 宿主。', 'Create a personal API key in OpenCode Console → Account, then copy it to the host credential field below. ')),
+        el('a', { href: 'https://opencode.ai/docs/console/harnesses/#get-an-api-key', target: '_blank', rel: 'noopener noreferrer' }, uiText(en, 'OpenCode 官方配置说明', 'OpenCode setup guide')),
+        el('p', { className: 'cm-note' }, uiText(en, '这里的账号用于查询额度。模型调用使用的账号在模型提供商中设置。', 'Accounts here select which quota to query. Configure inference accounts in your model provider.')),
+        el('p', { className: 'cm-note' }, uiText(en, '开启 Extra Usage 后，达到限额的请求可扣除 Console 余额。DSH 提供的 Token 用量没有这笔扣费明细，实际支出请查看 Console。', 'When Extra Usage is enabled, Console can charge credits after a limit is reached. DSH token usage does not report that per-request charge. Check Console for actual charges.')))
     }
     // Use the same channel identity as the price resolver, without altering the model ID.
     const priceChannel = id => String(id ?? '').trim().toLowerCase().replace(/^llm-/, '')
@@ -67,7 +65,7 @@
       const label = key => key.replace(':', ' · ')
       return el('div', { className: 'cm-quota-rate' },
         choices.length > 1
-          ? el('select', { className: 'cm-rate-model', 'aria-label': name + (en ? ' · Channel and model' : ' · 渠道和模型'),
+          ? el('select', { className: 'cm-rate-model', 'aria-label': name + (uiText(en, ' · 渠道和模型', ' · Channel and model')),
             value: target, title: label(target), onChange: e => setPicked(e.target.value) },
             ...choices.map(key => el('option', { key, value: key }, label(key))))
           : target && el('span', { className: 'cm-rate-model', title: label(target) }, label(target)),
@@ -75,7 +73,7 @@
           title: target && label(target), onClick: () => { if (target) openPrice(target) } },
           el('svg', { width: 14, height: 14, viewBox: '0 0 20 20', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' },
             el('path', { d: 'M2 6h3m4 0h9M2 14h9m4 0h3' }), el('circle', { cx: 7, cy: 6, r: 2 }), el('circle', { cx: 13, cy: 14, r: 2 })),
-          en ? 'Adjust API multiplier' : '去调整 API 倍率'))
+          uiText(en, '去调整 API 倍率', 'Adjust API multiplier')))
     }
 
     const modelBySource = /* MODEL_BY_SOURCE */ {}
@@ -203,7 +201,7 @@
         })
       }
       const locale = resolveLocale(config)
-      const en = locale === 'en', canConnect = !!(props.modelPage && api?.loadQuotaModels)
+      const en = uiMode(locale), canConnect = !!(props.modelPage && api?.loadQuotaModels)
       const items = [
         ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
           name: source.label || source.id || t('gatewayQuotaTitle') })),
@@ -291,7 +289,7 @@
         }
         if (canOpen(item)) {
           const expanded = access?.key === item.key && access.id === preset
-          const label = expanded ? (en ? 'Close setup' : '收起接入') : (en ? 'Add models' : '接入模型')
+          const label = expanded ? (uiText(en, '收起接入', 'Close setup')) : (uiText(en, '接入模型', 'Add models'))
           shared.modelSetup = {
             trigger: el('button', { type: 'button', className: 'cm-btn small cm-model-toggle', 'data-connect-model': preset,
               'aria-label': label + ' · ' + item.name, 'aria-expanded': expanded, onClick: togglePanel(item.key, preset) }, label),
@@ -316,10 +314,10 @@
           el('div', { className: 'cm-quota-actions' },
             el('button', { type: 'button', className: 'cm-btn small primary', disabled: !draft,
               'aria-expanded': addingQuota, 'data-add-quota-provider': true, onClick: togglePanel('quota', '') },
-              addingQuota ? (en ? 'Close form' : '收起添加') : (en ? 'Add quota provider' : '添加额度服务商')),
+              addingQuota ? (uiText(en, '收起添加', 'Close form')) : (uiText(en, '添加额度服务商', 'Add quota provider'))),
             canConnect && el('button', { type: 'button', className: 'cm-btn small', 'aria-expanded': globalOpen,
               'data-connect-model': 'all', onClick: togglePanel('all', '') },
-              globalOpen ? (en ? 'Close setup' : '收起接入') : (en ? 'Add models' : '接入模型')),
+              globalOpen ? (uiText(en, '收起接入', 'Close setup')) : (uiText(en, '接入模型', 'Add models'))),
             el('button', { type: 'button', className: 'cm-btn small', onClick: props.openDisplay }, t('quotaOpenDisplay')))),
         addingQuota && el(QuotaProviderForm, { en, api, config, entries, onAdd: addQuotaProvider, setDraft, onClose: closePanel, saveError: props.saveError }),
         globalOpen && modelPanel(),
@@ -328,14 +326,14 @@
         el('div', { className: 'cm-buttons' },
           el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, resolveLocale(config) === 'en' ? 'Add Magpie gateway' : '添加 Magpie 网关'),
+          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, uiText(resolveLocale(config), '添加 Magpie 网关', 'Add Magpie gateway')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('agy-link'), disabled: sources.length >= 4 || sources.some(source => source.type === 'agy-link') }, t('agyLinkQuotaAdd')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('antigravity-acp'), disabled: sources.length >= 4 || sources.some(source => source.type === 'antigravity-acp') }, t('antigravityAcpQuotaAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('subscriptions'), disabled: sources.length >= 4 || sources.some(source => source.type === 'subscriptions') }, t('subscriptionsQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, resolveLocale(config) === 'en' ? 'Add native SuperGrok' : '添加原生 SuperGrok'),
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, uiText(resolveLocale(config), '添加原生 SuperGrok', 'Add native SuperGrok')),
           el('button', { className: 'cm-btn small', disabled: entries.length >= 8,
             onClick: () => setEntries([...entries, { adapter: 'manual-quota', enabled: false, label: '手动套餐账号', labelEn: 'Manual plan account', display: 'both', unit: 'CREDITS', refreshMinutes: 15,
-              request: { url: '', method: 'GET', headers: {} }, extract: {} }]) }, resolveLocale(config) === 'en' ? 'Add any plan account manually' : '添加任意套餐账号（手动记录）'),
+              request: { url: '', method: 'GET', headers: {} }, extract: {} }]) }, uiText(resolveLocale(config), '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry(), disabled: entries.length >= 8 }, t('customBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('aliyun'), disabled: entries.length >= 8 }, t('aliyunBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('tokenrhythm'), disabled: entries.length >= 8 }, t('tokenRhythmBalanceAdd')),

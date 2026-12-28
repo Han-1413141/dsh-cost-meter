@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "費用計量 (dsh-cost-meter)",
+    "description": "費用計量：依對話統計 token 與成本，提供各供應商餘額及尖離峰計價提醒"
+  }
+}

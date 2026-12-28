@@ -4,6 +4,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.footer-chip.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => css)
     const React = require('react')
     const { createElement: el, Fragment, useState, useEffect, useLayoutEffect, useRef, useId } = React
@@ -262,12 +264,12 @@ window.__ModuleLoader__.load({
           })
           if (groups && (groups.list.length || groups.pinned.length)) {
             grouped = true
-            const en = props.locale === 'en'
+            const en = uiMode(props.locale)
             content = el(Fragment, null,
-              el('div', { className: 'cm-magpie-list', tabIndex: 0, role: 'region', 'aria-label': en ? 'Magpie quota overview' : 'Magpie 额度总览' }, summary, ...groups.list),
-              groups.pinned.length ? el('div', { className: 'cm-magpie-pinned', tabIndex: 0, role: 'region', 'aria-label': en ? 'Current session provider' : '当前会话供应商' },
-                el('span', { className: 'cm-gw-sub' }, en ? 'Current session provider' : '当前会话供应商'), ...groups.pinned)
-                : groups.routePending ? el('div', { className: 'cm-gw-sub', role: 'status' }, en ? 'Route provider unavailable' : '路由供应商未确认') : null)
+              el('div', { className: 'cm-magpie-list', tabIndex: 0, role: 'region', 'aria-label': uiText(en, 'Magpie 额度总览', 'Magpie quota overview') }, summary, ...groups.list),
+              groups.pinned.length ? el('div', { className: 'cm-magpie-pinned', tabIndex: 0, role: 'region', 'aria-label': uiText(en, '当前会话供应商', 'Current session provider') },
+                el('span', { className: 'cm-gw-sub' }, uiText(en, '当前会话供应商', 'Current session provider')), ...groups.pinned)
+                : groups.routePending ? el('div', { className: 'cm-gw-sub', role: 'status' }, uiText(en, '路由供应商未确认', 'Route provider unavailable')) : null)
           }
         }
         const popoverNode = open

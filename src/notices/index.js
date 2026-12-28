@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.notices.js',
   factory(require) {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const { createElement: el, useRef, useState, useEffect } = require('react')
     // Stable across releases. Existing dismissals mean “no more display introductions”.
     const SEEN_KEY = 'dsh-cost-meter:display-onboarding-seen'
@@ -63,8 +65,8 @@ window.__ModuleLoader__.load({
           if (visible) previousFocus.current = document.activeElement
         }, [visible])
         if (!eligible || !visible) return null
-        const t = makeT(resolveLocale(config)), en = resolveLocale(config) === 'en'
-        const text = (zh, english) => en ? english : zh
+        const t = makeT(resolveLocale(config)), en = uiMode(resolveLocale(config))
+        const text = (zh, english) => uiText(en, zh, english)
         const dismiss = () => {
           if (busy.current || dismissed) return
           busy.current = true
