@@ -7214,6 +7214,11 @@ await import('./opendesign-quota-degradation.mjs')
 await import('./session-storage-compat.mjs')
 await import('./gui-startup.mjs')
 await import('./backfill-shutdown.mjs')
+{
+  const result = spawnSync(process.execPath, ['--max-old-space-size=96', join(import.meta.dirname, 'backfill-memory.mjs')], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  console.log(result.stdout.trim())
+}
 await import('./imported-session-days.mjs')
 await import('./issue-620.mjs')
 await import('./issue-635.mjs')
