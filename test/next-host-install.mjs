@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
-import { assertHostHttp } from './host-http.mjs'
+import { assertHostHttp, checkWebStartup } from './host-http.mjs'
 
 assert.ok(process.env.DSH_TEST_NODE_MODULES, 'set DSH_TEST_NODE_MODULES to the pinned next host')
 assert.ok(process.argv[2], 'pass the npm pack tarball path')
@@ -77,7 +77,7 @@ try {
   assert.ok(Object.values(proof.sharedHostModules).every(Boolean))
   assert.equal(proof.syntheticCalls, 3)
   assert.equal(proof.syntheticInputTokens, 300)
-  if (['0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5', '0.4.0-alpha.1', '0.4.0-alpha.2'].includes(hostVersion)) await assertHostHttp(port, 'web')
+  if (checkWebStartup(hostVersion)) await assertHostHttp(port, 'web')
   console.log('[ok] #195: real CLI install, bundle graph, Web startup, shared host peers and synthetic billing', JSON.stringify(proof))
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {
