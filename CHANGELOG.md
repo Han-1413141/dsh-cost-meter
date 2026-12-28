@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.9.137] - 2026-12-28
+
+- 修复启动时补齐长会话标题可能耗尽内存的问题。只缺标题时逐行读取，保留最后一条非空标题。重建用量时限制计费记录占用，无法完整读取的会话不会只导入搜索费等部分用量。感谢 [@A13788899580](https://github.com/A13788899580) 在 [#761](https://github.com/Han-1413141/dsh-cost-meter/issues/761) 提供崩溃时间、日志规模、账本缺项及读取路径的排查线索。
+- 验证 Codex Subscription 3.6.9 的额度查询、强制刷新和账号移除行为，更新兼容性监控基线和持续集成测试。详见 [#762](https://github.com/Han-1413141/dsh-cost-meter/issues/762)。
+
 ## [1.9.136] - 2026-12-28
 
 - 修复 Windows 中文用户目录下百炼 CLI 授权后仍因 `mkdtemp EPERM` 无法保存凭据的问题。CLI 通过纯 ASCII 绝对路径直接访问原配置，保留原有文件锁和用户设置。感谢 [@ISHTAR-shamoe](https://github.com/ISHTAR-shamoe) 在 [#748 的补充反馈](https://github.com/Han-1413141/dsh-cost-meter/issues/748#issuecomment-8140796535) 中提供 v1.9.135 的复现步骤和路径对照测试。
