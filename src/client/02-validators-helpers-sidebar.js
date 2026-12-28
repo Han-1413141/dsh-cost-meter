@@ -720,6 +720,15 @@
           parameters: [rpcParam('provider', 'CodingPlanProvider', providerCodec)],
           },
         {
+          method: 'deepseekProjects',
+          result: strictCodec('ProjectOverview', codecOf(v => {
+            needObject(v, 'project overview')
+            if (!['local', 'unavailable', 'ready'].includes(v.status)
+              || v.status === 'ready' && (!Array.isArray(v.rows) || !v.rows.length || !Array.isArray(v.currencies))) fail('project overview', 'invalid')
+            return v
+          })),
+        },
+        {
           method: 'scnetConsole',
           parameters: [rpcParam('action', 'ScnetConsoleAction', codecOf(v =>
             ['login', 'status', 'cancel', 'disconnect'].includes(v) ? v : fail('action', 'SCNet')))],

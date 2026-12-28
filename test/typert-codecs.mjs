@@ -69,6 +69,9 @@ for (const [face, descriptors] of [['host', TYPERT.invocations], ['client', cont
     }
   }
   const scnetAction = descriptors.find(item => item.method === 'scnetConsole').parameters[0].codec.create()
+  const projects = descriptors.find(item => item.method === 'deepseekProjects')
+  assert.equal(projects.parameters.length, 0)
+  assert.deepEqual(projects.result.create().parse({ status: 'local' }), { status: 'local' })
   for (const action of ['status', 'login', 'cancel', 'disconnect']) assert.equal(scnetAction.parse(action), action)
   for (const unknown of ['refresh', {}, 'https://example.invalid/', undefined]) assert.throws(() => scnetAction.parse(unknown))
   const index = descriptors.find(item => item.method === 'refreshCustomBalance').parameters[0]

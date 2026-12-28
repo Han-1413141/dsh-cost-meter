@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.137-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.139-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -93,22 +93,22 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.137/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.139/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.137
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.139
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.137**: [release notes](docs/release-notes/v1.9.137.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.139**: [release notes](docs/release-notes/v1.9.139.md) · [troubleshooting](docs/install-troubleshooting.md)
 
-Expand **All time** to see the cost of failed calls and successful retries. Both are included in the total. Failures without usage receipts show a count only. [Check older ledgers](docs/billing-statistics.md#failed-requests-and-retries)
+In **Cost → Overview**, select **Local DSH** and expand **All time** to see the cost of failed calls and successful retries. Both are included in the local total. Failures without usage receipts show a count only. [Check older ledgers](docs/billing-statistics.md#failed-requests-and-retries)
 
 After you enable Codex quota in **Settings → Cost → Display → Sidebar or Composer → Codex quota**, global reset and grant alerts are on by default. You can turn them off there or in the popup settings. Hover over your quota for credit advice. [Alerts and third-party requests](docs/features.en.md#codex-reset-alerts-and-credit-advice)
 

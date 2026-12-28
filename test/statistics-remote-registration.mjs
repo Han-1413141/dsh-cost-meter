@@ -117,6 +117,7 @@ class Connection extends Service {
         if (endpoint === 'costMeter/getContextCosts') return { ok: true, value: getContextCosts(ledger, { get: () => undefined }, payload.args.query) }
         if (endpoint === 'costMeter/getContextIntegration') return { ok: true, value: await getContextIntegration({ get: () => undefined }) }
         if (endpoint === 'costMeter/scnetConsole') return { ok: true, value: { ok: true, message: '' } }
+        if (endpoint === 'costMeter/deepseekProjects') return { ok: true, value: { status: 'local' } }
         if (endpoint === 'costMeter/loginCodingPlan') return { ok: true, value: { ok: false, message: 'synthetic login response', state } }
         if (endpoint === 'costMeter/getBillingStatistics') return { ok: true, value: billingStatistics(ledger, payload.args.query) }
         if (endpoint === 'costMeter/getBillingExport') return { ok: true, value: exporter.get(payload.args.query) }
@@ -243,6 +244,8 @@ try {
     assert.equal(calls.length, prefetchedCount, 'immediate repeated preloads reuse both fresh snapshots without another RPC')
     assert.equal((await first.api.scnetConsole('status')).ok, true)
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/scnetConsole', { action: 'status' }])
+    assert.equal((await first.api.deepseekProjects()).status, 'local')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/deepseekProjects', {}])
     assert.equal((await first.api.loginCodingPlan('qwen')).message, 'synthetic login response')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/loginCodingPlan', { provider: 'qwen' }], 'login RPC reaches the real gateway with its provider parameter')
     for (const fn of listeners.get('pointerover') ?? []) fn({ target: { closest: () => null } })

@@ -4,7 +4,7 @@
 
 ### Channel billing
 
-In **Cost → Overview → Channel billing**, select a channel and choose Automatic, Plan subscription or Metered API. The choice applies to its models; individual model overrides take priority. Saving updates historical API/Plan classification without changing tokens, API-equivalent amounts or recorded exchange rates. Quota-query switches remain independent.
+In **Cost → Pricing → Sync & rules → Channel billing**, select a channel and choose Automatic, Plan subscription or Metered API. The choice applies to its models; individual model overrides take priority. Saving updates historical API/Plan classification without changing tokens, API-equivalent amounts or recorded exchange rates. Quota-query switches remain independent.
 
 Automatic classification recognizes `dsh-opencode-go`, `opencode-go` and `opencode-go-plus` (including the `llm-` prefix) as Go subscriptions even when `planBilling.autoProviders` is empty. Explicit model/channel/family choices still take priority. Existing records receive a one-time classification correction. Other ambiguous channels continue using their saved automatic membership; `opencode-zen` remains metered API.
 
@@ -41,6 +41,8 @@ From **1.8.15**, the conversation dialog centers within the area below the Deskt
 
 ### Failed requests and retries
 
+In **Cost → Overview**, choose **Local DSH** and expand **All time** to see the breakdown for local calls.
+
 **Failed calls** and **Successful retries** are already included in your totals. If a request fails twice and succeeds on its third try, the first two receipts go under failed calls and the third under successful retries. A queued retry costs nothing by itself. A tool returning an error after a successful model response does not turn that response into a failed request.
 
 A failure with no usage receipt is shown as **cost unknown**. It contributes neither estimated tokens nor a priced call. A receipt with no matching rate is marked unpriced. Older ledgers keep their original totals. Details can identify attempts still present in the session log, but cannot reconstruct a missing receipt.
@@ -53,11 +55,11 @@ On the two built-in DeepSeek routes, an invalid tool argument can hide the usage
 
 ### What the numbers mean
 
-Overview amounts come from the retained DSH ledger and refresh records written by other host processes. Opening statistics does not reprice history. Rankings combine days into one row per conversation. With subagent costs enabled, each agent is grouped under its owning conversation so the ranking matches its detail. Otherwise sessions stay separate. Each cost is counted once. Historical amounts without a known model or conversation are explicitly listed as unassigned costs.
+The **Cost statistics** page reads the DSH ledger, including records written by other host processes. Opening statistics does not reprice history. Rankings combine days into one row per conversation. With subagent costs enabled, each agent is grouped under its owning conversation so the ranking matches its detail. Otherwise sessions stay separate. Each cost is counted once. Historical amounts without a known model or conversation are explicitly listed as unassigned costs.
 
 From 1.8.10, the ledger retains every conversation instead of pruning details after 200 sessions per day. Legacy daily totals are restored from recorded conversation amounts only when all token buckets and call counts match exactly. Anonymous usage and old pruned residues retain their original totals. This repair does not reprice requests.
 
-API costs are **estimates from reported usage and configured rates**, not provider invoices. Plan costs are the API-equivalent value of subscription usage, not an extra charge. External usage snapshots remain separately visible in Overview; this page analyzes DSH's own ledger.
+API costs are **estimates from reported usage and configured rates**, not provider invoices. Plan costs are the API-equivalent value of subscription usage, not an extra charge. External usage snapshots appear separately under **Overview → Local DSH**.
 
 With **Include subagents in session cost** enabled, the conversation badge, selected-conversation statistics and details include all continuous subagent descendants. The detail view lists each agent's recorded costs and identifies the owning conversation for every call, turn and step. Expanding a child turn reads that child's input and tools. Ordinary forks are excluded and inherited history is not billed twice. Disabling the setting limits ordinary conversations to their own costs. From 1.9.23, a live agent-team lead automatically includes its team members and their descendants even with this setting disabled. The host's public team roster identifies membership; agents retain separate ledger entries. The session-list cost uses the same scope for both today and total. On DSH 0.3.0-alpha.1, the lead reads Team mode from `agentTeam.enabled` and identifies teammates by the `continuable` entries in its `subagentCatalog`. A rewind after message retraction starts a separate session, and the inherited prefix adds no new cost. On older hosts, the durable `agentTeam` snapshot identifies the lead by its top-level `id` and contains only teammates in `members`; the client wire view adds `lead` / `teammate` roles. Both shapes are supported (verified against `@deepseek-ai/dsh-experimental-agent-team` 0.2.0-rc.2 and 0.2.1-rc.2, `lib/types/projection.js`, issue #420).
 
@@ -73,7 +75,7 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 
 ### 渠道计费方式
 
-在 **费用 → 概览 → 渠道计费方式** 中选择渠道，再选择“自动”“Plan 订阅”或“API 按量”。设置适用于该渠道所有模型，模型单独设置优先。保存后更新历史 API/Plan 归属，保留 Token、API 等值金额和记录时的汇率金额。额度查询开关独立控制。
+在 **费用 → 价格 → 同步与规则 → 渠道计费方式** 中选择渠道，再选择“自动”“Plan 订阅”或“API 按量”。设置适用于该渠道所有模型，模型单独设置优先。保存后更新历史 API/Plan 归属，保留 Token、API 等值金额和记录时的汇率金额。额度查询开关独立控制。
 
 自动归类按明确的订阅渠道识别 `dsh-opencode-go`、`opencode-go`、`opencode-go-plus`，支持 `llm-` 前缀，不再受空 `planBilling.autoProviders` 列表影响。用户显式设置的模型、原始渠道或套餐家族分类优先。已有账本启动后进行一次分类修正；其他无法仅凭渠道名判断的来源继续使用已保存的自动归属，`opencode-zen` 仍为 API 按量。
 
@@ -110,6 +112,8 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 
 ### 失败请求与重试
 
+在「费用 → 概览」中选择「本机 DSH」，展开「累计费用」即可查看本机调用的失败与重试明细。
+
 **其中失败**和**重试成功**都已计入总费用。假设同一步请求失败两次，第三次成功，三次都有用量回执，前两笔计入失败，第三笔计入重试成功。排队等待重试不会增加调用次数。模型正常返回工具调用后，工具执行报错仍按普通模型请求统计。
 
 ![模拟账本中的累计费用卡显示失败与重试金额](retry-overview.png)
@@ -130,7 +134,7 @@ DSH 内置的 DeepSeek 账号和官方 API 渠道可能在校验工具参数失�
 
 开启设置中的“本会话费用包含子代理”后，输入区费用入口、单对话汇总和费用明细均包含该会话的子代理及全部子代理后代。明细单列主会话与各子代理的账本费用，逐次调用、轮次和步骤标注所属会话，展开子代理轮次可查看它自己的输入与工具调用。普通分叉会话不归入父会话，子代理继承的历史消息不重复收费。关闭开关时，普通对话只显示自身费用。从 1.9.23 起，正在运行的智能体团队主代理会根据宿主公开的团队名册自动包含成员及其后代，不受此开关影响；各代理继续分别入账。会话列表的今日与累计费用采用同一范围。在 DSH 0.3.0-alpha.1 中，插件读取 `agentTeam.enabled` 判断是否开启团队模式，再从主会话的 `subagentCatalog` 中选取 `continuable` 成员。撤回消息后生成的 `rewind` 会话单独计费，继承的历史不重复计入。旧版宿主 `agentTeam` 快照的顶层 `id` 标识主代理，`members` 只包含队友；客户端视图才添加 `lead` / `teammate` 角色。两种格式均已支持，依据 `@deepseek-ai/dsh-experimental-agent-team` 0.2.0-rc.2 和 0.2.1-rc.2 发布包中的 `lib/types/projection.js` 核对（[#420](https://github.com/Han-1413141/dsh-cost-meter/issues/420)）。
 
-API 费用是按上报用量和配置单价计算的估算，不是厂商账单；Plan 费用是订阅用量的 API 等值，不代表额外扣款。外部用量快照仍在原概览中单列，这个页面统计 DSH 自身账本。
+API 费用是按上报用量和配置单价计算的估算，不是厂商账单；Plan 费用是订阅用量的 API 等值，不代表额外扣款。「计费统计」分析 DSH 本机账本。外部用量快照在「概览 → 本机 DSH」中单列。
 
 逐次明细使用调用时的价格版本，包括峰谷价和长上下文价。修改单价、模型映射或价格币种只影响后续调用。旧版升级时保留已有账本金额，并以升级前的价格配置作为可用调用日志的初始基准；此前没有保存的单价无法追回。缺少日志、缺少价格都不会被解释为免费。
 

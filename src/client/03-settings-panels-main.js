@@ -262,7 +262,7 @@
             rangeText !== null
               ? el('p', { className: 'cm-hint' }, t('rangeText', { range: rangeText }))
               : null)
-          : el('p', { className: 'cm-note' }, t('budgetDisabledNote')))
+          : null)
     }
 
     // ── 峰谷面板(独立于预算:启用开关、提示开关、样式切换、时段条预览与窗口状态) ──
@@ -781,6 +781,7 @@
       const [priceTarget, setPriceTarget] = useState(null)
       // 设置页当前标签(issue #29):概览/额度/用量/价格/显示;仅切可见分区,不拆配置与保存逻辑。
       const [activeTab, setTab] = useState('overview')
+      const [project, setProject] = useState(null)
       const commandPlan = state?.config?.codingPlans?.commandcode
       const showCommandCode = commandPlan?.enabled === true || (state?.commandCodeKeyConfigured ?? commandPlan?.keyConfigured) === true
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
@@ -995,6 +996,7 @@
       ]
       const warmTab = id => warmPage(({ statistics: api.loadStatistics, pricing: api.loadOpenRouter, codex: api.loadCodex })[id], { state })
       // 自动保存状态常驻标签栏右侧:在任意标签页改动配置都能看到保存反馈。
+      const platformView = project?.selected !== 'local' && project?.validUntil > Date.now()
       const saveBadge = saveState.status === 'saving'
         ? el('span', { className: 'cm-hint' }, t('saving'))
         : saveState.status === 'error'
@@ -1023,8 +1025,13 @@
         tab === 'overview' ? el(Fragment, { key: 'overview' },
         // 汇总卡片(今日卡片受 hideTodayCost 门控,issue #46;金额为真金白银口径,issue #64)
         el('div', { className: 'cm-overview-grid' },
+        api.deepseekProjects && el(BillingStatistics, {
+          state, api, load: api.loadPricing, mode: 'project-scope', quiet: true, project, setProject,
+        }),
         el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
-          [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
+          platformView
+            ? el(BillingStatistics, { state, api, t, load: api.loadPricing, mode: 'project-cards', project, helpers: { Card, fixedAmount } })
+            : [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
             if (key === 'today' && config.hideTodayCost === true) return null
             const day = state[key]
             return el(Card, { key, title: t(label), value: ledgerMoney(day, config),
@@ -1033,13 +1040,13 @@
                 calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output),
               }) })
           }))),
-        el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf } }),
+        !platformView && el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf } }),
         // 快照时点与 tokens 口径脚注(用户实测对账疑问:官方 5.64 vs 本地 5.78):
         // 防抖落盘产生分钟级时差;reasoning 由 API 单列上报但不计费,token 合计
         // 天然对不齐,引导以金额对账。
-        el('p', { className: 'cm-note', key: 'cards-footnote' }, t('cardsFootnote')),
-        el(BillingAccuracyNote, { state }),
-        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'check', quiet: true, onPrices: () => { setTab('pricing'); setPricingView('tools') } }),
+        !platformView && el('p', { className: 'cm-note', key: 'cards-footnote' }, t('cardsFootnote')),
+        !platformView && el(BillingAccuracyNote, { state }),
+        !platformView && el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'check', quiet: true, onPrices: () => { setTab('pricing'); setPricingView('tools') } }),
         // 宿主/浏览器时区错位提示(issue #74):宿主以非本地时区运行时,「今日」
         // 的日界与用户感知不同(本地午夜后的调用记前一日),避免误判为漏计。
         (() => {
@@ -1050,7 +1057,7 @@
         })(),
         // 「含 Plan 总额」快捷开关:紧贴汇总卡片下方,切换全部金额展示口径
         // (关 = 真金白银 API 渠道;开 = 含 Plan 订阅等值),随自动保存即时生效。
-        el('label', { className: 'cm-cards-toggle', title: t('cardsTogglePlanTotalHint') },
+        !platformView && el('label', { className: 'cm-cards-toggle', title: t('cardsTogglePlanTotalHint') },
           el('input', {
             type: 'checkbox',
             checked: (draft ?? config).showTotalWithPlan === true,
@@ -1061,7 +1068,6 @@
             },
           }),
           el('span', null, t('cardsTogglePlanTotal'))),
-        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'billing', draft, setDraft, locale }),
         // 今日会话
         el('div', { className: 'cm-stack' },
           el('div', { className: 'cm-budget-head' },
@@ -1163,6 +1169,7 @@
           el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'catalog', draft, setDraft, t, locale, priceEditor: { priceAt, priceFactor, normalizeClientTier },
             hasUnsavedChanges: () => JSON.stringify(draft) !== savedRef.current })) : null,
         pricingView === 'tools' ? el('div', { className: 'cm-pricing-tools' },
+        el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'billing', draft, setDraft, locale }),
         el('section', { className: 'cm-pricing-tool' }, el(PeakPanel, { state, draft, setDraft, t, api }), el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'schedule', draft, setDraft, locale })),
         el('section', { className: 'cm-pricing-tool' }, el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'history', locale, disabled: busy || JSON.stringify(draft) !== savedRef.current })),
         // 官方价格同步(与价格表同组;自动保存状态已移至标签栏常驻)
@@ -1501,6 +1508,7 @@
         },
         loginCodingPlan: async provider => receive(costMeter.loginCodingPlan(provider)),
         scnetConsole: action => receive(costMeter.scnetConsole(action)),
+        deepseekProjects: () => call('deepseekProjects', []),
         // OpenDesign 设备码授权:一次点击 = 开授权页 + 轮询 + 写凭据库 + 立刻刷新额度。
         loginOpenDesign: async () => receive(costMeter.loginOpenDesign()),
         // 密钥写入/清除(v1.6.8):值只沿此通道单向送入 DSH 凭据库,服务端永不回传明文。
