@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Měřič nákladů (dsh-cost-meter)",
+    "description": "Sleduje spotřebu tokenů a náklady podle relace, zobrazuje zůstatky u poskytovatelů a upozorňuje na změny sazeb ve špičce a mimo ni."
+  }
+}

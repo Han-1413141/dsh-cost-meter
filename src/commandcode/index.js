@@ -3,6 +3,7 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.commandcode.js',
   factory: require => {
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const { createElement: el, Fragment, useState, useEffect, useRef } = require('react')
     const source = 'codingPlans.commandcode'
     const officialOrigin = 'https://api.commandcode.ai'
@@ -129,7 +130,7 @@ window.__ModuleLoader__.load({
           [['', text('跟随账号轮换', 'Use account rotation')], ...accounts.filter(([id]) => ids.includes(id))], id => set('modelAccounts', id)))
     }
     function Panel({ state, api, remote, resolveLocale, store, notifyAuth, subscribeAuth }) {
-      const text = (zh, en) => resolveLocale(state.config) === 'en' ? en : zh
+      const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)
       const [selected, selectAccount] = useState('default'), [newName, setNewName] = useState('')
       const [runtime, setRuntime] = useState(null), [auth, setAuth] = useState(null), [quotas, setQuotas] = useState({})
       const [error, setError] = useState(''), [busy, setBusy] = useState(false)

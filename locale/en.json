@@ -1,3 +1,6 @@
 {
-  "meta": {}
+  "meta": {
+    "title": "Cost meter (dsh-cost-meter)",
+    "description": "Track tokens and costs per session, check provider balances and get alerts before peak and off-peak prices change."
+  }
 }

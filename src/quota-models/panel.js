@@ -28,7 +28,7 @@
     }
 
     function ModelPanel({ state, draft, initialId, savedAccount, inline, en, api, onClose, request }) {
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const config = draft ?? state.config
       const enabled = ({ source }) => {
         if (source.startsWith('custom:')) return config.customBalances?.some(row => row.adapter === source.slice(7) && row.enabled)

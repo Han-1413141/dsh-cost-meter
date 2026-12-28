@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Kostnadsmätare (dsh-cost-meter)",
+    "description": "Kostnadsmätare som visar tokenförbrukning och kostnad per session, saldon hos olika leverantörer och påminnelser om hög- och lågtrafikpriser"
+  }
+}

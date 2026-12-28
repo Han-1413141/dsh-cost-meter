@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.139-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.140-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -105,20 +105,24 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.139/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.140/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.139
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.140
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.139**：[更新说明](docs/release-notes/v1.9.139.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.140**：[更新说明](docs/release-notes/v1.9.140.md) · [安装排障](docs/install-troubleshooting.md)
+
+费用界面现可选择 [30 种语言](docs/display-settings.md#界面语言--interface-language)。打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。
+
+感谢 [@VallCrouge](https://github.com/VallCrouge) 在 [讨论 #768](https://github.com/Han-1413141/dsh-cost-meter/discussions/768) 提议支持俄语，并提供 568 条主界面文案、1,591 条内联文案以及插件标题、简介、软件包说明和 DSHHub 摘要的俄语译稿。其他新增语言由项目另行整理。
 
 在「费用 → 概览」的项目选择器中切到「本机 DSH」，展开「累计费用」即可查看失败与重试成功的金额。两项均已计入本机总额。没有用量回执的失败只记笔数。[查看统计口径与核对旧账的方法](docs/billing-statistics.md#失败请求与重试)
 
@@ -145,7 +149,7 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.139
 - **套餐额度**：支持 Codex / ChatGPT、OpenCode Go、MiniMax、Claude、GLM、Kimi、千问、MiMo、OpenDesign 等；提供 CLIProxyAPI 多账号额度及自定义 HTTP 余额查询。
 - **模型定价**：自动匹配模型价格，编辑单价、倍率及峰谷档位；同步 DeepSeek 官方价格和 OpenRouter 目录。API 与 Plan 分开统计。
 - **预算提醒**：按日、月、累计或自定义日期设预算；显示峰谷时段和倒计时，支持切换前弹窗与系统通知。
-- **显示与历史**：自定义侧栏、输入区、额度横条和每轮费用；支持中英双语、深色主题和手机端。可导入历史、设置保留范围及管理存储。
+- **显示与历史**：自定义侧栏、输入区、额度横条和每轮费用；支持 30 种界面语言、深色主题和手机端。可导入历史、设置保留范围及管理存储。
 
 功能入口和配置见[功能与截图](docs/features.md)；厂商、模型及凭据要求见[适配说明](docs/model-and-plan-adaptation.md)。
 

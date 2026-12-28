@@ -14,7 +14,7 @@ The panel immediately restores the previous catalog, search, sort order and page
 
 This lookup only sends an unauthenticated `GET` to [OpenRouter's public models endpoint](https://openrouter.ai/api/v1/models). It requires no API key, sends no model inference requests and incurs no model usage charges. Browsing does not change configured billing rates, credentials or the historical ledger. The existing background billing-price synchronization remains separate.
 
-The catalog is a reference, not a binding quote for the next request. Provider routing, price tiers, promotions and additional image/search/request fees can affect the actual bill. Open the model's official page for those details. The UI uses the existing DSH theme variables and controls, supports Chinese and English, and requires the host's asynchronous module loader (also used by Cost statistics).
+The catalog is a reference, not a binding quote for the next request. Provider routing, price tiers, promotions and additional image/search/request fees can affect the actual bill. Open the model's official page for those details. The UI uses the existing DSH theme variables and controls, follows the plugin language setting, and requires the host's asynchronous module loader (also used by Cost statistics).
 
 ### Background billing-price synchronization
 
@@ -36,7 +36,7 @@ The private `ledger.json.openrouter-prices.json` file beside the ledger stores o
 
 查询仅对 [OpenRouter 公开模型接口](https://openrouter.ai/api/v1/models) 发送不带凭据的 `GET` 请求，无需 API Key，不发送模型推理请求，不产生模型使用费用。浏览价格不会修改计费单价配置、凭据或历史账本。原有后台计费价格同步继续独立运行。
 
-目录价格是参考价，具体路由、价格阶梯、优惠以及图片、搜索、请求等附加费用以 OpenRouter 为准，可点击模型查看详情。界面沿用 DSH 主题变量和控件，支持中英文；需要宿主支持异步模块加载，与费用统计页要求一致。
+目录价格是参考价，具体路由、价格阶梯、优惠以及图片、搜索、请求等附加费用以 OpenRouter 为准，可点击模型查看详情。界面沿用 DSH 主题变量和控件，跟随插件语言设置。需要宿主支持异步模块加载，与费用统计页要求一致。
 
 ### 后台计费价格同步
 

@@ -2020,7 +2020,7 @@ console.log('[ok] 宽泛匹配与跨厂商兑底(路由 provider 费用为零修
 // 7) 兼容性回归:配置清洗 + state codec 漂移防护(「账本不可用」根治)。
 // 7.1 sanitizeConfig:历史/手改账本的非法配置值回落收敛。
 const dirty = sanitizeConfig({
-  locale: 'fr', decimals: 'many', exchangeRate: -1, position: 'nowhere',
+  locale: 'xx', decimals: 'many', exchangeRate: -1, position: 'nowhere',
   peakStyle: 'fancy', priceMatch: 'guess', peakWindows: [{ start: 'x', end: 1 }],
   priceOverrides: { 'deepseek:a': 1, ok: 'deepseek-v4-flash' },
   priceTableDisplay: { 'deepseek:x': 'x', 'anthropic:y': true },
@@ -3865,7 +3865,7 @@ console.log('[ok] OpenRouter/SiliconFlow/CommandCode 解析器与白名单通过
   assert.ok(tabsSrc.includes("historyDataTitle: '历史数据'") && tabsSrc.includes("historyDataTitle: 'History data'"), '历史数据分组标题双语存在')
   // 标签栏结构:tablist/tab role、aria-selected、active 类、切换回调。
   assert.ok(tabsSrc.includes("el('div', { className: 'cm-tabs-row' }"), '标签栏容器 cm-tabs-row 存在')
-  assert.ok(tabsSrc.includes("el('div', { className: 'cm-tabs', role: 'tablist' }"), 'tablist 角色存在')
+  assert.ok(tabsSrc.includes("el('div', { className: 'cm-tabs', role: 'tablist', ref: tabs }"), 'tablist 角色存在')
   assert.ok(tabsSrc.includes("'aria-selected': String(tab === id)"), 'tab 项带 aria-selected')
   assert.ok(tabsSrc.includes("className: 'cm-tab' + (tab === id ? ' active' : '')"), '激活标签附加 active 类')
   assert.ok(tabsSrc.includes('onClick: () => setTab(id)'), '点击切换标签')

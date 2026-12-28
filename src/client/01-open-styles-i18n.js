@@ -24,6 +24,8 @@ window.__ModuleLoader__.load({
   id: 'dsh-cost-meter',
   chunk: 'client.ui.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     var module = { exports: {} }
     var exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
@@ -1523,21 +1525,41 @@ window.__ModuleLoader__.load({
       },
     }
 
-    /** 探测浏览器语言:zh* → zh,其余 → en。 */
+    // The build inlines the shared host registry here. The two built-ins also
+    // work when a development host loads the raw source fragments directly.
+    /* UI_LOCALES_BEGIN */
+    function supportedLocale(value) {
+      const language = typeof value === 'string' ? value.toLowerCase().split(/[-_]/)[0] : ''
+      return language === 'zh' || language === 'en' ? language : null
+    }
+    /* UI_LOCALES_END */
+
     function detectBrowserLocale() {
-      const lang = typeof navigator !== 'undefined' && typeof navigator.language === 'string' ? navigator.language : ''
-      return lang.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+      return (typeof navigator !== 'undefined' && supportedLocale(navigator.language)) || 'en'
     }
 
-    /** 显式插件语言优先;auto 使用当前 DSH 语言,旧宿主回退浏览器。 */
-    function supportedLocale(value) {
-      const lang = typeof value === 'string' ? value.toLowerCase().split(/[-_]/)[0] : ''
-      return lang === 'zh' || lang === 'en' ? lang : null
+    // Cache data, never an active language. Two clients sharing a factory may
+    // follow different hosts. Only string codes appear in snapshots and RPCs.
+    const dictionaries = new Map(), pendingLanguages = new Map()
+    function localeCode(config) {
+      return supportedLocale(typeof config === 'string' ? config : config?.locale)
+        || supportedLocale(config?.activeLocale) || detectBrowserLocale()
     }
     function resolveLocale(config) {
-      const value = typeof config === 'string' ? config : config?.locale
-      if (value === 'zh' || value === 'en') return value
-      return supportedLocale(config?.activeLocale) || detectBrowserLocale()
+      const code = localeCode(config)
+      return code === 'zh' ? code : dictionaries.get(code) ?? 'en'
+    }
+    function loadLanguage(code) {
+      if (code === 'zh' || code === 'en' || dictionaries.has(code) || !require.async) return
+      if (!pendingLanguages.has(code)) {
+        const request = Promise.all(['keys', code.toLowerCase()].map(async name => require.async('./client.lang-' + name + '.js')))
+          .then(([index, pack]) => {
+            const locale = index.create(code, pack)
+            dictionaries.set(code, locale)
+          }).finally(() => pendingLanguages.delete(code))
+        pendingLanguages.set(code, request)
+      }
+      return pendingLanguages.get(code)
     }
 
     // DSH 为英文时保留原文，即使插件文案被显式设为中文。
@@ -1550,9 +1572,9 @@ window.__ModuleLoader__.load({
 
     /** 构造按当前语言取文案的函数 t(key, vars)。 */
     function makeT(locale) {
-      const dict = locale === 'zh' ? MESSAGES.zh : MESSAGES.en
+      const dict = locale.messages ?? (locale === 'zh' ? MESSAGES.zh : MESSAGES.en)
       return (key, vars) => {
-        let text = dict[key] ?? MESSAGES.en[key] ?? key
+        let text = Object.hasOwn(dict, key) ? dict[key] : Object.hasOwn(MESSAGES.en, key) ? MESSAGES.en[key] : key
         if (vars) for (const name of Object.keys(vars)) text = text.split('{' + name + '}').join(String(vars[name]))
         return text
       }

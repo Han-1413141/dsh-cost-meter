@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Theo dõi chi phí (dsh-cost-meter)",
+    "description": "Thống kê token và chi phí theo phiên, hiển thị số dư của từng nhà cung cấp và nhắc khi giá chuyển giữa giờ cao điểm và thấp điểm"
+  }
+}

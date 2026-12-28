@@ -52,7 +52,7 @@ export function recordQuotaPace(cache) {
  * time to first constraint, never add their percentages or their rates. */
 export function resetAdvice(snap, info, announcement, en, now = Date.now(), inNotice = false) {
   const minute = 60_000, hour = 60 * minute
-  const text = (zh, english) => en ? english : zh
+  const text = (zh, english) => en?.text ? en.text(zh, english) : en ? english : zh
   const time = ms => new Date(ms + 8 * hour).toISOString().slice(5, 16).replace('T', ' ') + ' UTC+8'
   const stamp = ms => Number.isSafeInteger(ms) && ms > now && ms <= 8640000000000000 - 8 * hour
   const hasCredit = Number.isSafeInteger(info?.available) && info.available > 0

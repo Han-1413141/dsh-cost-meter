@@ -3,6 +3,7 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.quota-models.js',
   factory: (require, defineStyles) => {
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const { createElement: el, Fragment, useState, useEffect, useRef } = require('react')
     const QUOTA_MODEL_CATALOG = /* QUOTA_MODEL_CATALOG */ []
     /* QUOTA_MODEL_WIRE */

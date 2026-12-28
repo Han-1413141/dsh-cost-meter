@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pengukur Biaya (dsh-cost-meter)",
+    "description": "Pengukur Biaya menghitung token dan biaya per sesi, menampilkan saldo tiap penyedia, dan mengingatkan saat tarif jam sibuk dan sepi berganti"
+  }
+}

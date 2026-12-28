@@ -78,7 +78,13 @@ for (const mode of ['native', 'shim-before-main', 'shim-after-main']) for (const
   for (const file of files.slice(1)) {
     const [a, b] = await Promise.all([load(file), load(file)])
     assert.equal(a, b, file + ' concurrent imports share exports')
-    assert.equal(typeof (file === 'client.ui.js' ? a.apply : a.mount), 'function', file + ' remains usable')
+    if (file === 'client.lang-keys.js') assert.equal(typeof a.create, 'function')
+    else if (file.startsWith('client.lang-')) {
+      const index = await load('client.lang-keys.js')
+      const locale = index.create(a.id, a)
+      assert.equal('client.lang-' + locale.id.toLowerCase() + '.js', file)
+      assert.ok(locale.messages.sectionLabel && locale.text('计费统计'))
+    } else assert.equal(typeof (file === 'client.ui.js' ? a.apply : a.mount), 'function', file + ' remains usable')
     assert.equal(await load(file), a, file + ' repeated import uses cache')
   }
   const legacySettings = await load('client.plan-settings.js')

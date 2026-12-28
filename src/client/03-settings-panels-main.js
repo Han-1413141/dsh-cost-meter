@@ -12,19 +12,19 @@
     // These are parts of the displayed amount, never additional charges.
     function attemptCosts({ attempts }, config, money, hint = false) {
       if (!attempts) return null
-      const en = resolveLocale(config) === 'en'
+      const en = uiMode(resolveLocale(config))
       const parts = [], labels = []
-      for (const [key, label] of [['failed', en ? 'Failed calls' : '其中失败'], ['retried', en ? 'Successful retries' : '重试成功']]) {
+      for (const [key, label] of [['failed', uiText(en, '其中失败', 'Failed calls')], ['retried', uiText(en, '重试成功', 'Successful retries')]]) {
         const row = attempts[key]
         if (!row?.calls) continue
         const value = displayCostOf(row, config)
         const shown = row.unpriced && !value ? null : money ? money(value) : ledgerMoney(row, config)
-        labels.push(label + ' ' + (shown ?? (en ? 'unpriced' : '未定价')))
-        parts.push(el('div', { key }, label + ' ' + row.calls + (en ? '' : ' 次'),
+        labels.push(label + ' ' + (shown ?? (uiText(en, '未定价', 'unpriced'))))
+        parts.push(el('div', { key }, label + ' ' + row.calls + (uiText(en, ' 次', '')),
           shown ? el('strong', null, ' · ' + shown) : null,
-          row.unpriced ? (en ? ' · unpriced ' : ' · 无单价 ') + row.unpriced + (en ? '' : ' 次') : null))
+          row.unpriced ? (uiText(en, ' · 无单价 ', ' · unpriced ')) + row.unpriced + (uiText(en, ' 次', '')) : null))
       }
-      if (attempts.unknown) labels.push(attempts.unknown + (en ? ' unknown' : ' 次费用未知'))
+      if (attempts.unknown) labels.push(attempts.unknown + (uiText(en, ' 次费用未知', ' unknown')))
       if (hint) return labels.join(' · ') || undefined
       if (attempts.unknown) parts.push(el('div', { key: 'unknown' }, en
         ? 'Failed without usage: ' + attempts.unknown + ' · cost unknown'
@@ -50,9 +50,7 @@
     function BillingAccuracyNote({ state }) {
       const meter = state?.billionContext
       if (!meter || !(meter.unresolved > 0 || ['needs_update', 'changed', 'bridge_missing'].includes(meter.compatibility))) return null
-      return el('p', { className: 'cm-note', 'data-billing-accuracy': 'billion-context' }, resolveLocale(state.config) === 'en'
-        ? 'Some billion-context usage records are incomplete; cost totals may differ from the provider bill.'
-        : 'billion-context 部分用量记录不完整，费用统计可能存在偏差。')
+      return el('p', { className: 'cm-note', 'data-billing-accuracy': 'billion-context' }, uiText(resolveLocale(state.config), 'billion-context 部分用量记录不完整，费用统计可能存在偏差。', 'Some billion-context usage records are incomplete; cost totals may differ from the provider bill.'))
     }
     function BillingStatistics(props) {
       const load = props.load ?? props.api.loadStatistics
@@ -68,9 +66,9 @@
       }, [props.api, props.load, retry])
       if (Page) return el(Page, { ...props, formatMoneyUsd, formatTokens, resolveLocale })
       // Keep the original sidebar usable while this optional presentation loads or fails.
-      if (props.fallback) return el(Fragment, null, props.fallback, error && !props.quiet ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, resolveLocale(props.state?.config) === 'en' ? 'Retry icon layout' : '重试图标布局') : null)
+      if (props.fallback) return el(Fragment, null, props.fallback, error && !props.quiet ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, uiText(resolveLocale(props.state?.config), '重试图标布局', 'Retry icon layout')) : null)
       if (props.quiet) return null
-      return el('div', { className: error ? '' : 'cm-loading', role: error ? 'alert' : 'status', 'aria-label': resolveLocale(props.state?.config) === 'en' ? 'Loading' : '正在读取' }, error || el(Fragment, null, el('i'), el('i'), el('i')), error ? el('button', { className: 'cm-btn', onClick: () => setRetry(n => n + 1) }, '↻') : null)
+      return el('div', { className: error ? '' : 'cm-loading', role: error ? 'alert' : 'status', 'aria-label': uiText(resolveLocale(props.state?.config), '正在读取', 'Loading') }, error || el(Fragment, null, el('i'), el('i'), el('i')), error ? el('button', { className: 'cm-btn', onClick: () => setRetry(n => n + 1) }, '↻') : null)
     }
 
     /**
@@ -100,7 +98,7 @@
       const outsidePress = React.useRef(false)
       useEffect(() => { if (props.open) dialog.current?.showModal() }, [props.open])
       if (!props.open) return null
-      const en = resolveLocale(props.state?.config) === 'en'
+      const en = uiMode(resolveLocale(props.state?.config))
       const label = costDetailsLabel(en)
       const close = props.onClose
       const outside = event => {
@@ -112,8 +110,8 @@
         onPointerDown: event => { outsidePress.current = outside(event) },
         onClick: event => { if (outsidePress.current && outside(event)) close(); outsidePress.current = false },
       },
-        el('header', { className: 'cm-stat-dialog-head' }, el('strong', null, label), el('button', { type: 'button', className: 'cm-btn', autoFocus: true, 'aria-label': en ? 'Close' : '关闭', onClick: close }, '×')),
-        el('div', { className: 'cm-stat-dialog-body' }, props.state ? el(BillingStatistics, { key: props.sessionId, state: props.state, api: props.api, sessionId: props.sessionId }) : el('p', { role: props.error ? 'alert' : 'status' }, props.error || (en ? 'Loading…' : '加载中…'), el('button', { type: 'button', className: 'cm-btn', onClick: () => props.api.reload() }, en ? 'Retry' : '重试'))))
+        el('header', { className: 'cm-stat-dialog-head' }, el('strong', null, label), el('button', { type: 'button', className: 'cm-btn', autoFocus: true, 'aria-label': uiText(en, '关闭', 'Close'), onClick: close }, '×')),
+        el('div', { className: 'cm-stat-dialog-body' }, props.state ? el(BillingStatistics, { key: props.sessionId, state: props.state, api: props.api, sessionId: props.sessionId }) : el('p', { role: props.error ? 'alert' : 'status' }, props.error || (uiText(en, '加载中…', 'Loading…')), el('button', { type: 'button', className: 'cm-btn', onClick: () => props.api.reload() }, uiText(en, '重试', 'Retry')))))
     }
 
     function SessionStatisticsButton(props) {
@@ -124,11 +122,11 @@
       useEffect(() => { setOpenedId(null) }, [props.sessionId, hidden])
       // Prefetch only on hover/focus. A mounted fee button must not replay logs.
       if (!props.sessionId || hidden) return null
-      const en = resolveLocale(state?.config) === 'en'
+      const en = uiMode(resolveLocale(state?.config))
       const label = costDetailsLabel(en)
       const hover = () => warmPage(props.api.loadStatistics, { state, sessionId: props.sessionId })
       return el(Fragment, null,
-        el('button', { type: 'button', className: 'cm-btn cm-stat-entry cm-stat-header', title: label, 'aria-label': label, 'aria-haspopup': 'dialog', 'data-cm-display': 'session-header', onMouseEnter: hover, onFocus: hover, onClick: () => setOpenedId(props.sessionId) }, en ? 'Cost details' : '费用明细'),
+        el('button', { type: 'button', className: 'cm-btn cm-stat-entry cm-stat-header', title: label, 'aria-label': label, 'aria-haspopup': 'dialog', 'data-cm-display': 'session-header', onMouseEnter: hover, onFocus: hover, onClick: () => setOpenedId(props.sessionId) }, uiText(en, '费用明细', 'Cost details')),
         el(CostDetailsDialog, { open, onClose: () => setOpenedId(null), sessionId: props.sessionId, state, error: snapshot?.error, api: props.api }))
     }
 
@@ -728,7 +726,7 @@
       const [open, setOpen] = useState(false)
       return open || props.state.config.queryAccounts?.[props.target]?.accounts?.length
         ? el(PlanQuotaCard, { ...props, mode: 'credential' })
-        : el(Fragment, null, el(CredentialField, props), el('button', { type: 'button', className: 'cm-btn small', onClick: () => setOpen(true) }, resolveLocale(props.state.config) === 'en' ? 'Manage accounts' : '管理账号'))
+        : el(Fragment, null, el(CredentialField, props), el('button', { type: 'button', className: 'cm-btn small', onClick: () => setOpen(true) }, uiText(resolveLocale(props.state.config), '管理账号', 'Manage accounts')))
     }
 
     function QuotasSection(props) {
@@ -752,7 +750,7 @@
     function CodexCompatPromptSlot(props) {
       const snapshot = props.useCost?.(s => s)
       const state = snapshot?.state
-      return el(CodexLazy, { ...props, state, view: 'prompt', ready: state?.codexCompat?.enabled === true && state?.codexCompat?.promptDue, locale: snapshot?.locale })
+      return el(CodexLazy, { ...props, state, view: 'prompt', ready: state?.codexCompat?.enabled === true && state?.codexCompat?.promptDue, locale: resolveLocale(state?.config) })
     }
 
     // 迁移阶段两个入口均保留完整配置；DSH 切换设置页用途时再改为 true。
@@ -814,13 +812,17 @@
           // 轮询/其它来源的 state 刷新不得覆盖有未保存改动的草稿(#3 的周期轮询引入的回归):
           // 草稿与已保存快照不一致(正在编辑)时保留草稿,待防抖保存落盘后再对齐。
           setDraft(prev => {
-            const dirty = prev !== null && JSON.stringify(prev) !== savedRef.current
+            const previous = JSON.stringify(prev)
+            const dirty = prev !== null && previous !== savedRef.current
             // 只有在没有未保存草稿时才推进两条基线;有脏草稿时保持冻结,
             // 否则防抖 diff 会换成新基线,把未动过的键拿陈旧值重复提交(B-10 竞态)。
             if (!dirty) {
               baselineRef.current = state.config
               draftBaseRef.current = state.config
             }
+            // A dictionary arriving during an acknowledged save only changes
+            // presentation. Do not invalidate the save generation for an identical draft.
+            if (previous === json || (dirty && prev.activeLocale === state.config.activeLocale)) return prev
             return dirty ? { ...prev, activeLocale: state.config.activeLocale } : JSON.parse(json)
           })
           savedRef.current = json
@@ -889,6 +891,25 @@
       const locale = resolveLocale({ ...(draft ?? state?.config), activeLocale: costStore?.locale })
       const t = makeT(locale)
 
+      // A language change can put the selected tab beyond either edge of
+      // the mobile strip. Only scroll the strip, without moving focus.
+      const tabs = useRef(null)
+      useEffect(() => {
+        const row = tabs.current
+        if (!row) return
+        const reveal = () => {
+          const item = row.querySelector('[aria-selected=true]')
+          if (!item || row.scrollWidth <= row.clientWidth) return
+          const bounds = row.getBoundingClientRect(), box = item.getBoundingClientRect()
+          row.scrollLeft += Math.min(0, box.left - bounds.left) || Math.max(0, box.right - bounds.right)
+        }
+        reveal()
+        if (typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(reveal)
+        observer.observe(row)
+        return () => observer.disconnect()
+      }, [tab, locale, !!state])
+
       const quotaTab = useRef(null)
       const [quotaHint, setQuotaHint] = useState(false)
       const viewingQuotas = tab === 'quotas'
@@ -923,7 +944,7 @@
       }, [state !== null, viewingQuotas])
 
       if (costStore === undefined || state === null) {
-        return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
+        return el('div', { className: 'cm-section', lang: locale.id ?? locale, dir: locale.dir, ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
           costStore?.error && el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: costStore.error })),
           el('button', { className: 'cm-btn', disabled: costStore?.status === 'loading' || !api?.reload, onClick: api?.reload }, t('refresh')))
@@ -985,7 +1006,7 @@
       // 设置页标签(issue #29):按用途分五组,切换只改可见分区,不拆配置模型与保存逻辑。
       const tabItems = [
         ['overview', t('tabOverview')],
-        ['statistics', locale === 'en' ? 'Cost statistics' : '计费统计'],
+        ['statistics', uiText(locale, '计费统计', 'Cost statistics')],
         ['quotas', t('tabQuotas')],
         ...(showCommandCode ? [['commandcode', 'CommandCode']] : []),
         ['usage', t('tabUsage')],
@@ -1002,10 +1023,10 @@
         : saveState.status === 'error'
           ? el('span', { className: 'cm-msg err' }, t('autoSaveFailed', { message: saveState.error ?? '' }))
           : el('span', { className: 'cm-hint' }, saveState.status === 'saved' ? t('autoSavedAt', { time: new Date(saveState.at).toLocaleTimeString() }) : t('autoSaveHint'))
-      return el('div', { className: 'cm-section', ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
+      return el('div', { className: 'cm-section', lang: locale.id ?? locale, dir: locale.dir, ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
         // 标签栏:概览/额度/用量/价格/显示;右侧为全局自动保存状态。
         el('div', { className: 'cm-tabs-row' },
-          el('div', { className: 'cm-tabs', role: 'tablist' },
+          el('div', { className: 'cm-tabs', role: 'tablist', ref: tabs },
             tabItems.map(([id, label]) => el('button', {
               key: id, type: 'button', role: 'tab', 'aria-selected': String(tab === id),
               className: 'cm-tab' + (tab === id ? ' active' : ''),
@@ -1072,7 +1093,7 @@
         el('div', { className: 'cm-stack' },
           el('div', { className: 'cm-budget-head' },
             el('h3', { className: 'cm-h' }, t('todaySessions')),
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTab('export') }, locale === 'en' ? 'Export cost records' : '导出费用记录')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTab('export') }, uiText(locale, '导出费用记录', 'Export cost records'))),
           el(TodaySessions, { state, t })),
         // 预算
         el(BudgetPanel, { state, draft, setDraft, t }),
@@ -1156,10 +1177,10 @@
         // ── 价格:峰谷计价、价格表、模型名匹配、官方价格同步、OpenRouter 公开报价 ──
         tab === 'pricing' ? el('div', { key: 'pricing', className: 'cm-pricing-page' },
         el('div', { className: 'cm-pricing-heading' },
-          el('div', null, el('h3', { className: 'cm-h' }, locale === 'en' ? 'Pricing' : '价格设置'), el('p', { className: 'cm-note' }, locale === 'en' ? 'New prices apply to future calls. Historical costs keep their original rates.' : '价格修改用于后续调用，历史费用沿用原价格。')),
-          el('span', { className: 'cm-pricing-unit' }, locale === 'en' ? 'Per 1M tokens' : '每百万 Token')),
-        el('div', { className: 'cm-pricing-nav', role: 'tablist', 'aria-label': locale === 'en' ? 'Pricing sections' : '价格分区' },
-          [['models', '模型定价', 'Model pricing'], ['catalog', '参考价格表', 'Price tables'], ['tools', '同步与规则', 'Sync & rules']].map(([key, zh, en]) => el('button', { key, id: 'cm-pricing-' + key, type: 'button', role: 'tab', 'aria-selected': pricingView === key, 'aria-controls': 'cm-pricing-panel', tabIndex: pricingView === key ? 0 : -1, className: 'cm-pricing-nav-item' + (pricingView === key ? ' active' : ''), onClick: () => setPricingView(key), onKeyDown: event => { const keys = ['models', 'catalog', 'tools']; const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (step) { event.preventDefault(); const next = keys[(keys.indexOf(key) + step + 3) % 3]; setPricingView(next); event.currentTarget.parentElement.querySelector('#cm-pricing-' + next)?.focus() } } }, locale === 'en' ? en : zh))),
+          el('div', null, el('h3', { className: 'cm-h' }, uiText(locale, '价格设置', 'Pricing')), el('p', { className: 'cm-note' }, uiText(locale, '价格修改用于后续调用，历史费用沿用原价格。', 'New prices apply to future calls. Historical costs keep their original rates.'))),
+          el('span', { className: 'cm-pricing-unit' }, uiText(locale, '每百万 Token', 'Per 1M tokens'))),
+        el('div', { className: 'cm-pricing-nav', role: 'tablist', 'aria-label': uiText(locale, '价格分区', 'Pricing sections') },
+          [['models', '模型定价', 'Model pricing'], ['catalog', '参考价格表', 'Price tables'], ['tools', '同步与规则', 'Sync & rules']].map(([key, zh, en]) => el('button', { key, id: 'cm-pricing-' + key, type: 'button', role: 'tab', 'aria-selected': pricingView === key, 'aria-controls': 'cm-pricing-panel', tabIndex: pricingView === key ? 0 : -1, className: 'cm-pricing-nav-item' + (pricingView === key ? ' active' : ''), onClick: () => setPricingView(key), onKeyDown: event => { const keys = ['models', 'catalog', 'tools']; const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0; if (step) { event.preventDefault(); const next = keys[(keys.indexOf(key) + step + 3) % 3]; setPricingView(next); event.currentTarget.parentElement.querySelector('#cm-pricing-' + next)?.focus() } } }, uiText(locale, zh, en)))),
         el('div', { id: 'cm-pricing-panel', className: 'cm-pricing-content', role: 'tabpanel', 'aria-labelledby': 'cm-pricing-' + pricingView },
         pricingView === 'models' ?
         el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'matching', draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceTarget, setPriceTarget, priceEditor: { priceFactor, priceMultiplierSettings, priceAt } }) : null,
@@ -1243,6 +1264,7 @@
       ctx.effect(() => () => { agyDisposed = true; desktopAgy?.dispose(); desktopSubs?.dispose(); desktopTrae?.dispose() }, 'cost-meter: Desktop quota transport')
       const store = makeStore({ status: 'loading', error: null, state: null }, snapshot => {
         const locale = readLocale() || supportedLocale(snapshot.state?.meta?.locale) || detectBrowserLocale()
+        const serviceLanguage = (supportedLocale(snapshot.state?.config?.locale) ?? locale) === 'zh' ? 'zh' : 'en'
         if (!desktopTrae && !loadingTrae && snapshot.state?.codingPlans?.trae?.browserFallback && require.async) {
           loadingTrae = require.async('./client.trae-quota.js').then(module => {
             if (agyDisposed) return
@@ -1251,7 +1273,7 @@
             update()
           }).catch(() => {}).finally(() => { loadingTrae = null })
         }
-        if (desktopTrae && snapshot.state) snapshot = { ...snapshot, state: desktopTrae.decorate(snapshot.state, locale) }
+        if (desktopTrae && snapshot.state) snapshot = { ...snapshot, state: desktopTrae.decorate(snapshot.state, serviceLanguage) }
         if (!desktopAgy && !loadingAgy && snapshot.state?.gatewayQuotas?.some(row => row.browserAccessDenied) && require.async) {
           loadingAgy = require.async('./client.agy-quota.js').then(module => {
             if (agyDisposed) return
@@ -1268,8 +1290,8 @@
             update()
           }).catch(() => {}).finally(() => { loadingSubs = null })
         }
-        if (desktopAgy && snapshot.state) snapshot = { ...snapshot, state: desktopAgy.decorate(snapshot.state, locale) }
-        if (desktopSubs && snapshot.state) snapshot = { ...snapshot, state: desktopSubs.decorate(snapshot.state, locale) }
+        if (desktopAgy && snapshot.state) snapshot = { ...snapshot, state: desktopAgy.decorate(snapshot.state, serviceLanguage) }
+        if (desktopSubs && snapshot.state) snapshot = { ...snapshot, state: desktopSubs.decorate(snapshot.state, serviceLanguage) }
         return { ...snapshot, locale, ...(snapshot.state ? { state: { ...snapshot.state, config: { ...snapshot.state.config, activeLocale: locale } } } : {}) }
       })
 
@@ -1621,7 +1643,7 @@
       // 设置页「费用/Cost」分节:语言变化时撤销旧注册并重建,让侧边栏标签同步。
       const sectionActive = slotActive()
       const registerSection = locale => {
-        registerSlot(sectionActive, 'settings.section', { name: 'settings.section', id: 'cost-meter', order: 30, label: locale === 'en' ? MESSAGES.en.sectionLabel : MESSAGES.zh.sectionLabel, inject: injected }, SETTINGS_DISPLAY_ONLY ? CostOverview : CostSection, true)
+        registerSlot(sectionActive, 'settings.section', { name: 'settings.section', id: 'cost-meter', order: 30, label: makeT(locale)('sectionLabel'), inject: injected }, SETTINGS_DISPLAY_ONLY ? CostOverview : CostSection, true)
       }
       // Token 用量统计「通用设置」行(position = general 时,注入宿主通用设置页的 settings.general.item 插槽)。
       const generalUsageActive = slotActive()
@@ -1631,7 +1653,7 @@
       // Token 用量统计「独立分节」(position = section 时,像「费用」一样拥有自己的设置导航项)。
       const usageSectionActive = slotActive()
       const registerUsageSection = (enabled, locale) => {
-        registerSlot(usageSectionActive, 'settings.section', { name: 'settings.section', id: 'cost-meter-usage', order: 31, label: locale === 'en' ? MESSAGES.en.usageSectionLabel : MESSAGES.zh.usageSectionLabel, inject: injected }, UsagePanel, enabled)
+        registerSlot(usageSectionActive, 'settings.section', { name: 'settings.section', id: 'cost-meter-usage', order: 31, label: makeT(locale)('usageSectionLabel'), inject: injected }, UsagePanel, enabled)
       }
       const commandCodeCard = slotActive()
       let lastCommandCodeNs
@@ -1642,8 +1664,16 @@
       let lastSectionLocale = null
       let lastUsagePosition = null
       let lastPeakAlert = null
+      let requestedLanguage
       const sync = () => {
-        const state = store.getSnapshot().state
+        const snapshot = store.getSnapshot(), state = snapshot.state
+        const code = localeCode(state?.config || { activeLocale: snapshot.locale })
+        if (requestedLanguage !== code) {
+          requestedLanguage = code
+          loadLanguage(code)?.then(() => {
+            if (active && requestedLanguage === code) store.set(store.getSnapshot())
+          }).catch(() => { if (requestedLanguage === code) requestedLanguage = null })
+        }
         if (state?.config?.sessionListCosts) void loadPage('session-list').catch(() => {})
         const position = state?.config?.position ?? 'dock'
         const showTurn = !!state && state.config?.hideTurnCost !== true

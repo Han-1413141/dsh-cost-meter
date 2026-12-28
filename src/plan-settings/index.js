@@ -1,5 +1,7 @@
 /** On-demand subscription settings, including WorkBuddy account statistics. */
 window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-accounts.js', factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => accountEditorCss)
   const { createElement: el, useState, useEffect, useLayoutEffect = useEffect, useRef, Fragment } = require('react')
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
@@ -133,7 +135,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     }
 
     function QuotaSourceRecovery({ sources, entries, api, removed, restore, locale }) {
-      const en = locale === 'en'
+      const en = uiMode(locale)
       const [saved, setSaved] = useState(null), [file, setFile] = useState(null), [error, setError] = useState('')
       const readId = useRef(0)
       const readSaved = async event => {
@@ -143,7 +145,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         try {
           const value = await api.getQuotaSourceRecovery()
           if (revision === readId.current) setSaved(value)
-        } catch { if (revision === readId.current) { setSaved({}); setError(en ? 'Recent sources could not be read.' : '未能读取最近删除的来源。') } }
+        } catch { if (revision === readId.current) { setSaved({}); setError(uiText(en, '未能读取最近删除的来源。', 'Recent sources could not be read.')) } }
       }
       const openFile = async event => {
         const input = event.currentTarget, selected = input.files?.[0]
@@ -169,7 +171,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           }
           if (!importedGateways.size && !customBalances.length) throw Error()
           setFile({ importedGateways, customBalances })
-        } catch { setError(en ? 'This file contains no readable quota sources.' : '这个文件中没有可读取的额度来源。') }
+        } catch { setError(uiText(en, '这个文件中没有可读取的额度来源。', 'This file contains no readable quota sources.')) }
       }
       const identity = row => JSON.stringify([row.adapter ?? '', row.label ?? '', row.request?.url ?? '', row.request?.method ?? 'GET'])
       const candidates = new Map()
@@ -185,16 +187,16 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           candidates.set('custom:' + identity(row), { kind: 'custom', source: row })
       }
       const full = kind => kind === 'gateway' ? sources.length >= 4 : entries.length >= 8
-      const name = row => (en && row.labelEn) || row.label || row.type || row.adapter || (en ? 'Custom balance' : '自定义余额')
+      const name = row => (en && row.labelEn) || row.label || row.type || row.adapter || (uiText(en, '自定义余额', 'Custom balance'))
       return el(Fragment, null,
-        removed ? el('div', { role: 'status', className: 'cm-buttons' }, el('span', null, (en ? 'Removed ' : '已删除 ') + name(removed.source)),
-          el('button', { type: 'button', className: 'cm-btn small', disabled: full(removed.kind), onClick: () => restore(removed.kind, removed.source, removed.index) }, en ? 'Undo' : '撤销删除')) : null,
+        removed ? el('div', { role: 'status', className: 'cm-buttons' }, el('span', null, (uiText(en, '已删除 ', 'Removed ')) + name(removed.source)),
+          el('button', { type: 'button', className: 'cm-btn small', disabled: full(removed.kind), onClick: () => restore(removed.kind, removed.source, removed.index) }, uiText(en, '撤销删除', 'Undo'))) : null,
         el('details', { className: 'cm-quota-recovery', onToggle: readSaved },
-          el('summary', { className: 'cm-note' }, en ? 'Restore quota sources' : '恢复额度来源'),
-          saved && !candidates.size ? el('p', { className: 'cm-note' }, en ? 'No removed sources found. Choose a backup from before deletion or add the source again below.' : '没有可恢复的记录。可以选择删除前的配置备份，也可以用页面底部的按钮重新添加来源。') : null,
+          el('summary', { className: 'cm-note' }, uiText(en, '恢复额度来源', 'Restore quota sources')),
+          saved && !candidates.size ? el('p', { className: 'cm-note' }, uiText(en, '没有可恢复的记录。可以选择删除前的配置备份，也可以用页面底部的按钮重新添加来源。', 'No removed sources found. Choose a backup from before deletion or add the source again below.')) : null,
           [...candidates].map(([key, { kind, source }]) => el('div', { key, className: 'cm-buttons' }, el('span', null, name(source) + ' · ' + (source.baseURL || source.request?.url || source.id)),
-            el('button', { type: 'button', className: 'cm-btn small', disabled: full(kind), onClick: () => restore(kind, source) }, en ? 'Restore' : '恢复'))),
-          el('label', { className: 'cm-note' }, en ? 'Import a backup. Check the address and configure credentials before enabling imported sources.' : '导入账本或配置备份。请核对地址、配置凭据后启用导入的来源。',
+            el('button', { type: 'button', className: 'cm-btn small', disabled: full(kind), onClick: () => restore(kind, source) }, uiText(en, '恢复', 'Restore')))),
+          el('label', { className: 'cm-note' }, uiText(en, '导入账本或配置备份。请核对地址、配置凭据后启用导入的来源。', 'Import a backup. Check the address and configure credentials before enabling imported sources.'),
             el('input', { type: 'file', accept: '.json,.config-bak,.bak', onChange: openFile })),
           error ? el('p', { role: 'status' }, error) : null))
     }
@@ -210,7 +212,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         lazySuperGrokReason.then(fn => { if (live) setReason(() => fn) }).catch(() => { lazySuperGrokReason = null })
         return () => { live = false }
       }, [code])
-      return code && reason ? reason(code, locale === 'en') : ''
+      return code && reason ? reason(code, uiMode(locale)) : ''
     }
     let lazySuperGrokPanel = null
     function NativeSuperGrokAuth(props) {
@@ -222,7 +224,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         lazySuperGrokPanel.then(component => { if (live) setPanel(() => component) }).catch(() => { lazySuperGrokPanel = null })
         return () => { live = false }
       }, [])
-      return panel ? el(panel, props) : el('p', { className: 'cm-note' }, props.locale === 'en' ? 'Loading SuperGrok sign-in…' : '正在加载 SuperGrok 登录…')
+      return panel ? el(panel, props) : el('p', { className: 'cm-note' }, uiText(props.locale, '正在加载 SuperGrok 登录…', 'Loading SuperGrok sign-in…'))
     }
 
     function GatewayQuotaCard(props) {
@@ -246,7 +248,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       const patch = value => write(sources.map((x, i) => i === index ? { ...x, ...value } : x))
       const field = (label, value, onChange) => el('div', { className: 'cm-field' }, el('label', null, label), el('input', { className: 'cm-input', 'aria-label': label, value: value ?? '', onChange }))
-      const words = (zh, en) => resolveLocale(config) === 'en' ? en : zh
+      const words = (zh, en) => uiText(resolveLocale(config), zh, en)
       const choices = (rows, orderKey, hiddenKey) => {
         const ranks = new Map((s[orderKey] ?? []).map((id, i) => [id, i]))
         const sorted = rows.slice().sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity))
@@ -299,9 +301,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           ((!clientOnly && s.type !== 'magpie') || agyAcp) && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
             el('span', null, t('gatewayOnlyGemini')))),
-          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, resolveLocale(config) === 'en' ? 'Using the first configured Magpie connector line and its credentials.' : '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。') : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
+          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
-            el('legend', null, resolveLocale(config) === 'en' ? 'Visible quota accounts' : '显示的额度账号'),
+            el('legend', null, uiText(resolveLocale(config), '显示的额度账号', 'Visible quota accounts')),
             el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },
               ...[['auto', words('跟随套餐设置', 'Plan setting')], ['remaining', words('剩余 / 总额', 'Remaining / total')], ['totalRemaining', words('只显示剩余总积分', 'Total remaining credits only')], ['used', words('已用 / 总额', 'Used / total')], ['percent', words('百分比', 'Percentage')]].map(([value, title]) => el('option', { key: value, value }, title)))),
             el('label', null, el('input', { type: 'checkbox', checked: s.mergeProviderAccounts === true,
@@ -312,7 +314,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               words('合并 WorkBuddy 账号积分', 'Combine WorkBuddy account credits')),
             choices(live.magpieAccounts ?? live.accounts, 'accountOrder', 'hiddenAccountIds'),
             choices(live.magpieWindows ?? [], 'windowOrder', 'hiddenWindows'),
-            s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, resolveLocale(config) === 'en' ? 'Show all' : '全部显示')),
+            s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, uiText(resolveLocale(config), '全部显示', 'Show all'))),
           live.unsupportedProviders.length > 0 ? el('div', { className: 'cm-note' }, t('gatewaySourceUnsupported') + ': ' + live.unsupportedProviders.join(', ')) : null,
           live.accounts.length > 0 ? live.accounts.map(account) : ['ok', 'partial'].includes(live.status) ? el('div', { className: 'cm-bal-line' }, t('gatewaySourceNoAccounts')) : null),
         onToggle: value => patch({ enabled: value }),
@@ -328,7 +330,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     /* QUOTA_SECTION_SOURCE */
     function AccountCredentialField(props) {
       const { state, draft, setDraft, target, api } = props
-      const text = (zh, en) => resolveLocale(state.config) === 'en' ? en : zh
+      const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)
       const source = target.replace(/\.(ak|sk)$/, '')
       const multiple = source !== 'balance'
       const selectionLabel = source === 'balance' ? text('当前账号', 'Current account') : text('查询并显示的账号', 'Account to query and display')
@@ -408,7 +410,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         el(CredentialField, { ...props, key: target + '@' + group.selected, target: target + '@' + group.selected, disabled: props.disabled || pending, configured: !pending && props.configured }))
     }
     function WorkBuddyAccounts({ live, config, setPlan, state }) {
-      const text = (zh, en) => resolveLocale(state.config) === 'en' ? en : zh
+      const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)
       const data = live.workbuddy, rows = data?.accounts ?? [], scope = config.accountScope ?? 'current'
       const ids = new Set(config.accountIds ?? [])
       const selected = rows.filter(row => scope === 'all' || (scope === 'current' ? row.current : ids.has(row.id)))
@@ -440,7 +442,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         el('p', { className: 'cm-note' }, text('全部 WorkBuddy 调用 API 等值：今日 ', 'API-equivalent value of all WorkBuddy calls: today ') + formatMoneyUsd(equiv(state.today), state.config) + text('；累计 ', '; total ') + formatMoneyUsd(equiv(state.total), state.config) + text('。调用记录没有账号标识，此项不随账号筛选。', '. Call records have no account identifiers; this value is not filtered by account.')))
     }
     function TraeAccounts({ live, config, setPlan, state }) {
-      const text = (zh, en) => resolveLocale(state.config) === 'en' ? en : zh
+      const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)
       const data = live.trae
       const editions = Array.isArray(data?.editions) ? data.editions : []
       const scope = config.editionScope ?? 'auto'
@@ -509,7 +511,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const [error, setError] = useState('')
       const mounted = useRef(false), acting = useRef(false), polling = useRef(null)
       const client = useRef(api)
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const failure = text('无法连接 SCNet 控制台，请重试。', 'Could not reach the SCNet console. Try again.')
       useEffect(() => { client.current = api }, [api])
       useEffect(() => {
@@ -583,8 +585,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     }
 
     function ScnetProviderField({ config, setPlan, state }) {
-      const en = resolveLocale(state.config) === 'en'
-      const label = en ? 'Custom provider for the primary SCNet account' : 'SCNet 主账号的自定义渠道'
+      const en = uiMode(resolveLocale(state.config))
+      const label = uiText(en, 'SCNet 主账号的自定义渠道', 'Custom provider for the primary SCNet account')
       const providers = new Set(config.localProvider ? [config.localProvider] : [])
       const routes = state.codingPlans?.scnet?.scnetRoutes ?? {}
       const reserved = new Set([...(config.localAccounts ?? []), ...(state.config.codingPlans?.qwen?.localAccounts ?? [])].map(row => row.provider))
@@ -608,38 +610,34 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       return el('div', { className: 'cm-field' },
         el('label', null, label),
         detected.length > 0 && el('p', { className: 'cm-note' },
-          (en ? 'Detected Token Plan routes · ' : '已识别套餐渠道 · ') + detected.join(', ')),
-        conflicts.length > 0 && el('p', { className: 'cm-note' }, conflicts.join(', ') + (en
-          ? ' matches another plan. Assign SCNet by model under Usage.'
-          : ' 与其他套餐同名，请在「用量 → 按模型统计」中指定 SCNet。')),
+          (uiText(en, '已识别套餐渠道 · ', 'Detected Token Plan routes · ')) + detected.join(', ')),
+        conflicts.length > 0 && el('p', { className: 'cm-note' }, conflicts.join(', ') + (uiText(en, ' 与其他套餐同名，请在「用量 → 按模型统计」中指定 SCNet。', ' matches another plan. Assign SCNet by model under Usage.'))),
         el('select', { className: 'cm-input', 'aria-label': label, value: config.localProvider ?? '',
           onChange: e => setPlan('localProvider', e.target.value) },
-          el('option', { value: '' }, en ? 'Use recognized providers only' : '仅使用已识别的渠道'),
+          el('option', { value: '' }, uiText(en, '仅使用已识别的渠道', 'Use recognized providers only')),
           ...[...providers].sort().map(id => el('option', { key: id, value: id },
-            candidates.includes(id) ? id + (en ? ' · Check SCNet account' : ' · 请确认 SCNet 账号') : id))),
-        el('p', { className: 'cm-note' }, en
-          ? 'Select a provider used only for this subscription. This adds it to the local estimate without changing billing. For shared providers, assign each model under Usage. Explicit API calls are excluded.'
-          : '只选此订阅专用的渠道。选择后会计入本地额度估算，账本计费方式保持不变。混用渠道请在「用量 → 按模型统计」中分别指定套餐。明确标为 API 的调用不计入。'))
+            candidates.includes(id) ? id + (uiText(en, ' · 请确认 SCNet 账号', ' · Check SCNet account')) : id))),
+        el('p', { className: 'cm-note' }, uiText(en, '只选此订阅专用的渠道。选择后会计入本地额度估算，账本计费方式保持不变。混用渠道请在「用量 → 按模型统计」中分别指定套餐。明确标为 API 的调用不计入。', 'Select a provider used only for this subscription. This adds it to the local estimate without changing billing. For shared providers, assign each model under Usage. Explicit API calls are excluded.')))
     }
 
     function LocalPlanAccounts({ config, setPlan, state }) {
       const rows = config.localAccounts ?? []
-      const en = resolveLocale(state.config) === 'en'
+      const en = uiMode(resolveLocale(state.config))
       const [name, setName] = useState(''), [provider, setProvider] = useState(''), [limit, setLimit] = useState(''), [start, setStart] = useState('')
       const patch = (id, fields) => setPlan('localAccounts', rows.map(row => row.id === id ? { ...row, ...fields } : row))
-      return el('fieldset', { className: 'cm-field' }, el('legend', null, en ? 'Additional local plan accounts' : '其他账号的本地额度'),
-        el('p', { className: 'cm-note' }, en ? 'Bind each account to the provider ID used in DSH. Its usage is counted separately from the primary local estimate.' : '每个账号绑定在 DSH 中实际使用的渠道 ID。该渠道的用量单独估算，并从原账号的本地估算中移出。'),
+      return el('fieldset', { className: 'cm-field' }, el('legend', null, uiText(en, '其他账号的本地额度', 'Additional local plan accounts')),
+        el('p', { className: 'cm-note' }, uiText(en, '每个账号绑定在 DSH 中实际使用的渠道 ID。该渠道的用量单独估算，并从原账号的本地估算中移出。', 'Bind each account to the provider ID used in DSH. Its usage is counted separately from the primary local estimate.')),
         ...rows.map(row => el('div', { key: row.id, className: 'cm-buttons' }, el('label', null,
           el('input', { type: 'checkbox', checked: row.enabled, onChange: e => patch(row.id, { enabled: e.target.checked }) }), ' ', row.label + ' · ' + row.provider),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => setPlan('localAccounts', rows.filter(item => item.id !== row.id)) }, en ? 'Remove' : '移除'))),
-        ...[[en ? 'Account name' : '账号名称', name, setName, 'text'], [en ? 'DSH provider ID' : 'DSH 渠道 ID', provider, setProvider, 'text'],
-          [en ? 'Plan credits' : '套餐总 Credits', limit, setLimit, 'number'], [en ? 'Cycle start (optional)' : '周期开始日期（可选）', start, setStart, 'date']].map(([label, value, set, type]) =>
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => setPlan('localAccounts', rows.filter(item => item.id !== row.id)) }, uiText(en, '移除', 'Remove')))),
+        ...[[uiText(en, '账号名称', 'Account name'), name, setName, 'text'], [uiText(en, 'DSH 渠道 ID', 'DSH provider ID'), provider, setProvider, 'text'],
+          [uiText(en, '套餐总 Credits', 'Plan credits'), limit, setLimit, 'number'], [uiText(en, '周期开始日期（可选）', 'Cycle start (optional)'), start, setStart, 'date']].map(([label, value, set, type]) =>
             el('label', { key: label }, label, el('input', { className: 'cm-input', type, maxLength: 128, value, onChange: e => set(e.target.value) }))),
         el('button', { className: 'cm-btn small', type: 'button', disabled: !name.trim() || !provider.trim() || provider.includes(':') || !(Number(limit) > 0) || rows.length >= 10 || provider.trim() === config.localProvider || rows.some(row => row.provider === provider.trim()),
           onClick: () => {
             setPlan('localAccounts', [...rows, { id: crypto.randomUUID(), enabled: true, label: name.trim(), provider: provider.trim(), planCredits: Number(limit), planStart: start }])
             setName(''); setProvider(''); setLimit(''); setStart('')
-          } }, en ? 'Add plan account' : '添加套餐账号'))
+          } }, uiText(en, '添加套餐账号', 'Add plan account')))
     }
 
     function AccountQuotaRow({ row, planId, api, t, config }) {
@@ -656,13 +654,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
 
     function ModelGoOffer({ en }) {
       return el('div', { className: 'cm-mg-offer' },
-        el('span', null, en ? 'Multi-model API gateway' : '大模型 API 聚合平台'),
+        el('span', null, uiText(en, '大模型 API 聚合平台', 'Multi-model API gateway')),
         el('span', { className: 'cm-mg-deal' },
           el('span', null, 'DeepSeek V4.1 Flash 1214'),
-          el('strong', null, en ? '50% off' : '享 5 折')),
+          el('strong', null, uiText(en, '享 5 折', '50% off'))),
         el('a', { href: modelGoUrl, target: '_blank', rel: 'sponsored noopener noreferrer',
-          'aria-label': en ? 'Try ModelGo (sponsor)' : '立即体验 ModelGo（赞助）' },
-          en ? 'Try ModelGo' : '立即体验', el('span', { 'aria-hidden': true }, ' ↗')))
+          'aria-label': uiText(en, '立即体验 ModelGo（赞助）', 'Try ModelGo (sponsor)') },
+          uiText(en, '立即体验', 'Try ModelGo'), el('span', { 'aria-hidden': true }, ' ↗')))
     }
 
     function ModelGoConnection({ en, live, t, api, tenantId, setPlan }) {
@@ -678,25 +676,21 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       return el(Fragment, null,
         el('div', { className: 'cm-mg-credentials' },
-          el('strong', null, en ? 'Personal access token' : '个人访问令牌'),
-          el('span', { className: 'cm-hint' }, en
-            ? 'Create an Access Token in ModelGo Console → Personal settings → Security & sign-in. It has account management permissions. The plugin only queries balances.'
-            : '在 ModelGo 控制台的「个人设置 → 安全与登录」中创建 Access Token。令牌具有账号管理权限，插件仅用它查询余额。'),
+          el('strong', null, uiText(en, '个人访问令牌', 'Personal access token')),
+          el('span', { className: 'cm-hint' }, uiText(en, '在 ModelGo 控制台的「个人设置 → 安全与登录」中创建 Access Token。令牌具有账号管理权限，插件仅用它查询余额。', 'Create an Access Token in ModelGo Console → Personal settings → Security & sign-in. It has account management permissions. The plugin only queries balances.')),
           el(CredentialField, { target: 'codingPlans.modelgo', configured: live.keyConfigured === true,
             source: live.keySource, t, api, hideHint: true, placeholder: 'mgpat_…' })),
         el('label', { className: 'cm-field' },
-          en ? 'Tenant ID (optional)' : '租户 ID（选填）',
+          uiText(en, '租户 ID（选填）', 'Tenant ID (optional)'),
           el('input', { className: 'cm-input', type: 'text', value: tenant, autoComplete: 'off', 'aria-invalid': invalid,
-            placeholder: en ? 'Defaults to your personal or only tenant' : '默认查询个人租户或唯一可用的租户',
+            placeholder: uiText(en, '默认查询个人租户或唯一可用的租户', 'Defaults to your personal or only tenant'),
             onChange: e => setEditing(e.target.value), onBlur: commit,
             onKeyDown: e => {
               if (e.nativeEvent?.isComposing) return
               if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
               if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) }
             } }),
-          invalid && el('span', { className: 'cm-hint', role: 'alert' }, en
-            ? 'Invalid tenant ID. The previous setting is still in use.'
-            : '租户 ID 格式无效，仍使用原设置。')))
+          invalid && el('span', { className: 'cm-hint', role: 'alert' }, uiText(en, '租户 ID 格式无效，仍使用原设置。', 'Invalid tenant ID. The previous setting is still in use.'))))
     }
 
     function PlanQuotaCard(props) {
@@ -706,7 +700,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const cfgEntry = draft?.codingPlans?.[planId] ?? config.codingPlans?.[planId] ?? {}
       const live = plansState[planId] ?? { status: 'off', message: '', fetchedAt: 0, windows: {} }
       const modelGo = planId === 'modelgo'
-      const en = resolveLocale(config) === 'en'
+      const en = uiMode(resolveLocale(config))
       const enabled = cfgEntry.enabled === true
       const [open, setOpen] = useState(props.targeted === true)
       const loginRequired = planId === 'qwen' && config.codingPlans?.qwen?.quotaSource === 'bailian'
@@ -728,7 +722,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       // 千问抵扣率编辑(#103):三项未填齐时保留本地草稿,完整后才自动保存。
       // 空行属于编辑状态,不能放进自动保存的 rates:服务端会清除空费率。
       const qwenPlans = [[20000, 'Lite'], [45000, 'Essential'], [80000, 'Standard'], [200000, 'Pro']]
-      const qwenEnglish = resolveLocale(config) === 'en'
+      const qwenEnglish = uiMode(resolveLocale(config))
       const [qwenNewRateModel, setQwenNewRateModel] = useState('')
       const [qwenRateDrafts, setQwenRateDrafts] = useState({})
       const ratesDraftOf = entry => (entry?.rates !== null && typeof entry?.rates === 'object' && !Array.isArray(entry.rates) ? entry.rates : {})
@@ -765,7 +759,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const feeEntry = config.codingPlans?.[planId]
       const payback = state.planStats?.providers?.[planId]?.feePayback
       const feeNode = feeEntry?.monthlyFee > 0 ? el('p', { className: 'cm-note', 'data-cm-plan-fee': planId }, (() => {
-        const en = resolveLocale(config) === 'en'
+        const en = uiMode(resolveLocale(config))
         const money = (value, currency) => formatBalanceMoney(value, config, currency)
         const times = value => value > 0 && value < 0.005 ? '<0.01' : String(Number(value.toFixed(2)))
         // 非 monthly 窗口(5 小时/本周)的金额与月费不是同一周期,文案点明所用窗口。
@@ -776,7 +770,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         const full = !payback ? null : en
           ? `${scope}full quota ≈ ${money(payback.fullCost, payback.currency)} (${times(payback.fullMultiplier)}×)`
           : `${scope}满额约 ${money(payback.fullCost, payback.currency)}（${times(payback.fullMultiplier)} 倍）`
-        return [(en ? 'Monthly fee ' : '月费 ') + money(payback?.fee ?? feeEntry.monthlyFee, payback?.currency ?? feeEntry.feeCurrency), used, full].filter(Boolean).join(' · ')
+        return [(uiText(en, '月费 ', 'Monthly fee ')) + money(payback?.fee ?? feeEntry.monthlyFee, payback?.currency ?? feeEntry.feeCurrency), used, full].filter(Boolean).join(' · ')
       })()) : null
       const statusNode = enabled === false
         ? null
@@ -810,20 +804,20 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           el('div', { className: 'cm-field' },
             cfgEntry.useScnetPlan === true && el('label', { className: 'cm-check' },
               el('input', { type: 'checkbox', checked: true, onChange: () => setPlan('useScnetPlan', false) }),
-              en ? 'Use legacy dsh-scnet-plan source' : '使用旧版 dsh-scnet-plan 来源'),
+              uiText(en, '使用旧版 dsh-scnet-plan 来源', 'Use legacy dsh-scnet-plan source')),
             el('p', { className: 'cm-note' },
               el('a', { href: 'https://www.scnet.cn/ui/console/index.html#/llm/token-plan', target: '_blank', rel: 'noopener noreferrer' },
-                en ? 'View SCNet subscription ↗' : '查看 SCNet 套餐 ↗'))),
+                uiText(en, '查看 SCNet 套餐 ↗', 'View SCNet subscription ↗')))),
           el(ScnetProviderField, { config: cfgEntry, setPlan, state })),
         ['qwen', 'scnet'].includes(planId) ? el(LocalPlanAccounts, { config: cfgEntry, setPlan, state }) : null,
         ['workbuddy', 'trae'].includes(planId) ? el('label', { className: 'cm-field' }, el('input', { type: 'checkbox', checked: cfgEntry.showAccountQuotas === true,
-          onChange: e => setPlan('showAccountQuotas', e.target.checked) }), resolveLocale(config) === 'en' ? 'Show each account reported by the connector' : '分别显示连接插件提供的各账号额度') : null,
+          onChange: e => setPlan('showAccountQuotas', e.target.checked) }), uiText(resolveLocale(config), '分别显示连接插件提供的各账号额度', 'Show each account reported by the connector')) : null,
         planId === 'ollama-cloud' && el('p', { className: 'cm-note' },
-          resolveLocale(state.config) === 'en' ? 'Enter an Ollama Cloud API key below or set OLLAMA_API_KEY in the host. ' : '在下方填写 Ollama Cloud API Key，也可在宿主设置 OLLAMA_API_KEY 环境变量。',
-          el('a', { href: 'https://ollama.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, resolveLocale(state.config) === 'en' ? 'Manage Ollama keys' : '管理 Ollama 密钥')),
+          uiText(resolveLocale(state.config), '在下方填写 Ollama Cloud API Key，也可在宿主设置 OLLAMA_API_KEY 环境变量。', 'Enter an Ollama Cloud API key below or set OLLAMA_API_KEY in the host. '),
+          el('a', { href: 'https://ollama.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, uiText(resolveLocale(state.config), '管理 Ollama 密钥', 'Manage Ollama keys'))),
         subscriptionCatalog[planId] ? el('p', { className: 'cm-note', 'data-cm-plan-catalog': planId },
-          subscriptionCatalog[planId][resolveLocale(state.config) === 'en' ? 'en' : 'zh'], ' ',
-          el('a', { href: subscriptionCatalog[planId].sourceUrl, target: '_blank', rel: 'noopener noreferrer', style: { whiteSpace: 'nowrap' } }, resolveLocale(state.config) === 'en' ? 'Plan details' : '套餐详情')) : null,
+          subscriptionCatalog[planId][resolveLocale(state.config) !== 'zh' ? 'en' : 'zh'], ' ',
+          el('a', { href: subscriptionCatalog[planId].sourceUrl, target: '_blank', rel: 'noopener noreferrer', style: { whiteSpace: 'nowrap' } }, uiText(resolveLocale(state.config), '套餐详情', 'Plan details'))) : null,
         planId === 'opendesign' ? el('div', { className: 'cm-field' },
           el('label', null, t('opendesignWorkspace')),
           el('input', { className: 'cm-input', 'aria-label': t('opendesignWorkspace'), value: cfgEntry.workspaceId ?? '', onChange: e => setPlan('workspaceId', e.target.value) }),
@@ -855,12 +849,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             el('option', { value: 'local' }, t('qwenSourceLocal')),
             el('option', { value: 'cli' }, t('qwenSourceCli')),
             el('option', { value: 'bailian' }, t('qwenSourceBailian')),
-            el('option', { value: 'aliyun-ak' }, resolveLocale(config) === 'en' ? 'Alibaba Cloud AccessKey' : '阿里云 AccessKey')),
+            el('option', { value: 'aliyun-ak' }, uiText(resolveLocale(config), '阿里云 AccessKey', 'Alibaba Cloud AccessKey'))),
           cfgEntry.quotaSource === 'aliyun-ak'
             ? el(Fragment, null,
-              el('p', { className: 'cm-note' }, resolveLocale(config) === 'en'
-                ? 'China personal plans only. This card shares RAM credentials with Alibaba Cloud balance. Changes affect both. The host signs a request to modelstudio.cn-beijing.aliyuncs.com and sends a temporary token to bailian-cs.console.aliyun.com. Security Token is only needed for STS.'
-                : '适用于中国站个人版。这里与阿里云余额共用 RAM 密钥，修改会同时影响两处。宿主向 modelstudio.cn-beijing.aliyuncs.com 发送签名请求，再用临时令牌向 bailian-cs.console.aliyun.com 查询额度。仅 STS 凭据需要填写 Security Token。'),
+              el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '适用于中国站个人版。这里与阿里云余额共用 RAM 密钥，修改会同时影响两处。宿主向 modelstudio.cn-beijing.aliyuncs.com 发送签名请求，再用临时令牌向 bailian-cs.console.aliyun.com 查询额度。仅 STS 凭据需要填写 Security Token。', 'China personal plans only. This card shares RAM credentials with Alibaba Cloud balance. Changes affect both. The host signs a request to modelstudio.cn-beijing.aliyuncs.com and sends a temporary token to bailian-cs.console.aliyun.com. Security Token is only needed for STS.')),
               ...['ACCESS_KEY_ID', 'ACCESS_KEY_SECRET', 'SECURITY_TOKEN'].map((part, index) => {
                 const name = 'ALIBABA_CLOUD_' + part
                 const label = ['AccessKey ID', 'AccessKey Secret', 'Security Token'][index]
@@ -884,19 +876,19 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             },
           },
             ...quotaPlacementOptions(t)),
-          el('span', { className: 'cm-hint' }, (resolveLocale(state.config) === 'en' ? 'Choose the sidebar, settings, the area above the input box, or a combination. Individual placement overrides strip defaults.' : '可单独选择侧栏、设置页或输入框上方，也可同时显示。单家位置优先于横条默认设置。'))),
+          el('span', { className: 'cm-hint' }, (uiText(resolveLocale(state.config), '可单独选择侧栏、设置页或输入框上方，也可同时显示。单家位置优先于横条默认设置。', 'Choose the sidebar, settings, the area above the input box, or a combination. Individual placement overrides strip defaults.')))),
         // 月费与币种(issue #662):选填,清空即删除;填写后卡片显示已用/满额回本倍数。
         // SCNet / Factory 没有百分比额度估算,不提供月费输入。
         !modelGo && planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
           el('div', { className: 'cm-field' },
-            el('label', null, resolveLocale(config) === 'en' ? 'Monthly fee' : '月费'),
+            el('label', null, uiText(resolveLocale(config), '月费', 'Monthly fee')),
             el('div', { className: 'cm-buttons' },
               numInput({ value: typeof cfgEntry.monthlyFee === 'number' ? cfgEntry.monthlyFee : '', emptyMode: 'clear', placeholder: '199',
-                label: resolveLocale(config) === 'en' ? 'Monthly fee' : '月费' }, v => setPlan('monthlyFee', v)),
-              el('select', { className: 'cm-input', 'aria-label': resolveLocale(config) === 'en' ? 'Fee currency' : '月费币种', value: cfgEntry.feeCurrency ?? 'CNY', onChange: event => setPlan('feeCurrency', event.target.value) },
+                label: uiText(resolveLocale(config), '月费', 'Monthly fee') }, v => setPlan('monthlyFee', v)),
+              el('select', { className: 'cm-input', 'aria-label': uiText(resolveLocale(config), '月费币种', 'Fee currency'), value: cfgEntry.feeCurrency ?? 'CNY', onChange: event => setPlan('feeCurrency', event.target.value) },
                 el('option', { value: 'CNY' }, 'CNY'),
                 el('option', { value: 'USD' }, 'USD'))),
-            el('span', { className: 'cm-hint' }, resolveLocale(config) === 'en' ? 'Optional. The plan card shows how many monthly fees the used and the full quota are worth.' : '选填。填写后套餐卡显示已用额度与满额各相当于几个月费。'))) : null,
+            el('span', { className: 'cm-hint' }, uiText(resolveLocale(config), '选填。填写后套餐卡显示已用额度与满额各相当于几个月费。', 'Optional. The plan card shows how many monthly fees the used and the full quota are worth.')))) : null,
         // 刷新间隔(issue #33):进程内缓存过期分钟数,1-1440,保存后生效;
         // 本地估算无缓存间隔；千问 CLI 使用可配置的查询间隔。
         planId !== 'scnet' && (planId !== 'qwen' || (cfgEntry.quotaSource ?? 'local') !== 'local') ? el('div', { className: 'cm-field' },
@@ -909,10 +901,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             el('div', { className: 'cm-field' },
               el('label', null, t(planId === 'qwen' ? 'qwenPlanCreditsLabel' : 'scnetPlanCreditsLabel')),
               planId === 'qwen' ? el('select', {
-                className: 'cm-input', 'aria-label': qwenEnglish ? 'Qwen personal plan' : '千问个人版套餐',
+                className: 'cm-input', 'aria-label': uiText(qwenEnglish, '千问个人版套餐', 'Qwen personal plan'),
                 value: qwenPlans.some(([credits]) => credits === cfgEntry.planCredits) ? cfgEntry.planCredits : '',
                 onChange: event => setPlan('planCredits', Number(event.target.value)),
-              }, el('option', { value: '' }, qwenEnglish ? 'Choose a plan or enter a custom quota' : '选择套餐或填写实际额度'),
+              }, el('option', { value: '' }, uiText(qwenEnglish, '选择套餐或填写实际额度', 'Choose a plan or enter a custom quota')),
               ...qwenPlans.map(([credits, name]) => el('option', { key: credits, value: credits }, name + ' · ' + credits.toLocaleString('en-US')))) : null,
               el('input', {
                 className: 'cm-input', type: 'number', min: '1', step: '1',
@@ -930,8 +922,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 onChange: event => setPlan('planStart', event.target.value),
               })),
             planId === 'qwen' && (!cfgEntry.planStart || !cfgEntry.planCredits) ? el('p', { className: 'cm-note' },
-              qwenEnglish ? 'Enter the quota and subscription date from My subscriptions. Without a date, only calendar-month usage is shown. For account-wide usage, choose an official source.'
-                : '请按「我的订阅」填写本期额度和订阅起始日。未填日期时仅显示本月用量。要核对账号全部用量，可切换官方来源。') : null,
+              uiText(qwenEnglish, '请按「我的订阅」填写本期额度和订阅起始日。未填日期时仅显示本月用量。要核对账号全部用量，可切换官方来源。', 'Enter the quota and subscription date from My subscriptions. Without a date, only calendar-month usage is shown. For account-wide usage, choose an official source.')) : null,
             // 千问抵扣率覆盖(issue #78):模型名 + 输入/缓存读/输出三费率(每百万
             // token 抵扣的 Credits);留空用内置表,改指模型按新表折算。
             planId === 'qwen' ? el(Fragment, null,
@@ -963,12 +954,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                   setQwenNewRateModel('')
                 }, disabled: qwenNewRateModel.trim().length === 0 }, t('qwenRatesAdd'))))
               : null,
-            el('p', { className: 'cm-note' }, planId === 'qwen' ? t('qwenLocalNote') : en
-              ? 'Without an account reading, the card uses a valid snapshot from the last 24 hours, then this ledger. The limit and start date above apply to local estimates.'
-              : '未获取到账号用量时，依次使用 24 小时内的有效快照、本地账本估算。上方额度和起始日用于本地估算。'))
+            el('p', { className: 'cm-note' }, planId === 'qwen' ? t('qwenLocalNote') : uiText(en, '未获取到账号用量时，依次使用 24 小时内的有效快照、本地账本估算。上方额度和起始日用于本地估算。', 'Without an account reading, the card uses a valid snapshot from the last 24 hours, then this ledger. The limit and start date above apply to local estimates.')))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
           : planId === 'qwen' || modelGo ? null : planId === 'volcengine-agent'
-            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (resolveLocale(state.config) === 'en' ? 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).' : '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。'))
+            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (uiText(resolveLocale(state.config), '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。', 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).')))
           : planId === 'volcengine'
             ? el(Fragment, null,
               el('div', { className: 'cm-field' },
@@ -991,13 +980,11 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 t, api,
                 placeholder: t('volcengineSecretPlaceholder'),
               }),
-              el('p', { className: 'cm-note' }, (resolveLocale(state.config) === 'en' ? 'Volcano Ark needs AK/SK, ArkReadOnlyAccess and BillingCenterReadOnlyAccess. Enter credentials or export VOLC_ACCESSKEY/VOLC_SECRETKEY. Only open.volcengineapi.com is contacted.' : '火山方舟需 AK/SK、ArkReadOnlyAccess 和 BillingCenterReadOnlyAccess；可填凭据或导出 VOLC_ACCESSKEY/VOLC_SECRETKEY。只连接 open.volcengineapi.com。')))
+              el('p', { className: 'cm-note' }, (uiText(resolveLocale(state.config), '火山方舟需 AK/SK、ArkReadOnlyAccess 和 BillingCenterReadOnlyAccess；可填凭据或导出 VOLC_ACCESSKEY/VOLC_SECRETKEY。只连接 open.volcengineapi.com。', 'Volcano Ark needs AK/SK, ArkReadOnlyAccess and BillingCenterReadOnlyAccess. Enter credentials or export VOLC_ACCESSKEY/VOLC_SECRETKEY. Only open.volcengineapi.com is contacted.'))))
             : planId === 'workbuddy' ? el(Fragment, null, el('p', { className: 'cm-note' }, t('wbH')), el(WorkBuddyAccounts, { live, config: cfgEntry, setPlan, state }))
             : planId === 'trae' ? el(Fragment, null, el('p', { className: 'cm-note' }, t('traeH')), el(TraeAccounts, { live, config: cfgEntry, setPlan, state }))
             : el(Fragment, null,
-              planId === 'commandcode' && el('p', { className: 'cm-note' }, resolveLocale(state.config) === 'en'
-                ? 'Enable this plan or save an account key to show the CommandCode tab in Cost settings.'
-                : '启用此计划或为任一账号保存密钥后，「设置 → 费用」会显示 CommandCode 标签。'),
+              planId === 'commandcode' && el('p', { className: 'cm-note' }, uiText(resolveLocale(state.config), '启用此计划或为任一账号保存密钥后，「设置 → 费用」会显示 CommandCode 标签。', 'Enable this plan or save an account key to show the CommandCode tab in Cost settings.')),
               el('div', { className: 'cm-field' },
                 el('label', null, planId === 'tokenplus' ? 'Cookie (www.tokenplus.cn)' : planId === 'baidu-coding' ? 'Cookie (console.bce.baidu.com)' : planId === 'mimo' ? 'Cookie (mimo.mi.com/platform)' : planId === 'factory' ? 'Factory Token' : planId === 'opendesign' ? 'OpenDesign Cookie / Control Key' : t(planId === 'zai' ? 'zaiPlanKeyLabel' : 'codingPlanKeyLabel'))),
               el(AccountCredentialField, { state, draft, setDraft,
@@ -1009,19 +996,15 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               }),
               planId === 'tokenplus' && el('p', { className: 'cm-note' },
                 el('a', { href: 'https://www.tokenplus.cn/account/recharge', target: '_blank', rel: 'noopener noreferrer' },
-                  resolveLocale(state.config) === 'en' ? 'Open console ↗' : '打开控制台 ↗'),
-                resolveLocale(state.config) === 'en'
-                  ? ' Sign in, open F12 → Network and copy the full Cookie request header from a portal/api/v1/ request. Estimated funds combine cash and vouchers without counting vouchers twice. The total adds estimated spending.'
-                  : ' 登录后按 F12 打开网络面板，从 portal/api/v1/ 请求头复制完整 Cookie。插件根据余额、现金和可用券估算有效额度，加上已用金额得到总额度。'),
-              planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, resolveLocale(state.config) === 'en'
-                ? 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.'
-                : '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。') : null))
+                  uiText(resolveLocale(state.config), '打开控制台 ↗', 'Open console ↗')),
+                uiText(resolveLocale(state.config), ' 登录后按 F12 打开网络面板，从 portal/api/v1/ 请求头复制完整 Cookie。插件根据余额、现金和可用券估算有效额度，加上已用金额得到总额度。', ' Sign in, open F12 → Network and copy the full Cookie request header from a portal/api/v1/ request. Estimated funds combine cash and vouchers without counting vouchers twice. The total adds estimated spending.')),
+              planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, uiText(resolveLocale(state.config), '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。', 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.')) : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
         planId, targeted: props.targeted, priceAction: props.priceAction, modelSetup: props.modelSetup,
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
           el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
-          el('span', { className: 'cm-mg-sponsor' }, en ? 'Sponsored' : '赞助')) : undefined,
+          el('span', { className: 'cm-mg-sponsor' }, uiText(en, '赞助', 'Sponsored'))) : undefined,
         name: t(labelKey), enabled, saved: config.codingPlans?.[planId], open, errorMsg: msg?.text === live.message ? null : msg,
         busy: busy || planId === 'scnet' && ['pending', 'refreshing'].includes(live.scnetWeb),
         statusNode: modelGo ? el(Fragment, null, el(ModelGoOffer, { en }), enabled && statusNode)
@@ -1044,10 +1027,10 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
 
     /** 窗口短标签(本地化;未知窗口名原样展示)。 */
     function planWindowLabelOf(wk, locale) {
-      if (wk === 'fiveHour') return locale === 'en' ? '5-hour' : '5 小时'
-      if (wk === 'weekly') return locale === 'en' ? 'This week' : '本周'
-      if (wk === 'monthly') return locale === 'en' ? 'This month' : '本月'
-      if (wk === 'daily') return locale === 'en' ? 'Today' : '当日'
+      if (wk === 'fiveHour') return uiText(locale, '5 小时', '5-hour')
+      if (wk === 'weekly') return uiText(locale, '本周', 'This week')
+      if (wk === 'monthly') return uiText(locale, '本月', 'This month')
+      if (wk === 'daily') return uiText(locale, '当日', 'Today')
       return wk
     }
     const PLAN_WINDOW_ORDER = ['fiveHour', 'weekly', 'monthly', 'daily']
@@ -1108,7 +1091,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         // 方法标注附估算基准时刻(采样差分 = 最近有效区间终点;live/无样本不标)。
         let tag = methodRawOf(win)
         if (win.method === 'sample' && Number(win.sampleAt) > 0) {
-          tag = t('planStatsMethodSampleAt', { method: tag, time: new Date(Number(win.sampleAt)).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') })
+          tag = t('planStatsMethodSampleAt', { method: tag, time: new Date(Number(win.sampleAt)).toLocaleString(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN')) })
         }
         // 低置信(差分跨度 Δp < 5 或 live 回退):百分比读数个位量化下波动大,附标注。
         if ((win.method === 'sample' || win.method === 'live') && win.confidence === 'low') {
@@ -1123,7 +1106,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         el('td', { className: 'num' }, estTextOf(win)),
         el('td', { className: 'num' }, fullTextOf(win)),
         el('td', { className: 'num cm-plan-reset' },
-          win.resetsAt.length > 0 ? t('planStatsResets', { time: new Date(win.resetsAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN') }) : '—'),
+          win.resetsAt.length > 0 ? t('planStatsResets', { time: new Date(win.resetsAt).toLocaleString(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN')) }) : '—'),
         el('td', { className: 'cm-plan-method' }, methodTagOf(win)))
       // 曲线数据:全部已启用厂商的采样区间按粒度聚合。
       const curveBuckets = open
@@ -1156,7 +1139,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                       // 绝不能用 Date.now() 伪造「刚刚更新」。
                       (() => {
                         const ts = Number(providers[providerId]?.generatedAt) || Number(planStats?.generatedAt) || 0
-                        return ts > 0 ? new Date(ts).toLocaleTimeString(locale === 'en' ? 'en-US' : 'zh-CN') : ''
+                        return ts > 0 ? new Date(ts).toLocaleTimeString(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN')) : ''
                       })())),
                   el('div', { className: 'cm-plan-scroll', tabIndex: 0, role: 'region', 'aria-label': t('planStatsTitle') },
                     el('table', { className: 'cm-table' },

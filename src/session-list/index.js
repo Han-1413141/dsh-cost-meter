@@ -1,6 +1,8 @@
 /** Session row amounts, loaded only when enabled. */
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.session-list.js', factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     function stylesheetText() {
       let text = '.cm-session-list-price{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none;order:-1}.cm-session-list-detail{font-size:12px;white-space:pre-line;color:var(--dsw-alias-label-secondary)}span:has(>.cm-session-list-price){display:inline-flex}:not(:hover):not(:focus-within)>span:has(>.cm-session-list-price)>:not(.cm-session-list-price){display:none}'
       return text
@@ -87,10 +89,10 @@ window.__ModuleLoader__.load({
           return () => { observer.disconnect(); hide?.() }
         }, [sessionId, enabled, detail])
         if (!enabled) return null
-        const row = reader.row(sessionId), en = resolveLocale(config) === 'en'
-        const label = config.sessionListCostPeriod === 'today' ? (en ? 'Today' : '今日') : (en ? 'Total' : '累计')
+        const row = reader.row(sessionId), en = uiMode(resolveLocale(config))
+        const label = config.sessionListCostPeriod === 'today' ? (uiText(en, '今日', 'Today')) : (uiText(en, '累计', 'Total'))
         const money = row?.found ? formatMoneyUsd(displayCostOf(row, config), config) : '—'
-        const title = label + ' ' + money + (row?.found ? '\n' + (en ? 'Input ' : '输入 ') + formatTokens(row.input) + ' · ' + (en ? 'Cache ' : '缓存 ') + formatTokens(row.cacheRead + row.cacheWrite) + ' · ' + (en ? 'Output ' : '输出 ') + formatTokens(row.output) : '')
+        const title = label + ' ' + money + (row?.found ? '\n' + (uiText(en, '输入 ', 'Input ')) + formatTokens(row.input) + ' · ' + (uiText(en, '缓存 ', 'Cache ')) + formatTokens(row.cacheRead + row.cacheWrite) + ' · ' + (uiText(en, '输出 ', 'Output ')) + formatTokens(row.output) : '')
         return el(detail ? 'div' : 'span', { ref: node, className: detail ? 'cm-session-list-detail' : 'cm-session-list-price', title, 'aria-label': title }, detail ? title : money)
       }
       const slots = ctx.get('slots'), disposers = []

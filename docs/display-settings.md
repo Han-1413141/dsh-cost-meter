@@ -1,5 +1,19 @@
 # 显示设置预览
 
+## 界面语言 / Interface language
+
+打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。例如，选择「Русский」可单独切换费用插件的界面，无需修改 DSH 的语言设置。
+
+Open **Settings → Cost → Display** and expand **General · appearance, currency and language**. Under **Language**, choose **Follow DSH (auto)** or select a language manually. For example, choose **Русский** to use the plugin in Russian without changing the DSH language.
+
+**30 种界面语言 / 30 interface languages**
+
+简体中文 · English · 繁體中文 · Русский · 日本語 · 한국어 · Español · Français · Deutsch · Italiano · Português · Nederlands · Polski · Українська · Türkçe · Tiếng Việt · Bahasa Indonesia · ไทย · हिन्दी · العربية · فارسی · עברית · বাংলা · Bahasa Melayu · Svenska · Čeština · Română · Magyar · Ελληνικά · اردو
+
+新增语言包随插件安装，按需从本地加载。缺少译文或语言包加载失败时，界面会显示英文。部分宿主服务消息、外部文案和导出内容仍以中文或英文显示。其他新增语言尚未全部经过母语使用者校对。
+
+The new language packs ship with the plugin and load locally on demand. The interface falls back to English if a translation is missing or a pack fails to load. Some host service messages, third-party text and exports remain in Chinese or English. Native speakers have yet to review some of the other new translations.
+
 ## 图标 / Icons
 
 在“费用 → 显示 → 侧栏 → 侧栏布局”主动选择“图标”。原有布局、简洁模式和查询偏好不会自动迁移。图标行沿用上游费用区块，在设置入口上方占用原有区域；不定位或重排设置按钮及其他插件。

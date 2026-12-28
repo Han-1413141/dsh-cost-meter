@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.pricing.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     function stylesheetText() {
       let text = '.cm-repricing-scope{display:grid;gap:8px;max-width:620px;margin:16px 0}.cm-repricing-scope>label{font-size:13px;color:var(--dsw-alias-label-secondary)}.cm-repricing-scope .cm-hint{margin:0;line-height:1.6}'
       text += '.cm-pricing-page,.cm-pricing-content{display:grid;gap:20px;min-width:0}.cm-pricing-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.cm-pricing-heading .cm-h{font-size:16px;margin-bottom:6px}.cm-pricing-heading .cm-note{line-height:1.6}.cm-pricing-unit{flex-shrink:0;color:var(--dsw-alias-label-tertiary);font-size:11px}.cm-pricing-nav{display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1)}.cm-pricing-nav-item{flex:1;min-width:0;font:inherit;color:var(--dsw-alias-label-secondary);background:transparent;border:0;border-radius:7px;padding:8px 10px;cursor:pointer}.cm-pricing-nav-item.active{color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-base);box-shadow:0 1px 3px #0000000d;font-weight:600}.cm-pricing-nav-item:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary)}.cm-pricing-tools{display:grid;gap:16px}.cm-pricing-tool{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;min-width:0}.cm-pricing-tool>.cm-peak-panel{padding:0;border:0;background:none}.cm-pricing-tool p{line-height:1.65}@media(max-width:480px){.cm-pricing-heading{align-items:flex-start;flex-direction:column;gap:4px}.cm-pricing-nav-item{padding:8px 4px;font-size:12px}.cm-pricing-tool{padding:12px}}'
@@ -147,7 +149,7 @@ window.__ModuleLoader__.load({
 
     const comboText = option => (option.label + ' ' + option.value).toLowerCase()
     function SearchPriceSelect({ options, value, placeholder, label, ariaLabel, locale, onChange }) {
-      const en = locale === 'en'
+      const en = uiMode(locale)
       // 稳定且互不相同的 id:aria-controls / aria-activedescendant 要按 id 引用被 portal
       // 出输入框子树的候选表。用 React 的 useId(与 statistics 用 useSyncExternalStore
       // 一样,仓库已按 React 18 宿主写),不在渲染期改模块级变量。
@@ -237,9 +239,9 @@ window.__ModuleLoader__.load({
       // 已选项被补进列表时列表非空,就不能再报「没有匹配的模型」——否则列表里明明有
       // 一行、提示却说没有,自相矛盾。此时改为说明「无匹配,下面是当前选择」。
       const note = !words.length ? null
-        : matched.length ? (en ? `${matched.length} matches` : `${matched.length} 个结果`)
-          : shown.length ? (en ? 'No matches · showing the current choice' : '没有匹配的模型 · 下面是当前选择')
-            : (en ? 'No matches' : '没有匹配的模型')
+        : matched.length ? (matched.length + uiText(en, ' 个结果', ' matches'))
+          : shown.length ? (uiText(en, '没有匹配的模型 · 下面是当前选择', 'No matches · showing the current choice'))
+            : (uiText(en, '没有匹配的模型', 'No matches'))
       // 面板直接建在 portal 目标里,不做「先就地渲染再搬家」:否则首帧会白建一整份候选。
       const panel = open ? el('div', { ref: panelRef, className: 'cm-combo-panel', 'data-plugin': 'dsh-cost-meter', style: box ?? { visibility: 'hidden' } },
         shown.length ? el('div', { className: 'cm-combo-list', id: listId, role: 'listbox', 'aria-label': label },
@@ -258,7 +260,7 @@ window.__ModuleLoader__.load({
             'aria-controls': open && shown.length ? listId : undefined,
             // 候选表被 portal 出输入框子树,读屏靠 activedescendant 才知道高亮项。
             'aria-activedescendant': open && shown.length ? optionId(index) : undefined,
-            'aria-label': ariaLabel ?? label + (en ? ' · Price model' : ' · 价格模型'),
+            'aria-label': ariaLabel ?? label + (uiText(en, ' · 价格模型', ' · Price model')),
             placeholder: open && selected ? selected.label : placeholder,
             onFocus: openList, onClick: () => { if (!open) openList() },
             onChange: event => {
@@ -296,7 +298,7 @@ window.__ModuleLoader__.load({
             },
           }),
           // 有筛选词时也能清(隐藏了原生 ×,这是唯一的鼠标入口);有选中值时可清回未指定。
-          value || query ? el('button', { type: 'button', className: 'cm-combo-clear', 'aria-label': (en ? 'Clear ' : '清空 ') + label, onMouseDown: event => event.preventDefault(), onClick: clear }, '×') : null,
+          value || query ? el('button', { type: 'button', className: 'cm-combo-clear', 'aria-label': (uiText(en, '清空 ', 'Clear ')) + label, onMouseDown: event => event.preventDefault(), onClick: clear }, '×') : null,
           el('button', {
             type: 'button', className: 'cm-combo-caret', tabIndex: -1, 'aria-hidden': 'true',
             onMouseDown: event => event.preventDefault(),
@@ -307,7 +309,7 @@ window.__ModuleLoader__.load({
 
     function RestorePrices({ state, draft, setDraft, locale, rpc }) {
       const [open, setOpen] = useState(false), [catalog, setCatalog] = useState(null), [selected, setSelected] = useState(''), [error, setError] = useState(''), [retry, setRetry] = useState(0)
-      const currency = state.config.prices.currency ?? 'USD', en = locale === 'en'
+      const currency = state.config.prices.currency ?? 'USD', en = uiMode(locale)
       useEffect(() => {
         if (!open) return
         let active = true
@@ -330,20 +332,20 @@ window.__ModuleLoader__.load({
         setSelected('')
       }
       return el('div', { className: 'cm-restore-prices' },
-        el('button', { type: 'button', className: 'cm-btn small', 'aria-expanded': open, onClick: () => setOpen(value => !value) }, open ? (en ? 'Close restore' : '收起恢复入口') : (en ? 'Restore bundled model' : '恢复内置模型')),
+        el('button', { type: 'button', className: 'cm-btn small', 'aria-expanded': open, onClick: () => setOpen(value => !value) }, open ? (uiText(en, '收起恢复入口', 'Close restore')) : (uiText(en, '恢复内置模型', 'Restore bundled model'))),
         open ? el('div', { className: 'cm-collapse-body' },
-          error ? el('div', { role: 'alert', className: 'cm-err' }, error, el('button', { type: 'button', className: 'cm-btn small', onClick: () => setRetry(n => n + 1) }, en ? 'Retry' : '重试'))
-            : catalog === null ? el('p', { role: 'status', className: 'cm-hint' }, en ? 'Loading prices…' : '读取价格…')
+          error ? el('div', { role: 'alert', className: 'cm-err' }, error, el('button', { type: 'button', className: 'cm-btn small', onClick: () => setRetry(n => n + 1) }, uiText(en, '重试', 'Retry')))
+            : catalog === null ? el('p', { role: 'status', className: 'cm-hint' }, uiText(en, '读取价格…', 'Loading prices…'))
             : options.length ? el(Fragment, null,
-              el(SearchPriceSelect, { options, value: choice ? selected : '', placeholder: en ? 'Select a model' : '选择模型', label: en ? 'Restore model' : '恢复模型', locale, onChange: setSelected }),
-              el('button', { type: 'button', className: 'cm-btn small', disabled: !choice, onClick: restore }, en ? 'Restore' : '恢复'))
-            : el('p', { className: 'cm-hint' }, en ? 'All bundled models are mounted.' : '内置模型均已挂载。')) : null)
+              el(SearchPriceSelect, { options, value: choice ? selected : '', placeholder: uiText(en, '选择模型', 'Select a model'), label: uiText(en, '恢复模型', 'Restore model'), locale, onChange: setSelected }),
+              el('button', { type: 'button', className: 'cm-btn small', disabled: !choice, onClick: restore }, uiText(en, '恢复', 'Restore')))
+            : el('p', { className: 'cm-hint' }, uiText(en, '内置模型均已挂载。', 'All bundled models are mounted.'))) : null)
     }
 
     /* PEAK_PANEL_SOURCE */
 
     function PeakScheduleEditor({ value, onChange, locale, defaults = [] }) {
-      const en = locale === 'en', windows = value.peakWindows
+      const en = uiMode(locale), windows = value.peakWindows
       const text = rows => rows.map(w => w.start + '-' + w.end).join(', ')
       const [input, setInput] = useState(() => text(windows ?? defaults)), [error, setError] = useState('')
       useEffect(() => setInput(text(windows ?? defaults)), [JSON.stringify(windows), JSON.stringify(defaults)])
@@ -351,23 +353,23 @@ window.__ModuleLoader__.load({
       const saveWindows = () => {
         const parts = input.trim() ? input.split(/[,，]/).map(s => s.trim()) : []
         const rows = parts.map(part => { const hit = part.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/); return hit ? { start: Number(hit[1]), end: Number(hit[2]) } : null })
-        if (rows.length > 24 || rows.some(w => !w || w.start >= 24 || w.end > 24 || w.start === w.end)) { setError(en ? 'Use UTC hours, e.g. 1-4, 6-10 or 22-2.' : '填写 UTC 小时，例如 1-4, 6-10，跨午夜可填 22-2。'); return }
+        if (rows.length > 24 || rows.some(w => !w || w.start >= 24 || w.end > 24 || w.start === w.end)) { setError(uiText(en, '填写 UTC 小时，例如 1-4, 6-10，跨午夜可填 22-2。', 'Use UTC hours, e.g. 1-4, 6-10 or 22-2.')); return }
         setError(''); write('peakWindows', rows)
       }
-      return el('fieldset', { className: 'cm-peak-schedule' }, el('legend', null, en ? 'Peak schedule' : '峰谷时段'),
-        el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: windows !== undefined, onChange: e => { setError(''); write('peakWindows', e.target.checked ? structuredClone(defaults) : undefined) } }), en ? 'Override peak hours' : '自定义峰时段'),
-        windows !== undefined ? el('label', { className: 'cm-field' }, en ? 'Peak hours (UTC)' : '峰时段（UTC）', el('input', { className: 'cm-input', value: input, onChange: e => setInput(e.target.value), onBlur: saveWindows, onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); saveWindows() } } })) : null,
-        el('label', { className: 'cm-field' }, en ? 'Calendar' : '日历规则', el('select', { className: 'cm-input', 'aria-label': en ? 'Calendar' : '日历规则', value: value.peakSchedule ?? '', onChange: e => write('peakSchedule', e.target.value || undefined) },
-          ...[['', '沿用上级／渠道默认', 'Inherit channel/default'], ['daily', '每天', 'Every day'], ['deepseek', '北京时间工作日', 'Beijing weekdays'], ['utc-weekdays', 'UTC 工作日', 'UTC weekdays'], ['ollama', 'Ollama Cloud', 'Ollama Cloud'], ['volcengine', '火山方舟', 'Volcano Ark']].map(([id, zh, english]) => el('option', { key: id, value: id }, en ? english : zh)))),
-        el('label', { className: 'cm-field' }, en ? 'Holidays' : '节假日', el('select', { className: 'cm-input', 'aria-label': en ? 'Holidays' : '节假日', value: value.peakHolidays === null ? 'none' : Array.isArray(value.peakHolidays) ? 'custom' : 'inherit', onChange: e => write('peakHolidays', e.target.value === 'none' ? null : e.target.value === 'custom' ? [] : undefined) },
-          el('option', { value: 'inherit' }, en ? 'Inherit' : '沿用上级／渠道默认'), el('option', { value: 'none' }, en ? 'No holiday table' : '不使用节假日表'), el('option', { value: 'custom' }, en ? 'Custom dates' : '自定义日期'))),
-        Array.isArray(value.peakHolidays) ? el('label', { className: 'cm-field' }, en ? 'Off-peak Beijing dates' : '全天谷价日期（北京时间）', el('input', { className: 'cm-input', key: JSON.stringify(value.peakHolidays), defaultValue: value.peakHolidays.join(', '), placeholder: '2026-11-01, 2026-11-02', onBlur: e => {
+      return el('fieldset', { className: 'cm-peak-schedule' }, el('legend', null, uiText(en, '峰谷时段', 'Peak schedule')),
+        el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: windows !== undefined, onChange: e => { setError(''); write('peakWindows', e.target.checked ? structuredClone(defaults) : undefined) } }), uiText(en, '自定义峰时段', 'Override peak hours')),
+        windows !== undefined ? el('label', { className: 'cm-field' }, uiText(en, '峰时段（UTC）', 'Peak hours (UTC)'), el('input', { className: 'cm-input', value: input, onChange: e => setInput(e.target.value), onBlur: saveWindows, onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); saveWindows() } } })) : null,
+        el('label', { className: 'cm-field' }, uiText(en, '日历规则', 'Calendar'), el('select', { className: 'cm-input', 'aria-label': uiText(en, '日历规则', 'Calendar'), value: value.peakSchedule ?? '', onChange: e => write('peakSchedule', e.target.value || undefined) },
+          ...[['', '沿用上级／渠道默认', 'Inherit channel/default'], ['daily', '每天', 'Every day'], ['deepseek', '北京时间工作日', 'Beijing weekdays'], ['utc-weekdays', 'UTC 工作日', 'UTC weekdays'], ['ollama', 'Ollama Cloud', 'Ollama Cloud'], ['volcengine', '火山方舟', 'Volcano Ark']].map(([id, zh, english]) => el('option', { key: id, value: id }, uiText(en, zh, english))))),
+        el('label', { className: 'cm-field' }, uiText(en, '节假日', 'Holidays'), el('select', { className: 'cm-input', 'aria-label': uiText(en, '节假日', 'Holidays'), value: value.peakHolidays === null ? 'none' : Array.isArray(value.peakHolidays) ? 'custom' : 'inherit', onChange: e => write('peakHolidays', e.target.value === 'none' ? null : e.target.value === 'custom' ? [] : undefined) },
+          el('option', { value: 'inherit' }, uiText(en, '沿用上级／渠道默认', 'Inherit')), el('option', { value: 'none' }, uiText(en, '不使用节假日表', 'No holiday table')), el('option', { value: 'custom' }, uiText(en, '自定义日期', 'Custom dates')))),
+        Array.isArray(value.peakHolidays) ? el('label', { className: 'cm-field' }, uiText(en, '全天谷价日期（北京时间）', 'Off-peak Beijing dates'), el('input', { className: 'cm-input', key: JSON.stringify(value.peakHolidays), defaultValue: value.peakHolidays.join(', '), placeholder: '2026-11-01, 2026-11-02', onBlur: e => {
           const dates = e.target.value.split(/[,，\s]+/).filter(Boolean)
-          if (dates.length > 366 || dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day)) { setError(en ? 'Use valid YYYY-MM-DD dates.' : '请填写有效的 YYYY-MM-DD 日期。'); return }
+          if (dates.length > 366 || dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day)) { setError(uiText(en, '请填写有效的 YYYY-MM-DD 日期。', 'Use valid YYYY-MM-DD dates.')); return }
           setError(''); write('peakHolidays', [...new Set(dates)].sort())
         } })) : null,
         error ? el('p', { className: 'cm-err', role: 'alert' }, error) : null,
-        el('p', { className: 'cm-hint' }, en ? 'Hours use UTC; Beijing time is UTC + 8. Windows include the start and exclude the end. Empty hours mean all off-peak. Model settings override channel settings.' : '小时采用 UTC，北京时间减 8 小时后填写。包含起点、不含终点，时段留空表示全天谷价。模型设置优先于渠道设置。'))
+        el('p', { className: 'cm-hint' }, uiText(en, '小时采用 UTC，北京时间减 8 小时后填写。包含起点、不含终点，时段留空表示全天谷价。模型设置优先于渠道设置。', 'Hours use UTC; Beijing time is UTC + 8. Windows include the start and exclude the end. Empty hours mean all off-peak. Model settings override channel settings.')))
     }
 
     const rateFields = ['cacheMiss', 'cacheHit', 'output', 'cacheWrite', 'reasoning']
@@ -388,8 +390,8 @@ window.__ModuleLoader__.load({
         dirty.current = false; setInvalid(false); setText(String(factor)); onCommit(factor)
       }
       return el('input', { className: 'cm-input cm-factor-input', type: 'number', min: 0, step: 'any', value: text, disabled,
-        'aria-label': label, 'aria-invalid': invalid, placeholder: locale === 'en' ? 'Mixed' : '各项不同',
-        title: invalid ? (locale === 'en' ? 'Enter a finite, non-negative multiplier.' : '请输入有效的非负倍率。') : label,
+        'aria-label': label, 'aria-invalid': invalid, placeholder: uiText(locale, '各项不同', 'Mixed'),
+        title: invalid ? (uiText(locale, '请输入有效的非负倍率。', 'Enter a finite, non-negative multiplier.')) : label,
         onChange: event => { dirty.current = true; setInvalid(false); setText(event.target.value) }, onBlur: commit,
         onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); commit() } if (event.key === 'Escape') { event.stopPropagation(); reset() } } })
     }
@@ -397,9 +399,9 @@ window.__ModuleLoader__.load({
     function TierMultiplier({ value, tier, title, locale, priceEditor, onChange }) {
       const factors = rateFields.map(field => priceEditor.priceFactor(value, tier + '.' + field))
       const factor = factors.every(number => number === factors[0]) ? factors[0] : null
-      const label = title + (locale === 'en' ? ' · Set all multipliers' : ' · 统一设置倍率')
+      const label = title + (uiText(locale, ' · 统一设置倍率', ' · Set all multipliers'))
       const rates = [value, ...(value.rateHistory ?? [])].flatMap(row => rateFields.map(field => rawRate(tier === 'base' ? row : row[tier], field)))
-      return el('label', { className: 'cm-tier-multiplier' }, locale === 'en' ? 'Set all multipliers' : '统一设置倍率',
+      return el('label', { className: 'cm-tier-multiplier' }, uiText(locale, '统一设置倍率', 'Set all multipliers'),
         el(MultiplierInput, { value: factor, label, locale, rates, onCommit: number => onChange(withRateFactors(value, tier, rateFields, number)) }))
     }
 
@@ -419,16 +421,16 @@ window.__ModuleLoader__.load({
           el('span', { 'aria-hidden': true }, currency === 'CNY' ? '¥' : '$'),
           el(PriceInput, { value: number, entry: value, factor, plain: true, t, label,
             emptyMode: optional ? 'clear' : 'ignore',
-            placeholder: field === 'cacheWrite' ? (locale === 'en' ? 'Cached input rate' : '跟随缓存读取') : field === 'reasoning' ? (locale === 'en' ? 'Included in output' : '含在输出中') : '0', onCommit: commit })),
+            placeholder: field === 'cacheWrite' ? (uiText(locale, '跟随缓存读取', 'Cached input rate')) : field === 'reasoning' ? (uiText(locale, '含在输出中', 'Included in output')) : '0', onCommit: commit })),
           el('span', { className: 'cm-rate-times', 'aria-hidden': true }, '×'),
-          el(MultiplierInput, { value: factor, label: label + (locale === 'en' ? ' · Multiplier' : ' · 倍率'), locale, rates: [number], disabled: number == null,
+          el(MultiplierInput, { value: factor, label: label + (uiText(locale, ' · 倍率', ' · Multiplier')), locale, rates: [number], disabled: number == null,
             onCommit: number => onChange(withRateFactors(value, tier, [field], number)) })))
     }
 
     function PeakPriceEditor({ value, onChange, locale, defaults, t, priceEditor, label = '', currency = value.currency, billingMode = value.billingMode }) {
-      const en = locale === 'en', enabled = ['deepseek-peak', 'utc-peak'].includes(billingMode)
+      const en = uiMode(locale), enabled = ['deepseek-peak', 'utc-peak'].includes(billingMode)
       const base = Object.fromEntries(rateFields.map((field, index) => [field, rawRate(value, field) ?? (index < 3 ? 0 : null)]).filter(([, number]) => number !== null))
-      return el('details', { className: 'cm-custom-more' }, el('summary', null, en ? 'Peak / off-peak pricing' : '峰谷价格与时段'),
+      return el('details', { className: 'cm-custom-more' }, el('summary', null, uiText(en, '峰谷价格与时段', 'Peak / off-peak pricing')),
         el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: enabled, onChange: e => {
           const next = { ...value, billingMode: e.target.checked ? 'deepseek-peak' : 'flat' }
           if (e.target.checked) {
@@ -448,28 +450,28 @@ window.__ModuleLoader__.load({
             }
           }
           onChange(next)
-        } }), en ? 'Enable peak / off-peak prices' : '启用峰谷价格'),
-        !enabled && (value.peak || value.offPeak) ? el('p', { className: 'cm-hint' }, en ? 'Saved peak rates are inactive. Enable them to use the existing values.' : '当前按基础价计费。勾选后使用已保存的峰谷单价。') : null,
+        } }), uiText(en, '启用峰谷价格', 'Enable peak / off-peak prices')),
+        !enabled && (value.peak || value.offPeak) ? el('p', { className: 'cm-hint' }, uiText(en, '当前按基础价计费。勾选后使用已保存的峰谷单价。', 'Saved peak rates are inactive. Enable them to use the existing values.')) : null,
         enabled ? el(Fragment, null, ...['peak', 'offPeak'].map(tier => {
-          const title = tier === 'peak' ? (en ? 'Peak' : '峰价') : (en ? 'Off-peak' : '谷价')
+          const title = tier === 'peak' ? (uiText(en, '峰价', 'Peak')) : (uiText(en, '谷价', 'Off-peak'))
           return el('fieldset', { key: tier, 'data-price-tier': tier }, el('legend', null, title),
             el(TierMultiplier, { value, tier, title: label + ' · ' + title, locale, priceEditor, onChange }),
             el('div', { className: 'cm-custom-grid' }, ...[['cacheMiss', '输入', 'Input'], ['cacheHit', '缓存读取', 'Cached input'], ['output', '输出', 'Output'], ['cacheWrite', '缓存写入', 'Cache write'], ['reasoning', '单独推理', 'Reasoning']].map(([field, zh, english]) =>
-              el(RateField, { key: field, value, tier, field, title: en ? english : zh, label: label + ' · ' + title + ' · ' + (en ? english : zh), locale, currency, priceEditor, t, onChange }))))
+              el(RateField, { key: field, value, tier, field, title: uiText(en, zh, english), label: label + ' · ' + title + ' · ' + (uiText(en, zh, english)), locale, currency, priceEditor, t, onChange }))))
         }), el(PeakScheduleEditor, { value, onChange, locale, defaults })) : null)
     }
 
     function ProviderScheduleSettings({ state, draft, setDraft, locale }) {
-      const en = locale === 'en', config = draft ?? state.config
+      const en = uiMode(locale), config = draft ?? state.config
       const [provider, setProvider] = useState('deepseek')
       const id = provider.trim().toLowerCase().replace(/^llm-/, '')
       const table = config.prices?.providers?.[id] ?? { models: {} }
       const names = [...new Set(['deepseek', ...Object.keys(config.prices?.providers ?? {}), ...Object.keys(state.today?.byProviderModel ?? {}).map(key => key.split(':')[0])])].sort()
-      return el('details', { className: 'cm-provider-schedules' }, el('summary', null, en ? 'Channel peak schedules' : '按渠道设置峰谷时段'),
-        el('label', { className: 'cm-field' }, en ? 'Provider ID' : '渠道 ID', el('input', { className: 'cm-input', list: 'cm-peak-providers', value: provider, onChange: e => setProvider(e.target.value) })),
+      return el('details', { className: 'cm-provider-schedules' }, el('summary', null, uiText(en, '按渠道设置峰谷时段', 'Channel peak schedules')),
+        el('label', { className: 'cm-field' }, uiText(en, '渠道 ID', 'Provider ID'), el('input', { className: 'cm-input', list: 'cm-peak-providers', value: provider, onChange: e => setProvider(e.target.value) })),
         el('datalist', { id: 'cm-peak-providers' }, ...names.map(name => el('option', { key: name, value: name }))),
         /^[a-z0-9][a-z0-9_.-]{0,99}$/.test(id) && !['constructor', 'prototype', '__proto__'].includes(id) ? el(PeakScheduleEditor, { key: id, value: table, locale, defaults: id === 'ollama-cloud' ? [{ start: 12, end: 18 }] : config.peakWindows, onChange: value => setDraft({ ...config, prices: { ...config.prices, providers: { ...config.prices.providers, [id]: value } } }) }) : null,
-        el('p', { className: 'cm-hint' }, en ? 'Use the channel ID from model pricing. Applies to peak-enabled models and is retained when official prices sync.' : '填写模型定价中显示的渠道 ID。规则用于已启用峰谷价格的模型，同步官方价格时会保留。'))
+        el('p', { className: 'cm-hint' }, uiText(en, '填写模型定价中显示的渠道 ID。规则用于已启用峰谷价格的模型，同步官方价格时会保留。', 'Use the channel ID from model pricing. Applies to peak-enabled models and is retained when official prices sync.')))
     }
 
     function ContextThreshold({ value, locale, onChange }) {
@@ -480,16 +482,16 @@ window.__ModuleLoader__.load({
         if (!text.trim() || !Number.isSafeInteger(next) || next <= 0) { setInvalid(true); return }
         setInvalid(false); onChange(next)
       }
-      const label = locale === 'en' ? 'Input Token threshold' : '输入 Token 阈值'
+      const label = uiText(locale, '输入 Token 阈值', 'Input Token threshold')
       return el('label', { className: 'cm-field' }, label, el('input', { className: 'cm-input', type: 'number', min: 1, step: 1,
         value: text, 'aria-label': label, 'aria-invalid': invalid,
-        title: invalid ? (locale === 'en' ? 'Enter a positive integer.' : '请输入正整数。') : label,
+        title: invalid ? (uiText(locale, '请输入正整数。', 'Enter a positive integer.')) : label,
         onChange: event => { setText(event.target.value); setInvalid(false) }, onBlur: save,
         onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); save() } if (event.key === 'Escape') { event.stopPropagation(); setText(String(value)); setInvalid(false) } } }))
     }
 
     function LongContextEditor({ value, label, locale, onChange, t, priceEditor, fields }) {
-      const en = locale === 'en', tier = value.longContext, title = en ? 'Long context' : '长上下文'
+      const en = uiMode(locale), tier = value.longContext, title = uiText(en, '长上下文', 'Long context')
       return el('fieldset', { className: 'cm-long-context' }, el('legend', null, title),
         el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: !!tier, onChange: event => {
           const next = { ...value }
@@ -498,10 +500,10 @@ window.__ModuleLoader__.load({
             if (value.separateMultipliers) for (const field of rateFields) Object.assign(next, withRateFactors(next, 'longContext', [field], priceEditor.priceFactor(value, 'base.' + field)))
           } else delete next.longContext
           onChange(next)
-        } }), en ? 'Enable long-context prices' : '启用长上下文价格'),
+        } }), uiText(en, '启用长上下文价格', 'Enable long-context prices')),
         tier ? el(Fragment, null,
           el(ContextThreshold, { value: tier.aboveInputTokens, locale, onChange: aboveInputTokens => onChange({ ...value, longContext: { ...tier, aboveInputTokens } }) }),
-          el('p', { className: 'cm-hint' }, en ? 'Applies when input plus cache read/write exceeds this threshold.' : '输入与缓存读写 Token 合计超过阈值时使用。'),
+          el('p', { className: 'cm-hint' }, uiText(en, '输入与缓存读写 Token 合计超过阈值时使用。', 'Applies when input plus cache read/write exceeds this threshold.')),
           el(TierMultiplier, { value, tier: 'longContext', title: label + ' · ' + title, locale, priceEditor, onChange }),
           el('div', { className: 'cm-custom-grid' }, ...fields.map(([field, name]) => el(RateField, { key: field, value, tier: 'longContext', field, title: name,
             label: label + ' · ' + title + ' · ' + name, locale, currency: value.currency, priceEditor, t, onChange })))) : null)
@@ -515,21 +517,21 @@ window.__ModuleLoader__.load({
     }
 
     function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
-      const en = locale === 'en'
+      const en = uiMode(locale)
       const [template, setTemplate] = useState(null)
       const value = template?.price ?? saved
       const onChange = price => template ? setTemplate({ ...template, price }) : save(price)
       const { priceFactor } = priceEditor
-      const fields = [['cacheMiss', en ? 'Input · cache miss' : '输入 · 未命中缓存'], ['cacheHit', en ? 'Cached input' : '缓存读取'], ['output', en ? 'Output' : '输出'], ['cacheWrite', en ? 'Cache write' : '缓存写入'], ['reasoning', en ? 'Separate reasoning' : '单独推理费用']]
+      const fields = [['cacheMiss', uiText(en, '输入 · 未命中缓存', 'Input · cache miss')], ['cacheHit', uiText(en, '缓存读取', 'Cached input')], ['output', uiText(en, '输出', 'Output')], ['cacheWrite', uiText(en, '缓存写入', 'Cache write')], ['reasoning', uiText(en, '单独推理费用', 'Separate reasoning')]]
       const field = ([key, title]) => el(RateField, { key, value, field: key, title, label: label + ' · ' + title, locale, currency: value.currency, priceEditor, t, onChange })
-      const tiers = [['base', en ? 'Base' : '基础价'], ...(['peak', 'offPeak'].filter(tier => ['deepseek-peak', 'utc-peak'].includes(value.billingMode) && value[tier]).map(tier => [tier, tier === 'peak' ? (en ? 'Peak' : '峰价') : (en ? 'Off-peak' : '谷价')])), ...(value.longContext ? [['longContext', en ? 'Long context' : '长上下文']] : [])]
-      return el('fieldset', { className: 'cm-custom-price', 'aria-label': label + (en ? ' · Custom price' : ' · 自定义价格') },
-        el('legend', null, en ? 'Custom price · per 1M tokens' : '自定义价格 · 每百万 Token'),
+      const tiers = [['base', uiText(en, '基础价', 'Base')], ...(['peak', 'offPeak'].filter(tier => ['deepseek-peak', 'utc-peak'].includes(value.billingMode) && value[tier]).map(tier => [tier, tier === 'peak' ? (uiText(en, '峰价', 'Peak')) : (uiText(en, '谷价', 'Off-peak'))])), ...(value.longContext ? [['longContext', uiText(en, '长上下文', 'Long context')]] : [])]
+      return el('fieldset', { className: 'cm-custom-price', 'aria-label': label + (uiText(en, ' · 自定义价格', ' · Custom price')) },
+        el('legend', null, uiText(en, '自定义价格 · 每百万 Token', 'Custom price · per 1M tokens')),
         templates.length ? el('div', { className: 'cm-field' },
-          el('span', null, en ? 'Use an existing model as a template' : '以现有模型为模板'),
+          el('span', null, uiText(en, '以现有模型为模板', 'Use an existing model as a template')),
           el(SearchPriceSelect, {
-            value: template?.key ?? '', options: templates, label: en ? 'Price template' : '价格模板',
-            placeholder: en ? 'Select a custom price' : '选择已配置自定义价格的模型', locale,
+            value: template?.key ?? '', options: templates, label: uiText(en, '价格模板', 'Price template'),
+            placeholder: uiText(en, '选择已配置自定义价格的模型', 'Select a custom price'), locale,
             onChange: key => {
               const source = templates.find(option => option.value === key)
               const price = source && structuredClone(source.price)
@@ -538,30 +540,30 @@ window.__ModuleLoader__.load({
             },
           }),
           template ? el('div', { className: 'cm-buttons' },
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { save(template.price); setTemplate(null) } }, en ? 'Save copied price' : '保存复制的价格'),
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTemplate(null) }, en ? 'Cancel' : '取消')) : null) : null,
-        el('div', { className: 'cm-custom-head' }, el('span', null, en ? 'Only this channel and model' : '仅用于此渠道的这个模型'),
-          el('label', null, en ? 'Currency' : '币种', el('select', { className: 'cm-input', value: value.currency, onChange: event => onChange({ ...value, currency: event.target.value }) },
-            el('option', { value: 'USD' }, en ? 'USD · US dollar' : 'USD · 美元'), el('option', { value: 'CNY' }, en ? 'CNY · Yuan' : 'CNY · 人民币')))),
-        el(TierMultiplier, { value, tier: 'base', title: label + (en ? ' · Base' : ' · 基础价'), locale, priceEditor, onChange }),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { save(template.price); setTemplate(null) } }, uiText(en, '保存复制的价格', 'Save copied price')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTemplate(null) }, uiText(en, '取消', 'Cancel'))) : null) : null,
+        el('div', { className: 'cm-custom-head' }, el('span', null, uiText(en, '仅用于此渠道的这个模型', 'Only this channel and model')),
+          el('label', null, uiText(en, '币种', 'Currency'), el('select', { className: 'cm-input', value: value.currency, onChange: event => onChange({ ...value, currency: event.target.value }) },
+            el('option', { value: 'USD' }, uiText(en, 'USD · 美元', 'USD · US dollar')), el('option', { value: 'CNY' }, uiText(en, 'CNY · 人民币', 'CNY · Yuan'))))),
+        el(TierMultiplier, { value, tier: 'base', title: label + (uiText(en, ' · 基础价', ' · Base')), locale, priceEditor, onChange }),
         el('div', { className: 'cm-custom-grid' }, ...fields.slice(0, 3).map(field)),
         el(PeakPriceEditor, { value, onChange, locale, t, priceEditor, label, defaults: [{ start: 1, end: 4 }, { start: 6, end: 10 }] }),
         el('div', { className: 'cm-custom-effective', role: 'status' },
-          el('div', { className: 'cm-effective-heading' }, el('span', null, en ? 'Effective prices' : '实际单价'), el('small', null, en ? 'Price × multiplier / 1M tokens' : '单价 × 倍率 / 百万 Token')),
+          el('div', { className: 'cm-effective-heading' }, el('span', null, uiText(en, '实际单价', 'Effective prices')), el('small', null, uiText(en, '单价 × 倍率 / 百万 Token', 'Price × multiplier / 1M tokens'))),
           ...tiers.map(([tier, title]) => el('div', { key: tier, className: 'cm-effective-tier', 'data-effective-tier': tier }, tiers.length > 1 ? el('span', null, title) : null,
             el('div', { className: 'cm-effective-grid' }, ...fields.slice(0, 3).map(([key, title]) => el('div', { key }, el('span', null, title), el('strong', null, (value.currency === 'CNY' ? '¥' : '$') + Number((rawRate(tier === 'base' ? value : value[tier], key) * priceFactor(value, tier + '.' + key)).toPrecision(8)).toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 8 })))))))),
-        el('details', { className: 'cm-custom-more' }, el('summary', null, en ? 'More billing fields' : '更多计费项'),
+        el('details', { className: 'cm-custom-more' }, el('summary', null, uiText(en, '更多计费项', 'More billing fields')),
           el('div', { className: 'cm-custom-grid' }, ...fields.slice(3).map(field)),
           el(LongContextEditor, { value, label, locale, onChange, t, priceEditor, fields }),
-          el('p', { className: 'cm-hint' }, en ? 'Leave reasoning blank when it is included in output. Leave cache write blank to use the cached input rate.' : '推理已包含在输出中时无需另填。缓存写入留空则使用缓存读取价格。')),
+          el('p', { className: 'cm-hint' }, uiText(en, '推理已包含在输出中时无需另填。缓存写入留空则使用缓存读取价格。', 'Leave reasoning blank when it is included in output. Leave cache write blank to use the cached input rate.'))),
         el('p', { className: 'cm-hint' }, template
-          ? (en ? 'Edit the copied values, then save to apply them to this model.' : '可继续调整复制的数值，保存后应用到当前模型。')
-          : (en ? 'Enter or leave a field to save. Switching the price source keeps your custom values.' : '回车或离开输入框后保存；切换价格来源会保留已填的自定义价格。')))
+          ? (uiText(en, '可继续调整复制的数值，保存后应用到当前模型。', 'Edit the copied values, then save to apply them to this model.'))
+          : (uiText(en, '回车或离开输入框后保存；切换价格来源会保留已填的自定义价格。', 'Enter or leave a field to save. Switching the price source keeps your custom values.'))))
     }
 
     function RateSummary({ entry, currency, priceEditor, locale, local = false }) {
-      const en = locale === 'en', current = entry ? (priceEditor?.priceAt?.(entry) ?? entry) : null
-      const fields = [['cacheMiss', 'input', en ? 'Input' : '输入'], ['cacheHit', 'cachedInput', en ? 'Cached input' : '缓存读取'], ['output', 'output', en ? 'Output' : '输出']]
+      const en = uiMode(locale), current = entry ? (priceEditor?.priceAt?.(entry) ?? entry) : null
+      const fields = [['cacheMiss', 'input', uiText(en, '输入', 'Input')], ['cacheHit', 'cachedInput', uiText(en, '缓存读取', 'Cached input')], ['output', 'output', uiText(en, '输出', 'Output')]]
       return el('span', { className: 'cm-rate-summary' }, ...fields.map(([key, alias, label]) => {
         const raw = local ? 0 : current?.unpriced ? null : current?.[key] ?? current?.[alias]
         const rate = raw == null ? null : raw * (priceEditor?.priceFactor?.(current ?? {}, 'base.' + key) ?? 1)
@@ -571,7 +573,7 @@ window.__ModuleLoader__.load({
 
     function OurFreeModelSettings({ state, draft, setDraft, locale }) {
       if (state.ourFreeModel?.enabled !== true) return null
-      const en = locale === 'en', overrides = draft?.priceOverrides ?? state.config.priceOverrides ?? {}
+      const en = uiMode(locale), overrides = draft?.priceOverrides ?? state.config.priceOverrides ?? {}
       const keys = ['our-free-model:*', 'our-free-model-region:*']
       const free = keys.every(key => overrides[key] === '__free__')
       return el('section', { className: 'cm-free-model', 'aria-label': 'dsh-our-free-model' },
@@ -580,8 +582,8 @@ window.__ModuleLoader__.load({
           const next = { ...overrides }
           for (const key of keys) { if (event.target.checked) next[key] = '__free__'; else if (next[key] === '__free__') delete next[key] }
           setDraft({ ...draft, priceOverrides: next })
-        } }), el('span', null, en ? 'Count dsh-our-free-model calls as free' : 'dsh-our-free-model 调用按免费计算')),
-        el('p', { className: 'cm-hint' }, en ? 'Future calls through this plugin cost 0; tokens are still counted. Historical costs and other providers stay unchanged.' : '仅此插件后续调用记为免费，Token 照常统计；历史费用和其他渠道不变。'))
+        } }), el('span', null, uiText(en, 'dsh-our-free-model 调用按免费计算', 'Count dsh-our-free-model calls as free'))),
+        el('p', { className: 'cm-hint' }, uiText(en, '仅此插件后续调用记为免费，Token 照常统计；历史费用和其他渠道不变。', 'Future calls through this plugin cost 0; tokens are still counted. Historical costs and other providers stay unchanged.')))
     }
 
     function ChannelMultiplier({ label, entry, en, apply }) {
@@ -609,26 +611,26 @@ window.__ModuleLoader__.load({
       }, [label])
       return el('div', { className: 'cm-channel-factor' },
         el('div', { className: 'cm-channel-rate' },
-          el('label', null, en ? 'API multiplier' : 'API 倍率', el('span', { 'aria-hidden': true }, '×'),
+          el('label', null, uiText(en, 'API 倍率', 'API multiplier'), el('span', { 'aria-hidden': true }, '×'),
             el('input', { ref: input, type: 'number', min: 0, step: 'any', className: 'cm-input cm-factor-input', value,
-              placeholder: en ? 'Mixed' : '各项不同', 'aria-label': label + (en ? ' · API multiplier' : ' · API 倍率'), 'aria-invalid': invalid,
+              placeholder: uiText(en, '各项不同', 'Mixed'), 'aria-label': label + (uiText(en, ' · API 倍率', ' · API multiplier')), 'aria-invalid': invalid,
               onChange: event => { setEdit(event.target.value); setSaved(false) },
               onKeyDown: event => {
                 if (event.key === 'Enter') { event.preventDefault(); confirm() }
                 if (event.key === 'Escape') { event.stopPropagation(); setEdit(null) }
               } })),
           el('button', { type: 'button', className: 'cm-btn small', disabled: !ready, onClick: confirm },
-            saved && !ready ? (en ? 'Applied' : '已应用') : (en ? 'Apply' : '应用倍率'))),
-        el('span', { className: 'cm-hint', role: 'status' }, invalid ? (en ? 'Enter a valid non-negative multiplier.' : '请输入有效的非负倍率。')
-          : mixed ? (en ? 'Applying one multiplier replaces separate rate and tier multipliers for this model.' : '应用后会替换此模型各项单价和时段的独立倍率。')
-          : (en ? 'Applies to all rates for this model on this channel only. Use 0.5 for half price.' : '仅调整此渠道下该模型的全部单价，包含峰谷时段。5 折填 0.5。')))
+            saved && !ready ? (uiText(en, '已应用', 'Applied')) : (uiText(en, '应用倍率', 'Apply')))),
+        el('span', { className: 'cm-hint', role: 'status' }, invalid ? (uiText(en, '请输入有效的非负倍率。', 'Enter a valid non-negative multiplier.'))
+          : mixed ? (uiText(en, '应用后会替换此模型各项单价和时段的独立倍率。', 'Applying one multiplier replaces separate rate and tier multipliers for this model.'))
+          : (uiText(en, '仅调整此渠道下该模型的全部单价，包含峰谷时段。5 折填 0.5。', 'Applies to all rates for this model on this channel only. Use 0.5 for half price.'))))
     }
 
     function Matching({ state, draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor, priceTarget, setPriceTarget }) {
       const [query, setQuery] = useState(''), [limit, setLimit] = useState(24)
       const [expanded, setExpanded] = useState(null), [sourceModes, setSourceModes] = useState({})
       const rowNodes = useRef(new Map()), customTarget = useRef(null)
-      const en = locale === 'en'
+      const en = uiMode(locale)
       const config = state.config
           const overrides = draft?.priceOverrides ?? config.priceOverrides ?? {}
           const dismissed = draft?.priceMatchDismissed ?? config.priceMatchDismissed ?? []
@@ -714,8 +716,8 @@ window.__ModuleLoader__.load({
           const total = matched.length
           const visible = matched.slice(0, limit)
           const countLabel = matched.some(({ key }) => webRequests.has(key))
-            ? (en ? `${total} entries` : `${total} 项`)
-            : (en ? `${total} models` : `${total} 个模型`)
+            ? (total + uiText(en, ' 项', ' entries'))
+            : (total + uiText(en, ' 个模型', ' models'))
           const statisticsControls = (key, label) => {
             const included = statisticScopes.filter(([scope]) => statistics[key]?.[scope] !== false)
             const setStatistics = (scope, checked) => {
@@ -725,14 +727,14 @@ window.__ModuleLoader__.load({
               setDraft({ ...draft, modelStatistics: next })
             }
             return el('details', { className: 'cm-model-statistics', 'data-model-statistics': key },
-              el('summary', null, en ? 'Include in statistics' : '计入统计', included.length === 3 ? null : el('span', { className: 'cm-note' }, included.map(([, zh, english]) => en ? english : zh).join(' · ') || (en ? 'None' : '均不计入'))),
+              el('summary', null, uiText(en, '计入统计', 'Include in statistics'), included.length === 3 ? null : el('span', { className: 'cm-note' }, included.map(([, zh, english]) => uiText(en, zh, english)).join(' · ') || (uiText(en, '均不计入', 'None')))),
               el('div', { className: 'cm-model-statistics-options' }, ...statisticScopes.map(([scope, zh, english]) => el('label', { key: scope, className: 'cm-check' },
-                el('input', { type: 'checkbox', checked: statistics[key]?.[scope] !== false, 'aria-label': label + ' · ' + (en ? english : zh), onChange: event => setStatistics(scope, event.target.checked) }), en ? english : zh))))
+                el('input', { type: 'checkbox', checked: statistics[key]?.[scope] !== false, 'aria-label': label + ' · ' + (uiText(en, zh, english)), onChange: event => setStatistics(scope, event.target.checked) }), uiText(en, zh, english)))))
           }
           const row = ({ key, statisticsOnly }) => {
             if (statisticsOnly) {
               const request = webRequests.get(key)
-              const badge = request ? request[en ? 1 : 0] + (en ? ' · Per request' : ' · 按次记录') : (en ? 'Statistics only' : '仅设置统计范围')
+              const badge = request ? request[en ? 1 : 0] + (uiText(en, ' · 按次记录', ' · Per request')) : (uiText(en, '仅设置统计范围', 'Statistics only'))
               return el('div', { key, className: 'cm-match-row', 'data-model-key': key },
                 el('div', { className: 'cm-model-identity' },
                   el('strong', null, key.slice(key.indexOf(':') + 1)),
@@ -750,57 +752,57 @@ window.__ModuleLoader__.load({
               setSourceModes({ ...sourceModes, [key]: next })
               if (next !== 'catalog') setOverride(key, next === 'custom' ? '__custom__' : next === 'local' ? '__local__' : '')
             }
-            const badge = automatic ? (en ? 'Automatic' : '自动匹配') : source === '__custom__' ? (en ? 'Custom price' : '自定义价格') : source === '__local__' ? (en ? 'Local · free' : '本地 · 零费用') : source ? (en ? 'Price table' : '指定价格表') : (en ? 'Needs a price' : '待设置价格')
+            const badge = automatic ? (uiText(en, '自动匹配', 'Automatic')) : source === '__custom__' ? (uiText(en, '自定义价格', 'Custom price')) : source === '__local__' ? (uiText(en, '本地 · 零费用', 'Local · free')) : source ? (uiText(en, '指定价格表', 'Price table')) : (uiText(en, '待设置价格', 'Needs a price'))
             return el('div', { key, className: 'cm-match-row', 'data-model-key': key, 'data-open': open,
               ref: node => { if (node) rowNodes.current.set(key, node); else rowNodes.current.delete(key) } },
               el('div', { className: 'cm-model-head' },
                 el('div', { className: 'cm-model-identity', title: label }, el('strong', null, split > 0 ? label.slice(split + 1) : label),
                   el('span', { className: 'cm-model-meta' }, el('span', { className: 'cm-model-provider' }, split > 0 ? label.slice(0, split) : 'DeepSeek'),
                     el('span', { className: 'cm-model-badge' + (!automatic && !source ? ' needs-price' : '') }, badge))),
-                el('div', { className: 'cm-model-current', title: en ? 'Effective rates per 1M tokens, including multipliers' : '每百万 Token 实际单价，已含倍率' },
+                el('div', { className: 'cm-model-current', title: uiText(en, '每百万 Token 实际单价，已含倍率', 'Effective rates per 1M tokens, including multipliers') },
                   el(RateSummary, { entry: resolved.entry, currency: resolved.currency, priceEditor, locale, local: source === '__local__' })),
-                el('button', { type: 'button', className: 'cm-btn small cm-model-edit', 'aria-expanded': open, 'aria-label': label + (en ? ' · Set price' : ' · 设置价格'), onClick: () => setExpanded(open ? null : key) }, open ? (en ? 'Collapse' : '收起') : (en ? 'Set price' : '设置价格'))),
+                el('button', { type: 'button', className: 'cm-btn small cm-model-edit', 'aria-expanded': open, 'aria-label': label + (uiText(en, ' · 设置价格', ' · Set price')), onClick: () => setExpanded(open ? null : key) }, open ? (uiText(en, '收起', 'Collapse')) : (uiText(en, '设置价格', 'Set price')))),
               priceTarget === key && (resolved.priced && resolved.entry && !resolved.local && !zeroCustomPrice(resolved.entry)
                 ? el(ChannelMultiplier, { key, label: key, entry: resolved.entry, en, apply: multiplier => {
                     setSourceModes({ ...sourceModes, [key]: 'custom' })
                     setOverride(key, '__custom__', multiplier)
                   } })
-                : el('p', { className: 'cm-note' }, en ? 'Set a non-zero price for this model before applying a multiplier.' : '请先为该模型设置非零单价，再应用倍率。')),
+                : el('p', { className: 'cm-note' }, uiText(en, '请先为该模型设置非零单价，再应用倍率。', 'Set a non-zero price for this model before applying a multiplier.'))),
               statisticsControls(key, label),
               open ? el('div', { className: 'cm-model-editor' },
-                el('div', { className: 'cm-source-choices', role: 'group', 'aria-label': en ? 'Price source' : '价格来源' },
-                  ...[['auto', '自动匹配', 'Automatic'], ['catalog', '价格表', 'Price table'], ['custom', '自定义', 'Custom'], ['local', '本地', 'Local']].map(([id, zh, english]) => el('button', { key: id, type: 'button', className: 'cm-source-choice' + (mode === id ? ' active' : ''), 'aria-pressed': mode === id, onClick: () => choose(id) }, en ? english : zh))),
+                el('div', { className: 'cm-source-choices', role: 'group', 'aria-label': uiText(en, '价格来源', 'Price source') },
+                  ...[['auto', '自动匹配', 'Automatic'], ['catalog', '价格表', 'Price table'], ['custom', '自定义', 'Custom'], ['local', '本地', 'Local']].map(([id, zh, english]) => el('button', { key: id, type: 'button', className: 'cm-source-choice' + (mode === id ? ' active' : ''), 'aria-pressed': mode === id, onClick: () => choose(id) }, uiText(en, zh, english)))),
                 mode === 'catalog' ? el('div', { className: 'cm-model-source' },
-                  el('span', null, en ? 'Select a reference model' : '选择参考模型'),
-                  el(SearchPriceSelect, { value: source && !source.startsWith('__') ? source : '', options: targetOptions, placeholder: en ? 'Choose a price table entry' : '选择价格表条目', label, locale, onChange: value => { if (value) setOverride(key, value); else choose('auto') } }),
-                  !source || source.startsWith('__') ? el('p', { className: 'cm-note' }, en ? 'Current pricing stays in effect until you choose an entry.' : '选定条目后生效，选择前仍使用原价格。') : null) : null,
+                  el('span', null, uiText(en, '选择参考模型', 'Select a reference model')),
+                  el(SearchPriceSelect, { value: source && !source.startsWith('__') ? source : '', options: targetOptions, placeholder: uiText(en, '选择价格表条目', 'Choose a price table entry'), label, locale, onChange: value => { if (value) setOverride(key, value); else choose('auto') } }),
+                  !source || source.startsWith('__') ? el('p', { className: 'cm-note' }, uiText(en, '选定条目后生效，选择前仍使用原价格。', 'Current pricing stays in effect until you choose an entry.')) : null) : null,
                 mode === 'custom' && source === '__custom__' && pricesNow.custom?.[key] ? el(CustomPriceEditor, { value: pricesNow.custom[key], label, locale, t, priceEditor, templates: templates.filter(template => template.value !== key),
                   onChange: entry => setDraft({ ...draft, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: entry } } }) }) : null,
                 mode === 'custom' && source === '__custom__' && zeroCustomPrice(pricesNow.custom?.[key])
-                  ? el('p', { className: 'cm-source-explanation' }, en ? 'Custom rates are all zero. Calls count toward usage at no charge. Edit the rates if this is unintended.' : '自定义单价均为 0。调用只统计用量，费用为 0。如需计费，请填写单价。') : null,
-                mode === 'auto' ? el('p', { className: 'cm-source-explanation' }, resolved.matched ? (en ? 'The model uses its automatically matched reference price.' : '已自动匹配参考价格，后续调用按该价格计费。') : (en ? 'No exact price found. Choose a table entry or enter a custom quote.' : '尚未命中参考价格，可选择价格表条目或填写自定义价格。')) : null,
-                mode === 'local' ? el('p', { className: 'cm-source-explanation' }, en ? 'Tokens are tracked; new calls have zero API cost.' : '保留 Token 统计，后续调用的 API 费用记为 0。') : null,
+                  ? el('p', { className: 'cm-source-explanation' }, uiText(en, '自定义单价均为 0。调用只统计用量，费用为 0。如需计费，请填写单价。', 'Custom rates are all zero. Calls count toward usage at no charge. Edit the rates if this is unintended.')) : null,
+                mode === 'auto' ? el('p', { className: 'cm-source-explanation' }, resolved.matched ? (uiText(en, '已自动匹配参考价格，后续调用按该价格计费。', 'The model uses its automatically matched reference price.')) : (uiText(en, '尚未命中参考价格，可选择价格表条目或填写自定义价格。', 'No exact price found. Choose a table entry or enter a custom quote.'))) : null,
+                mode === 'local' ? el('p', { className: 'cm-source-explanation' }, uiText(en, '保留 Token 统计，后续调用的 API 费用记为 0。', 'Tokens are tracked; new calls have zero API cost.')) : null,
                 automatic ? null : el('button', { type: 'button', className: 'cm-model-dismiss', title: t('removePriceMatchHint'), onClick: () => dismissMatch(key) }, t('overrideRemove'))) : null)
           }
           if (priceTarget) return el('div', { className: 'cm-model-matching' },
             el('div', { className: 'cm-model-toolbar' },
-              el('strong', null, en ? 'Channel pricing' : '渠道模型定价'),
-              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setExpanded(null); setPriceTarget(null) } }, en ? 'All models' : '查看全部模型')),
+              el('strong', null, uiText(en, '渠道模型定价', 'Channel pricing')),
+              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setExpanded(null); setPriceTarget(null) } }, uiText(en, '查看全部模型', 'All models'))),
             el('div', { className: 'cm-model-list' }, row({ key: priceTarget })))
           return el('div', { className: 'cm-model-matching' },
             el(OurFreeModelSettings, { state, draft, setDraft, locale }),
             el('div', { className: 'cm-model-toolbar' },
-              el('input', { type: 'search', className: 'cm-input', value: query, placeholder: en ? 'Find a model or channel…' : '查找模型或渠道…', 'aria-label': en ? 'Find configured models' : '查找已用模型', onChange: event => { setQuery(event.target.value); setLimit(24) }, onKeyDown: event => { if (event.key === 'Escape') { setQuery(''); setLimit(24); event.stopPropagation() } } }),
+              el('input', { type: 'search', className: 'cm-input', value: query, placeholder: uiText(en, '查找模型或渠道…', 'Find a model or channel…'), 'aria-label': uiText(en, '查找已用模型', 'Find configured models'), onChange: event => { setQuery(event.target.value); setLimit(24) }, onKeyDown: event => { if (event.key === 'Escape') { setQuery(''); setLimit(24); event.stopPropagation() } } }),
               el('span', { className: 'cm-note', role: 'status' }, countLabel)),
             visible.length ? el('div', { className: 'cm-model-list' },
-              visible.some(item => !item.statisticsOnly) && el('div', { className: 'cm-model-columns', 'aria-hidden': true }, el('span', null, en ? 'Model / channel' : '模型 / 渠道'),
-                el('span', { className: 'cm-rate-summary' }, ...[en ? 'Input' : '输入', en ? 'Cached input' : '缓存读取', en ? 'Output' : '输出'].map(label => el('span', { key: label }, label))),
-                el('span', { title: en ? 'Per 1M tokens' : '每百万 Token' }, '/ 1M tok')),
+              visible.some(item => !item.statisticsOnly) && el('div', { className: 'cm-model-columns', 'aria-hidden': true }, el('span', null, uiText(en, '模型 / 渠道', 'Model / channel')),
+                el('span', { className: 'cm-rate-summary' }, ...[uiText(en, '输入', 'Input'), uiText(en, '缓存读取', 'Cached input'), uiText(en, '输出', 'Output')].map(label => el('span', { key: label }, label))),
+                el('span', { title: uiText(en, '每百万 Token', 'Per 1M tokens') }, '/ 1M tok')),
               ...visible.map(row)) : null,
-            total === 0 ? el('p', { className: 'cm-pricing-empty' }, query ? (en ? 'No models found. Try another keyword.' : '没有找到模型，试试其他关键词。') : (en ? 'Models appear here after their first call.' : '调用过的模型会显示在这里，之后可按渠道设置价格。')) : null,
-            total > limit ? el('button', { type: 'button', className: 'cm-btn', onClick: () => setLimit(n => n + 24) }, en ? `Show more · ${total - limit} remaining` : `显示更多 · 还有 ${total - limit} 个`) : null,
+            total === 0 ? el('p', { className: 'cm-pricing-empty' }, query ? (uiText(en, '没有找到模型，试试其他关键词。', 'No models found. Try another keyword.')) : (uiText(en, '调用过的模型会显示在这里，之后可按渠道设置价格。', 'Models appear here after their first call.'))) : null,
+            total > limit ? el('button', { type: 'button', className: 'cm-btn', onClick: () => setLimit(n => n + 24) }, uiText(en, '显示更多 · 还有 ', 'Show more · ') + (total - limit) + uiText(en, ' 个', ' remaining')) : null,
             dismissed.length > 0 ? el('button', { type: 'button', className: 'cm-btn small', onClick: () => setField('priceMatchDismissed', []) }, t('restorePriceMatches', { count: dismissed.length })) : null,
-            el('details', { className: 'cm-pricing-rules' }, el('summary', null, en ? 'Automatic matching rules' : '自动匹配规则'),
+            el('details', { className: 'cm-pricing-rules' }, el('summary', null, uiText(en, '自动匹配规则', 'Automatic matching rules')),
               el('label', { className: 'cm-field' }, el('span', null, t('priceMatchLabel')), el('select', { className: 'cm-input', value: draft?.priceMatch === 'exact' ? 'exact' : 'auto', onChange: event => setField('priceMatch', event.target.value) }, el('option', { value: 'auto' }, t('priceMatchAuto')), el('option', { value: 'exact' }, t('priceMatchExact')))),
               el('p', { className: 'cm-note' }, t('priceMatchNote'))))
     }
@@ -1003,12 +1005,12 @@ window.__ModuleLoader__.load({
         provider === 'tokenriver' && modelId === 'deepseek-v4.1-flash-1214' && entry.providerOnly
           && entry.sourceUrl === 'https://github.com/Han-1413141/dsh-cost-meter/issues/746' && !entry.unpriced && !entry.separateMultipliers
           ? el('div', { className: 'cm-source-choices', role: 'group', style: { gridTemplateColumns: 'repeat(2,minmax(0,1fr))' },
-            'aria-label': locale === 'en' ? 'TokenRiver rate' : 'TokenRiver 折扣' },
+            'aria-label': uiText(locale, 'TokenRiver 折扣', 'TokenRiver rate') },
             ...[[0.35, '零售 3.5 折', 'Retail · 35%'], [0.32, '协议 3.2 折', 'Negotiated · 32%']].map(([multiplier, zh, en]) =>
               el('button', { key: multiplier, type: 'button', className: 'cm-source-choice' + (entry.multiplier === multiplier ? ' active' : ''),
                 'aria-pressed': entry.multiplier === multiplier,
                 onClick: () => writeModels({ ...draft.prices.providers[provider].models, [modelId]: { ...rawEntry, multiplier } }),
-              }, locale === 'en' ? en : zh))) : null,
+              }, uiText(locale, zh, en)))) : null,
         entry?.unpriced === true
           ? null
           : el(Fragment, null,
@@ -1024,8 +1026,8 @@ window.__ModuleLoader__.load({
               const regional = priceEditor.priceAt(entry.cny)
               if (tier && (!regional[tier] || entry.billingMode === 'flat')) return null
               const label = !tier ? 'CNY' : tier === 'peak'
-                ? (locale === 'en' ? 'CNY peak' : '人民币峰价')
-                : (locale === 'en' ? 'CNY off-peak' : '人民币谷价')
+                ? (uiText(locale, '人民币峰价', 'CNY peak'))
+                : (uiText(locale, '人民币谷价', 'CNY off-peak'))
               return el('div', { className: 'cm-price-row', key: tier || 'cny' },
                 el('span', null, label),
                 ...['cacheMiss', 'cacheHit', 'cacheWrite', 'output'].map(field => el(Fragment, { key: field },
@@ -1036,7 +1038,7 @@ window.__ModuleLoader__.load({
     }
 
     function Catalog({ state, draft, setDraft, t, locale, rpc, api, hasUnsavedChanges, priceEditor }) {
-      const en = locale === 'en'
+      const en = uiMode(locale)
       const [query, setQuery] = useState(''), [vendor, setVendor] = useState(''), [open, setOpen] = useState({}), [limits, setLimits] = useState({}), [editing, setEditing] = useState(null), [newModel, setNewModel] = useState('')
       const prices = draft?.prices ?? state.config.prices
       const tables = useMemo(() => ({ ...prices.providers, deepseek: { models: { ...prices.models, __default__: prices.default } } }), [prices.models, prices.default, prices.providers])
@@ -1062,11 +1064,11 @@ window.__ModuleLoader__.load({
         setNewModel(''); setVendor('deepseek'); setQuery(id); setOpen(value => ({ ...value, deepseek: true })); setEditing('deepseek:' + id)
       }
       return el('div', { className: 'cm-reference-prices' },
-        el('p', { className: 'cm-note' }, en ? 'Base rates include multipliers. Open a model to edit rates, currencies and peak/off-peak tiers.' : '列表展示含倍率的基础单价。点开模型可编辑币种、单价和峰谷档位。'),
+        el('p', { className: 'cm-note' }, uiText(en, '列表展示含倍率的基础单价。点开模型可编辑币种、单价和峰谷档位。', 'Base rates include multipliers. Open a model to edit rates, currencies and peak/off-peak tiers.')),
         el('div', { className: 'cm-catalog-toolbar' },
-          el('input', { type: 'search', className: 'cm-input', value: query, 'aria-label': en ? 'Search mounted prices' : '搜索已挂载价格', placeholder: en ? 'Search models or providers…' : '搜索模型或厂商…', onChange: event => changeQuery(event.target.value), onKeyDown: event => { if (event.key === 'Escape') { changeQuery(''); event.stopPropagation() } } }),
-          el('select', { className: 'cm-input', value: vendor, 'aria-label': en ? 'Filter price provider' : '筛选价格厂商', onChange: event => { setVendor(event.target.value); setLimits({}); setOpen({}) } }, el('option', { value: '' }, en ? 'All providers' : '全部厂商'), ...vendors.map(id => el('option', { key: id, value: id }, CATALOG_VENDOR_LABELS[id] ?? id))),
-          el('span', { className: 'cm-note', role: 'status' }, en ? `${total} models` : `${total} 个模型`)),
+          el('input', { type: 'search', className: 'cm-input', value: query, 'aria-label': uiText(en, '搜索已挂载价格', 'Search mounted prices'), placeholder: uiText(en, '搜索模型或厂商…', 'Search models or providers…'), onChange: event => changeQuery(event.target.value), onKeyDown: event => { if (event.key === 'Escape') { changeQuery(''); event.stopPropagation() } } }),
+          el('select', { className: 'cm-input', value: vendor, 'aria-label': uiText(en, '筛选价格厂商', 'Filter price provider'), onChange: event => { setVendor(event.target.value); setLimits({}); setOpen({}) } }, el('option', { value: '' }, uiText(en, '全部厂商', 'All providers')), ...vendors.map(id => el('option', { key: id, value: id }, CATALOG_VENDOR_LABELS[id] ?? id))),
+          el('span', { className: 'cm-note', role: 'status' }, total + uiText(en, ' 个模型', ' models'))),
         ...groups.map(({ id, ids }) => {
           const expanded = open[id] ?? (id === 'deepseek' || words.length > 0 || vendor === id)
           const tableCurrency = id === 'deepseek' ? prices.currency ?? 'USD' : 'USD', limit = limits[id] ?? 16
@@ -1074,16 +1076,16 @@ window.__ModuleLoader__.load({
           return el('section', { key: id, className: 'cm-catalog-group' },
             el('button', { type: 'button', className: 'cm-catalog-vendor cm-vendor-toggle', 'aria-expanded': expanded, onClick: () => setOpen(value => ({ ...value, [id]: !expanded })) },
               el('span', null, el(Chevron, { className: 'cm-catalog-caret', open: expanded }), CATALOG_VENDOR_LABELS[id] ?? id, el('small', null, ids.length)),
-              el('span', { className: 'cm-catalog-unit' }, units + (en ? ' / 1M tokens' : ' / 百万 Token'))),
+              el('span', { className: 'cm-catalog-unit' }, units + (uiText(en, ' / 百万 Token', ' / 1M tokens')))),
             expanded ? el('div', { className: 'cm-catalog-list' },
-              el('div', { className: 'cm-catalog-columns', 'aria-hidden': true }, ...[en ? 'Model' : '模型', en ? 'Input' : '输入', en ? 'Cached input' : '缓存读取', en ? 'Output' : '输出', ''].map((text, i) => el('span', { key: i }, text))),
+              el('div', { className: 'cm-catalog-columns', 'aria-hidden': true }, ...[uiText(en, '模型', 'Model'), uiText(en, '输入', 'Input'), uiText(en, '缓存读取', 'Cached input'), uiText(en, '输出', 'Output'), ''].map((text, i) => el('span', { key: i }, text))),
               ...ids.slice(0, limit).map(model => {
                 const key = id + ':' + model, entry = tables[id].models[model], active = editing === key
                 const name = model === '__default__' ? t('defaultModelId') : model
                 const currency = entry?.currency ?? tableCurrency
-                const variants = entry?.peak || entry?.offPeak ? (en ? 'Peak / off-peak' : '含峰谷价格') : entry?.longContext ? (en ? 'Long context' : '含长上下文档位') : entry?.cny ? (en ? 'USD + CNY' : '美元 / 人民币') : null
+                const variants = entry?.peak || entry?.offPeak ? (uiText(en, '含峰谷价格', 'Peak / off-peak')) : entry?.longContext ? (uiText(en, '含长上下文档位', 'Long context')) : entry?.cny ? (uiText(en, '美元 / 人民币', 'USD + CNY')) : null
                 return el('div', { key, className: 'cm-catalog-entry' + (active ? ' editing' : '') },
-                  el('button', { type: 'button', className: 'cm-catalog-model', 'aria-label': name + (en ? ' · Edit price' : ' · 编辑价格'), 'aria-expanded': active, onClick: () => setEditing(active ? null : key) },
+                  el('button', { type: 'button', className: 'cm-catalog-model', 'aria-label': name + (uiText(en, ' · 编辑价格', ' · Edit price')), 'aria-expanded': active, onClick: () => setEditing(active ? null : key) },
                     el('span', { className: 'cm-catalog-model-name' }, el('strong', null, name), variants ? el('small', null, variants) : null),
                     el(RateSummary, { entry, currency, priceEditor, locale }), el(Chevron, { className: 'cm-catalog-edit-caret', open: active })),
                   active ? el('div', { className: 'cm-catalog-editor' }, id === 'deepseek'
@@ -1096,11 +1098,11 @@ window.__ModuleLoader__.load({
                       setDraft({ ...draft, prices: next })
                     } })) : null)
               }),
-              ids.length > limit ? el('button', { type: 'button', className: 'cm-catalog-more', onClick: () => setLimits(value => ({ ...value, [id]: limit + 16 })) }, en ? `Show more · ${ids.length - limit} remaining` : `显示更多 · 还有 ${ids.length - limit} 个`) : null) : null)
+              ids.length > limit ? el('button', { type: 'button', className: 'cm-catalog-more', onClick: () => setLimits(value => ({ ...value, [id]: limit + 16 })) }, uiText(en, '显示更多 · 还有 ', 'Show more · ') + (ids.length - limit) + uiText(en, ' 个', ' remaining')) : null) : null)
         }),
-        total === 0 ? el('p', { className: 'cm-pricing-empty' }, en ? 'No matching models.' : '没有找到匹配的模型。') : null,
-        el('details', { className: 'cm-pricing-rules' }, el('summary', null, en ? 'Pricing notes' : '计价说明'), el('p', { className: 'cm-note' }, t('priceTableNote'))),
-        el('details', { className: 'cm-catalog-manage' }, el('summary', null, en ? 'Add or restore models' : '添加与恢复模型'),
+        total === 0 ? el('p', { className: 'cm-pricing-empty' }, uiText(en, '没有找到匹配的模型。', 'No matching models.')) : null,
+        el('details', { className: 'cm-pricing-rules' }, el('summary', null, uiText(en, '计价说明', 'Pricing notes')), el('p', { className: 'cm-note' }, t('priceTableNote'))),
+        el('details', { className: 'cm-catalog-manage' }, el('summary', null, uiText(en, '添加与恢复模型', 'Add or restore models')),
           el('div', { className: 'cm-catalog-add' }, el('input', { className: 'cm-input', value: newModel, 'aria-label': t('newModelPlaceholder'), placeholder: t('newModelPlaceholder'), onChange: event => setNewModel(event.target.value), onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); addModel() } } }),
             el('button', { type: 'button', className: 'cm-btn small', disabled: !/^[a-z0-9_.-]+$/.test(newModel.trim().toLowerCase()) || Object.hasOwn(prices.models, newModel.trim().toLowerCase()), onClick: addModel }, t('addModel'))),
           el(RestorePrices, { state, draft, setDraft, locale, rpc })))
@@ -1109,21 +1111,20 @@ window.__ModuleLoader__.load({
     function History({ state, locale, formatMoneyUsd, api, rpc, disabled }) {
       const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [runs, setRuns] = useState([]), [error, setError] = useState('')
       const [model, setModel] = useState('')
-      const en = locale === 'en'
+      const en = uiMode(locale)
       const money = (row, field) => {
         const suffix = state.config.currency === 'CNY' ? 'Cny' : state.config.currency === 'EUR' ? 'Eur' : ''
         const native = suffix && row[field + suffix], rate = Number(state.config.exchangeRate)
         return formatMoneyUsd(typeof native === 'number' && rate > 0 ? native / rate : row[field], state.config)
       }
-      const allLabel = en ? 'All models' : '全部模型'
-      const reasons = en ? { dynamicQuote: 'Recorded dynamic quote', auxiliaryUsage: 'Missing per-call usage for title or retry requests', usage: 'Usage differs', ledgerModelMissing: 'Model missing from ledger', logModelMissing: 'Model missing from logs', dayModelMissing: 'Model missing from daily totals', logMissing: 'No replayable logs' }
-        : { dynamicQuote: '保留已入账的动态报价', auxiliaryUsage: '标题或重试请求缺少逐次用量，无法确定费用', usage: '用量不一致', ledgerModelMissing: '账本缺少此模型', logModelMissing: '日志缺少此模型', dayModelMissing: '当日汇总缺少此模型', logMissing: '无可回放日志' }
+      const allLabel = uiText(en, '全部模型', 'All models')
+      const reasons = { dynamicQuote: uiText(en, '保留已入账的动态报价', 'Recorded dynamic quote'), auxiliaryUsage: uiText(en, '标题或重试请求缺少逐次用量，无法确定费用', 'Missing per-call usage for title or retry requests'), usage: uiText(en, '用量不一致', 'Usage differs'), ledgerModelMissing: uiText(en, '账本缺少此模型', 'Model missing from ledger'), logModelMissing: uiText(en, '日志缺少此模型', 'Model missing from logs'), dayModelMissing: uiText(en, '当日汇总缺少此模型', 'Model missing from daily totals'), logMissing: uiText(en, '无可回放日志', 'No replayable logs') }
       const skipped = row => row.skippedDetails?.length ? el('details', { key: row.at, className: 'cm-repricing-skipped' },
-        el('summary', null, new Date(row.at).toLocaleString(locale) + ' · ' + row.skipped + (en ? ' unchanged' : ' 条未重算')),
+        el('summary', null, new Date(row.at).toLocaleString(locale) + ' · ' + row.skipped + (uiText(en, ' 条未重算', ' unchanged'))),
         el('ul', null, ...row.skippedDetails.map((item, i) => el('li', { key: i },
           el('div', null, [item.sessionId, item.date, item.model].filter(Boolean).join(' · ')),
           el('div', null, reasons[item.reason]),
-          ...item.fields.map(field => el('div', { key: field.field }, `${field.field}: ${en ? 'ledger' : '账本'} ${field.ledger} − ${en ? 'log' : '日志'} ${field.log} = ${field.ledger - field.log}`)))))) : null
+          ...item.fields.map(field => el('div', { key: field.field }, `${field.field}: ${uiText(en, '账本', 'ledger')} ${field.ledger} − ${uiText(en, '日志', 'log')} ${field.log} = ${field.ledger - field.log}`)))))) : null
       const models = useMemo(() => [...new Set([
         ...[state.today, state.month, state.total, ...(state.history ?? [])].flatMap(day => Object.keys(day?.byProviderModel ?? {})),
         ...runs.flatMap(run => (run.skippedDetails ?? []).map(detail => detail.model)),
@@ -1147,28 +1148,28 @@ window.__ModuleLoader__.load({
         finally { setBusy(false) }
       }
       return el('section', { className: 'cm-repricing' },
-        el('h3', { className: 'cm-h' }, en ? 'Historical pricing' : '历史费用'),
-        el('p', { className: 'cm-note' }, en ? 'Rate changes apply to new calls. Recorded historical rates remain fixed.' : '修改价格只影响后续调用，历史费用沿用原价格。'),
+        el('h3', { className: 'cm-h' }, uiText(en, '历史费用', 'Historical pricing')),
+        el('p', { className: 'cm-note' }, uiText(en, '修改价格只影响后续调用，历史费用沿用原价格。', 'Rate changes apply to new calls. Recorded historical rates remain fixed.')),
         el('div', { className: 'cm-repricing-scope' },
-          el('label', null, en ? 'Recalculation scope' : '重算范围'),
-          el(SearchPriceSelect, { options, value: model, locale, label: en ? 'Choose channel and model' : '选择渠道与模型', ariaLabel: en ? 'Choose channel and model' : '选择渠道与模型', placeholder: en ? 'Search historical models' : '搜索历史渠道或模型', onChange: value => { if (busy) return; setModel(value); setConfirm(false); setMessage('') } }),
-          el('p', { className: 'cm-hint' }, model ? (en ? 'Only this channel/model changes. Other models and original exchange rates remain unchanged.' : '仅重算此渠道下的这个模型，其他模型及原调用汇率保持不变。') : (en ? 'Choose a single channel/model to limit the recalculation.' : '可选择单个渠道模型，缩小重算范围。'))),
+          el('label', null, uiText(en, '重算范围', 'Recalculation scope')),
+          el(SearchPriceSelect, { options, value: model, locale, label: uiText(en, '选择渠道与模型', 'Choose channel and model'), ariaLabel: uiText(en, '选择渠道与模型', 'Choose channel and model'), placeholder: uiText(en, '搜索历史渠道或模型', 'Search historical models'), onChange: value => { if (busy) return; setModel(value); setConfirm(false); setMessage('') } }),
+          el('p', { className: 'cm-hint' }, model ? (uiText(en, '仅重算此渠道下的这个模型，其他模型及原调用汇率保持不变。', 'Only this channel/model changes. Other models and original exchange rates remain unchanged.')) : (uiText(en, '可选择单个渠道模型，缩小重算范围。', 'Choose a single channel/model to limit the recalculation.')))),
         confirm ? el('div', { className: 'cm-repricing-warning', role: 'alert', onKeyDown: event => { if (event.key === 'Escape' && !busy) { setConfirm(false); event.stopPropagation() } } },
-          el('strong', null, (model || allLabel) + (en ? ' · Historical amounts will change' : ' · 将修改历史费用')),
-          el('p', null, en ? 'Recalculate retained calls using current rates and replace their amounts in statistics. Original amounts, price versions and a full ledger backup are kept. Records with incomplete logs are unchanged.' : '确认后，将按当前价格重新计算保留的历史调用，并更新统计金额。原金额、原价格版本和完整账本备份都会保留；日志不完整的记录不改。'),
-          el('div', { className: 'cm-buttons' }, el('button', { type: 'button', className: 'cm-btn', disabled: busy, onClick: () => setConfirm(false) }, en ? 'Cancel' : '取消'),
-            el('button', { type: 'button', className: 'cm-btn danger', disabled: busy || disabled, onClick: run }, busy ? (en ? 'Recalculating…' : '正在重算…') : (en ? 'Confirm recalculation' : '确认重算'))))
-          : el('button', { type: 'button', className: 'cm-btn', disabled: disabled || busy, onClick: () => setConfirm(true) }, model ? (en ? 'Recalculate this model' : '重算此模型的历史费用') : (en ? 'Recalculate history at current rates' : '按当前价格重算历史')),
+          el('strong', null, (model || allLabel) + (uiText(en, ' · 将修改历史费用', ' · Historical amounts will change'))),
+          el('p', null, uiText(en, '确认后，将按当前价格重新计算保留的历史调用，并更新统计金额。原金额、原价格版本和完整账本备份都会保留；日志不完整的记录不改。', 'Recalculate retained calls using current rates and replace their amounts in statistics. Original amounts, price versions and a full ledger backup are kept. Records with incomplete logs are unchanged.')),
+          el('div', { className: 'cm-buttons' }, el('button', { type: 'button', className: 'cm-btn', disabled: busy, onClick: () => setConfirm(false) }, uiText(en, '取消', 'Cancel')),
+            el('button', { type: 'button', className: 'cm-btn danger', disabled: busy || disabled, onClick: run }, busy ? (uiText(en, '正在重算…', 'Recalculating…')) : (uiText(en, '确认重算', 'Confirm recalculation')))))
+          : el('button', { type: 'button', className: 'cm-btn', disabled: disabled || busy, onClick: () => setConfirm(true) }, model ? (uiText(en, '重算此模型的历史费用', 'Recalculate this model')) : (uiText(en, '按当前价格重算历史', 'Recalculate history at current rates'))),
         message ? el('p', { role: 'status', className: 'cm-note' }, message) : null,
         error ? el('p', { role: 'alert', className: 'cm-err' }, error) : null,
-        runs.length ? el('details', { className: 'cm-repricing-history' }, el('summary', null, en ? 'Recalculation records · original amounts retained' : '重算记录 · 原金额已保留'),
+        runs.length ? el('details', { className: 'cm-repricing-history' }, el('summary', null, uiText(en, '重算记录 · 原金额已保留', 'Recalculation records · original amounts retained')),
           el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' },
-            el('thead', null, el('tr', null, ...(en ? ['Time', 'Scope', 'Before', 'After', 'Session/day records'] : ['重算时间', '范围', '原金额', '重算后', '会话日期记录']).map(s => el('th', { key: s, scope: 'col' }, s)))),
+            el('thead', null, el('tr', null, ...([uiText(en, '重算时间', 'Time'), uiText(en, '范围', 'Scope'), uiText(en, '原金额', 'Before'), uiText(en, '重算后', 'After'), uiText(en, '会话日期记录', 'Session/day records')]).map(s => el('th', { key: s, scope: 'col' }, s)))),
             el('tbody', null, ...runs.map(row => el('tr', { key: row.at }, el('td', null, new Date(row.at).toLocaleString(locale)), el('td', null, row.model || allLabel), el('td', null, money(row, 'before')), el('td', null, money(row, 'after')), el('td', null, row.sessions)))))), ...runs.map(skipped)) : null)
     }
 
     function ProviderBillingSettings({ state, draft, setDraft, locale }) {
-      const config = draft ?? state.config, text = (zh, en) => locale === 'en' ? en : zh
+      const config = draft ?? state.config, text = (zh, en) => uiText(locale, zh, en)
       const observed = Object.keys(state.total?.byProviderModel ?? {}).filter(key => key.indexOf(':') > 0).map(key => key.slice(0, key.indexOf(':')))
       const providers = [...new Set([...observed, ...Object.keys(config.planBilling?.providers ?? {})])]
       const [chosen, setChosen] = useState(observed[0] ?? 'go')
@@ -1188,8 +1189,8 @@ window.__ModuleLoader__.load({
     // The scope belongs only to the three overview cards. Never substitute a
     // Platform total into the local ledger, sessions, budget or sidebar.
     function ProjectScope({ state, api, resolveLocale, project, setProject }) {
-      const en = resolveLocale(state.config) === 'en'
-      const label = (zh, english) => en ? english : zh
+      const en = uiMode(resolveLocale(state.config))
+      const label = (zh, english) => uiText(en, zh, english)
       const root = useRef(null), trigger = useRef(null), menu = useRef(null)
       const id = useId()
       const [open, setOpen] = useState(false)
@@ -1313,7 +1314,7 @@ window.__ModuleLoader__.load({
     }
 
     function ProjectCards({ project, t, formatTokens, resolveLocale, state, helpers: { Card, fixedAmount } }) {
-      const en = resolveLocale(state.config) === 'en'
+      const en = uiMode(resolveLocale(state.config))
       const row = project.rows.find(item => item.id === project.selected) || project.rows[0]
       const display = period => {
         const currencies = project.currencies.filter(code => period[code] > 0)
@@ -1329,11 +1330,11 @@ window.__ModuleLoader__.load({
         if (key === 'today' && state.config.hideTodayCost === true) return null
         const period = row[key]
         if (key === 'total' && !project.complete) return el(Card, { key, title: t(label), value: '—',
-          sub: en ? 'History incomplete' : '历史数据不完整' })
+          sub: uiText(en, '历史数据不完整', 'History incomplete') })
         return el(Card, { key, title: t(label), value: display(period),
           sub: key === 'total'
-            ? el('span', null, en ? 'Since ' + project.since : '自 ' + project.since + ' 起',
-              el('br'), en ? 'Calls ' + period.calls : '调用 ' + period.calls + ' 次')
+            ? el('span', null, uiText(en, '自 ', 'Since ') + project.since + uiText(en, ' 起', ''),
+              el('br'), uiText(en, '调用 ', 'Calls ') + period.calls + uiText(en, ' 次', ''))
             : t('callsTokens', { calls: period.calls, input: formatTokens(period.input),
               cache: formatTokens(period.cache), output: formatTokens(period.output) }) })
       })
@@ -1363,9 +1364,9 @@ window.__ModuleLoader__.load({
           table(source.history.map(day => row(day.date, day))))))
     }
 
-    function BillingCheck({ state, onPrices }) {
-      const config = state.config, en = (config.locale === 'auto' ? config.activeLocale : config.locale) === 'en'
-      const text = (zh, english) => en ? english : zh
+    function BillingCheck({ state, onPrices, locale, resolveLocale }) {
+      const config = state.config, en = uiMode(locale ?? resolveLocale?.(config) ?? (config.locale === 'auto' ? config.activeLocale : config.locale))
+      const text = (zh, english) => uiText(en, zh, english)
       const currency = config.prices?.currency === 'CNY' ? 'CNY' : 'USD'
       const mismatch = config.currency === 'CNY' && currency === 'USD'
       return el('details', { className: 'cm-note', 'data-billing-check': true, open: mismatch || undefined },

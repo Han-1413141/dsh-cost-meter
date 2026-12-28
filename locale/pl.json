@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Licznik kosztów (dsh-cost-meter)",
+    "description": "Licznik kosztów pokazuje zużycie tokenów i koszty każdej sesji, salda u dostawców oraz przypomnienia o zmianach taryf w szczycie i poza nim."
+  }
+}

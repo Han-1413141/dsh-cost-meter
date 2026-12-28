@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Medidor de custos (dsh-cost-meter)",
+    "description": "Monitore tokens e custos por sessão, consulte o saldo de cada provedor e receba avisos sobre tarifas de pico e fora de pico."
+  }
+}

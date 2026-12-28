@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Kostenmessung (dsh-cost-meter)",
+    "description": "Erfasst Tokenverbrauch und Kosten pro Sitzung, zeigt das Guthaben der Anbieter und erinnert an Wechsel zwischen Haupt- und Nebenzeitpreisen"
+  }
+}

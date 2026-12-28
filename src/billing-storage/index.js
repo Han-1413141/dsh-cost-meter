@@ -2,14 +2,15 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.billing-storage.js',
   factory: require => {
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const { createElement: el, useEffect, useRef, useState } = require('react')
     function BillingStorage({ state, api, draft, setDraft, locale, disabled }) {
       const config = draft ?? state.config, days = config.billingStorageRetentionDays ?? 7
-      const text = (zh, en) => locale === 'en' ? en : zh
+      const text = (zh, en) => uiText(locale, zh, en)
       const [data, setData] = useState(null), [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false)
       const [error, setError] = useState(''), [message, setMessage] = useState(''), generation = useRef(0)
       const bytes = value => value < 1024 ? value + ' B' : value < 1048576 ? (value / 1024).toFixed(1) + ' KiB' : (value / 1048576).toFixed(1) + ' MiB'
-      const time = value => value == null ? '—' : new Date(value).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN')
+      const time = value => value == null ? '—' : new Date(value).toLocaleString(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN'))
       const scan = async (apply = false, showConfirmation = false) => {
         const request = ++generation.current
         setBusy(true); setError(''); setConfirm(false); setMessage('')

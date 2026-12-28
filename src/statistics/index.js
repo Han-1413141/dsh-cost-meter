@@ -2,6 +2,8 @@
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.statistics.js',
   factory: (require, defineStyles) => {
+    const uiMode = locale => locale?.text ? locale : locale === 'en'
+    const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => [css, contextCostsCss, introCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
     const React = require('react')
     const { createElement: el, useState, useEffect, useRef, Fragment } = React
@@ -472,7 +474,7 @@ window.__ModuleLoader__.load({
             observer.observe(scope, { childList: true, subtree: true }); sync()
             return () => { observer.disconnect(); node.remove() }
           }, [props.sessionId])
-          const text = (zh, english) => getLocale() === 'en' ? english : zh
+          const text = (zh, english) => uiText(getLocale(), zh, english)
           const displayable = isCurrencyCode(config?.currency) && (config.currency === 'USD' || Number.isFinite(config.exchangeRate) && config.exchangeRate > 0)
           const currency = displayable ? config.currency : 'USD'
           const rate = currency === 'USD' ? 1 : config.exchangeRate
@@ -633,7 +635,7 @@ window.__ModuleLoader__.load({
     }
     function ContextPrompt({ manager, getLocale }) {
       const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), ref = useRef(null)
-      const text = (zh, en) => getLocale() === 'en' ? en : zh
+      const text = (zh, en) => uiText(getLocale(), zh, en)
       useEffect(() => {
         const dialog = ref.current
         if (!state.prompt || !dialog) return
@@ -672,7 +674,7 @@ window.__ModuleLoader__.load({
             el('button', { type: 'button', className: 'cm-context-primary', disabled: !state.available || state.saving, onClick: () => void manager.choose(true) }, text('启用联动', 'Enable integration')))))
     }
     function ContextIntegrationSettings({ manager, getLocale }) {
-      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), text = (zh, en) => getLocale() === 'en' ? en : zh
+      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), text = (zh, en) => uiText(getLocale(), zh, en)
       return el('details', { className: 'cm-plan cm-context-setting', 'aria-label': text('dsh-context 联动设置', 'dsh-context integration settings') }, !sheet?.managed && el('style', null, contextCostsCss + introCss),
         el('summary', null, 'dsh-context ' + text('联动', 'integration') + ' · ' + (state.enabled ? text('已启用', 'On') : text('未启用', 'Off'))), el('div', null,
         el('label', null, el('input', { type: 'checkbox', role: 'switch', checked: state.enabled, disabled: state.saving || !state.available, onChange: event => void manager.choose(event.target.checked) }), text('在 dsh-context 面板中显示上下文费用', 'Show context costs in dsh-context')),
@@ -1491,7 +1493,7 @@ window.__ModuleLoader__.load({
     }
 
     function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale, contextIntegration }) {
-      const text = (zh, en) => (resolveLocale ? resolveLocale(state.config) : state.config.locale) === 'en' ? en : zh
+      const text = (zh, en) => uiText(resolveLocale ? resolveLocale(state.config) : state.config.locale, zh, en)
       const [revision, setRevision] = useState(0), preference = useStatisticsBasis(state.config, api, text), { basis } = preference
       const refreshKey = refreshKeyOf(state, revision)
       const money = statisticsMoney(state.config)
@@ -1510,8 +1512,8 @@ window.__ModuleLoader__.load({
     }
 
     function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, contextIntegration, autoExport = false }) {
-      const en = resolveLocale ? resolveLocale(state.config) === 'en' : (state.config.locale === 'en' || state.config.locale !== 'zh' && (state.config.activeLocale || state.meta?.locale || (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en')
-      const text = (zh, english) => en ? english : zh
+      const en = resolveLocale ? uiMode(resolveLocale(state.config)) : (state.config.locale === 'en' || state.config.locale !== 'zh' && (state.config.activeLocale || state.meta?.locale || (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en')
+      const text = (zh, english) => uiText(en, zh, english)
       const [period, setPeriod] = useState(sessionId || autoExport ? 'all' : 'week'), [custom, setCustom] = useState(null)
       const [scope, setScope] = useState({ id: sessionId, title: sessionId }), [provider, setProvider] = useState(''), [model, setModel] = useState('')
       const preference = useStatisticsBasis(state.config, api, text), { basis } = preference, [offset, setOffset] = useState(0), [revision, setRevision] = useState(0), [showModels, setShowModels] = useState(false)
@@ -1612,7 +1614,7 @@ window.__ModuleLoader__.load({
         const snapshot = source?.getSnapshot?.()
         return resolveLocale ? resolveLocale(snapshot?.state?.config ?? source?.config ?? { activeLocale: snapshot?.locale }) : 'en'
       }
-      const timeoutMessage = () => getLocale() === 'zh' ? '读取费用记录超时，请刷新重试。' : 'Statistics request timed out. Refresh to retry.'
+      const timeoutMessage = () => uiText(getLocale(), '读取费用记录超时，请刷新重试。', 'Statistics request timed out. Refresh to retry.')
       let abandoned = false
       const pendingMount = Promise.resolve().then(() => ctx.get('remote').$mount(CONTRIBUTION)).then(unmount => { if (abandoned) unmount(); return unmount })
       let unmount

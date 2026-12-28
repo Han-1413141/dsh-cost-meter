@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Medidor de costes (dsh-cost-meter)",
+    "description": "Medidor de costes: calcula los tokens y el coste por sesión, muestra los saldos de los proveedores y avisa de los cambios entre tarifas punta y valle."
+  }
+}

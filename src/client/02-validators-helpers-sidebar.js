@@ -152,7 +152,7 @@
       return {
         commandCodeProvider: v.commandCodeProvider ?? {},
         queryAccounts: v.queryAccounts && typeof v.queryAccounts === 'object' ? v.queryAccounts : {},
-        locale: v.locale === 'zh' || v.locale === 'en' || v.locale === 'auto' ? v.locale : 'auto',
+        locale: supportedLocale(v.locale) ?? 'auto',
         position: v.position === 'header' || v.position === 'off' ? v.position : 'dock',
         sidebar: v.sidebar !== false,
         // showSessionId 曾遗漏于本白名单:checkbox 能保存但读侧恒 undefined,
@@ -1888,7 +1888,7 @@
     }
 
     function costDetailsLabel(en) {
-      return en ? 'Conversation cost details' : '本会话费用明细'
+      return uiText(en, '本会话费用明细', 'Conversation cost details')
     }
 
     // ── 会话费用状态/金额拆分与投影联动刷新 ──────────────────────────────
@@ -1959,9 +1959,9 @@
       const open = !hidden && !!props.sessionId && openedId === props.sessionId
       useEffect(() => { setOpenedId(null) }, [props.sessionId, hidden])
       if (hidden || !props.sessionId) return null
-      const en = resolveLocale(config) === 'en'
+      const en = uiMode(resolveLocale(config))
       const t = makeT(resolveLocale(config))
-      const status = config ? sessionCostStatus(state) : snapshot?.error || (en ? 'Loading…' : '加载中…')
+      const status = config ? sessionCostStatus(state) : snapshot?.error || (uiText(en, '加载中…', 'Loading…'))
       // 明细弹窗要完整的费用状态(store state),不是 useSessionUsage 的合并结果:
       // 统计页会读取 state.meta/today/total 等字段,形状不符会在渲染时抛错并把整行卸载。
       // 状态行也挂同一弹窗(open=false 不渲染),会话切换时旧弹窗随 open 一起关闭。
@@ -1983,8 +1983,8 @@
       }
       const fullLine = config ? t(splitPlan ? 'sessionLineSplit' : 'sessionLine', values) : status
       const modelDetail = config ? modelCostDetail(usage, config) : ''
-      const scopeLabel = config?.includeSubagentCost ? (en ? 'Includes subagents' : '含子代理')
-        : state.includesMembers ? (en ? 'Includes member costs' : '含成员费用') : (en ? 'Main session only' : '仅主会话')
+      const scopeLabel = config?.includeSubagentCost ? (uiText(en, '含子代理', 'Includes subagents'))
+        : state.includesMembers ? (uiText(en, '含成员费用', 'Includes member costs')) : (uiText(en, '仅主会话', 'Main session only'))
       const label = costDetailsLabel(en)
       const compact = props.entryPosition === 'header' || config?.sessionCostCompact === true
       const lineKey = compact
@@ -2302,7 +2302,7 @@
     function resolveCustomBalanceLabel(cfg, locale) {
       const zh = typeof cfg?.label === 'string' ? cfg.label : ''
       const en = typeof cfg?.labelEn === 'string' ? cfg.labelEn : ''
-      if (locale === 'en') return en || zh || 'Custom balance'
+      if (locale !== 'zh') return en || zh || 'Custom balance'
       return zh || en || '自定义余额'
     }
 
@@ -3180,7 +3180,7 @@
     }
 
     function codexMonitor(config, api, snap) {
-      return codexTools?.monitor?.(config, api, snap, resolveLocale(config) === 'en', notifyCodexQuota)
+      return codexTools?.monitor?.(config, api, snap, uiMode(resolveLocale(config)), notifyCodexQuota)
     }
 
     function useCodexQuota(enabled, source = 'auto') {
@@ -3223,8 +3223,8 @@
       if (snap.status !== 'ok') return el('div', { ...card, title: unavailable },
         el('div', { className: 'cm-mm-title' }, wide === false ? 'Codex' : title),
         el('span', { className: 'cm-hint' }, wide === false ? '—' : snap.status === 'idle' || refresh.busy ? t('refreshing') : unavailable))
-      const info = codexTools?.creditInfo(snap, locale === 'en', Date.now(), !props.preview && config)
-      const f = !props.preview && codexTools?.forecastInfo?.(config, locale === 'en')
+      const info = codexTools?.creditInfo(snap, uiMode(locale), Date.now(), !props.preview && config)
+      const f = !props.preview && codexTools?.forecastInfo?.(config, uiMode(locale))
       const views = [['five', 'codexQuotaFive', '5h'], ['weekly', 'codexQuotaWeek', '7d']].flatMap(([key, label, short]) => {
         const win = snap.windows[key]
         if (!win) return []
@@ -3309,7 +3309,7 @@
       if (!Number.isFinite(resetMs) || hours === 0 || !Number.isFinite(win.percent)) return null
       const left = resetMs - now
       if (left <= 0) return null
-      const fmt = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN',
+      const fmt = new Intl.DateTimeFormat(locale.id ?? (locale === 'en' ? 'en-US' : 'zh-CN'),
         hours === 5 ? { hour: '2-digit', minute: '2-digit', hour12: false } : { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
       const minutes = Math.ceil(left / 60000)
       const reset = hours === 5
@@ -3501,7 +3501,7 @@
         : null
 
       const unresolved = routePending && !grouped
-      const routeLabel = resolveLocale(state.config) === 'en' ? 'Route provider unavailable' : '路由供应商未确认'
+      const routeLabel = uiText(resolveLocale(state.config), '路由供应商未确认', 'Route provider unavailable')
       const body = unresolved
         ? el(Fragment, null, el('div', { className: 'cm-mm-title' }, source.label || source.id), el('div', { className: 'cm-gw-sub' }, routeLabel))
         : el(Fragment, null, titleRow, accSub, ...bodyRows)
@@ -3707,7 +3707,7 @@
           name: key === 'five' ? '5h' : key, pct: 100 - planWindowUsedPct(codex.windows[key]),
         }))
         const worst = Math.min(...segs.map(s => s.pct))
-        const en = resolveLocale(config) === 'en', forecast = codexTools?.forecastInfo?.(config, en)
+        const en = uiMode(resolveLocale(config)), forecast = codexTools?.forecastInfo?.(config, en)
         if (segs.length) chips.push({
           forecast, key: 'codex', plan: 'codex', label: 'Codex',
           level: worst <= 0 ? 'over' : worst <= 20 ? 'warn' : 'ok',

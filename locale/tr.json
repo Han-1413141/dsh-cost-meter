@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Maliyet ölçer (dsh-cost-meter)",
+    "description": "Maliyet ölçer, oturum başına token kullanımını ve maliyeti izler, sağlayıcı bakiyelerini gösterir ve yoğun/düşük tarife geçişlerinde uyarır."
+  }
+}

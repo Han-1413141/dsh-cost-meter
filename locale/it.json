@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Monitoraggio dei costi (dsh-cost-meter)",
+    "description": "Monitoraggio dei costi e dei token per sessione, con saldi dei provider e avvisi sulle tariffe per fascia oraria"
+  }
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.140] - 2026-12-28
+
+- 费用界面新增俄语、繁体中文等 28 种语言，共 30 种。可跟随 DSH 或手动选择，新增语言包随插件安装，按需加载。缺少译文时显示英文。详见[更新说明](docs/release-notes/v1.9.140.md)。
+- 感谢 [@VallCrouge](https://github.com/VallCrouge) 在 [讨论 #768](https://github.com/Han-1413141/dsh-cost-meter/discussions/768) 提议支持俄语，并提供 568 条主界面文案、1,591 条内联文案以及插件标题、简介、软件包说明和 DSHHub 摘要的俄语译稿。其他新增语言由项目另行整理。
+- Thank you to [@VallCrouge](https://github.com/VallCrouge) for proposing Russian support in [Discussion #768](https://github.com/Han-1413141/dsh-cost-meter/discussions/768) and supplying Russian translations for 568 main UI strings, 1,591 inline strings, the plugin title and description, and the package and registry descriptions. The project prepared the other new languages separately.
+
 ## [1.9.139] - 2026-12-28
 
 - 登录 DeepSeek 官方账号后，「费用 → 概览」默认汇总全部项目的 API Key 费用。使用费用卡片右上方的下拉框，可切换到单个项目或本机 DSH。感谢 [@gaimanjing](https://github.com/gaimanjing) 在 [#764](https://github.com/Han-1413141/dsh-cost-meter/issues/764) 报告自定义项目费用缺失并提出跨项目汇总需求。

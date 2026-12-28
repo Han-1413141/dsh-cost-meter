@@ -62,7 +62,7 @@
       const [expanded, setExpanded] = useState(false)
       const routes = useRef(null)
       const current = useRef(null)
-      const text = (zh, english) => en ? english : zh
+      const text = (zh, english) => uiText(en, zh, english)
       const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
       const common = ['deepseek', 'modelgo', 'openai', 'anthropic', 'google', 'openrouter', 'kimi-coding', 'siliconflow']
       const labels = { CN: '国内', SG: '新加坡', EU: '欧洲', Global: '国际', Individual: '个人', Personal: '个人', Team: '团队' }
