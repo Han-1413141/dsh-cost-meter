@@ -368,24 +368,6 @@
       "result": "dsh-cost-meter#FetchPricesResult"
     },
     {
-      "id": "dsh-cost-meter#costMeter/deepseekProjects",
-      "service": "costMeter",
-      "namespace": "costMeter",
-      "method": "deepseekProjects",
-      "invocation": {
-        "kind": "direct"
-      },
-      "parameters": [
-        {
-          "name": "action",
-          "wire": "action",
-          "source": "json",
-          "codec": "dsh-cost-meter#DeepSeekProjectsAction"
-        }
-      ],
-      "result": "dsh-cost-meter#FetchPricesResult"
-    },
-    {
       "id": "dsh-cost-meter#costMeter/scnetConsole",
       "service": "costMeter",
       "namespace": "costMeter",
@@ -1013,12 +995,6 @@
             "signature": "refreshCodingPlan(provider: string): Promise<FetchPricesResult>",
             "summary": "立即查询指定厂商的 coding plan 额度。Query a vendor coding plan quota immediately.",
             "jsDoc": "/**\n * 立即查询指定厂商(anthropic | zai | minimax | kimi | openrouter | siliconflow)的 coding plan 额度。\n * @param provider - 提供商标识。\n * @returns 查询结果与最新快照。\n * Query a vendor (anthropic | zai | minimax | kimi | openrouter | siliconflow) coding plan quota immediately.\n * @param provider - The provider id.\n * @returns The query result and the latest snapshot.\n */"
-          },
-          {
-            "kind": "method",
-            "name": "deepseekProjects",
-            "signature": "deepseekProjects(action: DeepSeekProjectsAction): Promise<FetchPricesResult>",
-            "summary": "连接 DeepSeek 开放平台并读取全项目今日费用。Read today’s costs across DeepSeek projects."
           },
           {
             "kind": "method",
