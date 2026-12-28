@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-27T09:29:50.677Z",
+  "recordedAt": "2026-12-28T08:17:43.205Z",
   "plugins": {
     "billion-context": {
       "version": "0.1.219",
@@ -39,7 +39,7 @@
       "integrity": "sha512-Ax/9CVu3ktR2Iva+lmquFxu2XBHM1oQhAwRkG8c/au/fSRv13+VGo8vruOVnZB+Jzyk/EySP502XcE8PFm394Q=="
     },
     "dsh-codex-subscription": {
-      "version": "3.6.5",
+      "version": "3.6.9",
       "signature": {
         "main": "./lib/index.js",
         "exports": {
@@ -77,13 +77,13 @@
         },
         "functions": {
           "registerSubscriptionTransport": "bc8cd28620c0c117e12eaf0e6e82bf2454951091a3a6beaa560acf0e363160d4",
-          "createSubscriptionRpcHandler": "c2f696b8b08dcd7a0787333c7c643482007505586eea35fe983d1269482cae08",
+          "createSubscriptionRpcHandler": "8eaee6c144329b9a6cc5924fd5babc611d57cde4ab82014f255a09c699f5df07",
           "parseCodexUsage": "cbb6efa50b7d0cdc9d0b260128f4e7b83f06ea17b43e3320b7d126e85f32150b",
           "createCodexUsageReader": "ad356ac310a7e180ec4b7b0ab21460ba6e63aa12c4b04ffd23d6feb07c6dfac8"
         }
       },
-      "interfaceHash": "43b56604edb55ecc98026b5f04a49491bdf661fedae1b8130ecab2fbcef9f03d",
-      "integrity": "sha512-Cw5E7urot9Q7/2tguw31HqCrkAE5laMPY9wSTJbwgda/HZXryCrI5SBvAWsB9OmDAruQeF1T0+5iRyTZHPf98g=="
+      "interfaceHash": "bcd7f5cd6f608943abb38e03c4394d236b35a090b095a87ff46018ec49059b2d",
+      "integrity": "sha512-dnqgOimibWUei77cn6F4zQtqzXEYUpb8YrHub65xGwMR4gm+maIAyrWXihdqEyJDOP0bSAP+37l41ArSP6f+Gg=="
     },
     "dsh-codex-connect": {
       "version": "0.2.0-alpha.16",

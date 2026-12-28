@@ -72,15 +72,25 @@ const ownFunction = name => {
 const routes = new Map(), reads = [], signal = new AbortController().signal
 const wire = []
 let payload
-const handler = upstream.createSubscriptionRpcHandler({ usageReader: { read: async options => {
-  reads.push(options.force)
-  if (payload instanceof Error) throw payload
-  return upstream.parseCodexUsage(payload, 1792341000000)
-} } })
+// The ordinary usage route must stay independent of per-session accounts,
+// manual probes and sound playback, including on a forced refresh.
+const otherCalls = []
+const handler = upstream.createSubscriptionRpcHandler({
+  usageReader: { read: async options => {
+    reads.push(options.force)
+    if (payload instanceof Error) throw payload
+    return upstream.parseCodexUsage(payload, 1792341000000)
+  } },
+  inferenceAccounts: { quotaTarget: () => otherCalls.push('usage/session') },
+  accountUsageReader: { readAccount: () => otherCalls.push('usage/accounts') },
+  quotaProbe: { run: () => otherCalls.push('usage/probe') },
+  soundPlayback: { read: () => otherCalls.push('sound/chunk') },
+})
 const dispose = upstream.registerSubscriptionTransport({ fetch: { register: route => {
   routes.set(route.path, route)
   return () => routes.delete(route.path)
 } } }, handler)
+const hasQuotaProbe = routes.has('/api/codex-subscription/usage/probe')
 const rpc = { call: async (base, method, args, requestSignal) => {
   assert.equal(base, '/api'); assert.equal(method, 'codex-subscription/usage')
   wire.push({ base, method, args: JSON.parse(JSON.stringify(args)) })
@@ -181,11 +191,14 @@ try {
   const deniedReads = reads.length
   for (const [body, contentType, status] of [
     ['{}', 'text/plain', 415], ['{', 'application/json', 400], ['[]', 'application/json', 400],
-    [JSON.stringify({ ...envelope, method: 'codex-subscription/logout' }), 'application/json', 400],
+    ...['logout', 'usage/session', 'usage/probe', 'sound/chunk'].map(endpoint => [
+      JSON.stringify({ ...envelope, method: 'codex-subscription/' + endpoint }), 'application/json', 400,
+    ]),
     [JSON.stringify([envelope]), 'application/json', 400],
   ]) assert.equal((await post(body, contentType)).status, status)
   assert.equal(reads.length, deniedReads, 'invalid transport requests never reach the usage reader')
   assert.equal((await post(JSON.stringify(envelope), 'application/json; charset=utf-8')).status, 200)
+  assert.deepEqual(otherCalls, [], 'usage never dispatches another operation')
   const aborted = AbortSignal.abort(new DOMException('fixture cancelled', 'AbortError'))
   await assert.rejects(handler('usage', {}, aborted), { name: 'AbortError' })
 
@@ -321,7 +334,7 @@ assert.equal(routes.size, 0)
 // 3.6.5 removes aliases before applying the account transition. A failure
 // there must not leave the removed account's quota in the shared cache.
 if (rpcHandler.includes('accountAliases')) {
-  let cleanupFailures = 0
+  let cleanupFailures = 0, probeCancellations = 0
   const handler = upstream.createSubscriptionRpcHandler({
     authHandler: async (endpoint, payload) => {
       assert.equal(endpoint, 'account/remove')
@@ -329,12 +342,14 @@ if (rpcHandler.includes('accountAliases')) {
       account = 'a'
       return { ok: true, value: {} }
     },
+    quotaProbe: { cancel() { probeCancellations++ } },
     accountAliases: { remove() { throw Error('fixture-alias-cleanup') } },
     onCleanupFailure: () => { cleanupFailures++ },
     usageReader: { read: authenticatedRead.read, clearCache: authenticatedRead.clear },
   })
   assert.equal((await handler('account/remove', { id: 'b' }, signal)).ok, true)
   assert.equal(cleanupFailures, 1)
+  assert.equal(probeCancellations, hasQuotaProbe ? 1 : 0, 'removing an account also cancels its manual probe')
   const current = await handler('usage', {}, signal)
   assert.equal(current.value.rateLimits[0].windows[0].remainingPercent, 83)
   assert.doesNotMatch(JSON.stringify(current), /fixture-|authorization/)
