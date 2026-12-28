@@ -115,7 +115,11 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   if (selected === 'go') controls = [
     props.state.goQuota?.status !== 'ok' && !examples ? el('p', { className: 'cm-inspector-note' }, text('配置并获取 Go 额度后显示；这里只调整外观。', 'Shown after Go quota is configured and available.')) : null,
     field(text('显示位置', 'Placement'), el('select', { className: 'cm-input', value: quotaPlacementValue(config.goQuota, config.quotaStrip, 'go'), onChange: e => nested('goQuota', quotaPlacementPatch(e.target.value)) }, ...quotaPlacementOptions(t).filter(option => option.props.value !== 'off'))), choice(text('主进度条', 'Primary window'), config.goQuota?.main ?? 'rolling', [['rolling', '5h'], ['weekly', text('周', 'Week')], ['monthly', text('月', 'Month')]], value => nested('goQuota', { main: value })),
-    check(t('goDetailLabel'), config.goQuota?.detail !== false, value => nested('goQuota', { detail: value }), { 'data-display-option': 'go-detail' }), direction('go'),
+    check(t('goDetailLabel'), config.goQuota?.detail !== false, value => nested('goQuota', { detail: value }), { 'data-display-option': 'go-detail' }),
+    config.sidebarTextOnly ? React.cloneElement(choice(text('纯文字窗口排列', 'Text-only window layout'), config.goQuota?.textLayout ?? 'horizontal',
+      [['horizontal', text('横向', 'Horizontal')], ['vertical', text('纵向', 'Vertical')]],
+      value => nested('goQuota', { textLayout: value })), { 'data-inspector-wide': true }) : null,
+    direction('go'),
     number(t('refreshIntervalLabel'), config.goQuota?.refreshMinutes ?? 15, value => nested('goQuota', { refreshMinutes: Math.floor(value) }), 1)]
   if (selected === 'peak') controls = [el(PeakTimeZoneControl, { config, locale: props.locale, onChange: value => set({ peakTimeZone: value }) }),el('div', { className: 'cm-peak-control' },
     el('div', { className: 'cm-peak-control-heading' }, text('样式', 'Style')),

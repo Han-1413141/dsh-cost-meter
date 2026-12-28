@@ -20,6 +20,15 @@ vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { par
 const ui = factory(name => name === 'react' ? React : { Tooltip: 'tooltip' }).test
 const initial = sanitizeConfig({ sidebarStyle: 'compact', peakStyle: 'classic', codingPlans: { commandcode: { enabled: true, display: 'sidebar' } } })
 assert.equal(initial.sidebarTextOnly, false, 'upgrades preserve existing graphical bars')
+assert.equal(initial.goQuota.textLayout, 'horizontal')
+const legacy = structuredClone(initial)
+delete legacy.goQuota.textLayout
+assert.equal(ui.parseConfig(stateSchema.shape.config.parse(legacy), 'config').goQuota.textLayout, 'horizontal')
+assert.equal(applyConfigPatch(legacy, { sidebarTextOnly: true }).config.goQuota.textLayout, 'horizontal')
+for (const textLayout of ['row', true, 0, null, {}, []]) {
+  assert.ok(applyConfigPatch(initial, { goQuota: { textLayout } }).errors.length)
+  assert.equal(sanitizeConfig({ goQuota: { textLayout } }).goQuota.textLayout, 'horizontal')
+}
 for (const invalid of ['true', 1, null, {}, []]) {
   assert.ok(applyConfigPatch(initial, { sidebarTextOnly: invalid }).errors.length, 'only an explicit boolean changes this preference')
   assert.equal(sanitizeConfig({ sidebarTextOnly: invalid }).sidebarTextOnly, false)
@@ -45,12 +54,17 @@ const tree = ui.renderSidebarFooter({ config, today: zeroDay(), month: zeroDay()
 assert.ok(tree.props.className.split(' ').includes('text-only'))
 
 // A stopped/restarted host must round-trip the preference independently of the browser.
+const vertical = applyConfigPatch(patched.config, { goQuota: { textLayout: 'vertical' } })
+assert.deepEqual(vertical.errors, [])
+assert.deepEqual(vertical.config.goQuota, { ...initial.goQuota, textLayout: 'vertical' })
+assert.equal(applyConfigPatch(vertical.config, { sidebarTextOnly: false }).config.goQuota.textLayout, 'vertical')
 const home = mkdtempSync(join(tmpdir(), 'cm-text-only-')), previous = process.env.DSH_HOME
 try {
   process.env.DSH_HOME = home
-  const ledger = Ledger.open(); ledger.config = patched.config; ledger.scheduleWrite(); ledger.close()
+  const ledger = Ledger.open(); ledger.config = vertical.config; ledger.scheduleWrite(); ledger.close()
   const reopened = Ledger.open()
   assert.equal(reopened.config.sidebarTextOnly, true)
+  assert.equal(ui.parseConfig(stateSchema.shape.config.parse(reopened.config), 'config').goQuota.textLayout, 'vertical')
   assert.equal(reopened.config.peakStyle, 'classic')
   reopened.close()
 } finally {

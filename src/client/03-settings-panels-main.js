@@ -662,7 +662,7 @@
         setDraft({ ...draft, goQuota: { ...(draft.goQuota ?? config.goQuota), [field]: value } })
       }
       const [busy, msg, doRefresh] = useQuotaRefresh(t, () => api.refreshGoQuota())
-      const mainKey = config.goQuota?.main === 'weekly' || config.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
+      const mainKey = goMainWindow(config)
       const goOrder = [mainKey, ...['rolling', 'weekly', 'monthly'].filter(k => k !== mainKey)]
       const goLabelOf = k => k === 'rolling' ? 'goWindowRolling' : k === 'weekly' ? 'goWindowWeekly' : 'goWindowMonthly'
       const goWinOf = k => k === 'rolling' ? goQuota.rolling : k === 'weekly' ? goQuota.weekly : goQuota.monthly
@@ -860,7 +860,12 @@
             return
           }
           try {
-            await api.updateConfig(patch)
+            // 只改排列时，不用旧草稿覆盖另一窗口的 Go 查询开关或显示位置。
+            // 其他编辑保留完整配置，尤其不能拆开发送显示位置的 display 和 showInComposer。
+            const go = patch.goQuota
+            const layoutOnly = go && go.textLayout !== base.goQuota?.textLayout &&
+              Object.keys(go).every(key => key === 'textLayout' || go[key] === base.goQuota?.[key])
+            await api.updateConfig(layoutOnly ? { ...patch, goQuota: { textLayout: go.textLayout } } : patch)
             savedRef.current = json
             // 保存成功后把 diff 基点推进到「基线 + 已提交补丁」的新配置,
             // 与服务端实际状态对齐,下一轮 diff 从这里算起。

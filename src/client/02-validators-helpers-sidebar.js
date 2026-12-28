@@ -306,8 +306,9 @@
           display: oneOf(v.goQuota?.display, ['sidebar', 'settings', 'off'], 'both'),
           refreshMinutes: typeof v.goQuota?.refreshMinutes === 'number' && Number.isFinite(v.goQuota.refreshMinutes) ? v.goQuota.refreshMinutes : 15,
           apiKey: typeof v.goQuota?.apiKey === 'string' ? v.goQuota.apiKey : '',
-          main: v.goQuota?.main === 'weekly' || v.goQuota?.main === 'monthly' ? v.goQuota.main : 'rolling',
+          main: goMainWindow(v),
           detail: v.goQuota?.detail !== false,
+          textLayout: v.goQuota?.textLayout === 'vertical' ? 'vertical' : 'horizontal',
         },
         customBalance: parseCustomEntry(v.customBalance),
         // 多配置形态(v1.7.0,issue #79):运行期真源;旧 customBalance 键仅为
@@ -2495,7 +2496,7 @@
           level: pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
         })
       }
-      const mainKey = config?.goQuota?.main === 'weekly' || config?.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
+      const mainKey = goMainWindow(config)
       const goOrder = [mainKey, ...['rolling', 'weekly', 'monthly'].filter(k => k !== mainKey)]
       const defOf = k => k === 'rolling'
         ? ['goRolling', goQuota?.rolling, 'goShortRolling', 'cornerGoRolling']
@@ -2854,7 +2855,7 @@
     /** OpenCode Go 图框内容：各窗口一行细进度条，主档位优先；近似重置时间，完整信息见悬停/详情。 */
     function goBoxBody(state, config, t, now = Date.now()) {
       const goQuota = state.goQuota
-      const mainKey = config?.goQuota?.main === 'weekly' || config?.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
+      const mainKey = goMainWindow(config)
       const mainWin = goQuota[mainKey]
       const pct = mainWin !== null && typeof mainWin?.percent === 'number' ? Math.max(0, Math.min(100, Number(mainWin.percent) || 0)) : 0
       // 条形方向(issue #67):默认已用方向;剩余方向时填充与标签显示剩余%。
@@ -3367,7 +3368,7 @@
         ? pcts.slice(0, 2).map(p => simpleBarByDirection(p, planDirection).label + '%').join(' ')
         : codingPlanWindowText(id, entries[0][0], entries[0][1], t)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
-        el('div', { ...hoverProps, 'data-cm-display': 'plan', 'data-cm-plan': id, className: 'cm-bbox cm-mm clickable' + (level === 'ok' ? '' : ' ' + level) + (wide === false ? ' rail' : '') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
+        el('div', { ...hoverProps, 'data-cm-display': 'plan', 'data-cm-plan': id, className: 'cm-bbox cm-mm clickable' + (id === 'go' ? goTextClass(state.config) : '') + (level === 'ok' ? '' : ' ' + level) + (wide === false ? ' rail' : '') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
           wide === false
             ? el('div', { className: 'cm-bbox-rail cm-num' }, railText)
             : el(Fragment, null,
@@ -3623,7 +3624,7 @@
       // Go chip:主窗口一档(与右下角 chips 的主窗口口径一致)。
       if (quotaInComposer(config.goQuota, strip, 'go')) for (const goQuota of [state.goQuota, ...(state.goQuota?.accountQuotas ?? []).map(row => ({ ...row, ...row.windows }))]) {
         if (config?.goQuota?.enabled === true && goQuota?.status === 'ok') {
-          const mainKey = config.goQuota.main === 'weekly' || config.goQuota.main === 'monthly' ? config.goQuota.main : 'rolling'
+          const mainKey = goMainWindow(config)
           const win = mainKey === 'rolling' ? goQuota.rolling : mainKey === 'weekly' ? goQuota.weekly : goQuota.monthly
           if (win !== null && typeof win === 'object' && typeof win.percent === 'number') {
             const pct = Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0)))
@@ -3958,7 +3959,7 @@
       const showCustomBalance = visibleCustom.length > 0
       const showBalanceBar = showBalance && config.balance?.showProgressBar === true && state.balance?.status === 'ok'
       const showCustomBalanceBar = showCustomBalance && config.balance?.showProgressBar === true
-      const goMainKey = config.goQuota?.main === 'weekly' || config.goQuota?.main === 'monthly' ? config.goQuota.main : 'rolling'
+      const goMainKey = goMainWindow(config)
       // 侧栏已从当前会话读取模型。设置预览和没有模型的页面保留完整列表。
       const planId = !preview && config.quotaStrip?.followSession ? sessionPlanIdOf({ next: session }, config, state) : undefined
       const showPlan = id => planId === undefined || id === planId
