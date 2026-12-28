@@ -71,7 +71,9 @@ bl usage coding-plan --output json
 
 Windows 上，插件给支持的 CLI 加上 `--no-browser`，从标准错误流识别[百炼控制台的本机授权链接](https://github.com/modelstudioai/cli/blob/v2.28.0/packages/commands/src/commands/auth/login-console.ts)，校验域名、路径和回调参数后交给系统默认浏览器。旧 CLI 不支持这个选项时沿用原来的登录命令。浏览器未弹出时，可以在 DSH 主机的终端运行 `bl auth login --console --no-browser`，在同一台机器打开终端给出的链接。请勿分享这条一次性链接。授权后点击刷新，若额度查询仍返回认证失败，卡片会继续提示登录。
 
-用户目录含中文等非 ASCII 字符时，插件将 Windows 子进程的工作目录设为用户目录，用相对路径 `.bailian` 访问同一份配置，避免 CLI 创建锁目录时处理带中文的绝对路径。已设置的 `BAILIAN_CONFIG_DIR` 优先。若仍有写入权限错误，检查配置目录的权限。也可自行将该变量设为仅本人可写的 ASCII 路径，重启 DSH 后重新登录。新目录不会自动继承原配置。
+Windows 用户目录含中文等非 ASCII 字符时，部分机器上的 `bl.exe 2.28.0` 即使用相对路径也会在创建配置锁时报告 `EPERM`。插件通过临时目录联接为原来的 `.bailian` 提供纯 ASCII 绝对路径，登录、状态检查和额度查询都访问原配置。每次操作结束后移除联接。已设置的 `BAILIAN_CONFIG_DIR` 优先，配置目录本身的名称含非 ASCII 字符时，只有控制台登录使用联接，查询沿用原路径，以兼容 CLI 对 OAuth 目录的检查。
+
+系统不允许创建联接时，插件会让 CLI 直接访问原路径。如果保存凭据仍报 `EPERM`，或自定义目录末级名称含中文且 OAuth 续期失败，请检查临时目录和配置目录的权限。也可以把 `BAILIAN_CONFIG_DIR` 设为仅本人可访问的可写 ASCII 绝对路径，重启 DSH 后重新登录。新目录不会自动继承原配置。
 
 登录最长等待 5 分钟。并发点击共用一次登录，切换来源、关闭显示或卸载插件会取消等待。凭据由 CLI 保存，插件不复制凭据文件，不把授权链接或 CLI 原始输出写入账本、日志或界面。
 
@@ -116,7 +118,9 @@ Clicking **Login** runs the fixed `bl auth login --console` command and opens th
 
 On Windows the plugin requests `--no-browser` when supported, validates the console URL and loopback callback printed by the CLI, and opens the system browser. If the browser does not open, run `bl auth login --console --no-browser` on the DSH host, open the printed link on that machine and refresh quota. Keep this one-time URL private. If the quota service still rejects the session, the card continues to offer Login.
 
-For a non-ASCII Windows home path, the CLI uses `.bailian` relative to the same home directory. An explicit `BAILIAN_CONFIG_DIR` takes precedence. If saving still fails, check write permissions or select a private writable ASCII path, restart DSH and log in again. Changing the directory does not transfer credentials.
+On some Windows hosts, `bl.exe 2.28.0` fails to create a lock under a non-ASCII home directory even with a relative path. A temporary directory junction gives the CLI an absolute ASCII path to the original `.bailian` for login, status checks and quota queries. The plugin removes the junction after each operation. An explicit `BAILIAN_CONFIG_DIR` takes precedence. If the final directory name itself contains non-ASCII characters, only console login uses the junction. Queries keep the original path for the CLI’s OAuth directory checks.
+
+If junctions are blocked, the CLI uses the original path directly. If saving still fails with `EPERM`, or OAuth renewal fails with a non-ASCII final directory name, check the temp and configuration directory permissions. You can also set `BAILIAN_CONFIG_DIR` to a private, writable absolute ASCII path, restart DSH and log in again. Changing the directory does not transfer credentials.
 
 Login waits up to five minutes. Concurrent logins share one process. Changing the source, hiding the quota display or unloading the plugin cancels pending login. The CLI manages credentials. The plugin never copies credential files or sends the authorization URL or raw output to the UI, log or ledger.
 

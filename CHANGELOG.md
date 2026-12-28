@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.9.136] - 2026-12-28
+
+- 修复 Windows 中文用户目录下百炼 CLI 授权后仍因 `mkdtemp EPERM` 无法保存凭据的问题。CLI 通过纯 ASCII 绝对路径直接访问原配置，保留原有文件锁和用户设置。感谢 [@ISHTAR-shamoe](https://github.com/ISHTAR-shamoe) 在 [#748 的补充反馈](https://github.com/Han-1413141/dsh-cost-meter/issues/748#issuecomment-8140796535) 中提供 v1.9.135 的复现步骤和路径对照测试。
+
 ## [1.9.135] - 2026-12-28
 
 - 侧栏纯文字模式下，OpenCode Go 的 5 小时、周、月额度默认横向排列。需要每行显示一个窗口时，在「费用 → 显示 → 侧栏 → 调整组件 → Go 额度」将「纯文字窗口排列」改为「纵向」。设置会自动保存。感谢 [@baisebaoma](https://github.com/baisebaoma) 在 [#758](https://github.com/Han-1413141/dsh-cost-meter/pull/758) 提供复现、横排修复和浏览器测试。

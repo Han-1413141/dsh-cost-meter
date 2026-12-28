@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, chmodSync } from 'node:fs'
-import { join, dirname, resolve } from 'node:path'
+import { join, dirname, resolve, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -9,6 +9,7 @@ import {
   BAILIAN_TOKEN_PLAN_ARGS, BAILIAN_CODING_PLAN_ARGS, BAILIAN_TOKEN_PLAN_RAW_ARGS, BAILIAN_AUTH_STATUS_ARGS, BAILIAN_LOGIN_ARGS,
 } from '../lib/bailian-cli.js'
 import { resolveNpmCli } from '../lib/cli-bridge.js'
+import { withBailianLocation } from '../lib/bailian-windows.js'
 import { applyConfigPatch, sanitizeConfig } from '../lib/store.js'
 import { TYPERT } from '../lib/typert.host.js'
 import { apply } from '../lib/index.js'
@@ -92,8 +93,11 @@ const bin = join(root, 'CLI 空格 & percent%')
 const pkg = join(bin, 'node_modules', 'bailian-cli')
 const entry = join(pkg, 'dist', 'bailian.mjs')
 const fixture = join(root, 'response.json'), calls = join(root, 'calls.jsonl')
-const env = { ...process.env, PATH: bin }
-for (const key of Object.keys(env)) if (key !== 'PATH' && key.toLowerCase() === 'path') delete env[key]
+const aliases = join(root, 'aliases.jsonl')
+const env = { ...process.env, PATH: bin, BAILIAN_CONFIG_DIR: join(root, 'test-profile') }
+for (const key of Object.keys(env)) {
+  if (['PATH', 'BAILIAN_CONFIG_DIR'].includes(key.toUpperCase()) && key !== key.toUpperCase()) delete env[key]
+}
 const options = { env }
 const DEFAULT = () => ({ token: { payload: {} }, tokenRaw: { payload: {} }, coding: { payload: codingPayload }, auth: { payload: { authenticated: true, console: { masked: 'synthetic-console', source: 'config' } } }, login: {} })
 const setResponse = value => writeFileSync(fixture, JSON.stringify({ ...DEFAULT(), ...value }))
@@ -103,7 +107,7 @@ const until = async predicate => {
   for (let i = 0; i < 400; i++) { if (predicate()) return; await delay(10) }
   throw new Error('fixture condition timed out')
 }
-const savedEnv = { PATH: process.env.PATH, DSH_HOME: process.env.DSH_HOME }
+const savedEnv = { PATH: process.env.PATH, DSH_HOME: process.env.DSH_HOME, BAILIAN_CONFIG_DIR: process.env.BAILIAN_CONFIG_DIR }
 const cleanups = []
 let cancelQueries
 try {
@@ -112,12 +116,35 @@ try {
   // 毒 shim:Windows 解析绝不能落到 npm 的 .cmd/.ps1 包装脚本上。
   writeFileSync(join(bin, 'bl.cmd'), '@echo SHOULD_NOT_EXECUTE_THIS_SHIM\r\nexit /b 99\r\n')
   const program = `import fs from 'node:fs';
+import path from 'node:path';
 const config = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, 'utf8'));
 const which = process.argv[2] === 'auth' ? (process.argv[3] === 'status' ? 'auth' : 'login') : process.argv[2] === 'console' ? 'tokenRaw' : process.argv.includes('token-plan') ? 'token' : 'coding';
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 const spec = config[which] ?? {};
-if (config.expectedDir && fs.realpathSync(process.env.BAILIAN_CONFIG_DIR) !== fs.realpathSync(config.expectedDir)) process.exit(1);
-if (config.expectedDir && !config.oldCli && process.env.BAILIAN_CONFIG_DIR !== '.bailian') process.exit(1);
+if (config.expectedDir) {
+  const dir = Object.entries(process.env).find(([k]) => k.toUpperCase() === 'BAILIAN_CONFIG_DIR')?.[1];
+  // #748: bl.exe fails even with an ASCII *relative* name under a non-ASCII cwd.
+  if (!dir || !path.isAbsolute(dir) || /[^\\x00-\\x7f]/.test(path.resolve(dir))) {
+    process.stderr.write('EPERM: operation not permitted, mkdtemp SECRET/config.json.lock.XXXXXX\\n');
+    process.exit(1);
+  }
+  if (config.exactDir && dir !== config.expectedDir) process.exit(1);
+  if (dir !== config.expectedDir) fs.appendFileSync(${JSON.stringify(aliases)}, JSON.stringify(dir) + '\\n');
+  if (which === 'login') fs.mkdirSync(dir, { recursive: true });
+  if (fs.realpathSync.native(dir) !== fs.realpathSync.native(config.expectedDir)) process.exit(1);
+  if (path.basename(config.expectedDir) === '.bailian' && !fs.lstatSync(dir).isDirectory()) process.exit(1);
+  if (config.save && !spec.exit) {
+    const file = path.join(dir, 'config.json');
+    if (which === 'login') {
+      const lock = fs.mkdtempSync(file + '.lock.');
+      try {
+        const before = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+        fs.writeFileSync(file + '.tmp', JSON.stringify({ ...before, session: 'renewed' }));
+        fs.renameSync(file + '.tmp', file);
+      } finally { fs.rmdirSync(lock); }
+    } else if (JSON.parse(fs.readFileSync(file, 'utf8')).session !== 'renewed') process.exit(3);
+  }
+}
 if (which === 'login' && config.oldCli && process.argv.includes('--no-browser')) {
   process.stderr.write('Unknown flag --no-browser\\n'); process.exit(2);
 }
@@ -232,22 +259,29 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   // #748: exercise the Windows npm layout on every platform. A callback must
   // open while bl is waiting. Never open a real browser or emit its state.
   const home = join(root, '中文用户名 & 空格'), configDir = join(home, '.bailian')
-  mkdirSync(configDir, { recursive: true })
+  mkdirSync(home, { recursive: true })
+  const checkReleased = () => {
+    const paths = readFileSync(aliases, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    for (const path of paths) assert.ok(!existsSync(path), 'temporary profile alias released')
+  }
   const opened = join(root, 'opened')
   const url = 'https://bailian.console.aliyun.com/console-login?notice=127.0.0.1:4084?state=' + 'ab'.repeat(16)
-  const winEnv = { ...env, USERPROFILE: home }
-  for (const key of Object.keys(winEnv)) if (key.toUpperCase() === 'BAILIAN_CONFIG_DIR') delete winEnv[key]
+  const winEnv = { ...env }
+  for (const key of Object.keys(winEnv)) if (['USERPROFILE', 'BAILIAN_CONFIG_DIR'].includes(key.toUpperCase())) delete winEnv[key]
+  winEnv.USERPROFILE = home
   const urls = []
   const win = { env: winEnv, platform: 'win32', openBrowser: link => { urls.push(link); writeFileSync(opened, '') } }
   const winStart = count()
-  setResponse({ expectedDir: configDir, login: { lines: [
+  setResponse({ expectedDir: configDir, save: true, login: { lines: [
     'SECRET_DO_NOT_DISPLAY\n', url.replace('aliyun.com', 'aliyun.com.invalid') + '\n',
     url.replace('127.0.0.1', 'example.com') + '\n', url.replace('4084', '65536') + '\n',
     url + '&redirect=elsewhere\n', url + "'\n", url.slice(0, 45), url.slice(45) + '\r\n' + url + '\n',
   ], opened } })
   assert.equal((await loginBailianCli('zh', win)).ok, true)
   assert.deepEqual(urls, [url])
+  assert.deepEqual(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')), { session: 'renewed' })
   assert.equal((await queryBailianCli('zh', win)).windows.weekly.percent, 2)
+  checkReleased()
   assert.deepEqual(readCalls().slice(winStart), [windowsLogin, BAILIAN_AUTH_STATUS_ARGS, BAILIAN_TOKEN_PLAN_ARGS, BAILIAN_CODING_PLAN_ARGS])
   assert.equal(winEnv.BAILIAN_CONFIG_DIR, undefined)
   const firstLogin = url.replace('bailian.console.aliyun.com', 'modelstudio.console.alibabacloud.com') + '&needapikey=true'
@@ -256,14 +290,54 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   assert.deepEqual(urls, [url, firstLogin])
   const customDir = join(root, 'config')
   mkdirSync(customDir)
-  setResponse({ expectedDir: customDir, oldCli: true })
+  setResponse({ expectedDir: customDir, oldCli: true, exactDir: !/[^\x00-\x7f]/.test(customDir) })
   assert.equal((await loginBailianCli('en', { ...win, env: { ...winEnv, BAILIAN_CONFIG_DIR: customDir } })).ok, true)
   assert.deepEqual(readCalls().slice(-3), [windowsLogin, BAILIAN_LOGIN_ARGS, BAILIAN_AUTH_STATUS_ARGS])
-  setResponse({ login: { lines: [url + '\n'], wait: 5000 } })
+  const customProfile = join(home, 'plan')
+  mkdirSync(customProfile)
+  const customFile = join(customProfile, 'config.json')
+  writeFileSync(customFile, JSON.stringify({ language: 'zh-CN', session: 'expired' }))
+  const custom = { ...win, env: { ...winEnv, Bailian_Config_Dir: relative(process.cwd(), customProfile) } }
+  setResponse({ expectedDir: customProfile, save: true, token: { payload: {} }, coding: { payload: {} }, tokenRaw: { payload: monthlyPayload } })
+  await assert.rejects(queryBailianCli('en', custom), { code: 'auth' })
+  assert.equal((await loginBailianCli('en', custom)).ok, true)
+  assert.deepEqual(JSON.parse(readFileSync(customFile, 'utf8')), { language: 'zh-CN', session: 'renewed' })
+  assert.deepEqual((await queryBailianCli('en', custom)).windows.monthly, personal.monthly)
+  checkReleased()
+  setResponse({ expectedDir: configDir, login: { lines: [url + '\n'], wait: 5000 } })
   await assert.rejects(loginBailianCli('en', { ...win, openBrowser: async () => { throw new Error(url) } }),
     e => e.code === 'loginBrowser' && !e.message.includes('state=') && !JSON.stringify(e).includes('state='))
-  setResponse({ login: { exit: 1, stderr: 'EPERM: operation not permitted, mkdtemp SECRET/config.json.lock.XXXXXX\n' } })
+  checkReleased()
+  const abort = new AbortController()
+  await assert.rejects(loginBailianCli('en', { ...win, signal: abort.signal, openBrowser: () => abort.abort() }), { name: 'AbortError' })
+  checkReleased()
+  setResponse({ expectedDir: configDir, login: { exit: 1, stderr: 'EPERM: operation not permitted, mkdtemp SECRET/config.json.lock.XXXXXX\n' } })
   await assert.rejects(loginBailianCli('zh', win), e => e.code === 'loginConfig' && !e.message.includes('SECRET'))
+  checkReleased()
+  assert.deepEqual(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf8')), { session: 'renewed' })
+  // No ASCII temp root: allow a Unicode-capable CLI to try its original
+  // profile once. A real CLI failure must not start a second authorization.
+  const restricted = { platform: 'win32', env: { USERPROFILE: home, TEMP: home, TMP: home, SystemRoot: home } }
+  let attempts = 0
+  await assert.rejects(withBailianLocation(restricted, ({ env }) => {
+    attempts++
+    assert.equal(env.BAILIAN_CONFIG_DIR, configDir)
+    throw new Error('login failed')
+  }, { login: true }), /login failed/)
+  assert.equal(attempts, 1)
+  // A non-ASCII final component needs a direct alias for console login.
+  // OAuth checks on subsequent reads must still see the real directory.
+  const unicodeDir = join(home, '配置')
+  const unicodeOptions = { ...win, env: { ...winEnv, BAILIAN_CONFIG_DIR: unicodeDir } }
+  let alias
+  await withBailianLocation(unicodeOptions, ({ env }) => {
+    alias = env.BAILIAN_CONFIG_DIR
+    assert.doesNotMatch(alias, /[^\x00-\x7f]/)
+    writeFileSync(join(alias, 'marker'), 'same profile')
+  }, { login: true })
+  assert.equal(existsSync(alias), false)
+  assert.equal(readFileSync(join(unicodeDir, 'marker'), 'utf8'), 'same profile')
+  await withBailianLocation(unicodeOptions, ({ env }) => assert.equal(env.BAILIAN_CONFIG_DIR, unicodeDir))
   setResponse({ auth: { payload: { authenticated: true, api_key: {} } } })
   await assert.rejects(loginBailianCli('en', options), { code: 'auth' })
   for (const locale of ['zh', 'en']) {
@@ -281,6 +355,7 @@ process.stdout.write(spec.raw ?? JSON.stringify(spec.payload ?? {}));
   // ── e2e:三态配置、调度、缓存、账本与 codec ──
   process.env.PATH = bin
   process.env.DSH_HOME = join(root, 'dsh')
+  process.env.BAILIAN_CONFIG_DIR = env.BAILIAN_CONFIG_DIR
   const services = {}
   apply({ on: () => () => {}, inject() {}, get: () => undefined, logger: { info() {}, warn() {}, error() {} },
     effect: (fn, label) => { const cleanup = fn(); if (typeof cleanup === 'function') cleanups.push(cleanup); if (label === 'cost-meter: quota query cancellation') cancelQueries = cleanup },
