@@ -5,6 +5,8 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { createConsoleSession } from '../lib/console-session.js'
+import { readConsoleBrowser } from '../lib/console-browser.js'
 import { createScnetWeb } from '../lib/scnet-web.js'
 import { createScnetQuota } from '../lib/scnet-quota.js'
 import { readScnetBrowser, SCNET_LIST, SCNET_PAGE } from '../lib/scnet-browser.js'
@@ -45,6 +47,58 @@ try {
   assert.deepEqual(calls, [true])
   const marker = join(dir, 'scnet-web-profile')
   const path = join(dir, readFileSync(marker, 'utf8'))
+  assert.ok(existsSync(join(path, '.cost-meter-scnet')))
+  assert.throws(() => createConsoleSession(dir, 'web', '../scnet', browser))
+  const projects = []
+  const bill = () => ({ fetchedAt: Date.now(), validUntil: Date.now() + 60_000 })
+  let projectRead = bill
+  const deepseek = createConsoleSession(dir, 'web', 'deepseek', async (path, interactive, signal) => {
+    projects.push({ path, interactive })
+    return projectRead(signal)
+  })
+  const projectLink = join(dir, 'deepseek-web-profile')
+  await deepseek.action('refresh')
+  await deepseek.read(plan, force)
+  assert.deepEqual(projects, [], 'Another site cannot opt in to DeepSeek')
+  await deepseek.action('login')
+  await settle(deepseek)
+  const projectPath = join(dir, readFileSync(projectLink, 'utf8'))
+  assert.notEqual(projectPath, path)
+  assert.ok(existsSync(join(projectPath, '.cost-meter-deepseek')))
+  let finishRefresh
+  projectRead = () => new Promise(resolve => { finishRefresh = resolve })
+  await deepseek.action('refresh')
+  await deepseek.action('refresh')
+  assert.equal(deepseek.state(), 'refreshing')
+  assert.deepEqual(projects, [{ path: projectPath, interactive: true }, { path: projectPath, interactive: false }])
+  finishRefresh({ ...bill(), validUntil: Date.now() })
+  await settle(deepseek)
+  assert.equal(deepseek.peek(), null, 'Never display the previous billing day')
+  projectRead = () => ({ error: 'login' })
+  await deepseek.read(plan, {})
+  await settle(deepseek)
+  assert.equal(deepseek.state(), 'expired')
+  projectRead = signal => new Promise(resolve => signal.addEventListener('abort', () => resolve(bill())))
+  await deepseek.action('login')
+  await deepseek.action('cancel')
+  assert.equal(deepseek.state(), 'expired')
+  await deepseek.action('refresh')
+  assert.equal(projects.length, 4, 'Expired sessions need explicit sign-in')
+  await deepseek.action('disconnect')
+  assert.ok(!existsSync(projectPath) && !existsSync(projectLink))
+  assert.equal(web.peek().used, 24338.72)
+
+  // A site waiting for an event may never complete its own read after abort.
+  let browserClosed = false
+  const pending = createConsoleSession(dir, 'web', 'deepseek', (path, interactive, signal) =>
+    readConsoleBrowser(path, interactive, signal, () => new Promise(() => {}), async () => ({
+      close: async () => { await wait(5); browserClosed = existsSync(path) },
+    })))
+  await pending.action('login')
+  await pending.action('cancel')
+  assert.ok(browserClosed, 'Wait until browser shutdown before removing a temporary profile')
+  assert.equal(pending.state(), 'idle')
+  assert.ok(!readdirSync(dir).some(name => name.startsWith('deepseek-')))
   for (const name of ['desktop', 'custom-web']) {
     const other = createScnetWeb(dir, name, browser)
     await other.read(plan, force)

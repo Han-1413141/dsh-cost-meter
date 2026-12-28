@@ -1,6 +1,15 @@
 // dsh-cost-meter 客户端源码片段 3/3:非独立模块,按文件名排序由 scripts/build.mjs 拼接构建(见片段 01 头注释)。
     // ── 设置页「费用」 ──────────────────────────────────────────────────────
 
+    // The platform bill is already denominated in the settlement currency.
+    function projectMoney({ currency, amount }) {
+      const prefix = currency === 'CNY' ? '¥' : '$'
+      return prefix + (amount > 0 && amount < 1e-10 ? '<0.0000000001' : fixedAmount(amount, 10))
+    }
+    function projectTotal(reading) {
+      return reading.bills.map(projectMoney).join(' · ') || '0'
+    }
+
     function ledgerMoney(row, config) {
       if (row.attempts?.unknown && !row.calls && !row.cost) return '—'
       const usd = displayCostOf(row, config)
@@ -1033,7 +1042,7 @@
                 calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output),
               }) })
           }))),
-        el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf } }),
+        el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf, projectMoney, projectTotal } }),
         // 快照时点与 tokens 口径脚注(用户实测对账疑问:官方 5.64 vs 本地 5.78):
         // 防抖落盘产生分钟级时差;reasoning 由 API 单列上报但不计费,token 合计
         // 天然对不齐,引导以金额对账。
@@ -1501,6 +1510,7 @@
         },
         loginCodingPlan: async provider => receive(costMeter.loginCodingPlan(provider)),
         scnetConsole: action => receive(costMeter.scnetConsole(action)),
+        deepseekProjects: action => receive(costMeter.deepseekProjects(action)),
         // OpenDesign 设备码授权:一次点击 = 开授权页 + 轮询 + 写凭据库 + 立刻刷新额度。
         loginOpenDesign: async () => receive(costMeter.loginOpenDesign()),
         // 密钥写入/清除(v1.6.8):值只沿此通道单向送入 DSH 凭据库,服务端永不回传明文。
