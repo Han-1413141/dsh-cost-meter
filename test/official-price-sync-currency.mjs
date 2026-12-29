@@ -82,6 +82,64 @@ try {
     }
     for (const instance of [wallet, manual, saved]) await instance.close()
   }
+  // Concurrent sessions can make different initial choices before either writes.
+  for (const first of ['CNY', 'USD']) for (const explicit of [true, false]) {
+    const path = join(root, 'wallet-race-' + first + '-' + explicit + '.json')
+    const cny = Ledger.load(path), usd = Ledger.load(path)
+    decideInitialPricing(cny, 'CNY')
+    if (explicit) {
+      usd.config = applyConfigPatch(usd.config, { pricingCurrency: 'USD' }).config
+      decideInitialPricing(usd, undefined, { manual: true })
+    } else decideInitialPricing(usd, 'USD')
+    const writers = first === 'CNY' ? [cny, usd] : [usd, cny]
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    const expected = explicit ? 'USD' : first
+    for (const instance of [writers[1], saved]) {
+      assert.equal(instance.config.pricingCurrency, expected)
+      for (const cfg of [instance.config, pricingConfigAt(instance.config, at), pricingConfigAt(instance.config, Date.now())]) {
+        assert.equal(cfg.prices.currency ?? 'USD', expected, 'currency label matches the chosen table')
+        assert.deepEqual(cfg.prices.default, table(expected).default)
+        assert.deepEqual(cfg.prices.models, table(expected).models)
+      }
+    }
+    for (const instance of [cny, usd, saved]) await instance.close()
+  }
+  for (const first of ['CNY', 'USD']) for (const scenario of ['billed-before', 'manual-after', 'billed-after']) {
+    const path = join(root, 'wallet-' + scenario + '-' + first + '.json')
+    const cny = Ledger.load(path), usd = Ledger.load(path)
+    const charge = () => cny.account({ input: 1e6 }, 'deepseek-v4-pro', 'concurrent', at, 'deepseek-account')
+    if (scenario === 'billed-before') charge()
+    decideInitialPricing(cny, 'CNY')
+    if (scenario === 'billed-after') {
+      charge()
+      decideInitialPricing(usd, undefined, { manual: true })
+    } else {
+      decideInitialPricing(usd, 'USD')
+      if (scenario === 'manual-after') {
+        usd.config = applyConfigPatch(usd.config, { prices: { default: { output: 9 } } }).config
+        decideInitialPricing(usd, undefined, { manual: true })
+      }
+    }
+    const writers = first === 'CNY' ? [cny, usd] : [usd, cny]
+    const original = structuredClone(cny.days)
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    const expected = scenario === 'billed-before' ? first : 'USD'
+    for (const instance of [writers[1], saved]) {
+      assert.deepEqual(instance.days, original)
+      for (const cfg of [instance.config, pricingConfigAt(instance.config, Date.now())]) {
+        assert.equal(cfg.prices.currency ?? 'USD', expected, scenario)
+        assert.equal(cfg.prices.default.output, scenario === 'manual-after' ? 9 : table(expected).default.output, scenario)
+        assert.deepEqual(cfg.prices.models, table(expected).models)
+      }
+      if (scenario !== 'manual-after') {
+        const historical = pricingConfigAt(instance.config, at).prices
+        assert.equal(historical.currency ?? 'USD', scenario === 'billed-after' ? 'CNY' : 'USD', scenario)
+      }
+    }
+    for (const instance of [cny, usd, saved]) await instance.close()
+  }
   for (const first of ['wallet', 'usage']) {
     const path = join(root, 'simultaneous-usage-' + first + '.json')
     const wallet = Ledger.load(path), usage = Ledger.load(path)
