@@ -506,6 +506,16 @@
   .cm-bill-cat-count span:not(:lang(zh)), .cm-bill-cat-long { display: none; }
   .cm-bill-cat-short { display: inline; }
 }
+/* The cost and share columns keep their digits. Let a wide translated label
+   use another line instead of cutting through a word at compact widths. */
+.cm-bill-category .cm-bill-cut:not(:lang(zh)) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+@container feeLegend (max-width: 230px) {
+  .cm-bill .cm-bill-category:not(:lang(zh)) { font-size: 11px; column-gap: 2px; }
+}
 @container bill (max-width: 1150px) {
   .cm-bill-shell { --pad: 10px; }
   .cm-bill-links > button, .cm-bill-trace .cm-bill-switch > button { padding-inline: 5px; }
