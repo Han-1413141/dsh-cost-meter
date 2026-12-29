@@ -3149,10 +3149,8 @@
           try {
             let candidate = {}
             if (kind === 'subscription') candidate.windows = await fetchCodexSubscription(force, candidate)
-            else if (kind === 'connect') {
-              const resp = await fetch(CODEX_STATUS_PATH, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
-              if (resp.ok) candidate.windows = parseCodexStatus(await resp.json())
-            } else if (kind === 'pi-ai' || kind === 'chatgpt-sub') {
+            else if (kind === 'connect') candidate.windows = await (await loadCodexQuota()).readConnectStatus(CODEX_STATUS_PATH, parseCodexStatus)
+            else if (kind === 'pi-ai' || kind === 'chatgpt-sub') {
               const result = await boundedCodexRead(async () => {
                 if (kind === 'chatgpt-sub') return (await loadCodexQuota()).readChatgptSubQuota(cache.readChatgptSub)
                 const reply = await cache.readPiAi?.()

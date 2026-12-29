@@ -45,14 +45,30 @@ function environment(fetchImpl = async () => ({ ok: false })) {
       }
     },
   }
+  let codexChunk
+  const trackedFetch = (...args) => { requests.push(args); return fetchImpl(...args) }
   vm.runInNewContext(source.replace('exports.apply = apply', `exports.test = { ${expose.join(', ')} }; exports.apply = apply`), {
     navigator: { language: 'en' }, console, AbortSignal, crypto: globalThis.crypto,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) } },
-    fetch: (...args) => { requests.push(args); return fetchImpl(...args) },
+    fetch: trackedFetch,
     setTimeout: (fn, delay) => schedule(fn, delay, false), clearTimeout: id => timers.delete(id),
     setInterval: (fn, delay) => schedule(fn, delay, true), clearInterval: id => timers.delete(id),
   })
-  const ui = factory(name => name === 'react' ? React : { Tooltip: 'tooltip' }).test
+  const require = name => name === 'react' ? React : { Tooltip: 'tooltip' }
+  require.async = async path => {
+    assert.equal(path, './client.codex.js')
+    if (!codexChunk) {
+      let chunkFactory
+      vm.runInNewContext(readFileSync(new URL('../lib/client.codex.js', import.meta.url), 'utf8'), {
+        window: { __ModuleLoader__: { load: value => { chunkFactory = value.factory } } },
+        fetch: trackedFetch, AbortSignal,
+        setTimeout: (fn, delay) => schedule(fn, delay, false), clearTimeout: id => timers.delete(id),
+      })
+      codexChunk = chunkFactory(require, () => ({ managed: false, track() {} }))
+    }
+    return codexChunk
+  }
+  const ui = factory(require).test
   const instances = []
   const mount = (render, props = {}) => {
     const owner = { hooks: [], cursor: 0, effects: [], dirty: false, disposed: false, props, tree: null }
@@ -73,7 +89,7 @@ function environment(fetchImpl = async () => ({ ok: false })) {
     return owner
   }
   const flush = async () => {
-    for (let n = 0; n < 12; n++) {
+    for (let n = 0; n < 32; n++) {
       await Promise.resolve()
       for (const owner of instances) if (owner.dirty && !owner.disposed) owner.render()
     }
@@ -551,11 +567,16 @@ assert.equal(reverse.ui.codexQuotaCache.source, 'connect')
 reverse.dispose()
 
 for (const result of [null, { ok: false }, subscriptionReply(undefined)]) {
-  const fallback = environment(async () => connectReply(75))
+  const fallback = environment(async url => {
+    if (url === '/_dsh/dsh-chatgpt-sub/getCodexBridgeStatus') return { ok: true, json: async () => ({ ok: false, bound: false }) }
+    if (url.startsWith('/api/dsh-chatgpt-subscription/')) return { ok: true, json: async () => ({ ok: true, value: { authenticated: false } }) }
+    return connectReply(75)
+  })
   fallback.ui.codexQuotaCache.rpc = { call: async () => result }
   await fallback.ui.fetchCodexQuota(false, true, 'auto')
   assert.equal(fallback.ui.codexQuotaCache.windows.weekly.percent, 25)
-  assert.equal(fallback.requests.length, 1, 'auto falls back when the subscription RPC is missing, fails or has no supported windows')
+  assert.equal(fallback.ui.codexQuotaCache.provider, 'connect')
+  assert.deepEqual(fallback.requests.map(([url]) => url), ['/_dsh/dsh-chatgpt-sub/getCodexBridgeStatus', '/api/dsh-chatgpt-subscription/status', '/plugins/dsh-openai-codex/auth/status'], 'auto probes unbound/unauthenticated HTTP sources in order before falling back to connect')
   fallback.dispose()
 }
 

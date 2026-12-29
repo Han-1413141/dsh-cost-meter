@@ -26,6 +26,21 @@ window.__ModuleLoader__.load({
     /* SUBSCRIPTIONS_QUOTA_SOURCE */
     const readSubsCodex = typeof readSubscriptionsCodexQuota === 'function' ? readSubscriptionsCodexQuota : async () => null
 
+    // Cancel unused error bodies so keep-alive responses do not hold pipe descriptors until GC.
+    async function discardBody(response) {
+      try {
+        if (typeof response?.body?.cancel === 'function') await response.body.cancel()
+        else if (typeof response?.text === 'function') await response.text()
+      } catch {}
+    }
+
+    // Fetch dsh-codex-connect auth status and release non-2xx bodies before parsing.
+    async function readConnectStatus(path, parseStatus) {
+      const response = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
+      if (!response.ok) { await discardBody(response); return null }
+      return parseStatus(await response.json())
+    }
+
     // Read quota through the signed-in plugin; only window facts leave this helper.
     async function readChatgptQuota(force = false, meta = {}) {
       try {
@@ -34,7 +49,7 @@ window.__ModuleLoader__.load({
           headers: { accept: 'application/json', ...(force ? { 'content-type': 'application/json' } : {}) },
           ...(force ? { method: 'POST', body: '{}' } : {}),
         })
-        if (!response.ok) return null
+        if (!response.ok) { await discardBody(response); return null }
         const result = await response.json()
         if (result?.ok !== true) return null
         const quota = force ? result.value : result.value?.quota
@@ -61,7 +76,7 @@ window.__ModuleLoader__.load({
         const response = await fetch('/_dsh/dsh-chatgpt-sub/getCodexBridgeStatus', {
           credentials: 'same-origin', redirect: 'error', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000),
         })
-        if (!response.ok) return null
+        if (!response.ok) { await discardBody(response); return null }
         const status = await response.json()
         if (status?.ok !== true || status.bound !== true || status.routeConfigured !== true) return null
         const result = await readQuota?.()
@@ -487,6 +502,6 @@ window.__ModuleLoader__.load({
       return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
     return { monitor: typeof monitor === 'function' ? monitor : null, decodeForecast: typeof decodeForecast === 'function' ? decodeForecast : null,
-      forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
+      forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readConnectStatus, readSubscriptionsCodexQuota: readSubsCodex }
   },
 })
