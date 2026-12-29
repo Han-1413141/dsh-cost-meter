@@ -79,6 +79,11 @@
 .cm-bill-metric + .cm-bill-metric { border-inline-start: 1px solid var(--line); }
 .cm-bill-metric > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-bill-metric > span { font-size: 12px; color: var(--sub); }
+/* Keep both billed components readable, including with wider system fonts. */
+.cm-bill-metric:first-child small { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.3; }
+@container bill (min-width: 950px) and (max-width: 1100px) {
+  .cm-bill-metric:first-child small { font-size: 11px; }
+}
 .cm-bill-metric strong { font-size: clamp(20px, 1.85cqw, 28px); font-weight: 510; line-height: 1.2; letter-spacing: -.03em; text-align: start; }
 .cm-bill-metric .cm-bill-sum { color: var(--blue); font-weight: 600; }
 .cm-bill-top, .cm-bill-middle { display: grid; gap: var(--gap); min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1.03fr) minmax(0, 1.04fr); }
@@ -566,7 +571,7 @@
 @container bill (max-width: 570px) {
   .cm-bill-shell { --label: 11px; --gap: 8px; }
   .cm-bill-metric strong { font-size: 18px; }
-  .cm-bill-metric small { font-size: 11px; }
+  .cm-bill-metric small { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
   .cm-bill .cm-bill-tools { gap: 4px; }
   .cm-bill-refresh span, .cm-bill-trace .cm-bill-range { display: none; }
   .cm-bill-header .cm-bill-tools button { padding-inline: 6px; }
