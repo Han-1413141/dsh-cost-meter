@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- 侧栏图标统一显示可用额度的剩余比例，悬停查看各周期；保留峰谷倒计时和余额隐私设置。
+- Sidebar quota icons show remaining allowances consistently, with per-window tooltips. Peak countdowns and balance privacy are preserved.
+
 ## [1.9.140] - 2026-12-28
 
 - 费用界面新增俄语、繁体中文等 28 种语言，共 30 种。可跟随 DSH 或手动选择，新增语言包随插件安装，按需加载。缺少译文时显示英文。详见[更新说明](docs/release-notes/v1.9.140.md)。

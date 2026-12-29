@@ -45,9 +45,77 @@ export function claudeShare(today, config, displayCostOf) {
   return used ? { amount, percent: total > 0 ? Math.max(0, Math.min(100, amount / total * 100)) : 0 } : null
 }
 
+// Normalized quota snapshots store *used* percent. Never interpret a text-only
+// amount, an unlimited allowance or a missing reading as a full allowance.
+function creditRemaining(remaining, used, limit) {
+  if (!Number.isFinite(limit) || limit <= 0) return null
+  if (Number.isFinite(remaining)) return remaining / limit * 100
+  return Number.isFinite(used) ? 100 - used / limit * 100 : null
+}
+
+export function remainingRing(value, t) {
+  if (!Number.isFinite(value)) return null
+  const percent = Math.round(Math.max(0, Math.min(100, value)) * 10) / 10
+  return { percent, detail: t('quotaRemaining', { pct: percent }) }
+}
+
+export function quotaRing(rows, t) {
+  const readings = []
+  for (const { name, label, win } of rows) {
+    if (!win || win.unlimited || win.missingReading) continue
+    const left = Number.isFinite(win.percent) ? 100 - win.percent
+      : creditRemaining(win.creditRemaining, win.creditUsed, win.creditLimit)
+    const ring = remainingRing(left, t)
+    if (!ring) continue
+    const period = String(name ?? '').toLowerCase().replace(/^core_/, '').replace(/[_-]/g, '').replace(/credits$/, '')
+    const weekly = /^(week|weekly|7d|sevenday)$/.test(period) || win.periodHours === 168
+    const monthly = /^(month|monthly|30d)$/.test(period) || win.periodHours === 720
+    const rank = weekly ? 0 : monthly ? 1 : /^(daily|day|1d)$/.test(period) || win.periodHours === 24 ? 2 : 3
+    readings.push({ rank, percent: ring.percent, text: [label, ring.detail].filter(Boolean).join(' ') })
+  }
+  // First line identifies the ring. Stable ties preserve the card's pool order.
+  readings.sort((a, b) => a.rank - b.rank)
+  return readings.length ? { percent: readings[0].percent, detail: readings.map(row => row.text).join(' · ') } : null
+}
+
+export function sidebarQuota(host, state, codex, helpers, t) {
+  const { kind, id, node } = host
+  const config = state.config
+  if (kind === 'gateway') {
+    const props = node.props, source = props.snapshot
+    if (props.routePending || !['ok', 'partial'].includes(source?.status) || !source.accounts?.length) return null
+    const { activeIdx } = helpers.gatewaySelection(props)
+    const account = source.accounts[activeIdx]
+    if (!['ok', 'partial'].includes(account?.status)) return null
+    const rows = account.windows.map(win => ({ name: win.id, win,
+      label: helpers.quotaLabel(win.label, t, config.translateGatewayQuotaLabels, config.activeLocale) || helpers.windowLabel(win.id ?? '', t) }))
+    const credits = account.credits
+    const ring = quotaRing(rows, t) ?? (credits && quotaRing([{ name: 'credits', label: t('credits'),
+      win: { creditRemaining: credits.remaining, creditUsed: credits.used, creditLimit: credits.limit } }], t))
+    if (ring && source.accounts.length > 1) ring.detail = `${activeIdx + 1}/${source.accounts.length} · ${ring.detail}`
+    return ring
+  }
+  if (kind !== 'plan' && kind !== 'codex' && kind !== 'go') return null
+  const main = kind === 'codex' ? codex : kind === 'go' ? state.goQuota : state.codingPlans?.[id]
+  // Prefer the selected account. Never add percentages from independent pools.
+  const accounts = [main, ...(main?.accountQuotas ?? [])]
+  for (const [index, account] of accounts.entries()) {
+    if (account?.status !== 'ok') continue
+    const windows = kind === 'go' && account === main
+      ? { rolling: main.rolling, weekly: main.weekly, monthly: main.monthly } : account.windows
+    const rows = helpers.windows(windows, id, config).map(([name, win]) => ({ name, win,
+      label: helpers.windowLabel((kind === 'codex' && name === 'five') || (kind === 'go' && name === 'rolling') ? '5h' : name, t) }))
+    const ring = quotaRing(rows, t)
+    if (!ring) continue
+    if (accounts.length > 1) ring.detail = `${index + 1}/${accounts.length} · ${ring.detail}`
+    return ring
+  }
+  return null
+}
+
 export function sidebarIconUnavailable(kind, id, state, codex) {
   const snapshots = kind === 'codex' ? [codex] : kind === 'plan' ? [state.codingPlans?.[id]]
-    : kind === 'gateway' ? (state.gatewayQuotas?.sources ?? []).filter(row => row.id === id)
+    : kind === 'gateway' ? (Array.isArray(state.gatewayQuotas) ? state.gatewayQuotas : []).filter(row => row.id === id)
       : kind === 'balance' ? state.balanceAccounts?.length > 1 ? state.balanceAccounts : [state.balance]
         : kind === 'customBalance' ? id === undefined ? [state.customBalance, ...(state.customBalances ?? [])]
           : (state.customBalances ?? []).filter(snapshot => snapshot?.index === Number(id))

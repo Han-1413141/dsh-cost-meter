@@ -384,6 +384,8 @@
     }
         const numOrNull = x => (typeof x === 'number' && Number.isFinite(x) ? x : null)
     const num0 = x => numOrNull(x) ?? 0
+    // Keep legacy card defaults, but distinguish a missing reading from a real zero in icons.
+    const readingFlags = (v, value) => v.unlimited === true ? { unlimited: true } : numOrNull(value) === null ? { missingReading: true } : {}
     const EMPTY_BAL = { status: 'off', message: '', fetchedAt: 0, currency: '', totalBalance: 0, grantedBalance: 0, toppedUpBalance: 0 }
     const EMPTY_GO = { status: 'off', message: '', fetchedAt: 0, rolling: null, weekly: null, monthly: null }
     const emptyCustomSnapshot = (index = null) => ({ status: 'off', message: '', fetchedAt: 0, label: '', unit: 'USD', remaining: 0, maxBudget: null, spend: null, index })
@@ -402,6 +404,7 @@
         keySource: typeof v.keySource === 'string' ? v.keySource : '',
         currency: typeof v.currency === 'string' ? v.currency : '',
         totalBalance: num0(v.totalBalance),
+        ...readingFlags(v, v.totalBalance),
         grantedBalance: num0(v.grantedBalance),
         toppedUpBalance: num0(v.toppedUpBalance),
       }
@@ -412,6 +415,7 @@
       return {
         status: v.status,
         percent: num0(v.percent),
+        ...readingFlags(v, v.percent),
         resetsAt: typeof v.resetsAt === 'string' ? v.resetsAt : '',
       }
     }
@@ -432,6 +436,7 @@
         label: typeof v.label === 'string' ? v.label : '',
         unit: typeof v.unit === 'string' ? v.unit : 'USD',
         remaining: num0(v.remaining),
+        ...readingFlags(v, v.remaining),
         maxBudget: numOrNull(v.maxBudget),
         spend: numOrNull(v.spend),
         // 条目索引(v1.7.0,issue #79):多配置形态下逐条刷新按钮的定位依据。
@@ -450,7 +455,7 @@
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
       const n = x => numOrNull(x)
-      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
+      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(x.unlimited === true ? { unlimited: true } : {}), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
       return { magpieWindows: v.magpieWindows, magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
@@ -2520,14 +2525,7 @@
       if (corner.enabled && corner.budget === true) {
         const budget = config.budget ?? { enabled: false, amount: 100, period: 'month' }
         if (budget.enabled === true) {
-          const rate = Number(config.exchangeRate)
-          const usedUsd = state.budgetUsed ?? (
-            budget.period === 'day' ? displayCostOf(state.today, config)
-              : budget.period === 'all' ? displayCostOf(state.total, config)
-                : displayCostOf(state.month, config))
-          const used = usedUsd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-          const amount = Math.max(0, Number(budget.amount) || 0)
-          const pct = amount > 0 ? Math.min(999, used / amount * 100) : null
+          const { used, amount, pct } = budgetUsage(state, config)
           if (pct !== null) {
             const level = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
             chips.push({
@@ -2821,8 +2819,7 @@
       return el(config?.peakStyle === 'progress' ? PeakProgress : config?.peakStyle === 'classic' ? PeakRailStripClassic : PeakRailStrip, { config, t, rail: true })
     }
 
-    /** 预算图框内容(不含外框),供单独显示与「Go+预算」合并卡片复用;详细信息按 budget.detail 开关。 */
-    function budgetBoxBody(state, config, t) {
+    function budgetUsage(state, config) {
       const budget = config.budget ?? { enabled: false, amount: 100, period: 'month' }
       const rate = Number(config.exchangeRate)
       const budgetUsedUsd = state.budgetUsed ?? (
@@ -2832,9 +2829,15 @@
       const used = budgetUsedUsd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
       const amount = Math.max(0, Number(budget.amount) || 0)
       const pct = amount > 0 ? Math.min(999, used / amount * 100) : null
+      return { used, amount, pct }
+    }
+
+    /** 预算图框内容(不含外框),供单独显示与「Go+预算」合并卡片复用;详细信息按 budget.detail 开关。 */
+    function budgetBoxBody(state, config, t) {
+      const { used, amount, pct } = budgetUsage(state, config)
       // 条形方向(issue #67):默认已用方向(#57 口径);剩余方向时填充与标签显示剩余%。
       const barView = simpleBarByDirection(pct === null ? null : Math.min(100, pct), barDirectionOf(config, 'budget'))
-      const detail = budget.detail !== false
+      const detail = config.budget?.detail !== false
       return {
         level: pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
         rail: barView.label === null ? '—' : Math.round(barView.label) + '%',
@@ -3415,6 +3418,14 @@
       return t(remaining ? 'customBalanceRemaining' : 'quotaCreditsUsed', { amount: pair })
     }
 
+    function gatewaySelection({ snapshot, source, focusProvider }, manualId) {
+      const selectedId = manualId ?? readGatewayAccountLS(source.id)
+      const selectedIdx = snapshot.accounts.findIndex(a => a.id === selectedId)
+      const focusIdx = focusProvider ? snapshot.accounts.findIndex(a => a.provider === focusProvider) : -1
+      const activeIdx = manualId && selectedIdx >= 0 ? selectedIdx : focusIdx >= 0 ? focusIdx : selectedIdx >= 0 ? selectedIdx : Math.max(0, snapshot.accounts.findIndex(a => a.windows.length > 0 || a.credits != null))
+      return { activeIdx, focusIdx }
+    }
+
     function GatewayQuotaBox(props) {
       const hoverProps = useQuotaHoverRefresh()
       const { source, snapshot, state, wide, api, focusProvider, grouped, routePending } = props
@@ -3430,10 +3441,7 @@
       const direction = agyLink ? 'remaining' : barDirectionOf(state.config, 'plan')
       const maxRows = grouped ? Infinity : agyLink || agyAcp ? 10 : source.type === 'subscriptions' ? 6 : 4
       const multi = !grouped && snapshot.accounts.length > 1
-      const selectedIdx = snapshot.accounts.findIndex(a => a.id === (manualId ?? readGatewayAccountLS(source.id)))
-      const manualIdx = manualId ? selectedIdx : -1
-      const focusIdx = focusProvider ? snapshot.accounts.findIndex(a => a.provider === focusProvider) : -1
-      const activeIdx = manualIdx >= 0 ? manualIdx : focusIdx >= 0 ? focusIdx : selectedIdx >= 0 ? selectedIdx : Math.max(0, snapshot.accounts.findIndex(a => a.windows.length > 0 || a.credits != null))
+      const { activeIdx, focusIdx } = gatewaySelection(props, manualId)
       const currentAccount = snapshot.accounts[activeIdx] ?? snapshot.accounts[0]
       const currentAccountName = currentAccount?.label || currentAccount?.id || ''
       const prefix = account => multi && !agyLink && !agyAcp ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
@@ -3607,15 +3615,8 @@
       if (strip.enabled === true && strip.budget !== false) {
         const budget = config.budget ?? { enabled: false, amount: 100, period: 'month' }
         if (budget.enabled === true) {
-          const rate = Number(config.exchangeRate)
-          const usedUsd = state.budgetUsed ?? (
-            budget.period === 'day' ? displayCostOf(state.today, config)
-              : budget.period === 'all' ? displayCostOf(state.total, config)
-                : displayCostOf(state.month, config))
-          const used = usedUsd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-          const amount = Math.max(0, Number(budget.amount) || 0)
-          if (amount > 0) {
-            const pct = Math.min(999, used / amount * 100)
+          const { used, amount, pct } = budgetUsage(state, config)
+          if (pct !== null) {
             const level = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
             chips.push({
               key: 'budget',
@@ -3796,14 +3797,7 @@
       const t = makeT(resolveLocale(config))
       const todayValue = sidebarTodayValue(today, config, t)
       const budget = config.budget ?? { enabled: false, amount: 100, period: 'month' }
-      const rate = Number(config.exchangeRate)
-      const budgetUsedUsd = state.budgetUsed ?? (
-        budget.period === 'day' ? displayCostOf(state.today, config)
-          : budget.period === 'all' ? displayCostOf(state.total, config)
-            : displayCostOf(state.month, config))
-      const used = budgetUsedUsd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-      const amount = Math.max(0, Number(budget.amount) || 0)
-      const pct = amount > 0 ? Math.min(999, used / amount * 100) : null
+      const { used, amount, pct } = budgetUsage(state, config)
       const level = pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
 
       if (budget.enabled === true && config.hideBudget !== true && props.todayOnly !== true) {
@@ -3846,6 +3840,8 @@
     const loadSidebarIcons = () => require.async('./client.sidebar-icons.js').then(module => module.mount({
       makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot, codexMonitor, codexModule: () => codexTools,
       displayCostOf, formatMoneyUsd, formatBalanceMoney, isBalanceHidden, balancePrivacy, sidebarTodayValue, CODING_PLAN_ROWS,
+      windows: codingPlanWindowEntries, windowLabel: codingPlanWindowLabel, quotaLabel, gatewaySelection, budgetUsage,
+      customRows: visibleCustomEntries, customBar: segmentsForCustomBalance, balanceBar: segmentsForOfficialBalance,
     }))
 
     function useBotFooterTarget() {
