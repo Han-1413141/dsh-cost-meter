@@ -137,7 +137,7 @@
 .cm-bill-map .cm-fee-call-caption { font-size: 11px; line-height: 1.18; gap: 1px; }
 .cm-bill-map .cm-fee-call-caption :is(small,span) { font-size: 11px; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm-bill-map .cm-fee-call-caption span { font-weight: 500; }
-.cm-bill-map .cm-fee-call-caption[data-tight=true] b { font-size: 10px; letter-spacing: -.02em; }
+.cm-bill-map .cm-fee-call-caption[data-tight=true] b { font: 600 10px/1.2 Arial, sans-serif; letter-spacing: -.02em; }
 .cm-bill-map .cm-fee-call-caption[data-line=true] b { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .cm-bill-map .cm-fee-tile[aria-pressed=true] > rect { stroke: #162d67; stroke-width: 2.5; }
 .cm-bill-map .cm-fee-tile:focus-visible > rect { stroke: #101732; stroke-width: 3; stroke-dasharray: 4 2; }
