@@ -41,6 +41,19 @@ try {
   assert.equal(result.windows.usage.text, 'CNY 16.00 / CNY 30.00')
   assert.equal(result.windows.tokenPlusVouchers.text, 'CNY 4.00')
   assert.ok(!JSON.stringify(result).includes(id))
+  const funded = structuredClone(fund)
+  pages = [response({ items: [{ status: 'active', redeemed_amount: '0', remaining_amount: '75.68981543' }] }), response({ items: [] })]
+  fund.balance_amount = '611.8500713944'
+  fund.cash_balance_amount = '536.1602559644'
+  fund.recharge_summary.total_amount = '639.31018457'
+  const decimals = await run()
+  assert.equal(decimals.windows.tokenPlusEstimate.text, 'CNY 611.85 / CNY 715.00 · remaining 85.6%')
+  assert.equal(decimals.windows.tokenPlusCash.text, 'CNY 536.16')
+  assert.equal(decimals.windows.tokenPlusVouchers.text, 'CNY 75.69')
+  assert.equal(decimals.windows.usage.text, 'CNY 103.15 / CNY 715.00')
+  pages = []
+  assert.equal((await run()).windows.balance.text, 'CNY 611.85')
+  Object.assign(fund, funded)
   pages = [response({ items: [] })]
   fund.balance_amount = '-2'
   assert.match((await run()).windows.tokenPlusEstimate.text, /^CNY -2.00/)
