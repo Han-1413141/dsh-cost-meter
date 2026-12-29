@@ -335,6 +335,33 @@ assert.equal(sponsor.tree.props.enabled, false)
 assert.equal(e.requests.length, 0)
 assert.equal(writes, 0, '显示和排序不写配置')
 {
+  let configuredDraft = draft
+  const configured = e.mount(e.ui.PlanQuotaCard, { ...cards()[0].props,
+    state: { ...quotaState, codingPlans: { modelgo: { keyConfigured: true } } },
+    setDraft: next => { configuredDraft = next } })
+  const changeQuery = async checked => {
+    const card = e.mount(e.ui.QuotaCard, configured.tree.props)
+    nodes(card.tree).find(n => n.props?.role === 'switch').props.onChange({ target: { checked } })
+    configured.render({ ...configured.props, draft: configuredDraft })
+    await e.flush()
+    assert.equal(configured.tree.props.enabled, checked)
+    card.dispose()
+  }
+  await changeQuery(true)
+  assert.equal(configured.tree.props.open, true, '已有凭据的 ModelGo 启用后也展开')
+  await changeQuery(false)
+  assert.equal(configured.tree.props.open, false)
+  configured.tree.props.onToggleOpen()
+  await e.flush()
+  await changeQuery(true)
+  assert.equal(configured.tree.props.open, true, '已手动展开时，开启查询不会反向收起')
+  configured.tree.props.onToggleOpen()
+  await e.flush()
+  await changeQuery(false)
+  assert.equal(configured.tree.props.open, false, '已手动收起时，关闭查询不会反向展开')
+  configured.dispose()
+}
+{
   const changes = []
   const connection = sponsor.tree.props.configNode.children[0]
   const editor = e.mount(connection.type, { ...connection.props, setPlan: (...args) => changes.push(args) })
@@ -378,6 +405,13 @@ for (const [row, before] of [[restored.goQuota, visibleConfig.goQuota], [restore
   assert.ok(!row.settingsHidden); assert.equal(row.enabled, before.enabled); assert.equal(row.display, before.display)
 }
 const gateway = e.mount(e.ui.PlanQuotaCard, cards().find(n => n.props.key === 'gw-gw-1').props)
+assert.equal(gateway.tree.props.statusNode, null, '未启用、无快照的网关不重复提示关闭状态')
+{
+  const live = { id: 'gw-1', status: 'off', accounts: [], unsupportedProviders: [], message: 'Check connection' }
+  const disabled = e.mount(e.ui.PlanQuotaCard, { ...gateway.props, state: { ...quotaState, gatewayQuotas: [live] } })
+  assert.match(textOf(disabled.tree.props.statusNode), /Check connection/, '关闭网关后仍显示具体原因')
+  disabled.dispose()
+}
 gateway.tree.props.onToggleOpen(); await e.flush()
 assert.equal(gateway.tree.props.open, true)
 const beforeExpand = writes

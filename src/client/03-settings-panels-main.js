@@ -541,7 +541,7 @@
     }
 
     // ── 额度区统一卡片(订阅 / OpenCode Go / 网关 / 自定义余额共用外壳)──────────
-    // 四类来源归一成同一种卡片:开关在标题行最左、刷新按钮最右、点名称展开自己的配置。
+    // 只在用户切换查询时联动配置面板，自动保存和刷新不干预手动展开或收起。
     // 展开状态只存组件内存,不写配置、不写 localStorage。
 
     /** 统一卡片外壳。入参见下方各 XxxQuotaCard 的调用。 */
@@ -550,6 +550,18 @@
       useEffect(() => { if (props.targeted) { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }) } }, [props.targeted])
       const { name, enabled, saved, busy, open, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, onToggleOpen, t } = props
       const expandable = configNode != null
+      // 启用和停用会重排列表。仅在用户切换后，让刚操作的卡头保持可见。
+      const toggledHeader = useRef(null)
+      useEffect(() => {
+        toggledHeader.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        toggledHeader.current = null
+      }, [enabled])
+      const changeQuery = event => {
+        const checked = event.target.checked
+        toggledHeader.current = event.currentTarget?.closest('.cm-budget-head')
+        if (expandable && open !== checked) onToggleOpen()
+        onToggle(checked)
+      }
       const [confirmRemove, setConfirmRemove] = useState(false)
       const toggleLabel = props.toggleLabel ?? t('quotaQuery')
       const pending = saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true
@@ -558,26 +570,30 @@
       return el('div', { ref: card, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
         el('div', { className: 'cm-budget-head' },
           el('label', { className: 'cm-check cm-quota-toggle' },
-            el('input', { type: 'checkbox', role: 'switch', 'aria-label': toggleLabel + ' · ' + name, checked: enabled === true, onChange: event => onToggle(event.target.checked) }),
+            el('input', { type: 'checkbox', role: 'switch', 'aria-label': toggleLabel + ' · ' + name, checked: enabled === true, onChange: changeQuery }),
             toggleLabel),
-          el('div', { className: 'cm-quota-name' },
-            expandable ? collapseHeader(open === true, onToggleOpen, props.heading ?? name) : el('h3', { className: 'cm-h' }, name)),
-          enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
-            el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
-              'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
-          el('div', { className: 'cm-quota-actions' },
-            props.modelSetup?.trigger,
-            props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
-              'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
-            onRemove ? confirmRemove ? el(Fragment, null,
-              el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
-              el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
-              : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
-            el('button', {
-              className: 'cm-btn small', onClick: buttonAction,
-              disabled: busy === true || enabled !== true || pending,
-              title: t(enabled !== true ? 'quotaEnableFirst' : pending ? 'quotaRefreshReady' : loginRequired ? 'loginCodingPlan' : 'refresh'),
-            }, buttonText))),
+          el('h3', { className: 'cm-quota-name cm-h' },
+            expandable ? el('button', { type: 'button', className: 'cm-collapse-h', 'aria-expanded': open === true,
+              title: t(open ? 'quotaCollapse' : 'quotaExpand'), onClick: onToggleOpen },
+              el('span', { className: 'cm-quota-arrow', 'aria-hidden': true }),
+              el('span', { className: 'cm-quota-label' }, props.heading ?? name)) : name),
+          el('div', { className: 'cm-quota-tools' },
+            enabled && props.onSidebar ? el('label', { className: 'cm-check cm-quota-sidebar' },
+              el('input', { type: 'checkbox', checked: ['both', 'sidebar'].includes(props.display),
+                'aria-label': name + ' · ' + t('quotaSidebar'), onChange: event => props.onSidebar(event.target.checked ? 'both' : 'settings') }), t('quotaSidebar')) : null,
+            el('div', { className: 'cm-quota-actions' },
+              props.modelSetup?.trigger,
+              props.onHide && el('button', { type: 'button', className: 'cm-btn small', onClick: props.onHide,
+                'aria-label': t('quotaHide') + ' · ' + name }, t('quotaHide')),
+              onRemove ? confirmRemove ? el(Fragment, null,
+                el('button', { type: 'button', className: 'cm-btn small', onClick: () => { setConfirmRemove(false); onRemove() } }, t('quotaRemoveConfirm')),
+                el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(false) }, t('cancel')))
+                : el('button', { type: 'button', className: 'cm-btn small', onClick: () => setConfirmRemove(true) }, t('quotaRemove')) : null,
+              el('button', {
+                className: 'cm-btn small', onClick: buttonAction,
+                disabled: busy === true || enabled !== true || pending,
+                title: t(enabled !== true ? 'quotaEnableFirst' : pending ? 'quotaRefreshReady' : loginRequired ? 'loginCodingPlan' : 'refresh'),
+              }, buttonText)))),
         statusNode, props.priceAction, props.modelSetup?.panel,
         expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
         errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
@@ -665,7 +681,7 @@
       const goLabelOf = k => k === 'rolling' ? 'goWindowRolling' : k === 'weekly' ? 'goWindowWeekly' : 'goWindowMonthly'
       const goWinOf = k => k === 'rolling' ? goQuota.rolling : k === 'weekly' ? goQuota.weekly : goQuota.monthly
       const body = enabled === false
-        ? el('p', { className: 'cm-note' }, t('goQuotaDisabledNote'))
+        ? null
         : goQuota.status === 'ok'
           ? el('div', { className: 'cm-go-list' },
       goOrder.map(k => quotaWindowRow(t, t(goLabelOf(k)), goWinOf(k), barDirectionOf(config, 'go'), k === mainKey)),
@@ -1062,10 +1078,6 @@
               }) })
           }))),
         !platformView && el(BillingStatistics, { state, t, api, load: api.loadPricing, mode: 'external', quiet: true, helpers: { Card, displayCostOf } }),
-        // 快照时点与 tokens 口径脚注(用户实测对账疑问:官方 5.64 vs 本地 5.78):
-        // 防抖落盘产生分钟级时差;reasoning 由 API 单列上报但不计费,token 合计
-        // 天然对不齐,引导以金额对账。
-        !platformView && el('p', { className: 'cm-note', key: 'cards-footnote' }, t('cardsFootnote')),
         !platformView && el(BillingAccuracyNote, { state }),
         !platformView && el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'check', quiet: true, onPrices: () => { setTab('pricing'); setPricingView('tools') } }),
         // 宿主/浏览器时区错位提示(issue #74):宿主以非本地时区运行时,「今日」
