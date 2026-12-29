@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 - TokenPlus 余额卡片金额按货币显示两位小数，不再显示接口返回的高精度小数。
+- 侧栏图标统一显示可用额度的剩余比例，悬停查看各周期；保留峰谷倒计时和余额隐私设置。
+- Sidebar quota icons show remaining allowances consistently, with per-window tooltips. Peak countdowns and balance privacy are preserved.
 
 ## [1.9.140] - 2026-12-28
 
