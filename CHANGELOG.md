@@ -5,6 +5,9 @@
 - TokenPlus 余额卡片金额按货币显示两位小数，不再显示接口返回的高精度小数。
 - 侧栏图标统一显示可用额度的剩余比例，悬停查看各周期；保留峰谷倒计时和余额隐私设置。
 - Sidebar quota icons show remaining allowances consistently, with per-window tooltips. Peak countdowns and balance privacy are preserved.
+- [#776](https://github.com/Han-1413141/dsh-cost-meter/issues/776) 安装当天，同一会话在插件启动前的调用经日志和日账核对后补入「今日」。本轮仍按整轮日志估算，悬停或展开可查看两者的统计范围。
+- [#775](https://github.com/Han-1413141/dsh-cost-meter/issues/775) 新装时根据明确的 DeepSeek 余额币种选用内置人民币或美元价表。已有价表与账户币种不同时，可在费用概览确认同步或保留原价。
+- [#771](https://github.com/Han-1413141/dsh-cost-meter/issues/771)、[#772](https://github.com/Han-1413141/dsh-cost-meter/issues/772) 更新 Codex Subscription 3.7.0 与 Connect 0.2.0-alpha.28 的兼容性基线和发布包测试。
 
 ## [1.9.140] - 2026-12-28
 

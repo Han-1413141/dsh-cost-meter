@@ -73,7 +73,7 @@ const routes = new Map(), reads = [], signal = new AbortController().signal
 const wire = []
 let payload
 // The ordinary usage route must stay independent of per-session accounts,
-// manual probes and sound playback, including on a forced refresh.
+// manual probes, sound, native activity and Skydive, including on a forced refresh.
 const otherCalls = []
 const handler = upstream.createSubscriptionRpcHandler({
   usageReader: { read: async options => {
@@ -85,6 +85,12 @@ const handler = upstream.createSubscriptionRpcHandler({
   accountUsageReader: { readAccount: () => otherCalls.push('usage/accounts') },
   quotaProbe: { run: () => otherCalls.push('usage/probe') },
   soundPlayback: { read: () => otherCalls.push('sound/chunk') },
+  nativeMonitor: { badges: () => otherCalls.push('activity/native-badges') },
+  directSkydive: {
+    status: () => otherCalls.push('skydive/pending'),
+    finish: () => otherCalls.push('skydive/finish'),
+    offer: () => otherCalls.push('skydive/offer'),
+  },
 })
 const dispose = upstream.registerSubscriptionTransport({ fetch: { register: route => {
   routes.set(route.path, route)
@@ -191,7 +197,8 @@ try {
   const deniedReads = reads.length
   for (const [body, contentType, status] of [
     ['{}', 'text/plain', 415], ['{', 'application/json', 400], ['[]', 'application/json', 400],
-    ...['logout', 'usage/session', 'usage/probe', 'sound/chunk'].map(endpoint => [
+    ...['logout', 'usage/session', 'usage/probe', 'sound/chunk', 'activity/native', 'activity/native-result',
+      'activity/native-badges', 'activity/native-stop', 'skydive/pending', 'skydive/finish', 'skydive/offer'].map(endpoint => [
       JSON.stringify({ ...envelope, method: 'codex-subscription/' + endpoint }), 'application/json', 400,
     ]),
     [JSON.stringify([envelope]), 'application/json', 400],

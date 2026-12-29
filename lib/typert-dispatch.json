@@ -228,6 +228,24 @@
       "result": "dsh-cost-meter#CostState"
     },
     {
+      "id": "dsh-cost-meter#costMeter/resolveBalancePricing",
+      "service": "costMeter",
+      "namespace": "costMeter",
+      "method": "resolveBalancePricing",
+      "invocation": {
+        "kind": "direct"
+      },
+      "parameters": [
+        {
+          "name": "choice",
+          "wire": "choice",
+          "source": "json",
+          "codec": "dsh-cost-meter#BalancePricingChoice"
+        }
+      ],
+      "result": "dsh-cost-meter#FetchPricesResult"
+    },
+    {
       "id": "dsh-cost-meter#costMeter/fetchPrices",
       "service": "costMeter",
       "namespace": "costMeter",
@@ -909,6 +927,12 @@
             "signature": "fetchPrices(): Promise<FetchPricesResult>",
             "summary": "抓取官方定价页并应用解析出的价格。Fetch the official pricing page and apply the parsed prices.",
             "jsDoc": "/**\n * 抓取官方定价页并应用解析出的价格。\n * @returns 抓取与应用结果。\n * Fetch the official pricing page and apply the parsed prices.\n * @returns The fetch-and-apply result.\n */"
+          },
+          {
+            "kind": "method",
+            "name": "resolveBalancePricing",
+            "signature": "resolveBalancePricing(choice: BalancePricingChoice): Promise<FetchPricesResult>",
+            "summary": "保留价表或按余额币种同步。Keep rates or sync in the wallet currency."
           },
           {
             "kind": "method",

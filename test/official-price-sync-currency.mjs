@@ -6,11 +6,13 @@ import { apply } from '../lib/index.js'
 import { Ledger, sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { DEFAULT_PRICE_TABLE, DEFAULT_PRICE_TABLE_CNY, parsePricingHtml, providerPriceEntryFor, costOf, usdFromCost } from '../lib/pricing.js'
 import { pricingConfigAt } from '../lib/billing-history.js'
+import { decideInitialPricing } from '../lib/official-price-sync.js'
 
 // Synthetic public rates only. No account, conversation or exported billing data.
 const at = Date.parse('2026-10-20T16:00:00Z'), fx = 6.7
 const root = mkdtempSync(join(tmpdir(), 'cm-official-currency-'))
 const oldFetch = globalThis.fetch, oldOpen = Ledger.open, oldHome = process.env.DSH_HOME
+const oldBalanceKey = process.env.DEEPSEEK_BALANCE_API_KEY
 const table = currency => structuredClone(currency === 'CNY' ? DEFAULT_PRICE_TABLE_CNY : DEFAULT_PRICE_TABLE)
 const quote = (config, model = 'deepseek-v4-pro') => {
   const resolved = providerPriceEntryFor('deepseek-account', model, config.prices)
@@ -27,6 +29,7 @@ const html = (currency, complete) => {
 }
 
 try {
+  delete process.env.DEEPSEEK_BALANCE_API_KEY
   const zh = html('CNY', true) + '<p>北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段。</p>'
   assert.deepEqual(parsePricingHtml(zh).peakWindows, [{ start: 1, end: 4 }, { start: 6, end: 10 }])
   assert.throws(() => parsePricingHtml(zh.replace('0.02元', '$0.003')), { code: 'ERR_MIXED_PRICE_CURRENCY' })
@@ -57,6 +60,99 @@ try {
     const preference = applyConfigPatch(config, { pricingCurrency: to })
     assert.deepEqual(preference.errors, [], 'desired official-sync currency is independent of current price units')
     assert.equal(quote(preference.config), quote(config))
+  }
+  // Two hosts can start with the same unpriced USD default. A manual edit in
+  // one must never acquire the label or other numbers from the other's wallet.
+  for (const first of ['wallet', 'manual']) {
+    const path = join(root, 'concurrent-' + first + '.json')
+    const wallet = Ledger.load(path), manual = Ledger.load(path)
+    decideInitialPricing(wallet, 'CNY')
+    assert.equal(pricingConfigAt(wallet.config, at).prices.currency, 'CNY', 'the first table covers pre-install log entries in a new ledger')
+    manual.config = applyConfigPatch(manual.config, { prices: { default: { output: 9 } } }).config
+    decideInitialPricing(manual)
+    const writers = first === 'wallet' ? [wallet, manual] : [manual, wallet]
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    for (const instance of [writers[1], saved]) {
+      assert.equal(instance.config.prices.currency ?? 'USD', 'USD')
+      assert.equal(instance.config.pricingCurrency, 'USD')
+      assert.equal(instance.config.prices.default.output, 9)
+      assert.deepEqual(instance.config.prices.models, table('USD').models)
+      assert.equal(pricingConfigAt(instance.config, Date.now()).prices.default.output, 9)
+    }
+    for (const instance of [wallet, manual, saved]) await instance.close()
+  }
+  // Concurrent sessions can make different initial choices before either writes.
+  for (const first of ['CNY', 'USD']) for (const explicit of [true, false]) {
+    const path = join(root, 'wallet-race-' + first + '-' + explicit + '.json')
+    const cny = Ledger.load(path), usd = Ledger.load(path)
+    decideInitialPricing(cny, 'CNY')
+    if (explicit) {
+      usd.config = applyConfigPatch(usd.config, { pricingCurrency: 'USD' }).config
+      decideInitialPricing(usd, undefined, { manual: true })
+    } else decideInitialPricing(usd, 'USD')
+    const writers = first === 'CNY' ? [cny, usd] : [usd, cny]
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    const expected = explicit ? 'USD' : first
+    for (const instance of [writers[1], saved]) {
+      assert.equal(instance.config.pricingCurrency, expected)
+      for (const cfg of [instance.config, pricingConfigAt(instance.config, at), pricingConfigAt(instance.config, Date.now())]) {
+        assert.equal(cfg.prices.currency ?? 'USD', expected, 'currency label matches the chosen table')
+        assert.deepEqual(cfg.prices.default, table(expected).default)
+        assert.deepEqual(cfg.prices.models, table(expected).models)
+      }
+    }
+    for (const instance of [cny, usd, saved]) await instance.close()
+  }
+  for (const first of ['CNY', 'USD']) for (const scenario of ['billed-before', 'manual-after', 'billed-after']) {
+    const path = join(root, 'wallet-' + scenario + '-' + first + '.json')
+    const cny = Ledger.load(path), usd = Ledger.load(path)
+    const charge = () => cny.account({ input: 1e6 }, 'deepseek-v4-pro', 'concurrent', at, 'deepseek-account')
+    if (scenario === 'billed-before') charge()
+    decideInitialPricing(cny, 'CNY')
+    if (scenario === 'billed-after') {
+      charge()
+      decideInitialPricing(usd, undefined, { manual: true })
+    } else {
+      decideInitialPricing(usd, 'USD')
+      if (scenario === 'manual-after') {
+        usd.config = applyConfigPatch(usd.config, { prices: { default: { output: 9 } } }).config
+        decideInitialPricing(usd, undefined, { manual: true })
+      }
+    }
+    const writers = first === 'CNY' ? [cny, usd] : [usd, cny]
+    const original = structuredClone(cny.days)
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    const expected = scenario === 'billed-before' ? first : 'USD'
+    for (const instance of [writers[1], saved]) {
+      assert.deepEqual(instance.days, original)
+      for (const cfg of [instance.config, pricingConfigAt(instance.config, Date.now())]) {
+        assert.equal(cfg.prices.currency ?? 'USD', expected, scenario)
+        assert.equal(cfg.prices.default.output, scenario === 'manual-after' ? 9 : table(expected).default.output, scenario)
+        assert.deepEqual(cfg.prices.models, table(expected).models)
+      }
+      if (scenario !== 'manual-after') {
+        const historical = pricingConfigAt(instance.config, at).prices
+        assert.equal(historical.currency ?? 'USD', scenario === 'billed-after' ? 'CNY' : 'USD', scenario)
+      }
+    }
+    for (const instance of [cny, usd, saved]) await instance.close()
+  }
+  for (const first of ['wallet', 'usage']) {
+    const path = join(root, 'simultaneous-usage-' + first + '.json')
+    const wallet = Ledger.load(path), usage = Ledger.load(path)
+    usage.account({ input: 1e6 }, 'deepseek-v4-pro', 'pre-wallet', at, 'deepseek-account')
+    const original = structuredClone(usage.days)
+    decideInitialPricing(wallet, 'CNY')
+    const writers = first === 'wallet' ? [wallet, usage] : [usage, wallet]
+    for (const writer of writers) writer.flush(5000)
+    const saved = Ledger.load(path)
+    assert.deepEqual(saved.days, original)
+    assert.equal(pricingConfigAt(saved.config, at).prices.currency ?? 'USD', 'USD', 'preserve another host’s already billed period')
+    assert.equal(pricingConfigAt(saved.config, Date.now()).prices.currency, 'CNY')
+    for (const instance of [wallet, usage, saved]) await instance.close()
   }
   // Reopen a ledger from before the currency guard. Only an exact built-in
   // template may be replaced. Pre-upgrade calls keep the original price version.
@@ -122,6 +218,67 @@ try {
     assert.equal(ledger.config.exchangeRate, automatic ? fx : 1)
     await ledger.close()
   }
+  for (const [from, to] of [['USD', 'CNY'], ['CNY', 'USD']]) {
+    const path = join(root, 'wallet-' + from, 'ledger.json'), cleanups = []
+    const ledger = new Ledger(sanitizeConfig({ locale: 'en', legacyAutoImportedAt: 1, exchangeRateAuto: false,
+      balance: { source: 'account', display: 'both', reconcile: false }, goQuota: { enabled: false },
+      pricingCurrency: from, prices: { ...table(from), currency: from } }), {}, path)
+    ledger.account({ input: 1e6 }, 'deepseek-v4-pro', 'synthetic-session', at, 'deepseek-account')
+    Ledger.open = () => ledger
+    process.env.DSH_HOME = join(root, 'home')
+    const wallet = { getBalance: () => ({ status: 'ready', value: [{ currency: to, balance: '10' }], bonusWallets: [] }) }
+    const requests = []
+    let api, response
+    globalThis.fetch = async url => {
+      if (new URL(url).origin !== 'https://api-docs.deepseek.com') return Response.json({ data: [] })
+      requests.push(String(url))
+      return response()
+    }
+    try {
+      apply({ on: () => () => {}, inject() {}, get: key => key === 'deepseekAccount' ? wallet : undefined,
+        effect: fn => { const cleanup = fn(); if (typeof cleanup === 'function') cleanups.push(cleanup) },
+        provide: (key, value) => { if (key === 'costMeter') api = value } })
+      const state = await api.getState()
+      assert.equal(state.balancePricing, to)
+      const choice = { currency: to, pricesRev: state.pricesRev, preference: from, sync: true }
+      const days = structuredClone(ledger.days), before = structuredClone(ledger.config.prices), history = JSON.stringify(ledger.pricingHistory)
+      assert.equal((await api.resolveBalancePricing({ ...choice, pricesRev: 'outdated' })).ok, false)
+      assert.equal(requests.length, 0)
+      for (const result of [() => new Response('', { status: 404 }), () => new Response(html(from, true)), () => new Response(html(to, false))]) {
+        response = result
+        assert.equal((await api.resolveBalancePricing(choice)).ok, false)
+        assert.equal(ledger.config.pricingCurrency, from)
+        assert.deepEqual(ledger.config.prices, before)
+        assert.equal(JSON.stringify(ledger.pricingHistory), history)
+      }
+      response = async () => {
+        await api.updateConfig({ pricingCurrency: to })
+        return new Response(html(to, true))
+      }
+      assert.equal((await api.resolveBalancePricing(choice)).ok, false, 'a preference change during a sync wins over the pending request')
+      assert.deepEqual(ledger.config.prices, before)
+      await api.updateConfig({ pricingCurrency: from })
+      let release, started
+      const outstanding = new Promise(resolve => { started = resolve })
+      response = () => new Promise(resolve => { release = resolve; started() })
+      const older = api.fetchPrices()
+      await outstanding
+      assert.equal(requests.pop().includes('/zh-cn/'), from === 'CNY')
+      response = () => new Response(html(to, true))
+      assert.equal((await api.resolveBalancePricing(choice)).ok, true)
+      release(new Response(html(from, true)))
+      assert.equal((await older).ok, false, 'an earlier refresh must not undo the confirmed price sync')
+      assert.ok(requests.every(url => url.includes('/zh-cn/') === (to === 'CNY')), 'confirmed sync never falls back to a different currency')
+      assert.equal(ledger.config.prices.currency, to)
+      assert.equal(ledger.config.pricingCurrency, to)
+      assert.equal(quote(ledger.config), to === 'CNY' ? 4.5 : .66 * fx)
+      assert.deepEqual(ledger.days, days)
+      assert.equal((await api.getState()).balancePricing, undefined)
+    } finally {
+      for (const cleanup of cleanups.reverse()) await cleanup()
+      await ledger.close()
+    }
+  }
   for (const [from, to, complete, fallback] of [
     ['CNY', 'USD', false, false], ['USD', 'CNY', false, false],
     ['CNY', 'USD', true, false], ['USD', 'CNY', true, false],
@@ -180,6 +337,7 @@ try {
     }
   }
 } finally {
+  if (oldBalanceKey !== undefined) process.env.DEEPSEEK_BALANCE_API_KEY = oldBalanceKey
   Ledger.open = oldOpen; globalThis.fetch = oldFetch
   if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
   rmSync(root, { recursive: true, force: true })

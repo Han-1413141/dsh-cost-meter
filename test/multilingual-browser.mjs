@@ -40,7 +40,8 @@ const services = {
   remote: { $mount: async () => () => {} },
   locale: { getSnapshot: () => ({ active }), subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) } },
   'remote.costMeter': {
-    getLocalState: window.getState, getState: window.getState, updateConfig: window.updateConfig,
+    getLocalState: window.getState, getState: window.getState, getStateSince: window.getState, updateConfig: window.updateConfig,
+    resolveBalancePricing: window.resolveBalancePricing,
     getBillingStatistics: window.getBillingStatistics, deepseekProjects: async () => ({ ok: true, value: { projects: [] } }),
   },
   slots: {
@@ -82,9 +83,17 @@ try {
   const today = localDayKey(Date.now())
   const day = { ...zeroDay(today), calls: 32, input: 200000, output: 30000, cost: 13, apiCost: 3 }
   let config = sanitizeConfig({ locale: 'auto', currency: 'CNY', exchangeRate: 7 })
-  const getState = () => ({ ok: true, value: { config, today: day, month: day, total: day, history: [],
+  let balancePricing = 'CNY'
+  const choices = []
+  const getState = () => ({ ok: true, value: { config, pricesRev: 'fixture:1', balancePricing, today: day, month: day, total: day, history: [],
     meta: { dayKey: today, now: Date.now() }, balance: { status: 'idle' } } })
   await page.exposeFunction('getState', getState)
+  await page.exposeFunction('resolveBalancePricing', choice => {
+    choices.push(choice)
+    if (choice.sync) return { ok: true, value: { ok: false, message: 'Incomplete test page' } }
+    balancePricing = undefined
+    return { ok: true, value: { ok: true, message: '' } }
+  })
   await page.exposeFunction('updateConfig', patch => {
     writes.push(patch)
     const result = applyConfigPatch(config, patch)
@@ -162,6 +171,17 @@ try {
   }
   try {
     await page.goto('https://fixture.invalid/')
+    const notice = page.locator('[data-balance-pricing="CNY"]')
+    await notice.waitFor()
+    await capture('zh-balance-pricing', 960)
+    await capture('zh-balance-pricing', 360)
+    await notice.getByRole('button', { name: '确认切换并同步 CNY' }).press('Enter')
+    await notice.getByRole('alert').getByText('Incomplete test page').waitFor()
+    await notice.getByRole('button', { name: '保留当前价表，不再提示' }).press('Space')
+    await notice.waitFor({ state: 'detached' })
+    assert.deepEqual(choices, [true, false].map(sync => ({ currency: 'CNY', preference: 'USD', pricesRev: 'fixture:1', sync })))
+    assert.deepEqual(writes, [])
+    await page.setViewportSize({ width: 960, height: 900 })
     await openDisplay('显示')
     assert.equal(await language.inputValue(), 'auto')
     assert.deepEqual(await language.evaluate(el => Array.from(el.options).slice(1).map(o => [o.value, o.text])), Object.entries(UI_LOCALES))

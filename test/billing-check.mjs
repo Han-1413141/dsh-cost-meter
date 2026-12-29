@@ -7,10 +7,12 @@ import { costOf, providerPriceEntryFor, DEFAULT_PRICE_TABLE_CNY } from '../lib/p
 let ui
 const el = (type, props, ...children) => typeof type === 'function' ? type(props) : { type, props: props ?? {}, children: children.flat(Infinity) }
 vm.runInNewContext(readFileSync(new URL('../lib/client.pricing.js', import.meta.url), 'utf8'), {
-  window: { __ModuleLoader__: { load: module => { ui = module.factory(() => ({ createElement: el })) } } },
+  window: { __ModuleLoader__: { load: module => { ui = module.factory(() => ({ createElement: el, useState: init => [init, () => {}] })) } } },
   document: { createElement: () => ({ remove() {} }), head: { appendChild() {} } },
 })
-const Page = await ui.mount({ get: name => name === 'remote' ? { $mount: async () => () => {} } : {}, effect() {} })
+const choices = []
+const service = { resolveBalancePricing: async choice => { choices.push(choice); return { ok: true, value: { ok: true, message: '' } } } }
+const Page = await ui.mount({ get: name => name === 'remote' ? { $mount: async () => () => {} } : service, effect() {} })
 const nodes = node => node && typeof node === 'object' ? [node, ...node.children.flatMap(nodes)] : []
 const text = node => node && typeof node === 'object' ? node.children.map(text).join(' ') : String(node ?? '')
 for (const locale of ['zh', 'en']) {
@@ -32,6 +34,15 @@ for (const locale of ['zh', 'en']) {
   assert.equal(costOf({ output: 1e6 }, cny.entry), 4)
   const synced = Page({ mode: 'check', state: { config } })
   assert.equal(nodes(synced).filter(n => n.props['data-billing-currency-mismatch']).length, 0)
+  const notice = Page({ mode: 'check', state: { config, balancePricing: 'USD', pricesRev: 'rev' }, api: { reload() {} } })
+  assert.equal(notice.props.open, true)
+  assert.match(text(notice), locale === 'zh' ? /余额币种为 USD/ : /balance currency is USD/)
+  const buttons = nodes(notice).filter(n => n.type === 'button')
+  assert.equal(buttons.length, 2)
+  for (const [index, button] of buttons.entries()) {
+    await button.props.onClick()
+    assert.deepEqual({ ...choices.at(-1) }, { currency: 'USD', preference: 'CNY', pricesRev: 'rev', sync: index === 0 })
+  }
   config.showTotalWithPlan = true
   assert.match(text(Page({ mode: 'check', state: { config } })), locale === 'zh' ? /API 等值/ : /API-equivalent/)
 }

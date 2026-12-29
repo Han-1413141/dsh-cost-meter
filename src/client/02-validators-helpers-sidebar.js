@@ -560,6 +560,7 @@
         // 价格表版本号:宿主在版本未变时会省略 config.prices(占载荷 56%),
         // 客户端据此沿用上一份,并按同一版本号回传以避免重复下发。
         pricesRev: typeof v.pricesRev === 'string' ? v.pricesRev : undefined,
+        balancePricing: v.balancePricing,
         modelLabels: Object.fromEntries(Object.entries(v.modelLabels ?? {}).filter(([, label]) => typeof label === 'string')),
         commandCodeSettingsNs: v.commandCodeSettingsNs,
         commandCodeKeyConfigured: typeof v.commandCodeKeyConfigured === 'boolean' ? v.commandCodeKeyConfigured : undefined,

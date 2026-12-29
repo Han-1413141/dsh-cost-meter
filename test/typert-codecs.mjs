@@ -69,6 +69,12 @@ for (const [face, descriptors] of [['host', TYPERT.invocations], ['client', cont
     }
   }
   const scnetAction = descriptors.find(item => item.method === 'scnetConsole').parameters[0].codec.create()
+  const choice = descriptors.find(item => item.method === 'resolveBalancePricing').parameters[0].codec.create()
+  const sync = { currency: 'CNY', preference: 'USD', pricesRev: 'rev', sync: true }
+  assert.deepEqual(choice.parse(sync), sync)
+  for (const invalid of [{ currency: 'EUR' }, { preference: '' }, { pricesRev: 4 }, { sync: 'yes' }, { unknown: 1 }]) {
+    assert.throws(() => choice.parse({ ...sync, ...invalid }))
+  }
   const projects = descriptors.find(item => item.method === 'deepseekProjects')
   assert.equal(projects.parameters.length, 0)
   assert.deepEqual(projects.result.create().parse({ status: 'local' }), { status: 'local' })

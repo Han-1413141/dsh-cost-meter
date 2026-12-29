@@ -134,6 +134,12 @@ window.__ModuleLoader__.load({
       return value
     } }
     const boolSchema = { parse: value => { if (typeof value !== 'boolean') throw new Error('Expected confirmation'); return value } }
+    const balancePricingSchema = { parse: value => {
+      if (!['USD', 'CNY'].includes(value?.currency) || !['USD', 'CNY'].includes(value.preference)
+        || typeof value.pricesRev !== 'string' || !value.pricesRev.length || value.pricesRev.length > 128
+        || typeof value.sync !== 'boolean' || Object.keys(value).length !== 4) throw new Error('Invalid balance pricing choice')
+      return value
+    } }
     const modelSchema = { parse: value => { if (typeof value !== 'string' || value.length > 2048 || value.indexOf(':') <= 0 || value.endsWith(':') || /[\r\n]/.test(value)) throw new Error('Expected channel/model'); return value } }
     const catalogSchema = { parse: value => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid price catalog')
@@ -141,6 +147,8 @@ window.__ModuleLoader__.load({
     } }
     const codec = (name, schema) => ({ mode: 'strict', typeSymbol: 'dsh-cost-meter#' + name, schema, create: () => schema })
     const CONTRIBUTION = { package: 'dsh-cost-meter-pricing', face: 'host', descriptors: [
+      { id: 'dsh-cost-meter#costMeter/resolveBalancePricing', service: 'costMeter', namespace: 'costMeter', method: 'resolveBalancePricing', invocation: { kind: 'direct' },
+        parameters: [{ name: 'choice', wire: 'choice', source: 'json', codec: codec('BalancePricingChoice', balancePricingSchema) }], result: codec('FetchPricesResult', resultSchema) },
       { id: 'dsh-cost-meter#costMeter/getPriceCatalog', service: 'costMeter', namespace: 'costMeter', method: 'getPriceCatalog', invocation: { kind: 'direct' }, parameters: [], result: codec('PriceCatalog', catalogSchema) },
       { id: 'dsh-cost-meter#costMeter/getRepricingHistory', service: 'costMeter', namespace: 'costMeter', method: 'getRepricingHistory', invocation: { kind: 'direct' }, parameters: [], result: codec('RepricingHistory', historySchema) },
       { id: 'dsh-cost-meter#costMeter/repriceHistory', service: 'costMeter', namespace: 'costMeter', method: 'repriceHistory', invocation: { kind: 'direct' }, parameters: [{ name: 'confirmed', wire: 'confirmed', source: 'json', codec: codec('RepricingConfirmation', boolSchema) }], result: codec('FetchPricesResult', resultSchema) },
@@ -1364,13 +1372,45 @@ window.__ModuleLoader__.load({
           table(source.history.map(day => row(day.date, day))))))
     }
 
-    function BillingCheck({ state, onPrices, locale, resolveLocale }) {
+    function BalancePricingNotice({ state, api, rpc, text, active }) {
+      const [busy, setBusy] = useState(false), [error, setError] = useState('')
+      const [done, setDone] = useState('')
+      const currency = state.balancePricing
+      async function respond(sync) {
+        if (busy) return
+        setBusy(true)
+        setError('')
+        try {
+          const result = await rpc('resolveBalancePricing', { currency, preference: state.config.pricingCurrency, pricesRev: state.pricesRev, sync })
+          if (result.ok) setDone(sync ? result.message : text('已保留当前价表。', 'Current rates kept.'))
+          else setError(result.message)
+          await api.reload()
+        } catch (failure) {
+          setError(String(failure.message ?? failure))
+        } finally { setBusy(false) }
+      }
+      if (done) return el('p', { role: 'status' }, done)
+      return el('div', { 'data-balance-pricing': currency, className: 'cm-msg', role: 'status',
+        style: { marginTop: '8px', color: 'var(--dsw-alias-label-primary)', borderInlineStart: '3px solid var(--dsw-alias-state-business-primary)', overflowWrap: 'anywhere' } },
+        el('strong', null, text('DeepSeek 余额币种为 ', 'DeepSeek balance currency is ') + currency + text('，当前价表为 ', '. Active rates use ') + active),
+        el('p', null, text('同步会替换 DeepSeek 主表中的同名模型和默认单价，包括手动编辑的单价。只影响后续调用，保留历史费用和显示币种。', 'Sync replaces matching DeepSeek rates and the default rate, including manual edits. It affects future calls only and keeps historical costs and your display currency.')),
+        el('div', { className: 'cm-buttons' },
+          el('button', { type: 'button', className: 'cm-btn primary small', disabled: busy, onClick: () => respond(true) },
+            busy ? text('处理中…', 'Working…') : text('确认切换并同步 ', 'Switch and sync ') + currency),
+          el('button', { type: 'button', className: 'cm-btn small', disabled: busy, onClick: () => respond(false) },
+            text('保留当前价表，不再提示', 'Keep current rates and dismiss'))),
+        error ? el('p', { role: 'alert', className: 'cm-err' }, error) : null)
+    }
+
+    function BillingCheck({ state, api, rpc, onPrices, locale, resolveLocale }) {
       const config = state.config, en = uiMode(locale ?? resolveLocale?.(config) ?? (config.locale === 'auto' ? config.activeLocale : config.locale))
       const text = (zh, english) => uiText(en, zh, english)
       const currency = config.prices?.currency === 'CNY' ? 'CNY' : 'USD'
       const mismatch = config.currency === 'CNY' && currency === 'USD'
-      return el('details', { className: 'cm-note', 'data-billing-check': true, open: mismatch || undefined },
+      const proposal = ['CNY', 'USD'].includes(state.balancePricing) && state.balancePricing !== currency && !!state.pricesRev
+      return el('details', { className: 'cm-note', 'data-billing-check': true, open: proposal || mismatch || undefined },
         el('summary', null, text('计费核对', 'Check billing')),
+        proposal ? el(BalancePricingNotice, { key: state.balancePricing, state, api, rpc, text, active: currency }) : null,
         el('p', null, text('当前 DeepSeek 价表：', 'Active DeepSeek price table: ') + currency + text('；显示币种：', '; display currency: ') + config.currency),
         mismatch ? el('p', { 'data-billing-currency-mismatch': true }, text('当前金额由美元单价换算，美元价 × 汇率不等于官网人民币报价。按人民币账单核对时，请选择人民币官方价并同步；只切换显示币种不会更换价表。', 'Amounts currently convert USD rates. USD rates × exchange rate differ from official CNY prices. To compare with a CNY bill, select CNY official prices and sync them; changing the display currency does not change the price table.')) : null,
         config.pricingCurrency !== currency ? el('p', null, text('所选同步币种尚未生效，当前仍使用 ', 'The selected sync currency is not active yet; billing still uses ') + currency) : null,
@@ -1386,6 +1426,7 @@ window.__ModuleLoader__.load({
       const rpc = async (method, ...args) => {
         if (method === 'repriceHistory' || method === 'repriceModelHistory') boolSchema.parse(args[0])
         if (method === 'repriceModelHistory') modelSchema.parse(args[1])
+        if (method === 'resolveBalancePricing') balancePricingSchema.parse(args[0])
         const result = await service[method](...args)
         if (result?.ok !== true) throw new Error(result?.error?.message ?? 'Pricing request failed')
         return (method === 'getPriceCatalog' ? catalogSchema : method === 'getRepricingHistory' ? historySchema : resultSchema).parse(result.value)
@@ -1399,7 +1440,7 @@ window.__ModuleLoader__.load({
       ctx.effect(() => () => style.remove(), 'cost-meter: pricing settings styles')
       return props => props.mode === 'project-scope' ? el(ProjectScope, props)
         : props.mode === 'project-cards' ? el(ProjectCards, props)
-          : props.mode === 'external' ? el(ExternalUsagePanel, props) : props.mode === 'check' ? el(BillingCheck, props) : props.mode === 'peak-settings' ? el(PeakPanel, props) : props.mode === 'schedule' ? el(ProviderScheduleSettings, props) : props.mode === 'billing' ? el(ProviderBillingSettings, props) : props.mode === 'matching' ? el(Matching, props) : el(props.mode === 'catalog' ? Catalog : props.mode === 'restore' ? RestorePrices : History, { ...props, rpc })
+          : props.mode === 'external' ? el(ExternalUsagePanel, props) : props.mode === 'check' ? el(BillingCheck, { ...props, rpc }) : props.mode === 'peak-settings' ? el(PeakPanel, props) : props.mode === 'schedule' ? el(ProviderScheduleSettings, props) : props.mode === 'billing' ? el(ProviderBillingSettings, props) : props.mode === 'matching' ? el(Matching, props) : el(props.mode === 'catalog' ? Catalog : props.mode === 'restore' ? RestorePrices : History, { ...props, rpc })
     }
     return { mount, CONTRIBUTION }
   },
