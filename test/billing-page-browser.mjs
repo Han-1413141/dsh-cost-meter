@@ -494,6 +494,10 @@ try {
   await page.getByRole('heading', { name: 'Conversation costs' }).waitFor()
   assert.equal(await title(), 'Billing')
   await checkLegend()
+  // At the boundary a very wide font can clip both long category names.
+  const wideNames = await page.addStyleTag({ content: '.cm-bill-category .cm-bill-cut { letter-spacing: 1.5px !important; }' })
+  await checkLegend()
+  await wideNames.evaluate(node => node.remove())
   await shot('english')
   await checkViews({ english: true })
   await checkSummary()
