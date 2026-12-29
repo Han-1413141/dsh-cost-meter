@@ -39,6 +39,22 @@ try {
   mkdirSync(log, { recursive: true })
   writeFileSync(join(log, 'session.jsonl'), events.map(event => JSON.stringify(event)).join('\n') + '\n')
   const root = join(home, 'sessions')
+  // A repeated listing must not turn two calls into four, even with no live entry.
+  for (const conflicting of [false, true]) {
+    const empty = book(null)
+    const input = source()
+    input.listSessions = async () => [{ id }, { id }, { id }]
+    let read = 0
+    input.readRecords = async () => {
+      const records = structuredClone(events)
+      if (++read === 2 && conflicting) records[5].data.usage.inputTokens++
+      return records
+    }
+    const result = await importLegacyHistory(empty, root, input)
+    assert.equal(empty.today().calls, conflicting ? 0 : 2)
+    assert.equal(empty.today().input, conflicting ? 0 : 1900)
+    if (conflicting) assert.equal(result.skipped, 1)
+  }
   const fresh = book(), turn = turnCostFromRecords(events, fresh.config, 2, 8)
   assert.equal(turn.calls.length, 2)
   assert.ok(fresh.today().cost < turn.cost)

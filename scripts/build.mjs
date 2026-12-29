@@ -364,3 +364,13 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
   console.log(`✓ lib/client.${chunk}.js ${Buffer.byteLength(code)} bytes (loaded on demand)`)
 }
 await import('./build-model-connect.mjs')
+
+// Check hand-written host modules as well as generated chunks.
+for (const dir of ['lib', 'src', 'test']) {
+  const root = resolve(projectRoot, dir)
+  for (const name of readdirSync(root, { recursive: true })) {
+    if (!/\.[cm]?js$/.test(name)) continue
+    const bytes = readFileSync(resolve(root, name)).byteLength
+    assert.ok(bytes <= 262144, `${dir}/${name} exceeds DSH STORE limit (${bytes} UTF-8 bytes)`)
+  }
+}
