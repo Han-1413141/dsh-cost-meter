@@ -47,7 +47,7 @@ const modelPlugin = moduleOf(readFileSync(hostPath, 'utf8'), name => ['@deepseek
 let Selector
 const t = key => ({ 'menu.model': 'Model', 'trigger.selectAria': 'Select model', 'trigger.fallback': 'Select model', 'search.placeholder': 'Search models...' }[key] ?? key)
 modelPlugin.apply({
-  locale: { register: () => () => {}, bind: () => t }, plugin() {}, effect: fn => fn(),
+  locale: { register: () => () => {}, bind: () => t }, plugin() {}, use() {}, effect: fn => fn(),
   inject: (names, fn) => { if (!names.includes('slots')) return; fn({ modelDirectories: {}, sessions: {}, slots: { inject: (_, install) => install(), register: (_, component) => { Selector = component; return () => {} } } }) },
 })
 assert.equal(typeof Selector, 'function')

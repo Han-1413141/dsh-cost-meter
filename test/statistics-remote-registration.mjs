@@ -80,6 +80,18 @@ requireMain.async = async id => {
   return chunks.get(id)
 }
 const ui = baseline ? null : moduleFrom(pluginSource('client.ui.js'), requireMain)
+if (!baseline) {
+  const fiber = { isLive: true, isDisposed: false }
+  let release, unmounted = 0
+  const mounting = ui.apply({
+    fiber, remote: { $mount: () => new Promise(resolve => { release = resolve }) },
+    effect() { assert.fail('a disposed context cannot register new effects') },
+  })
+  fiber.isDisposed = true
+  release(() => { unmounted++ })
+  await mounting
+  assert.equal(unmounted, 1, 'a late remote contribution is released exactly once')
+}
 const main = moduleFrom(pluginSource('client.js'), requireMain)
 const client = new Context()
 client.provide('sessions', {

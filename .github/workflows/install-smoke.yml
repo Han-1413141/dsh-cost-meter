@@ -376,6 +376,10 @@ jobs:
             node: 24.22.3
           - host: 0.4.0-rc.1
             node: 24.22.3
+          - host: 0.4.0-rc.2
+            node: 24.22.3
+          - host: 0.4.1-alpha.1
+            node: 24.22.3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -409,7 +413,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 12
     env:
-      DSH_TEST_HOST_VERSION: 0.4.0-rc.1
+      DSH_TEST_HOST_VERSION: 0.4.0-rc.2
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -430,7 +434,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.2, 0.4.0-rc.1]
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.2, 0.4.0-rc.1, 0.4.0-rc.2, 0.4.1-alpha.1]
     env:
       DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
@@ -517,8 +521,8 @@ jobs:
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules"
           node test/openrouter-picker-client.mjs "$PWD/.tmp-team-ui/node_modules" "$DSH_TEST_NODE_MODULES"
           node test/statistics-remote-registration.mjs
-      - name: Verify RC context controls, routed retries and Codex quota
-        if: matrix.host == '0.4.0-rc.1'
+      - name: Verify 0.4 RC and 0.4.1 context controls, routed retries and Codex quota
+        if: startsWith(matrix.host, '0.4.0-rc.') || startsWith(matrix.host, '0.4.1-')
         run: |
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules"
           DSH_TEST_UI_MODULES="$PWD/.tmp-team-ui/node_modules" node test/context-costs-lifecycle.mjs

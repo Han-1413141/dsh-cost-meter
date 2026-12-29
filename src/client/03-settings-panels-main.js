@@ -1240,7 +1240,9 @@
     async function apply(ctx) {
       const remote = ctx.remote
       if (remote === undefined || typeof remote.$mount !== 'function') return
+      const inactive = () => ctx.fiber?.isLive === false || (ctx.fiber?.isDisposed ?? (ctx.fiber?.uid === null))
       const unmount = await remote.$mount(CONTRIBUTION)
+      if (inactive()) { await unmount(); return }
       ctx.effect(() => () => { unmount() }, 'cost-meter: remote contribution')
       const costMeter = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       if (costMeter === undefined) return
@@ -1382,7 +1384,7 @@
       }, 1000)
       ctx.effect(() => () => { active = false; clearInterval(pollTimer) }, 'cost-meter: poll timer')
       const refreshLocale = () => {
-        if (!active || ctx.fiber?.uid === null) return
+        if (!active || inactive()) return
         const snapshot = store.getSnapshot()
         const locale = readLocale() || supportedLocale(snapshot.state?.meta?.locale) || detectBrowserLocale()
         if (locale !== snapshot.locale) store.set(snapshot)
