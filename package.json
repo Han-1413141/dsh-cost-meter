@@ -49,7 +49,9 @@
         "0.3.0-rc.4": "compatible",
         "0.3.0-rc.5": "compatible",
         "0.4.0-alpha.2": "compatible",
-        "0.4.0-rc.1": "compatible"
+        "0.4.0-rc.1": "compatible",
+        "0.4.0-rc.2": "compatible",
+        "0.4.1-alpha.1": "compatible"
       }
     }
   },
@@ -380,8 +382,8 @@
     "playwright-core": "1.66.1"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-credentials": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0 || >=0.4.0-0",
-    "@deepseek-ai/dsh-home-paths": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0 || >=0.4.0-0"
+    "@deepseek-ai/dsh-credentials": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0 || >=0.4.0-0 || >=0.4.1-0",
+    "@deepseek-ai/dsh-home-paths": ">=0.0.0-0 || >=0.2.0-0 || >=0.2.1-0 || >=0.2.2-0 || >=0.2.3-0 || >=0.3.0-0 || >=0.4.0-0 || >=0.4.1-0"
   },
   "repository": {
     "type": "git",
@@ -421,8 +423,8 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.3.0",
-    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-home-paths": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.4.0-rc.2",
     "esbuild": "^0.28.2",
     "zod": "4.6.6"
   }

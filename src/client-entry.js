@@ -51,14 +51,20 @@ window.__ModuleLoader__.load({
       return stop
     }
 
+    // Cordis can dispose a plugin while a deferred chunk is still in flight.
+    function canMount({ fiber }) {
+      return fiber?.isLive !== false && !(fiber?.isDisposed ?? (fiber?.uid === null))
+    }
+
     function apply(ctx) {
       if (typeof ctx.get !== 'function' || typeof ctx.inject !== 'function') return activate(ctx)
       let started = false
       const start = () => {
-        if (started) return
+        if (started || !canMount(ctx)) return
         started = true
         // Cordis owns the deferred UI and drops it when this entry is unloaded.
-        return ctx.plugin ? ctx.plugin(activate) : activate(ctx)
+        if ('use' in ctx && typeof ctx.use === 'function') return ctx.use(activate)
+        return 'plugin' in ctx && ctx.plugin ? ctx.plugin(activate) : activate(ctx)
       }
       const watchHistory = scope => scope.effect(() => afterInitialHistory(scope.get('sessions'), start), 'cost-meter: initial conversation')
       const sessions = ctx.get('sessions')
@@ -103,6 +109,7 @@ window.__ModuleLoader__.load({
 
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
+      if (!canMount(ctx)) return
       return ui.apply(ctx, registerBillingView)
     }
     return { inject, apply }
