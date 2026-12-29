@@ -289,7 +289,11 @@ try {
   records.get('root').push({ type: 'assistant/message', seq: 9999, time: at + 9999, data: { turn: 1, step: 999, usage: { inputTokens: 300, outputTokens: 10 } } })
   await page.evaluate(() => window.refreshCosts())
   assert.equal(await page.locator('.cm-fee-placeholder').count(), 0, 'cached fees remain visible through a background update')
-  await page.waitForFunction(() => document.querySelector('.cm-fee-stats')?.textContent.includes('871'))
+  // A partial snapshot can already include step 871 while the final totals
+  // are still being calculated. Check the exact count and completed refresh together.
+  await page.waitForFunction(() => document.querySelector('.cm-fee-stats b')?.textContent === '871' &&
+    !document.querySelector('.cm-fee-updating'), null, { timeout: 5000 })
+  assert.equal(await page.locator('.cm-fee-toolbar h3 button').count(), 0, 'refresh did not fall back to retry')
   assert.equal(await page.locator('.cm-fee-placeholder').count(), 0)
   assert.equal(await page.locator('.cm-fee-updating').count(), 0, 'the UI automatically receives the completed background calculation')
   assert.deepEqual(errors, []); assert.deepEqual(external, [])

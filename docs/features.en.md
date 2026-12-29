@@ -8,6 +8,10 @@ Screenshots use sample data. Select an image for full resolution.
 
 Composer, header and turn cost entries have independent switches. Open a conversation’s details to view categories, treemaps, agent ownership or a step heatmap, then inspect each call’s rates, tokens, inputs and tool results.
 
+On hosts with conversation tabs, **Billing** shows usage, categories, input and output costs, call trends, ownership and records together. In **Cost by category**, switch between **Categories**, **Ownership** and **Step heatmap** in place. Select a heatmap cell for step details and press Esc to return. Individual calls still show the provider and model. The tab uses the same treemap as the cost dialog. It shows known costs by activity by default. Select a group header to zoom in, or a colored tile to filter the steps below. In **By agent**, select a member header to see their activities. The expand button opens the full chart. Member rows show their own costs. **Ownership** includes descendants. **Include subagents** also updates the composer total and leaves recorded charges unchanged.
+
+The tab shares the original dialog’s cost basis. Choose API cost, Plan equivalent or both, then review calls, turns or types. Exports retain both amounts. Select a step or call to check usage and rates. **View call content** loads its contents on demand. Charts use available call logs. Plan usage is shown at API-equivalent prices. Missing rates or usage receipts are flagged, and percentages use known costs.
+
 [Statistics and call details](billing-statistics.md#english) · [Context costs](context-costs-design.md)
 
 [![DeepSeek Harness desktop showing the account balance, turn cost and Codex quotas](images/conversation-light.png)](images/conversation-light.png)

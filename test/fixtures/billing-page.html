@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>DSH Cost Meter · 会话费用</title>
+<style>
+:root{--dsw-alias-bg-base:#fff;--dsw-alias-bg-layer-1:#f7f8fa;--dsw-alias-bg-layer-2:#fff;--dsw-alias-label-primary:#202126;--dsw-alias-label-secondary:#686e7b;--dsw-alias-label-tertiary:#858a94;--dsw-alias-border-l1:#e3e5e9;--dsw-alias-border-l3:#e5e7ed;--dsw-alias-interactive-bg-hover:#f1f3f7;--dsw-alias-state-business-primary:#416eff;--ds-font-family-sans:Inter,"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+:root[data-theme=dark]{color-scheme:dark;--dsw-alias-bg-base:#1c1d21;--dsw-alias-bg-layer-1:#26272c;--dsw-alias-bg-layer-2:#1d1e22;--dsw-alias-label-primary:#eeeef1;--dsw-alias-label-secondary:#b3b5bf;--dsw-alias-label-tertiary:#a0a4af;--dsw-alias-border-l1:#383941;--dsw-alias-border-l3:#383a42;--dsw-alias-interactive-bg-hover:#2d3038;--dsw-alias-state-business-primary:#8aa7ff}
+body{margin:0;font:14px/1.5 var(--ds-font-family-sans);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);height:100dvh;display:flex;flex-direction:column}
+#root{display:flex;flex-direction:column;min-height:0;flex:1}
+#demo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 26px 3px;font-size:13px}
+#demo b{font-weight:500;font-size:15px}
+#demo small{font-size:12px;color:var(--dsw-alias-label-secondary)}
+#demo .demo-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
+#demo button,#demo select{cursor:pointer;font:inherit;background:var(--dsw-alias-bg-layer-2);color:inherit;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:0 9px;height:28px}
+#demo button{display:grid;place-items:center;font-size:12px}
+@media(max-width:930px){#demo small{display:none}}
+#demo :is(button,select):hover{background:var(--dsw-alias-interactive-bg-hover)}
+.preview-tabs{display:flex;gap:30px;padding:0 26px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary)}
+.preview-tabs span{padding:7px 0 8px}
+.preview-tabs .current{color:var(--dsw-alias-state-business-primary);border-bottom:2px solid currentColor;margin-bottom:-1px}
+@media(max-width:760px){#demo{padding:8px 10px 0;gap:6px}#demo small,#demo b{display:none}#demo .demo-actions{gap:4px}#demo button{padding-inline:6px}#demo select{max-width:99px;padding-inline:5px;font-size:12px}.preview-tabs{font-size:13px;padding:0 10px;justify-content:space-between;gap:0}}
+</style>
+<body>
+<div id="demo">
+  <b>分析项目依赖与测试覆盖率</b>
+  <button id="legacy" type="button" title="对照原插件弹窗">费用明细</button>
+  <div class="demo-actions">
+    <small>DSH Cost Meter · 本地预览</small>
+    <select id="scenario" aria-label="示例数据">
+      <option value="agents">示例 · 子代理协作</option>
+      <option value="standard">示例 · 多模型</option>
+      <option value="mix">示例 · API 与 Plan</option>
+      <option value="kinds">示例 · 调用类型</option>
+      <option value="long">示例 · 长会话</option>
+      <option value="missing">示例 · 费用待核</option>
+      <option value="lostMember">示例 · 成员明细缺失</option>
+      <option value="empty">示例 · 缺少日志</option>
+    </select>
+    <button id="locale" type="button" aria-label="切换中英文">EN</button>
+    <button id="theme" type="button" aria-label="切换深色模式" aria-pressed="false">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg>
+    </button>
+  </div>
+</div>
+<div class="preview-tabs" aria-hidden="true"><span>对话</span><span>轨迹</span><span>上下文</span><span>编队</span><span>统计</span><span class="current">费用</span><span>···</span></div>
+<main id="root"></main>
+<!-- BUILT_CLIENT -->
+</body>
+</html>

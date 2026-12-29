@@ -1237,7 +1237,7 @@
 
     const inject = ['remote']
 
-    async function apply(ctx) {
+    async function apply(ctx, registerBillingView) {
       const remote = ctx.remote
       if (remote === undefined || typeof remote.$mount !== 'function') return
       const unmount = await remote.$mount(CONTRIBUTION)
@@ -1412,7 +1412,7 @@
       const loadPage = name => {
         if (!pages[name]) {
           const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
-            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, useRenderedDocuments: true, updateConfig: patch => api.updateConfig(patch) }))
+            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task
         }
@@ -1559,6 +1559,7 @@
       ;['conversation.view', 'sidebar.right.pane.tab', 'conversation.input.overlay'].forEach(contextPrices)
 
       const injected = () => ({ hooks: { cost: store }, api })
+      const syncBillingView = registerBillingView?.(slots, injected, BillingStatistics, rpcT, () => loadPage('billing-page'))
       const providerCard = 'settings.models.provider-card'
       function CommandCodeModelCard(props) {
         const [open, setOpen] = useState(false)
@@ -1730,6 +1731,7 @@
         if (localeChanged) {
           lastSectionLocale = sectionLocale
           registerSection(sectionLocale)
+          syncBillingView?.(sectionLocale)
         }
         if (usagePosition !== lastUsagePosition) {
           lastUsagePosition = usagePosition
