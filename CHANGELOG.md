@@ -4,6 +4,7 @@
 
 - 新增会话「费用」页，集中查看用量、费用分布、调用趋势和主会话与子代理的明细。归类占比、父子归属和步骤热力图可在同一卡片内切换。
 - The new Billing tab shows usage, cost distribution, call history and subagent costs for the current conversation. Switch between categories, ownership and the step heatmap in place.
+- TokenPlus 余额卡片金额按货币显示两位小数，不再显示接口返回的高精度小数。
 
 ## [1.9.140] - 2026-12-28
 
