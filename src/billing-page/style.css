@@ -290,7 +290,7 @@
 .cm-bill-shell :is(.cm-bill-category, .cm-bill-owner, .cm-bill-row, .cm-bill-step, .cm-bill-table) strong { font-weight: 540; }
 .cm-bill-shell :is(.cm-bill-category,.cm-bill-owner,.cm-bill-step,.cm-bill-row):hover { background: var(--hover); }
 .cm-bill-shell :is(.cm-bill-category, .cm-bill-owner)[aria-pressed=true], .cm-bill button.cm-bill-clear { color: var(--blue); background: var(--tint); }
-.cm-bill .cm-bill-bins { container: feeBins / inline-size; gap: 8px 14px; border-top: 1px solid var(--line); padding-top: 7px; font-size: var(--label); color: var(--sub); overflow-x: auto; white-space: nowrap; }
+.cm-bill .cm-bill-bins { container: feeBins / inline-size; flex-wrap: wrap; gap: 2px 14px; border-top: 1px solid var(--line); padding-top: 7px; font-size: var(--label); color: var(--sub); overflow-x: auto; white-space: nowrap; }
 .cm-bill .cm-bill-bins button { padding: 0; gap: 3px; flex: none; }
 .cm-bill-bin-short, .cm-bill-cat-short { display: none; }
 .cm-bill-bins b { color: var(--ink); font-weight: 500; margin-inline-start: 5px; }
@@ -506,7 +506,7 @@
   .cm-bill-legend { column-gap: 4px; }
   .cm-bill .cm-bill-category { padding-inline: 1px; }
   .cm-bill-cat-cost { font-size: 11px; }
-  .cm-bill .cm-bill-bins { gap: 5px; font-size: 11px; }
+  .cm-bill .cm-bill-bins { gap: 2px 5px; font-size: 11px; }
   .cm-bill .cm-bill-bins button { font-size: inherit; }
   .cm-bill-bins > span + span { padding-inline-start: 5px; }
   .cm-bill-bins b { margin-inline-start: 3px; }
@@ -557,7 +557,6 @@
   .cm-bill .cm-bill-head { gap: 5px; }
   .cm-bill .cm-bill-heading { font-size: 13px; }
   .cm-bill-categories { gap: 10px; }
-  .cm-bill .cm-bill-bins { flex-wrap: wrap; }
   .cm-bill .cm-bill-ring { width: 96px; }
   .cm-bill-tip { font-size: 11px; }
 }
