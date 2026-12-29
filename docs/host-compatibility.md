@@ -1,5 +1,13 @@
 # 宿主兼容验证
 
+## DSH 0.4.0-rc.2 与 0.4.1-alpha.1
+
+[RC.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.2) 修复了部分已完成或已停止轮次的分叉入口。[0.4.1-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1) 是预发布版，更新了 Cordis 插件生命周期和子代理模型选择。两版宿主均要求 Node.js `^24.22.3 || >=26.13.1`。
+
+v1.9.141 保留已有安装范围，补充 npm 对 0.4.1 预发布版的 peer 匹配。客户端优先使用 `ctx.use`，旧版走 `ctx.plugin`。若加载期间插件已停用，不再注册费用页，并释放延迟返回的远程接口。读取设置和识别订阅插件时，优先检查 Cordis 的就绪与卸载状态。
+
+在 Windows 上使用 Node.js 24.23.0 和两版官方 npm 包验证了隔离 Web 配置的安装、启动及 HTTP 响应。两版均复用宿主的凭据和路径模块，三次模拟调用共记录 300 个输入 Token。另检查了桌面配置解包加载、费用 RPC、JSONL 和 SQLite 分叉与重启、模型选择器、上下文费用和 Chromium 脚本与样式隔离。用量和余额来自测试数据，未启动完整 Electron 应用或调用付费模型。
+
 ## DSH 0.4.0-rc.1
 
 [官方 RC.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.1) 要求 Node.js `^24.22.3 || >=26.13.1`。插件开发依赖已更新到该版本的凭据与路径模块、Cordis 4.3.0。运行时继续复用宿主模块，旧版 DSH 的安装范围不变。

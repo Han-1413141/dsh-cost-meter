@@ -1,7 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [1.9.141] - 2026-12-30
 
+- 适配 DSH 0.4.0-rc.2 和预发布版 0.4.1-alpha.1。支持新版 Cordis 插件生命周期，并保留旧版回退。多宿主同时选价时保留手动选择，按完整价表处理币种冲突。详见[更新说明](docs/release-notes/v1.9.141.md)。
 - 新增会话「费用」页，集中查看用量、费用分布、调用趋势和主会话与子代理的明细。归类占比、父子归属和步骤热力图可在同一卡片内切换。
 - The new Billing tab shows usage, cost distribution, call history and subagent costs for the current conversation. Switch between categories, ownership and the step heatmap in place.
 - TokenPlus 余额卡片金额按货币显示两位小数，不再显示接口返回的高精度小数。
