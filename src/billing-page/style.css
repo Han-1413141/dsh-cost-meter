@@ -483,6 +483,7 @@
   .cm-stat.cm-bill { --part-height: 197px; --list-height: 157px; --gap: 6px; }
   .cm-bill-shell { padding-block: 6px; }
   .cm-bill-summary { padding-block: 5px; }
+  .cm-bill .cm-bill-category { padding-block: 0; }
   .cm-bill-scales { margin-block: 0; gap: 0; }
   .cm-bill-parts { gap: 1px; }
   .cm-bill .cm-bill-head { row-gap: 2px; }
@@ -495,6 +496,11 @@
 @container feeBins (max-width: 375px) {
   .cm-bill-bin-short { display: inline; }
   .cm-bill-bin-long, .cm-bill-bins b span:not(:lang(zh)) { display: none; }
+}
+/* Leave room for wide fallback fonts. The count and full title remain on each bin. */
+@container feeBins (max-width: 340px) {
+  .cm-bill-bins b span { display: none; }
+  .cm-bill-bins button svg { display: none; }
 }
 @container feeLegend (max-width: 270px) {
   .cm-bill-cat-count span:not(:lang(zh)), .cm-bill-cat-long { display: none; }

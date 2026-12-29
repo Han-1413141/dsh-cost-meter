@@ -180,7 +180,7 @@ try {
   await view(950, 706)
   // Wider fallback fonts can exceed one line at the three-column breakpoint.
   const wideLegend = await page.addStyleTag({ content: '.cm-bill-bins, .cm-bill-bins button { letter-spacing: 1.5px !important; }' })
-  await checkLegend()
+  await checkScreen()
   await wideLegend.evaluate(node => node.remove())
   await checkViews()
   await checkScreen()
