@@ -502,7 +502,7 @@
   .cm-bill-bins b span { display: none; }
   .cm-bill-bins button svg { display: none; }
 }
-@container feeLegend (max-width: 270px) {
+@container feeLegend (max-width: 330px) {
   .cm-bill-cat-count span:not(:lang(zh)), .cm-bill-cat-long { display: none; }
   .cm-bill-cat-short { display: inline; }
 }
