@@ -215,6 +215,7 @@ jobs:
           node --expose-gc test/statistics-memory.mjs
           node test/statistics-warmup.mjs
           node test/cost-views-browser.mjs
+          node test/billing-page-browser.mjs
           node test/pricing-theme-browser.mjs
           node test/skin-opacity-browser.mjs
           node test/custom-model-prices.mjs

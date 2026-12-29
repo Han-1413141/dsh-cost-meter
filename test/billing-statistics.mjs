@@ -8,7 +8,7 @@ import { sanitizeConfig, localDayKey } from '../lib/store.js'
 import { billingStatistics, statisticsQuery, ledgerStatisticsQuery } from '../lib/billing-statistics.js'
 import { getSessionBilling } from '../lib/turn-cost.js'
 import { cachedStatistics } from '../lib/statistics-cache.js'
-import { billingStatisticsSchema, sessionBillingSchema, TYPERT } from '../lib/typert.host.js'
+import { billingStatisticsSchema, sessionBillingSchema, statisticsQuerySchema, TYPERT } from '../lib/typert.host.js'
 import { NATIVE_SEARCH_USAGE_EVENT } from '../lib/native-search-events.js'
 
 const usage = (cost, apiCost = cost, calls = 1) => ({ input: 100, output: 20, cacheRead: 50, cacheWrite: 10, reasoning: 5, calls, cost, apiCost })
@@ -138,6 +138,26 @@ try {
     assert.ok(Math.abs(ranked.callShares.reduce((n, row) => n + value(row), 0) - value(ranked)) < 1e-12)
     assert.ok(ranked.callShares.slice(0, -1).every((row, i, rows) => !i || value(row) <= value(rows[i - 1])), 'ranking follows the selected cost basis')
   }
+  // The conversation tab filters before calculating turn, type and call pages.
+  // Its snapshots must never replace the legacy mixed-basis results.
+  const byBasis = { ...detailLedger, config: { ...config, planBilling: { models: { 'test:m': 'plan' } } } }
+  const readBasis = async args => sessionBillingSchema.parse(await getSessionBilling(byBasis, mixedCtx,
+    statisticsQuerySchema.parse({ ...q, basisOnly: true, ...args })))
+  const apiPage = await readBasis({ basis: 'api' })
+  const planPage = await readBasis({ basis: 'plan' })
+  const lastPlanPage = await readBasis({ basis: 'plan', offset: 50 })
+  assert.ok(apiPage.totalCalls && planPage.totalCalls > 50)
+  assert.equal(apiPage.totalCalls + planPage.totalCalls, mixed.totalCalls)
+  assert.ok([...planPage.calls, ...lastPlanPage.calls].every(row => row.plan))
+  assert.equal(lastPlanPage.calls.length, planPage.totalCalls - 50)
+  assert.ok(apiPage.calls.every(row => !row.plan))
+  for (const page of [apiPage, planPage]) {
+    assert.equal(page.turns.reduce((n, row) => n + row.calls, 0), page.totalCalls)
+    assert.equal(page.kinds.reduce((n, row) => n + row.calls, 0), page.totalCalls)
+    assert.deepEqual(page.recorded, mixed.recorded)
+  }
+  assert.ok(Math.abs(apiPage.cost + planPage.cost - mixed.cost) < 1e-12)
+  assert.equal((await getSessionBilling(byBasis, mixedCtx, { ...q, basis: 'api' })).totalCalls, mixed.totalCalls)
   const unknownLedger = { ...detailLedger, config: { ...config, prices: { providers: {} } } }
   const unknown = await getSessionBilling(unknownLedger, ctx, q)
   assert.ok(unknown.callShares.every(row => row.unpriced), 'unknown prices remain unknown, including the remainder')

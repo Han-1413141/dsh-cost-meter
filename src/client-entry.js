@@ -76,9 +76,34 @@ window.__ModuleLoader__.load({
       }, 'cost-meter: legacy client without sessions')
     }
 
+    // Keep the tab cheap. No billing chunk or history is requested until DSH
+    // renders this specific view. The host owns placement, pinning and cleanup.
+    function registerBillingView(slots, inject, Page, translate, load) {
+      const name = 'conversation.view'
+      const label = locale => locale === 'zh' ? '费用' : locale === 'en' ? 'Billing' : translate()('sectionLabel')
+      function BillingView({ sessionId, useCost, api }) {
+        const { state, error } = useCost(snapshot => snapshot)
+        const el = require('react').createElement
+        if (!sessionId) return null
+        if (!state) return error
+          ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error)
+          : el('p', { role: 'status' }, translate()('historySessionsLoading'))
+        return el(Page, { key: sessionId, load, state, api, sessionId })
+      }
+      // The tab owner snapshots labels. A plugin-only language change must
+      // refresh that projection too, without accumulating pending injections.
+      let dispose
+      return locale => {
+        dispose?.()
+        dispose = slots.inject(name, () => slots.register({
+          name, id: 'cost-meter-billing', order: 100, label: label(locale), inject,
+        }, BillingView))
+      }
+    }
+
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
-      return ui.apply(ctx)
+      return ui.apply(ctx, registerBillingView)
     }
     return { inject, apply }
   },

@@ -1,0 +1,308 @@
+// Offline DSH fixture. It registers the actual built client and only supplies
+// React, a minimal slot owner and synthetic, internally consistent RPC receipts.
+import React from 'react'
+import * as ReactDOM from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { getSessionTrajectory } from '../../lib/trajectory.js'
+
+const id = value => document.getElementById(value)
+const result = value => ({ ok: true, value })
+const sum = (rows, field) => rows.reduce((n, row) => n + row[field], 0)
+const models = [
+  ['deepseek-official', 'DeepSeek V4 Flash', 1, .08, 2, 3],
+  ['deepseek-official', 'DeepSeek V4 Pro', 3, .15, 6, 8],
+  ['anthropic', 'Claude Sonnet 4.6', 6, .5, 7.5, 18],
+  ['openai', 'GPT-5.4', 5, .4, 6, 15],
+]
+const levels = [3, 5, 4, 7, 4, 6, 12, 9, 6, 8, 5, 3, 6, 8, 10, 6, 9, 7, 11, 15, 12, 19, 27, 16, 10, 8, 12, 7, 5, 8, 13, 17, 11, 8, 10, 6, 4, 8, 6, 9]
+const empty = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, calls: 0, cost: 0, apiCost: 0 }
+const rate = 7
+const usageTokens = call => sum(call.rows.filter(row => row.bucket !== 'reasoning'), 'tokens')
+const planMode = name => ['mix', 'missing', 'splitOnly'].includes(name)
+const actors = [
+  { id: 'agents', title: '主会话', parentSession: '' },
+  { id: 'review', title: '代码审查', parentSession: 'agents', indices: [4, 5, 7, 9, 13, 14, 18, 23] },
+  { id: 'deps', title: '依赖分析', parentSession: 'review', indices: [12, 15, 17, 21] },
+  { id: 'tests', title: '测试验证', parentSession: 'agents', indices: [24, 26, 28, 30, 32, 35] },
+]
+const actorByIndex = new Map(actors.flatMap(actor => (actor.indices ?? []).map(i => [i, actor.id])))
+const toolSequence = {
+  agents: ['read_file', 'rg', 'spawn_agent', 'read_file', 'rg', 'apply_patch', 'read_file', 'exec_command',
+    'apply_patch', 'exec_command', 'wait_agent', 'spawn_agent', 'read_file', 'rg', 'apply_patch', 'exec_command',
+    'read_file', ''],
+  review: ['read_file', 'rg', 'read_file', 'spawn_agent', 'read_file', 'rg', 'wait_agent', ''],
+  deps: ['rg', 'read_file', 'exec_command', ''],
+  tests: ['read_file', 'exec_command', 'rg', 'exec_command', 'exec_command', ''],
+}
+function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total') {
+  const size = ({ empty: 0, long: 123, dense: 148, single: 1, lostMember: 1, onlyChild: 1, missing: 5, unknown: 0, quote: 1, free: 3, team: 2, extra: 2, sharedName: 2, reasoning: 1, ledgerOnly: 1, noRates: 4, largeQuote: 60 })[name] ?? levels.length
+  const localIndex = new Map()
+  const calls = Array.from({ length: size }, (_, i) => {
+    const k = i % levels.length
+    const level = levels[k]
+    const which = [5, 15, 21, 22, 29, 34].includes(k) ? 2 : [4, 9, 18, 20, 27, 31, 37].includes(k) ? 3
+      : [1, 3, 7, 8, 13, 16, 19, 23, 25, 26, 30, 39].includes(k) ? 1 : 0
+    const [defaultProvider, defaultModel, ...rates] = models[which]
+    const provider = name === 'sharedName' ? (i ? 'blue' : 'jade') : defaultProvider
+    const model = name === 'sharedName' ? 'shared-model' : defaultModel
+    const plan = planMode(name) && (which === 3 || i === 1)
+    const priced = name !== 'onlyChild' && name !== 'noRates' && (name !== 'missing' || i !== 2)
+    const target = level * .0145
+    const share = .12 + (k * 17 % 10) * .014
+    const tokens = [.46 - share, share, .06, .48].map((part, j) => Math.round(target * part * 1e6 / rates[j]))
+    const rows = ['input', 'cacheRead', 'cacheWrite', 'output'].map((bucket, j) => {
+      const usd = priced && name !== 'free' ? rates[j] / rate : 0
+      return { provider, model, plan, priced, bucket, tokens: tokens[j], rate: usd, cost: tokens[j] * usd / 1e6 }
+    })
+    if (name === 'reasoning') {
+      const prices = [2, .5, 3, 8, 1], amounts = [100, 50, 10, 20, 5]
+      rows.push({ ...rows[3], bucket: 'reasoning' })
+      rows.forEach((row, j) => {
+        row.tokens = amounts[j]
+        row.rate = prices[j] / rate
+        row.cost = row.tokens * row.rate / 1e6
+      })
+    }
+    if (name === 'extra') {
+      if (i === 0) rows.push({ ...rows[3], bucket: 'reasoning', tokens: 500, cost: 0, rate: 0 })
+      else rows.splice(0, rows.length, { ...rows[0], bucket: 'searchRequests', requests: 2, tokens: 0, cost: .2 / rate, rate: .1 / rate })
+    }
+    const cost = sum(rows, 'cost')
+    if (name === 'quote' || name === 'largeQuote') for (const row of rows) {
+      row.priced = false; row.cost = 0; row.rate = 0
+    }
+    const sessionId = name === 'agents' ? actorByIndex.get(i) ?? name : name === 'onlyChild' || (name === 'team' && i === 1) ? 'member' : name
+    const callIndex = name === 'agents' ? localIndex.get(sessionId) ?? 0 : i
+    localIndex.set(sessionId, callIndex + 1)
+    // Four main-session steps each make two calls. This exercises step
+    // drill-down without changing actor costs or fabricating extra calls.
+    const index = sessionId === 'agents' ? callIndex - [3, 8, 14, 17].filter(n => n <= callIndex).length : callIndex
+    const width = name === 'long' ? 3 : 4
+    return { sessionId, kind: name === 'extra' && i === 1 ? 'search' : name === 'kinds' && i === 0 ? 'compaction' : 'model',
+      turn: name === 'team' && i === 1 ? null : Math.floor(index / width) + 1, logSeq: 100 + i, step: index % width + 1,
+      atMs: new Date(2026, 11, 29, name === 'mix' ? 23 : 14, name === 'mix' ? 48 : 8, i * 34 + 11).getTime(),
+      model, provider, plan, priced,
+      longContext: false, cost, apiCost: plan ? 0 : cost, rows,
+      ...(name === 'missing' ? { failed: i === 0, retry: i === 1 } : {}) }
+  }).filter(call => name !== 'agents' || state.config.includeSubagentCost || call.sessionId === name)
+    .filter(call => basis === 'total' || call.plan === (basis === 'plan'))
+  const rows = calls.flatMap(row => row.rows)
+  const totals = { ...empty, calls: calls.length, cost: sum(calls, 'cost'), apiCost: sum(calls, 'apiCost') }
+  for (const row of rows) if (row.bucket in empty) totals[row.bucket] += row.tokens
+  function grouped(by) {
+    const groups = new Map()
+    for (const call of calls) {
+      const identity = by === 'turn' ? { sessionId: call.sessionId, turn: call.turn } : by === 'agent' ? { id: call.sessionId } : { kind: call.kind }
+      const key = JSON.stringify(identity)
+      const group = groups.get(key) ?? { ...empty, unpriced: false, ...identity }
+      group.calls++
+      group.cost += call.cost
+      group.apiCost += call.apiCost
+      group.unpriced ||= !call.priced
+      for (const row of call.rows) if (row.bucket in empty) group[row.bucket] += row.tokens
+      groups.set(key, group)
+    }
+    return [...groups.values()]
+  }
+  const turns = grouped('turn')
+  const callShares = calls.map((call, index) => ({ index, call, other: false, calls: 1, tokens: usageTokens(call),
+    apiCost: call.apiCost, cost: call.cost, unpriced: !call.priced })).sort((a, b) => b.cost - a.cost)
+  if (callShares.length > 7) {
+    const rest = callShares.splice(7)
+    callShares.push({ index: -1, call: null, other: true, calls: rest.length, tokens: sum(rest, 'tokens'),
+      apiCost: sum(rest, 'apiCost'), cost: sum(rest, 'cost'), unpriced: rest.some(row => row.unpriced) })
+  }
+  // Ledger rows cover both components, even when the view selects only one.
+  const full = basis === 'total' ? null : makeDetail(name)
+  const recorded = full?.recorded ?? { ...totals }
+  if (name === 'ledgerOnly') recorded.attempts = { unknown: 1 }
+  if (name === 'missing') recorded.attempts = { unknown: 2 }
+  if (!full && ['missing', 'empty', 'lostMember'].includes(name)) { recorded.cost += 1; recorded.apiCost += 1; recorded.calls++ }
+  if (!full && name === 'splitOnly') recorded.apiCost -= 1 / rate
+  const attempts = { unknown: 2 }
+  if (name === 'missing') {
+    for (const [field, key] of [['failed', 'failed'], ['retry', 'retried']]) {
+      const rows = calls.filter(c => c[field] && (field !== 'retry' || !c.failed))
+      if (rows.length) attempts[key] = { cost: sum(rows, 'cost'), apiCost: sum(rows, 'apiCost'), calls: rows.length }
+    }
+  }
+  const agents = full?.agents ?? grouped('agent').map(row => ({ ...row,
+    title: name === 'agents' ? actors.find(actor => actor.id === row.id).title : row.id,
+  }))
+  if (!full && name === 'lostMember') agents.push({ ...empty, id: 'missing-agent', title: '日志归档', calls: 1, cost: 1, apiCost: 1 })
+  return { found: calls.length > 0 || name === 'unknown', rows, totalCalls: calls.length, cost: totals.cost, apiCost: totals.apiCost, recorded,
+    calls: calls.slice(offset, offset + 50), offset, kinds: grouped('kind'),
+    turns: turns.slice(turnOffset, turnOffset + 25), totalTurns: turns.length, turnOffset, callShares,
+    agents,
+    stepShares: { cost: [], calls: [] }, ...(['missing', 'unknown'].includes(name) ? { attempts } : {}) }
+}
+
+function allCalls(sessionId, detail = makeDetail(sessionId)) {
+  const calls = [...detail.calls]
+  while (calls.length < detail.totalCalls) calls.push(...makeDetail(sessionId, calls.length).calls)
+  return calls
+}
+
+function sampleTrajectory(query) {
+  const { sessionId } = query
+  const detail = makeDetail(sessionId)
+  const calls = allCalls(sessionId, detail)
+  const headers = sessionId === 'agents' ? actors : detail.agents.map(({ id, title }) => ({ id, title, parentSession: id === sessionId ? '' : sessionId }))
+  const toolBySeq = new Map()
+  for (const call of calls) {
+    const sequence = sessionId === 'agents' ? toolSequence[call.sessionId] : ['read_file', 'rg', 'exec_command', '']
+    const index = sessionId === 'agents' ? (call.turn - 1) * 4 + call.step - 1 : call.step - 1
+    toolBySeq.set(call.logSeq, sequence[index])
+  }
+  return getSessionTrajectory({}, { calls, headers, toolBySeq }, query)
+}
+
+function sampleContext(sessionId) {
+  const lastCall = allCalls(sessionId).findLast(call => call.sessionId === sessionId && call.kind === 'model') ?? null
+  const components = lastCall ? [{ key: 'system', tokens: 1200 }, { key: 'user', tokens: 800 }, { key: 'assistant', tokens: 6200 }, { key: 'tool', tokens: 4200 }] : []
+  const rates = lastCall?.priced ? { reasoning: 0, ...Object.fromEntries(lastCall.rows.map(row => [row.bucket, row.rate])) } : null
+  return { sessionId, status: lastCall ? 'ready' : 'route-unavailable', generatedAt: Date.now(), revision: 1,
+    provider: lastCall?.provider ?? '', model: lastCall?.model ?? '', basis: lastCall?.plan ? 'plan' : 'api',
+    priced: !!rates, source: 'estimate', linked: false, contextTokens: sum(components, 'tokens'), components, rates, longContext: null, lastCall }
+}
+
+// Match the plugin export paging contract, including cleanup, using sample
+// amounts only. A desktop preview cannot read the visitor's storage or RPCs.
+const downloads = new Map()
+let job = 0
+function exportSample(q) {
+  if (q.cancel) { downloads.delete(q.id); return result({}) }
+  if (q.format) {
+    const detail = makeDetail(q.sessionId)
+    const calls = allCalls(q.sessionId, detail)
+    const json = q.format === 'json'
+    const csv = q.format === 'csv-summary'
+      ? 'sample,calls,API_CNY,Plan_equivalent_CNY\n' + [q.sessionId, detail.recorded.calls, detail.recorded.apiCost * rate, (detail.recorded.cost - detail.recorded.apiCost) * rate].join(',')
+      : ['sample,call,provider,model,at,API_CNY,Plan_equivalent_CNY,priced,tokens', ...calls.map((c, i) =>
+        [q.sessionId, i + 1, c.provider, c.model, new Date(c.atMs).toISOString(), c.priced ? c.apiCost * rate : '', c.priced ? (c.cost - c.apiCost) * rate : '', c.priced, usageTokens(c)].join(','))].join('\n')
+    const data = json ? JSON.stringify({ sample: true, currency: 'USD', recorded: detail.recorded, calls }, null, 2) : csv
+    const bytes = new TextEncoder().encode(data)
+    const packet = { status: 'ready', id: 'demo-' + ++job, filename: 'dsh-sample.' + (json ? 'json' : 'csv'),
+      mime: json ? 'application/json' : 'text/csv', offset: 0, nextOffset: 0, data: '', totalBytes: bytes.length, completedSessions: 1, totalSessions: 1, rows: calls.length, message: '示例数据' }
+    downloads.set(packet.id, { bytes, packet })
+    q = { id: packet.id, offset: 0 }
+  }
+  const { packet, bytes } = downloads.get(q.id)
+  const chunk = bytes.subarray(q.offset, q.offset + 16384)
+  return result({ ...packet, offset: q.offset, nextOffset: q.offset + chunk.length, data: btoa(String.fromCharCode(...chunk)) })
+}
+
+const loaded = new Map(), slots = new Map(), cleanup = []
+const external = key => key === 'react' ? React : key === 'react-dom' ? ReactDOM : { Tooltip: ({ children }) => children }
+external.async = async path => {
+  if (!loaded.has(path)) {
+    const registration = window.registrations.get(path)
+    if (!registration) throw Error('Missing ' + path)
+    const module = registration.factory(external)
+    loaded.set(path, module)
+    if (location.hash === '#managed') {
+      for (const sheet of Object.values(registration.meta?.().stylesheets || {})) {
+        const tag = document.createElement('style')
+        tag.textContent = sheet.text()
+        document.head.appendChild(tag)
+      }
+    }
+  }
+  return loaded.get(path)
+}
+
+const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: false, hideOfficialBalance: true,
+  position: 'dock', prices: {}, codingPlans: {}, contextCostsPromptSeen: true, includeSubagentCost: true }
+let state = { config, meta: { dayKey: '2026-12-29', locale: 'zh' }, today: { ...empty }, total: { ...empty } }
+const requests = [], trajectoryRequests = []
+function patchState(patch) {
+  state = { ...state, config: { ...state.config, ...patch } }
+  return state
+}
+const services = {
+  remote: { $mount: async () => () => {} },
+  'remote.costMeter': {
+    getLocalState: async () => result(state), getState: async () => result(state),
+    updateConfig: async patch => result(patchState(patch)),
+    getSessionBilling: async q => {
+      requests.push(q)
+      await new Promise(resolve => setTimeout(resolve, 65))
+      if (window.offline) throw Error('示例连接中断')
+      return result(makeDetail(q.sessionId, q.offset, q.turnOffset, q.basisOnly ? q.basis : 'total'))
+    },
+    getSessionTrajectory: async q => {
+      trajectoryRequests.push(q)
+      if (window.offline) throw Error('示例连接中断')
+      return result(await sampleTrajectory(q))
+    },
+    getContextCosts: async q => result(sampleContext(q.sessionId)),
+    getContextIntegration: async () => result({ version: '', compatible: false, reason: 'missing' }),
+    getCallInspection: async q => {
+      requests.push('inspection')
+      const scenario = actors.some(actor => actor.id === q.sessionId) ? 'agents' : q.sessionId === 'member' ? 'team' : q.sessionId
+      const call = allCalls(scenario).find(row => row.sessionId === q.sessionId && row.logSeq === q.seq && row.atMs === q.atMs)
+      return result({ found: !!call, kind: call?.kind ?? '', input: '示例 · 核对本次调用的用量。', injected: '', skills: '', precedingTools: '',
+        output: call ? '示例 · ' + call.model + ' 共使用 ' + usageTokens(call).toLocaleString() + ' tokens。' : '',
+        reasoning: '', truncated: false, totalTools: 0, offset: 0, tools: [] })
+    },
+    getBillingExport: async q => exportSample(q),
+  },
+  slots: {
+    entries: () => [],
+    inject: (name, install) => { const remove = install(); if (remove) cleanup.push(remove); return remove },
+    register(options, component) {
+      const key = options.name + '/' + (options.id || options.key)
+      if (slots.has(key)) throw Error('Duplicate ' + key)
+      slots.set(key, { options, component })
+      return () => slots.delete(key)
+    },
+  },
+}
+const ctx = { remote: services.remote, get: key => services[key],
+  effect(fn) { const dispose = fn(); if (dispose) cleanup.push(dispose) },
+  inject(keys, fn) { if (keys.every(key => services[key])) fn(ctx) }, on: () => () => {} }
+const root = createRoot(id('root'))
+async function start() {
+  const plugin = await external.async('./client.js')
+  await plugin.apply(ctx)
+  const slot = 'conversation.view/cost-meter-billing'
+  const store = slots.get(slot).options.inject().hooks.cost
+  const useCost = pick => pick(React.useSyncExternalStore(store.subscribe, store.getSnapshot))
+  // Keep the real header action and dialog outside the demo toolbar's CSS.
+  const header = slots.get('conversation.session.header.actions/cost-meter-statistics')
+  const legacy = id('legacy')
+  const host = document.createElement('div')
+  if (legacy) {
+    document.body.appendChild(host)
+    legacy.onclick = () => host.querySelector('[data-cm-display="session-header"]')?.click()
+    cleanup.push(() => { legacy.onclick = null; host.remove() })
+  }
+  const show = (name = 'standard') => {
+    const entry = slots.get(slot)
+    id('scenario').value = name
+    root.render(React.createElement(React.Fragment, null,
+      React.createElement(entry.component, { ...entry.options.inject(), sessionId: name, useCost }),
+      legacy && ReactDOM.createPortal(React.createElement(React.Fragment, null,
+        React.createElement('style', null, '[data-cm-display="session-header"]{display:none!important}'),
+        React.createElement(header.component, { ...header.options.inject(), sessionId: name, useCost })), host)))
+  }
+  const configure = patch => {
+    const previous = store.getSnapshot()
+    patchState(patch)
+    store.set({ ...previous, state: { ...previous.state, config: { ...previous.state.config, ...patch } } })
+  }
+  id('scenario').onchange = event => show(event.target.value)
+  id('theme').onclick = () => {
+    const dark = document.documentElement.dataset.theme !== 'dark'
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    id('theme').setAttribute('aria-pressed', String(dark))
+  }
+  id('locale').onclick = () => {
+    const english = id('locale').textContent === 'EN'
+    id('locale').textContent = english ? '中' : 'EN'
+    configure({ locale: english ? 'en' : 'zh' })
+  }
+  window.fixture = { show, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
+}
+start()

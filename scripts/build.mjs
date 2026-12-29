@@ -305,7 +305,7 @@ writeFileSync(resolve(projectRoot, 'lib/client.js'), '// Generated from src/clie
 
 // DSH 0.2.0-rc.2 package-local chunks use the host's require.async contract.
 // Each on-demand screen has readable source and a bounded runtime asset.
-for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'commandcode', 'openrouter', 'community', 'pricing', 'display', 'codex', 'peak', 'session-list', 'sidebar-order', 'plan-settings', 'plan-accounts', 'quota-models', 'notices', 'local-savings', 'sidebar-icons', 'agy-quota', 'trae-quota', 'subscriptions-quota', 'supergrok-auth', 'footer-chip']) {
+for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'billing-page', 'commandcode', 'openrouter', 'community', 'pricing', 'display', 'codex', 'peak', 'session-list', 'sidebar-order', 'plan-settings', 'plan-accounts', 'quota-models', 'notices', 'local-savings', 'sidebar-icons', 'agy-quota', 'trae-quota', 'subscriptions-quota', 'supergrok-auth', 'footer-chip']) {
   const input = chunk === 'plan-accounts' ? 'src/plan-settings/index.js'
     : chunk === 'plan-settings' ? 'src/plan-settings/legacy.js' : `src/${chunk}/index.js`
   let source = chunk === 'quota-models' ? modelClientSource() : readFileSync(resolve(projectRoot, input), 'utf8')
@@ -338,12 +338,12 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'comm
     const styles = await transform(readFileSync(resolve(projectRoot, 'src/display/preview.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace("'DISPLAY_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
   }
-  if (chunk === 'sidebar-icons') {
+  if (chunk === 'sidebar-icons' || chunk === 'billing-page') {
     const logos = sidebarLogoGeometry(JSON.parse(readFileSync(resolve(projectRoot, 'src/sidebar-icons/logos.json'), 'utf8')))
     source = source.replace('/* ICON_LOGOS_SOURCE */ {}', () => javascriptLiteral(logos))
-    source = source.replace('/* ICON_HELPERS_SOURCE */', readFileSync(resolve(projectRoot, 'src/sidebar-icons/presentation.js'), 'utf8').replace(/^export /gm, ''))
-    const styles = await transform(readFileSync(resolve(projectRoot, 'src/sidebar-icons/style.css'), 'utf8'), { loader: 'css', minify: true })
-    source = source.replace("'SIDEBAR_ICONS_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
+    if (chunk === 'sidebar-icons') source = source.replace('/* ICON_HELPERS_SOURCE */', readFileSync(resolve(projectRoot, 'src/sidebar-icons/presentation.js'), 'utf8').replace(/^export /gm, ''))
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src', chunk, 'style.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace(chunk === 'billing-page' ? "'BILLING_STYLE_SOURCE'" : "'SIDEBAR_ICONS_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
   }
   if (chunk === 'peak') {
     source = source.replace('/* PEAK_COMPONENT_SOURCE */', readFileSync(resolve(projectRoot, 'src/peak/component.js'), 'utf8'))
