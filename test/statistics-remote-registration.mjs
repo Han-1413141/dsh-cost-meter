@@ -112,6 +112,7 @@ class Connection extends Service {
         if (endpoint === 'costMeter/getOpenRouterCatalog') return { ok: true, value: { fetchedAt: '2026-10-09T05:00:00Z', stale: false, error: '', models: [] } }
         if (endpoint === 'costMeter/getRepricingHistory') return { ok: true, value: [] }
         if (endpoint === 'costMeter/getPriceCatalog') return { ok: true, value: buildPriceCatalog() }
+        if (endpoint === 'costMeter/resolveBalancePricing') return { ok: true, value: { ok: true, message: '' } }
         if (endpoint === 'costMeter/releasePriceLock') return { ok: true, value: { ok: payload.args.id !== 'missing', message: payload.args.id, state } }
         if (endpoint === 'costMeter/repriceHistory' || endpoint === 'costMeter/repriceModelHistory') return { ok: true, value: { ok: true, message: 'synthetic recalculation' } }
         if (endpoint === 'costMeter/getContextCosts') return { ok: true, value: getContextCosts(ledger, { get: () => undefined }, payload.args.query) }
@@ -264,6 +265,10 @@ try {
     TYPERT.invocations.find(d => d.method === 'getPriceCatalog').result.create().parse(restoredCatalog)
     assert.equal(JSON.stringify(restoredCatalog), JSON.stringify(buildPriceCatalog()), 'lazy catalog survives the shipped pricing gateway and host codec')
     assert.equal((await pricingRpc('getRepricingHistory')).length, 0)
+    const choice = { currency: 'CNY', preference: 'USD', pricesRev: 'test:1', sync: false }
+    assert.equal((await pricingRpc('resolveBalancePricing', choice)).ok, true)
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/resolveBalancePricing', { choice }])
+    await assert.rejects(pricingRpc('resolveBalancePricing', { ...choice, sync: 'false' }), /Invalid balance pricing/)
     assert.equal((await pricingRpc('repriceHistory', true)).ok, true)
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/repriceHistory', { confirmed: true }])
     await assert.rejects(pricingRpc('repriceHistory', 'true'), /Expected confirmation/)

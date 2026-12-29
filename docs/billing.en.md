@@ -14,6 +14,12 @@ Choose Automatic, Plan or API at channel or model level; model overrides take pr
 
 See [statistics and call scope](billing-statistics.md#english), [Search / Fetch charges](web-request-fees.md#english) and [Billion Context billing](billion-context-billing.md).
 
+### Installing during a turn
+
+Turn cost estimates the entire turn from this session’s log, including calls recorded before installation. Today uses the host’s local calendar day. If live charges already exist for the same session during the first import, the plugin checks the models, call counts, token categories and amounts against the log. It backs up the ledger before adding verified earlier usage. An upgrade also checks existing sessions from the first automatic import day once.
+
+For example, a ¥0.20 call before installation and a ¥0.50 call afterward contribute ¥0.70 to Today when both are verified and started on the same day. A request started before midnight belongs to the previous day. Turn cost can still exceed Today if the turn crosses midnight or if missing logs, ambiguous retries or inconsistent totals prevent verification. After restoring logs, run **Import pre-install history** again.
+
 ## Rates, multipliers and pricing windows
 
 Rates are configured per million tokens in their stated currency. Base, peak and off-peak fields have individual multipliers; the effective rate is rate × multiplier. A uniform multiplier applies to all fields in the same tier.
@@ -24,7 +30,7 @@ See [custom rates](custom-model-prices.md), [channel schedules](provider-peak-sc
 
 ## Currency, synchronization and history
 
-The ledger stores USD costs and the CNY/EUR amounts recorded at call time. Historical statistics use those saved amounts; updating today’s exchange rate does not reprice past calls. See [daily exchange rates and historical amounts](exchange-rates.md). DeepSeek maintains separate official USD and CNY rates. For a CNY account, select CNY under Cost → Prices before synchronizing. See [currency and settlement](billing-currency.md#english).
+The ledger stores USD costs and the CNY/EUR amounts recorded at call time. Updating today’s exchange rate preserves historical amounts. See [daily exchange rates and historical amounts](exchange-rates.md). A new installation uses the corresponding bundled DeepSeek table when a balance clearly identifies a USD or CNY wallet. The display currency stays unchanged. When the account and active rates differ, open **Cost → Overview → Check billing** to confirm a sync or keep the current rates. See [currency and settlement](billing-currency.md#english).
 
 DeepSeek prices are parsed from official pages; OpenRouter uses its public catalog. Parsing failures retain existing rates. Synchronization is rejected when a currency change would use an incomplete official table. Custom models and channel rules follow the [synchronization rules](official-price-sync-safety.md#english).
 

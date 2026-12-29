@@ -128,6 +128,7 @@ try {
   }
   await page.evaluate(() => window.show('open'))
   await page.waitForFunction(() => document.querySelector('summary')?.textContent.includes('≈'))
+  assert.match(await page.locator('summary').first().getAttribute('title'), /before installation.*verified from logs/)
   const first = await page.evaluate(() => window.reads.slice())
   assert.deepEqual(first.sort((a, b) => a - b), [0, 2, 4], 'only the three visible rows load')
   await page.locator('article').last().scrollIntoViewIfNeeded()
@@ -141,6 +142,7 @@ try {
   await compact.scrollIntoViewIfNeeded()
   await page.waitForFunction(() => document.querySelector('article:last-child nav button')?.textContent.includes('≈'))
   assert.equal(await footer.locator('summary').count(), 0, 'one cost entry in the native action bar')
+  assert.match(await compact.getAttribute('title'), /before installation.*verified from logs/)
   assert.equal(await page.locator('article').first().locator('summary').count(), 1, 'turn without native actions falls back inline')
   assert.equal(await footer.locator('svg').count(), 1)
   const branch = await footer.locator('[data-branch]').boundingBox()

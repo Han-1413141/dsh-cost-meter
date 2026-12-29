@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../lib/index.js'
 import { stateSchema } from '../lib/typert.host.js'
+import { DEFAULT_PRICE_TABLE, DEFAULT_PRICE_TABLE_CNY } from '../lib/pricing.js'
 import { setImmediate as tick } from 'node:timers/promises'
 import vm from 'node:vm'
 import { Ledger, localDayKey, officialCostOfDay } from '../lib/store.js'
@@ -91,6 +92,96 @@ function useHome(tag, env = {}, balanceRef = null, days = {}, config = {}) {
 }
 
 try {
+  const freshHome = tag => {
+    process.env.DSH_HOME = join(root, 'fresh-' + tag)
+    for (const name of envNames) if (name !== 'DSH_HOME') delete process.env[name]
+  }
+  const cnyWallet = () => ({ status: 'ready', value: [usdZero, cnyMain], bonusWallets: [cnyBonus] })
+  const usdWallet = () => ({ status: 'ready', value: [{ currency: 'USD', balance: '3' }], bonusWallets: [] })
+  freshHome('wallet')
+  const first = mount({ account: cnyWallet })
+  const initial = await first.service.getState()
+  assert.equal(initial.config.pricingCurrency, 'CNY')
+  assert.equal(initial.config.prices.currency, 'CNY')
+  assert.deepEqual(initial.config.prices.models, DEFAULT_PRICE_TABLE_CNY.models)
+  assert.deepEqual(initial.config.prices.default, DEFAULT_PRICE_TABLE_CNY.default)
+  assert.equal(initial.balancePricing, undefined)
+  assert.equal(first.requests.length, 0, 'a fresh wallet uses bundled rates without a pricing request')
+  await first.dispose()
+  const switched = mount({ account: usdWallet })
+  const next = await switched.service.getState()
+  assert.equal(next.config.prices.currency, 'CNY', 'later account changes cannot replace a previously defaulted price table')
+  assert.equal(stateSchema.parse(next).balancePricing, 'USD')
+  const keep = { currency: 'USD', pricesRev: next.pricesRev, preference: 'CNY', sync: false }
+  assert.equal((await switched.service.resolveBalancePricing(keep)).ok, true)
+  await switched.dispose()
+  const kept = mount({ account: usdWallet })
+  assert.equal((await kept.service.getState()).balancePricing, undefined, 'dismissal survives a restart')
+  assert.equal((await kept.service.getState()).config.prices.currency, 'CNY')
+  await kept.dispose()
+
+  freshHome('model')
+  const freshModel = mount({ secrets: { DEEPSEEK_API_KEY: modelKey }, fetchBalance: () => Response.json({
+    balance_infos: [{ currency: 'USD', total_balance: '0' }, { currency: 'CNY', total_balance: '4' }],
+  }) })
+  assert.equal((await freshModel.service.refreshBalance()).state.config.prices.currency, 'CNY')
+  await freshModel.dispose()
+  freshHome('usd')
+  const freshUSD = mount({ account: usdWallet })
+  const usdState = (await freshUSD.service.refreshBalance()).state
+  assert.equal(usdState.config.prices.currency, 'USD')
+  assert.equal(usdState.config.currency, 'CNY', 'display currency is independent')
+  assert.deepEqual(usdState.config.prices.models, DEFAULT_PRICE_TABLE.models)
+  await freshUSD.dispose()
+  freshHome('ambiguous')
+  const ambiguous = mount({ account: () => ({ ...cnyWallet(), value: [cnyMain, ...usdWallet().value] }) })
+  const ambiguousState = (await ambiguous.service.refreshBalance()).state
+  assert.equal(ambiguousState.balance.currency, 'CNY')
+  assert.equal(ambiguousState.config.prices.currency, undefined, 'display preference is not sufficient evidence for pricing')
+  assert.equal(ambiguousState.balancePricing, undefined)
+  await ambiguous.dispose()
+
+  freshHome('manual')
+  const delayed = deferred(), manual = mount({ account: () => delayed.promise })
+  const pending = manual.service.refreshBalance()
+  await manual.service.updateConfig({ pricingCurrency: 'USD' })
+  delayed.resolve(cnyWallet())
+  const manualState = (await pending).state
+  assert.equal(manualState.config.pricingCurrency, 'USD', 'even an explicit default value wins against a late balance')
+  assert.equal(manualState.balancePricing, 'CNY')
+  await manual.dispose()
+
+  useHome('other-host-source')
+  const payer = mount({ account: usdWallet, secrets: { DEEPSEEK_API_KEY: modelKey },
+    fetchBalance: () => Response.json({ balance_infos: [{ currency: 'CNY', total_balance: '4' }] }) })
+  const prompt = (await payer.service.refreshBalance()).state
+  assert.equal(prompt.balancePricing, 'CNY')
+  const peer = Ledger.open()
+  peer.config = { ...peer.config, balance: { ...peer.config.balance, source: 'account' } }
+  peer.scheduleWrite()
+  await peer.close()
+  const stale = await payer.service.resolveBalancePricing({ currency: 'CNY', pricesRev: prompt.pricesRev, preference: 'USD', sync: false })
+  assert.equal(stale.ok, false, 'a different wallet now owns the balance')
+  assert.equal((await payer.service.getState()).balance.currency, 'USD')
+  await payer.dispose()
+
+  for (const [name, patch] of [
+    ['custom', { prices: { default: { cacheHit: 7, cacheMiss: 8, output: 9 } } }],
+    ['extra', { queryAccounts: { balance: { selected: 'default', accounts: [{ id: 'account-a1', label: 'Other' }] } } }],
+  ]) {
+    freshHome(name)
+    const gate = deferred(), instance = mount({ account: () => gate.promise })
+    const request = instance.service.refreshBalance()
+    await instance.service.updateConfig(patch)
+    gate.resolve(cnyWallet())
+    const { state } = await request
+    assert.equal(state.config.pricingCurrency, 'USD')
+    assert.equal(state.config.prices.currency, undefined)
+    if (name === 'extra') assert.equal(state.balancePricing, undefined)
+    else assert.equal(state.config.prices.default.output, 9)
+    await instance.dispose()
+  }
+
   // ① 登录官方账号且没有任何开放平台 Key:余额来自账号服务,不发官方余额请求。
   useHome('account-only')
   const ready = mount({ account: () => ({ status: 'ready', value: [usdZero, cnyMain], bonusWallets: [cnyBonus] }) })
@@ -98,6 +189,8 @@ try {
   assert.equal(result.ok, true, '账号渠道可直接返回余额(无需开放平台 Key)')
   assert.equal(result.state.balance.status, 'ok', '账号钱包映射为 ok 状态')
   assert.equal(result.state.balance.currency, 'CNY', '多币种按既有规则挑选(零余额 USD 让位 CNY)')
+  assert.equal(result.state.config.pricingCurrency, 'USD', 'an existing installation never opts into the fresh-install default')
+  assert.equal(result.state.balancePricing, 'CNY')
   assert.equal(result.state.balance.totalBalance, totalOf(cnyMain, cnyBonus), '总额为充值钱包 + 赠送钱包')
   assert.equal(result.state.balance.toppedUpBalance, Number(cnyMain.balance), '充值钱包单列')
   assert.equal(result.state.balance.grantedBalance, Number(cnyBonus.balance), '赠送钱包单列')

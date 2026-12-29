@@ -139,7 +139,7 @@
       const rowView = (row, i) => el('div', { key: i, style: { marginBottom: 4, overflowWrap: 'anywhere' } },
         prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (uiText(en, '抓取请求', 'Fetch requests')) : (uiText(en, '搜索请求', 'Search requests')))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (uiText(en, ' 次', ' requests')) : row.tokens.toLocaleString()) + ' × ' + (row.priced ? unitPrice(row.rate) : '?') + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + (row.priced ? money(row.cost) : '?'),
         !row.priced ? (uiText(en, '（未配置价格）', ' (price unavailable)')) : row.bucket === 'reasoning' && row.rate === 0 ? (uiText(en, '（不单独收费）', ' (no separate charge)')) : '')
-      const title = uiText(en, '本轮费用按当前会话的调用估算。团队和子代理费用见会话账单明细。', 'Calls in this session and turn. Find team and subagent totals in session billing details.')
+      const title = uiText(en, '本轮按会话日志估算，可含安装前的调用。', 'This turn can include logged calls before installation.') + ' ' + makeT(resolveLocale(config))('todayCostTitle')
       const unknownOnly = value?.attempts?.unknown && !value.calls.length && !value.cost
       const amount = unknownOnly ? (uiText(en, ' · 费用未知', ' · cost unknown'))
         : value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
@@ -148,6 +148,7 @@
       const mainBody = open && (error ? el('div', { role: 'alert' }, error) : !value ? (uiText(en, '加载中…', 'Loading…')) : !value.found ? value.inherited ? (uiText(en, '继承的历史用量不在本会话重复计费。', 'Inherited usage is not billed again in this conversation.')) : (uiText(en, '没有完整用量记录', 'Complete usage records unavailable')) :
           el(Fragment, null, el('p', null, uiText(en, '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。', 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.')),
             unknownOnly ? null : el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (uiText(en, '（等值）', ' (equivalent)'))),
+            el('p', null, title),
             attemptCosts(value, config, money),
             value.rows.map(rowView),
             el('details', null, el('summary', { style: { cursor: 'pointer' } }, (uiText(en, '逐次调用明细', 'Individual calls')) + ' (' + value.calls.length + ')'),

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- [#776](https://github.com/Han-1413141/dsh-cost-meter/issues/776) 安装当天，同一会话在插件启动前的调用经日志和日账核对后补入「今日」。本轮仍按整轮日志估算，悬停或展开可查看两者的统计范围。
+- [#775](https://github.com/Han-1413141/dsh-cost-meter/issues/775) 新装时根据明确的 DeepSeek 余额币种选用内置人民币或美元价表。已有价表与账户币种不同时，可在费用概览确认同步或保留原价。
+- [#771](https://github.com/Han-1413141/dsh-cost-meter/issues/771)、[#772](https://github.com/Han-1413141/dsh-cost-meter/issues/772) 更新 Codex Subscription 3.7.0 与 Connect 0.2.0-alpha.28 的兼容性基线和发布包测试。
+
 ## [1.9.140] - 2026-12-28
 
 - 费用界面新增俄语、繁体中文等 28 种语言，共 30 种。可跟随 DSH 或手动选择，新增语言包随插件安装，按需加载。缺少译文时显示英文。详见[更新说明](docs/release-notes/v1.9.140.md)。

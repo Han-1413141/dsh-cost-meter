@@ -7221,6 +7221,7 @@ await import('./backfill-shutdown.mjs')
   console.log(result.stdout.trim())
 }
 await import('./imported-session-days.mjs')
+await import('./installation-day.mjs')
 await import('./issue-620.mjs')
 await import('./issue-635.mjs')
 await import('./session-readpaths-rdb.mjs')

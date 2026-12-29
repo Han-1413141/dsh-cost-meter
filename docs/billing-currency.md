@@ -2,6 +2,10 @@
 
 ## English
 
+A new ledger can select the bundled DeepSeek USD or CNY rates once, using the active model key’s official balance or the signed-in wallet. A separate balance key, additional balance accounts or ambiguous wallets do not trigger a switch. Existing ledgers, manual rate choices and custom prices are preserved.
+
+If the wallet later differs from the active rates, **Cost → Overview → Check billing** offers a choice. Syncing replaces matching DeepSeek rates and the default rate, including manual edits, for future calls only. If the official page is incomplete or returns the wrong currency, this action keeps the old rates. Dismissing the notice keeps your table and suppresses the same currency prompt across restarts.
+
 **Display currency** changes how amounts are shown. **Official price currency** selects the DeepSeek price table fetched by Sync. USD prices multiplied by a display exchange rate are not the official CNY prices.
 
 The display-currency selector lists 26 ECB reference currencies (USD, CNY, EUR, GBP, JPY, KRW, INR, HKD, SGD, AUD, CAD, CHF, NZD, BRL, MXN, ZAR, TRY, SEK, NOK, DKK, PLN, THB, IDR, MYR, PHP, ILS). CNY and EUR keep the amount recorded at the time of each call; every other currency converts at the latest daily reference rate, so its historical totals follow that rate. Switching the display currency never changes the ledger, which stays in USD.
@@ -13,6 +17,10 @@ For the September 2026 Flash off-peak rates, USD prices of $0.003 / $0.15 / $0.6
 Use the matching official table when comparing bills. Exchange-rate changes apply to subsequent calls; historical statistics retain saved currency amounts. Check the model, pricing window, cache tokens and settlement time: in [issue #157](https://github.com/Han-1413141/dsh-cost-meter/issues/157), one balance test settled after about four minutes; that observation is not a guaranteed settlement interval.
 
 ## 中文
+
+新建账本首次读到明确的 DeepSeek 美元或人民币余额时，可以直接选用对应的内置官方价表。插件只采用当前模型 Key 的官方余额或已登录账户的钱包。使用独立余额 Key、配置多个余额账号或无法判断结算币种时，插件保留原设置。升级、手动选价和自定义价格不会触发自动切换。
+
+后续账户币种与当前价表不一致时，打开**费用 → 概览 → 计费核对**。确认同步会替换 DeepSeek 主表中同名模型和默认单价，包括手动编辑的单价，只影响后续调用。该入口收到的官方价表不完整或币种不符时，会保留原表。选择保留后，重启也不会对同一币种重复提示。
 
 **显示币种**只决定金额如何展示；**官方价格币种**决定同步哪套 DeepSeek 价格。美元价格乘以显示汇率，不等于官方人民币报价。
 
