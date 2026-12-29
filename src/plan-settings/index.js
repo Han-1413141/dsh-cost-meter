@@ -89,7 +89,6 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         .cm-quota-name .cm-collapse-h,.cm-quota-tools,.cm-quota-tools .cm-quota-actions{gap:4px}
         .cm-quota-arrow{width:26px}
         .cm-quota-name .cm-mg-name{gap:3px}
-        .cm-quota-name .cm-mg-sponsor{padding-inline:3px}
       }
       .cm-model-inline{min-width:0;border-top:1px solid var(--dsw-alias-border-l1);padding-top:12px}
       .cm-model-inline .cm-model-panel{display:grid;gap:10px;border:0;border-radius:0;padding:0;background:transparent}
@@ -113,7 +112,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-mg-name,.cm-mg-offer,.cm-mg-deal,.cm-mg-brand{display:flex;align-items:center;gap:6px}
       .cm-mg-name{flex-wrap:wrap;gap:5px}
       .cm-mg-brand{white-space:nowrap;gap:4px}
-      .cm-mg-sponsor{font-size:11px;line-height:16px;font-weight:400;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l3);border-radius:5px;padding:0 4px}
+      .cm-mg-sponsor{font-size:11px;line-height:16px;font-weight:400;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l3);border-radius:5px;padding:0 5px}
       .cm-mg-offer{flex-wrap:wrap;gap:5px 10px;line-height:20px;font-size:12px;color:var(--dsw-alias-label-secondary)}
       .cm-mg-deal{color:var(--dsw-alias-label-primary);flex-wrap:wrap;gap:4px 7px;font-weight:500}
       .cm-mg-deal::before{content:"";height:11px;width:1px;background:var(--dsw-alias-border-l3);margin-right:3px}
