@@ -119,7 +119,8 @@ const checkSummary = async () => {
 const checkBreakdownAmounts = async () => {
   const amounts = $('.cm-bill-metric').first().locator('small')
   assert.match(await amounts.innerText(), /API ¥4\.1760 · Plan ¥1\.0440/)
-  assert.ok(await amounts.evaluate(n => n.clientWidth > 0 && n.scrollWidth <= n.clientWidth + 1),
+  assert.ok(await amounts.evaluate(n => n.clientWidth > 0 && n.scrollWidth <= n.clientWidth + 1 &&
+    n.clientHeight > 0 && n.scrollHeight <= n.clientHeight + 1),
     'Clipped API or Plan amount on compact desktop')
 }
 const panel = $('.cm-bill-breakdown')
@@ -598,6 +599,9 @@ try {
   await shot('mix')
   await view(950, 706)
   await checkBreakdownAmounts()
+  const wideAmounts = await page.addStyleTag({ content: '.cm-bill-metric small { letter-spacing: 2px !important; }' })
+  await checkBreakdownAmounts()
+  await wideAmounts.evaluate(node => node.remove())
   await $('#locale').click()
   await page.getByRole('heading', { name: 'Conversation costs' }).waitFor()
   for (const width of [950, 1151, 1210]) {
