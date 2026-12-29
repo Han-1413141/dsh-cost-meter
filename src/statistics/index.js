@@ -961,7 +961,6 @@ window.__ModuleLoader__.load({
             el('summary', { title: money(sum, true) }, group.label + ' · ' + text('小色块 ', 'Small tiles: ') + small.length + ' · ' + money(sum) + ' · ' + shareText(share)),
             ...small.map(tile => el('button', { type: 'button', key: tile.key, title: caption(tile, true), onClick: () => onSelect(tile.filter, group.label + ' · ' + tile.label) }, caption(tile))))
         }),
-        groups.some(row => row.kind === 'multi-tool') && el('p', { className: 'cm-stat-sub' }, text('多类工具指同一步骤中调用了不同类别的工具。', 'Mixed tools groups steps that call more than one category of tool.')),
         el('div', { className: 'cm-fee-map-status', role: 'status' }, hovered ? caption(hovered) : ''))
     }
 
@@ -1235,7 +1234,7 @@ window.__ModuleLoader__.load({
       }, [result.loading, result.value, offset, selected, view])
       const waiting = overview && !result.value, basis = query.basis
       const stepsReady = !waiting || stepFallback === query.sessionId
-      const detail = result.value ?? (overview ? { found: true, rows: [], calls: [], cost: 0, apiCost: 0, totalCalls: 0, recorded: { cost: 0, apiCost: 0, calls: 0 }, agents: [], turns: [], kinds: [], totalTurns: 0, offset: 0, turnOffset: 0, stepShares: {} } : null)
+      const detail = result.value ?? (overview ? { found: true, rows: [], calls: [], cost: 0, apiCost: 0, totalCalls: 0, agents: [], turns: [], kinds: [], totalTurns: 0, offset: 0, turnOffset: 0, stepShares: {} } : null)
       const names = { input: text('非缓存输入', 'Uncached input'), output: text('输出', 'Output'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }
       const kinds = { model: text('模型调用', 'Model call'), compaction: text('上下文压缩', 'Compaction'), search: text('原生搜索', 'Native search'), fetch: text('网页抓取', 'Web fetch') }
       const turnName = turn => turn == null ? text('未标明轮次', 'Turn not recorded') : text('轮次 ', 'Turn ') + turn
@@ -1261,14 +1260,7 @@ window.__ModuleLoader__.load({
         const rows = detail.rows.filter(r => r.bucket === bucket && visible(r))
         return { bucket, tokens: rows.reduce((n, r) => n + r.tokens, 0), requests: rows.reduce((n, r) => n + (r.requests ?? 0), 0), cost: rows.reduce((n, r) => n + r.cost, 0), unpriced: rows.some(r => !r.priced) }
       })
-      const cost = amount(detail, basis), recorded = amount(detail.recorded, basis)
-      const costDelta = cost - recorded
-      const amountDiffers = Math.abs(costDelta) > Math.max(1e-8, Math.abs(recorded) * 1e-8)
-      const callsDelta = detail.totalCalls - detail.recorded.calls
-      const mismatch = amountDiffers || callsDelta !== 0
-      const basisLabel = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
-      const signedMoney = value => (value > 0 ? '+' : value < 0 ? '−' : '') + money(Math.abs(value))
-      const signedCalls = value => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString()
+      const cost = amount(detail, basis)
       const unknown = parts.some(row => row.unpriced)
       const shareLabel = unknown ? text('已知费用占比', 'Known cost share') : text('费用占比', 'Cost share')
       const selectCall = row => setCallPopup(row)
@@ -1321,15 +1313,11 @@ window.__ModuleLoader__.load({
         overview ? attemptSummary(detail, basis, money, text) : null,
         overview && stepsReady && view === 'context' ? el(StepCosts, { api, sessionId: query.sessionId, revision, money, text, basis, detailed: true }) : null,
         !overview ? children : view === 'context' ? el('details', { className: 'cm-stat-secondary' }, el('summary', { style: { padding: '8px 0' } }, text('上下文费用参考', 'Context cost reference')), children) : null,
-        !overview ? el('div', { className: 'cm-stat-panel-head' }, el('h3', null, overview ? text('已发生费用 · 调用明细', 'Recorded costs · call details') : text('单对话费用明细', 'Conversation cost details')), el('span', { className: 'cm-stat-sub' }, (detail.agents?.length ?? 0) > 1 ? text('包含子代理及其后代', 'Includes subagents and their descendants') : text('本会话自身的调用', 'Own conversation calls'))) : null,
+        !overview ? el('div', { className: 'cm-stat-panel-head' },
+          el('h3', null, text('单对话费用明细', 'Conversation cost details')),
+          (detail.agents?.length ?? 0) > 1 ? el('span', { className: 'cm-stat-sub' }, text('包含子代理及其后代', 'Includes subagents and their descendants')) : null) : null,
         !overview ? attemptSummary(detail, basis, money, text) : null,
         staleError,
-        mismatch ? el('p', { className: 'cm-stat-note', 'data-billing-detail-mismatch': true },
-          text('账本记录与可回放明细不同（口径：', 'Recorded ledger and replayable details differ (basis: ') + basisLabel + text('）：账本 ', '): ledger ')
-          + money(recorded) + ' / ' + detail.recorded.calls + text(' 次；可回放明细 ', ' calls; replayable details ') + money(cost) + ' / ' + detail.totalCalls + text(' 次', ' calls')
-          + text('；费用差额（可回放明细 − 账本） ', '; cost difference (replayable details − ledger) ') + (amountDiffers ? signedMoney(costDelta) : money(0))
-          + (callsDelta !== 0 ? text('；调用次数差（可回放明细 − 账本） ', '; call count difference (replayable details − ledger) ') + signedCalls(callsDelta) : '')
-          + text('。', '.')) : null,
         (!overview || view === 'calls') && (detail.agents?.length ?? 0) > 1 ? summaryTable(text('主会话与子代理 · 账本费用', 'Main conversation and subagents · ledger costs'), detail.agents, row => agentName(row.id)) : null,
         !overview ? el('div', { className: 'cm-plan cm-spend' },
           unknown ? el('p', { className: 'cm-plan-sub' }, text('存在未定价调用', 'Some calls are unpriced')) : null,
@@ -1360,7 +1348,7 @@ window.__ModuleLoader__.load({
           el('thead', null, el('tr', null, ...[text('费用构成', 'Cost component'), 'Tokens', text('费用', 'Cost'), text('费用占比', 'Cost share')].map(v => el('th', { key: v }, v)))),
           el('tbody', null, parts.map(row => el('tr', { key: row.bucket }, el('td', null, names[row.bucket]), el('td', null, row.requests ? row.requests + text(' 次', ' requests') : row.tokens.toLocaleString()), el('td', null, money(row.cost) + (row.unpriced ? ' + ?' : '')), el('td', null, pct(row.cost, cost))))))),
         summaryTable(text('按调用类型统计', 'Cost by call type'), detail.kinds, row => kinds[row.kind] ?? row.kind)),
-        el('section', { className: 'cm-stat-turns' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('按轮次统计', 'Cost by turn')), el('span', { className: 'cm-stat-sub' }, text('展开查看输入和工具调用', 'Expand to inspect input and tool calls'))),
+        el('section', { className: 'cm-stat-turns' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('按轮次统计', 'Cost by turn'))),
           detail.turns.map(row => el('div', { key: turnKey(row), className: 'cm-stat-turn' },
             el('button', { type: 'button', className: 'cm-stat-turn-toggle', disabled: row.turn == null, 'aria-expanded': row.turn != null && expandedTurn === turnKey(row),
               onClick: () => setExpandedTurn(n => n === turnKey(row) ? null : turnKey(row)) },
@@ -1537,7 +1525,8 @@ window.__ModuleLoader__.load({
       const top = data?.totals
       const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
       return el('div', { className: 'cm-stat' }, !sheet?.managed && el('style', null, css),
-        el('header', { className: 'cm-stat-head' }, el('div', null, el('h2', null, text('计费统计', 'Cost statistics')), el('p', { className: 'cm-stat-sub' }, scope.id ? text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title) : text('全部对话 · 从总额查看每一笔调用', 'All conversations · from totals to individual calls'))),
+        el('header', { className: 'cm-stat-head' }, el('div', null, el('h2', null, text('计费统计', 'Cost statistics')),
+          scope.id ? el('p', { className: 'cm-stat-sub' }, text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title)) : null),
           el('div', { className: 'cm-stat-controls' }, el(ExportEntry, { api, query, text, autoOpen: autoExport }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1)))),
         (contextIntegration || window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },
           el('summary', null, text('计费与联动设置', 'Billing and integration settings')),
@@ -1578,7 +1567,8 @@ window.__ModuleLoader__.load({
               el('ol', { className: 'cm-stat-rank' }, Object.entries(inputNames).map(([key, title]) => el('li', { key }, el('div', { className: 'cm-stat-rankline' }, el('span', null, title), el('span', { className: 'cm-stat-number' }, formatTokens(top[key]))), el('div', { className: 'cm-stat-track' }, el('span', { style: { width: pct(top[key], tokens(top)), background: key.startsWith('cache') ? 'var(--cm-plan)' : undefined } }))))),
               el('p', { className: 'cm-stat-sub' }, text('单独上报的推理 Token：', 'Reported reasoning tokens: ') + formatTokens(top.reasoning))))),
           !scope.id ? el('section', { className: 'cm-stat-panel' },
-            el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('对话费用排行', 'Cost by conversation')), el('span', { className: 'cm-stat-sub' }, state.config.includeSubagentCost ? text('点击查看明细 · 包含子代理，每笔费用只计一次', 'Select for details · includes subagents, each call counted once') : text('点击对话查看明细', 'Select a conversation for details'))),
+            el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('对话费用排行', 'Cost by conversation')),
+              state.config.includeSubagentCost ? el('span', { className: 'cm-stat-sub' }, text('包含子代理', 'Includes subagents')) : null),
             el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' }, el('thead', null, el('tr', null, ...[text('对话', 'Conversation'), text('调用', 'Calls'), 'API', text('Plan 等值', 'Plan equivalent'), text('缓存命中', 'Cache hits')].map(v => el('th', { key: v }, v)))),
               el('tbody', null, data.sessions.map(row => el('tr', { key: row.id }, el('td', null, sessionLink(row, chooseScope, text, money)), el('td', null, row.calls.toLocaleString()), el('td', null, unknownOnly(row) ? '—' : money(row.apiCost)), el('td', null, unknownOnly(row) ? '—' : money(Math.max(0, row.cost - row.apiCost))), el('td', null, pct(row.cacheRead, row.input + row.cacheRead + row.cacheWrite))))))),
             data.unassignedCost > 1e-8 ? el('p', { className: 'cm-stat-note' }, text('未关联对话的费用：', 'Cost not linked to a conversation: ') + money(data.unassignedCost)) : null,

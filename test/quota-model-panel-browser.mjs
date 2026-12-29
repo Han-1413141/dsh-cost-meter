@@ -117,7 +117,7 @@ window.testPlugins = async () => {
           window.keepHidden = state.config.hideCustomBalance
           window.quotaCards = state.config.customBalances
           render()
-        } else window.quotaUpdates.push(patch.codingPlans?.siliconflow?.enabled)
+        } else window.quotaUpdates.push([patch.codingPlans?.siliconflow?.enabled, patch.codingPlans?.modelgo?.enabled])
         return state
       } }
     const render = () => root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
@@ -263,7 +263,7 @@ try {
   await check('existing-model').waitFor()
   assert.ok((await body.innerText()).includes('请在 DSH 模型设置或费用插件对应额度卡修改'))
   await page.setViewportSize({ width: 860, height: 1040 })
-  await page.addStyleTag({ content: 'body{font:14px system-ui;color:#202737;--dsw-alias-label-primary:#202737;--dsw-alias-label-secondary:#5c6576;--dsw-alias-border-l1:#dce0e8;--dsw-alias-border-l3:#dce0e8;--dsw-alias-state-business-primary:#375fe1;--dsw-alias-interactive-bg-hover:#f1f5ff;--dsw-alias-state-success-primary:#178968}' })
+  await page.addStyleTag({ content: 'body{font:14px system-ui;color:#202737;--dsw-alias-label-primary:#202737;--dsw-alias-label-secondary:#5c6576;--dsw-alias-border-l1:#dce0e8;--dsw-alias-border-l3:#dce0e8;--dsw-alias-button-elevated-fill:#fff;--dsw-alias-state-business-primary:#375fe1;--dsw-alias-interactive-bg-hover:#f1f5ff;--dsw-alias-state-success-primary:#178968}' })
   await page.evaluate(() => window.testPlugins())
   await page.locator('.dsh-model-connect input[type=password]').waitFor()
   await action('save').waitFor()
@@ -291,6 +291,8 @@ try {
   assert.equal(await page.evaluate(() => document.body.scrollWidth > innerWidth), false)
   await page.setViewportSize({ width: 860, height: 1040 })
   await page.evaluate(() => window.openQuotas(true))
+  await page.locator('.cm-cards').first().waitFor()
+  assert.doesNotMatch(await body.innerText(), /金额取最近快照|cardsFootnote/)
   await page.locator('.cm-tab').filter({ hasText: /^额度$/ }).first().click()
   const sponsorCard = page.locator('[data-quota-plan=modelgo]')
   const card = page.locator('[data-quota-plan=siliconflow]')
@@ -300,17 +302,90 @@ try {
   await launchSponsor.waitFor()
   const quotaSwitch = card.getByRole('switch', { name: /额度查询 · SiliconFlow/ })
   const sponsorSwitch = sponsorCard.getByRole('switch', { name: /额度查询 · ModelGo/ })
+  const checkQuotaHeaders = async () => {
+    const headers = page.locator('.cm-quota-card > .cm-budget-head')
+    assert.ok(await headers.count() > 2)
+    assert.deepEqual(await headers.evaluateAll(rows => rows.filter(row => {
+      const toggle = row.querySelector(':scope > .cm-quota-toggle:first-child [role=switch]')
+      const title = row.querySelector(':scope > .cm-quota-name > button[aria-expanded]')
+      const arrow = title?.querySelector('.cm-quota-arrow:first-child')
+      if (!toggle || !arrow || !title.querySelector('.cm-quota-label')) return true
+      const icon = arrow.getBoundingClientRect(), box = toggle.getBoundingClientRect()
+      const style = getComputedStyle(arrow)
+      return row.scrollWidth > row.clientWidth + 1 || title.scrollWidth > title.clientWidth + 1
+        || style.borderWidth !== '0px' || style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+        || icon.height !== box.height || (row.clientWidth > 540 && icon.width !== box.width)
+        || icon.left < box.right || Math.abs(icon.top - box.top) > 1
+    }).map(row => row.textContent)), [], 'all quota headers have a frameless arrow with a hit area as tall as the switch')
+  }
+  await checkQuotaHeaders()
+  assert.doesNotMatch(await body.innerText(), /开启后读取 OpenCode Go|goQuotaDisabledNote/)
   assert.equal(await quotaSwitch.isChecked(), true)
   assert.equal(await sponsorSwitch.isChecked(), false)
+  const disclosure = sponsorCard.locator('.cm-quota-name button')
+  const arrow = disclosure.locator('.cm-quota-arrow')
+  const verifySponsor = async (enabled, open) => {
+    assert.equal(await sponsorSwitch.isChecked(), enabled)
+    assert.equal(await disclosure.getAttribute('aria-expanded'), String(open))
+    assert.equal(await disclosure.getAttribute('title'), open ? '收起' : '展开')
+    assert.equal(await arrow.evaluate(el => getComputedStyle(el, '::before').borderRightColor), 'rgb(55, 95, 225)')
+    assert.equal(await sponsorCard.locator('.cm-mg-credentials').count(), open ? 1 : 0)
+    assert.equal(await launchSponsor.getAttribute('aria-expanded'), 'false')
+  }
+  await verifySponsor(false, false)
+  await arrow.hover()
+  await checkQuotaHeaders()
+  const direction = () => arrow.evaluate(el => Math.sign(new DOMMatrix(getComputedStyle(el, '::before').transform).b))
+  assert.equal(await direction(), -1, 'collapsed chevron points right')
+  await sponsorSwitch.click()
+  await verifySponsor(true, true)
+  await page.waitForFunction(() => window.quotaUpdates.at(-1)?.[1] === true)
+  await checkQuotaHeaders()
+  assert.equal(await direction(), 1, 'expanded chevron points down')
+  await sponsorSwitch.press('Space')
+  await verifySponsor(false, false)
+  await page.waitForFunction(() => window.quotaUpdates.at(-1)?.[1] === false)
+  await arrow.click()
+  await verifySponsor(false, true)
+  await disclosure.locator('.cm-mg-brand').click()
+  await verifySponsor(false, false)
+  await disclosure.press('Space')
+  await verifySponsor(false, true)
+  await disclosure.press('Enter')
+  await verifySponsor(false, false)
   const callsBefore = await page.evaluate(() => window.calls.length)
+  // 关闭浏览器的滚动锚定，确保列表重排后仍能看到刚操作的卡头。
+  await page.setViewportSize({ width: 860, height: 480 })
+  const noAnchor = await page.addStyleTag({ content: 'html{overflow-anchor:none}' })
+  const headerVisible = () => card.locator('> .cm-budget-head').evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    return rect.top >= -1 && rect.bottom <= innerHeight + 1
+  })
   await card.getByText('额度查询', { exact: true }).click()
-  await page.waitForFunction(() => window.quotaUpdates.at(-1) === false)
+  await page.waitForFunction(() => window.quotaUpdates.at(-1)?.[0] === false)
   assert.equal(await quotaSwitch.isChecked(), false)
+  assert.ok(await headerVisible(), '关闭查询后，重排的卡片标题仍可见')
   assert.equal(await panel.count(), 0)
   await quotaSwitch.press('Space')
-  await page.waitForFunction(() => window.quotaUpdates.at(-1) === true)
+  await page.waitForFunction(() => window.quotaUpdates.at(-1)?.[0] === true)
   assert.equal(await quotaSwitch.isChecked(), true)
+  assert.ok(await headerVisible(), '开启查询后，重排的卡片标题仍可见')
+  await noAnchor.evaluate(el => el.remove())
+  await page.setViewportSize({ width: 860, height: 1040 })
+  const cardButton = card.locator('.cm-quota-name button')
+  assert.equal(await cardButton.getAttribute('aria-expanded'), 'true', '普通渠道启用并保存后保持展开')
+  await cardButton.click()
+  assert.equal(await cardButton.getAttribute('aria-expanded'), 'false')
+  assert.equal(await quotaSwitch.isChecked(), true, '手动收起不关闭查询')
   assert.equal(await page.evaluate(() => window.calls.length), callsBefore)
+  const actionColors = button => button.evaluate(el => {
+    const { backgroundColor, borderColor, color } = getComputedStyle(el)
+    return { backgroundColor, borderColor, color }
+  })
+  const neutral = await actionColors(sponsorCard.locator('.cm-quota-actions > button').nth(1))
+  assert.equal(neutral.backgroundColor, 'rgb(255, 255, 255)')
+  assert.deepEqual(await actionColors(launchSponsor), neutral)
+  assert.deepEqual(await actionColors(launchCard), neutral)
   for (const entry of [card, sponsorCard]) {
     const header = entry.locator('> .cm-budget-head')
     const name = await header.locator('.cm-quota-name').boundingBox()
@@ -327,6 +402,8 @@ try {
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await panel.locator('.cm-provider-picker').count(), 0)
   assert.equal(await launchSponsor.getAttribute('aria-expanded'), 'true')
+  await page.mouse.move(0, 0)
+  assert.deepEqual(await actionColors(launchSponsor), neutral, '收起接入与其他操作按钮使用同一配色')
   assert.equal(await all.getAttribute('aria-expanded'), 'false')
   assert.equal(await sponsorSwitch.isChecked(), false)
   if (process.env.CM_TEST_SCREENSHOTS) await panel.screenshot({ path: resolve(process.env.CM_TEST_SCREENSHOTS, 'quota-models.png') })
@@ -388,6 +465,7 @@ try {
   assert.equal(await panel.count(), 1)
   await page.setViewportSize({ width: 340, height: 700 })
   assert.equal(await panel.evaluate(el => el.scrollWidth > el.clientWidth), false)
+  await checkQuotaHeaders()
   for (const entry of [card, sponsorCard]) {
     assert.ok(await entry.locator('> .cm-budget-head').evaluate(header => {
       const buttons = [...header.querySelectorAll('.cm-quota-actions > button')]
@@ -411,7 +489,8 @@ try {
   await card.getByRole('button', { name: '编辑凭据', exact: true }).waitFor()
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await sponsorSwitch.isChecked(), false)
-  assert.deepEqual(await page.evaluate(() => window.quotaUpdates), [false, true])
+  assert.deepEqual(await page.evaluate(() => window.quotaUpdates),
+    [[true, true], [true, false], [false, false], [true, false]], 'only the four quota switch changes save settings')
   const addQuota = page.getByRole('button', { name: '添加额度服务商', exact: true })
   const form = page.locator('[data-quota-provider]')
   const endpoint = form.locator('input[name=endpoint]')

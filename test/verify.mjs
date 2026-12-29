@@ -245,9 +245,12 @@ console.log('[ok] 浏览器端 bundle 语法门禁(client.js vm 编译)通过')
 {
   const clientSrc = readClientSource()
   assert.ok(!clientSrc.includes("sources.length > 1 ? el('button'"), 'gateway 删除来源按钮不再按数量门控(单来源可删)')
-  // 额度区统一后(四类卡片共用 QuotaCard 外壳),折叠头部由 collapseHeader 统一产出;
-  // 原先网关来源卡自带的 collapseHeader(open, () => toggleSource(s.id)) 调用形式随之外移。
-  assert.ok(clientSrc.includes('collapseHeader(open === true, onToggleOpen, props.heading ?? name)'), '额度卡片通过统一折叠头部展示名称或带标记的标题')
+  // 四类额度来源共用折叠按钮，箭头和渠道名称都在按钮内。
+  const quotaCard = clientSrc.slice(clientSrc.indexOf('function QuotaCard('), clientSrc.indexOf('function useQuotaRefresh('))
+  assert.ok(quotaCard.includes("'aria-expanded': open === true")
+    && quotaCard.includes("className: 'cm-quota-arrow'")
+    && quotaCard.includes('props.heading ?? name')
+    && quotaCard.includes('onClick: onToggleOpen'), '额度卡片通过箭头和渠道名展开或收起')
   assert.ok(clientSrc.includes("gatewaySourceFetchedAt: '抓取于 {time}'"), 'gatewaySourceFetchedAt 中文文案存在')
   assert.ok(clientSrc.includes("gatewaySourceFetchedAt: 'fetched {time}'"), 'gatewaySourceFetchedAt 英文文案存在')
   console.log('[ok] 网关额度设置 UI 回归(单来源可删 + 折叠标题行 + fetchedAt 文案)通过')

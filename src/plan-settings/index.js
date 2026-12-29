@@ -26,48 +26,70 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-provider .cm-field{min-width:0}
       .cm-provider-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
       .cm-quota-list{display:flex;flex-direction:column;gap:8px;container:cm-quotas / inline-size}
-      .cm-quota-card>.cm-budget-head{flex-wrap:wrap;justify-content:flex-start}
-      .cm-check.cm-quota-toggle{
-        --toggle-color:var(--dsw-alias-state-business-primary,#375fe1);
-        min-height:30px;white-space:nowrap;font-weight:500;gap:7px;user-select:none
+      /* 无框箭头保留与查询开关等高的点击区域，和渠道名共用一个按钮。 */
+      .cm-quota-card>.cm-budget-head{
+        --quota-accent:var(--dsw-alias-state-business-primary,#4275ed);
+        flex-wrap:wrap;justify-content:flex-start;gap:8px
       }
-      .cm-quota-toggle::after{content:"";width:1px;height:16px;margin:0 4px 0 6px;background:var(--dsw-alias-border-l1)}
+      .cm-check.cm-quota-toggle,.cm-quota-name .cm-collapse-h{
+        display:inline-flex;align-items:center;min-height:32px;box-sizing:border-box;max-width:100%;
+        margin:0;padding:0;border:1px solid transparent;border-radius:7px;line-height:1.45;text-align:start
+      }
+      .cm-check.cm-quota-toggle{gap:7px;margin-inline-end:3px;font-weight:500;user-select:none;overflow-wrap:anywhere}
+      .cm-quota-toggle::after{content:"";width:1px;height:18px;margin-inline-start:4px;background:var(--dsw-alias-border-l2)}
+      .cm-quota-toggle input[role=switch],.cm-quota-arrow{box-sizing:border-box;flex:none;width:32px;height:20px}
       .cm-quota-toggle input[role=switch]{
-        appearance:none;display:flex;align-items:center;cursor:pointer;box-sizing:border-box;
-        width:34px;height:20px;flex:none;margin:0;border:0;border-radius:4px;padding:3px;
-        background:color-mix(in srgb,var(--dsw-alias-label-primary) 31%,var(--dsw-alias-bg-layer-1))
+        appearance:none;display:flex;align-items:center;cursor:pointer;margin:0;border:0;border-radius:6px;padding:3px;
+        background:color-mix(in srgb,var(--dsw-alias-label-primary) 42%,var(--dsw-alias-bg-layer-1))
       }
-      .cm-quota-toggle input[role=switch]::before{content:"";width:14px;height:14px;border-radius:2px;background:white;box-shadow:0 1px 2px #0002}
-      .cm-quota-toggle input[role=switch]:checked{background:var(--toggle-color)}
-      .cm-quota-toggle input[role=switch]:checked::before{transform:translateX(14px)}
-      .cm-quota-toggle input:focus-visible{outline:2px solid var(--toggle-color);outline-offset:2px}
-      @media (forced-colors:active){
+      .cm-quota-toggle input[role=switch]::before{content:"";width:14px;height:14px;border-radius:3px;background:white;box-shadow:0 1px 2px #0002}
+      .cm-quota-toggle input[role=switch]:checked{background:var(--quota-accent)}
+      .cm-quota-toggle input[role=switch]:checked::before{transform:translateX(12px)}
+      .cm-quota-toggle input[role=switch]:dir(rtl):checked::before{transform:translateX(-12px)}
+      .cm-quota-card .cm-quota-name{min-width:min(156px,100%);max-width:100%;line-height:1.45;overflow-wrap:anywhere}
+      .cm-quota-label{min-width:0;text-wrap:balance}
+      .cm-quota-arrow{display:grid;place-items:center;color:var(--quota-accent)}
+      .cm-quota-arrow::before{
+        content:"";box-sizing:content-box;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;
+        transform:translateX(-1px) rotate(-45deg);transition:transform .16s ease
+      }
+      .cm-collapse-h:dir(rtl) .cm-quota-arrow::before{transform:translateX(1px) rotate(135deg)}
+      .cm-quota-name [aria-expanded=true] .cm-quota-arrow::before{transform:translateY(-1.5px) rotate(45deg)}
+      .cm-quota-name .cm-collapse-h:focus-visible,.cm-quota-toggle input:focus-visible{outline:2px solid var(--quota-accent);outline-offset:2px}
+      @media(prefers-reduced-motion:reduce){.cm-quota-arrow::before{transition:none}}
+      @media(forced-colors:active){
         .cm-quota-toggle input[role=switch]{appearance:auto}
         .cm-quota-toggle input[role=switch]::before{display:none}
+        .cm-quota-arrow{color:ButtonText}
       }
-      .cm-quota-card .cm-quota-name{flex:1 1 max-content;max-width:100%;overflow-wrap:anywhere}
-      .cm-quota-name .cm-collapse-h{max-width:100%}
-      .cm-quota-sidebar{white-space:nowrap}
-      .cm-quota-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto;max-width:100%}
+      .cm-check.cm-quota-sidebar{gap:4px;font-size:12px;white-space:nowrap}
+      .cm-quota-sidebar input{margin:0}
+      .cm-quota-tools,.cm-quota-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-inline-start:auto;max-width:100%}
+      .cm-quota-tools{gap:5px;max-width:54%}
+      .cm-quota-tools .cm-quota-actions{gap:6px;margin-inline-start:0}
       .cm-quota-actions .cm-btn{white-space:nowrap}
-      @container cm-quotas (max-width:360px){
-        .cm-quota-card{padding-inline:10px}
-        .cm-quota-card .cm-quota-name{flex-basis:50%}
-        .cm-check.cm-quota-toggle{font-size:12px;gap:5px}
-        .cm-quota-toggle::after{display:none}
-        .cm-quota-actions{gap:5px}
-        .cm-quota-actions .cm-btn.small{padding-inline:7px}
-      }
-      .cm-quota-actions .cm-model-toggle{
-        --accent:var(--dsw-alias-state-business-primary,#375fe1);
-        display:inline-flex;align-items:center;gap:8px;font-weight:500;
-        color:color-mix(in srgb,var(--accent) 86%,var(--dsw-alias-label-primary));
-        border-color:color-mix(in srgb,var(--accent) 24%,transparent);background:color-mix(in srgb,var(--accent) 6%,transparent)
-      }
-      .cm-model-toggle::after{content:"";width:5px;height:5px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+      .cm-quota-tools .cm-btn.small{min-height:27px;padding-inline:8px;color:color-mix(in srgb,var(--dsw-alias-label-primary) 76%,var(--dsw-alias-label-secondary))}
+      .cm-model-toggle{display:inline-flex;align-items:center;gap:6px;font-weight:400}
+      .cm-model-toggle::after{content:"";width:6px;height:6px;margin-top:1px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
       .cm-model-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
-      .cm-model-toggle:hover,.cm-model-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 44%,transparent)}
-      .cm-model-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+      .cm-model-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+      @container cm-quotas (max-width:620px){
+        .cm-quota-card{padding-inline:12px}
+        .cm-quota-tools .cm-quota-actions{gap:5px}
+        .cm-quota-tools .cm-btn.small{padding-inline:6px}
+      }
+      @container cm-quotas (width < 550px){
+        .cm-quota-tools{flex-basis:100%;max-width:100%}
+        .cm-quota-tools .cm-btn.small{min-height:32px}
+        .cm-check.cm-quota-toggle,.cm-quota-name .cm-collapse-h{font-size:12px}
+      }
+      @container cm-quotas (max-width:375px){
+        .cm-quota-card{padding-inline:10px}
+        .cm-quota-toggle::after{display:none}
+        .cm-quota-name .cm-collapse-h,.cm-quota-tools,.cm-quota-tools .cm-quota-actions{gap:4px}
+        .cm-quota-arrow{width:26px}
+        .cm-quota-name .cm-mg-name{gap:3px}
+      }
       .cm-model-inline{min-width:0;border-top:1px solid var(--dsw-alias-border-l1);padding-top:12px}
       .cm-model-inline .cm-model-panel{display:grid;gap:10px;border:0;border-radius:0;padding:0;background:transparent}
       .cm-quota-recovery{margin:4px 0 8px}
@@ -88,8 +110,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         container:cm-modelgo / inline-size
       }
       .cm-mg-name,.cm-mg-offer,.cm-mg-deal,.cm-mg-brand{display:flex;align-items:center;gap:6px}
-      .cm-mg-name{flex-wrap:wrap}
-      .cm-mg-brand{white-space:nowrap}
+      .cm-mg-name{flex-wrap:wrap;gap:5px}
+      .cm-mg-brand{white-space:nowrap;gap:4px}
       .cm-mg-sponsor{font-size:11px;line-height:16px;font-weight:400;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l3);border-radius:5px;padding:0 5px}
       .cm-mg-offer{flex-wrap:wrap;gap:5px 10px;line-height:20px;font-size:12px;color:var(--dsw-alias-label-secondary)}
       .cm-mg-deal{color:var(--dsw-alias-label-primary);flex-wrap:wrap;gap:4px 7px;font-weight:500}
@@ -237,6 +259,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const snapshots = Array.isArray(state.gatewayQuotas) ? state.gatewayQuotas : []
       const live = snapshots.find(q => q.id === s.id) ?? { id: s.id, status: 'off', accounts: [], unsupportedProviders: [] }
       const reasonText = useSuperGrokReason(s.type === 'supergrok' ? live.code : '', resolveLocale(config))
+      const showStatus = s.enabled === true || live.status !== 'off' || live.serverVersion || live.fetchedAt > 0 || reasonText || live.message
       const agyLink = s.type === 'agy-link', agyAcp = s.type === 'antigravity-acp', clientOnly = agyLink || agyAcp || ['subscriptions', 'supergrok'].includes(s.type)
       const saved = config.gatewayQuotas?.sources?.find(source => source.id === s.id)
       const varName = clientOnly ? null : gatewayVarOf(saved ?? s, state.customVarStatus)
@@ -286,7 +309,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
-        statusNode: el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')),
+        statusNode: showStatus ? el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')) : null,
         configNode: el(Fragment, null,
           s.type === 'supergrok' ? el(NativeSuperGrokAuth, { api, sourceId: s.id, locale: resolveLocale(config), onQuotaRefresh: doRefresh }) : null,
           el('div', { className: 'cm-grid' },
@@ -1012,10 +1035,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             planId === 'scnet' && enabled && el(ScnetConsole, { api, live, en, busy, ready: config.codingPlans?.scnet?.enabled === true }),
             live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
             ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
-        onToggle: value => {
-          if (modelGo && value && !live.keyConfigured) setOpen(true)
-          setPlan('enabled', value)
-        },
+        onToggle: value => setPlan('enabled', value),
         onRefresh: doRefresh,
         onLogin: doRefresh,
         loginRequired,

@@ -146,6 +146,7 @@ check(panel().textContent.includes('余额与额度') && panel().textContent.inc
   'English DSH keeps supplier labels in English without changing the Chinese plugin interface');
 state={...state,config:{...state.config,activeLocale:'zh'}};emit();await settle();
 check(!!panel(),'future overview mounts');check(!panel().querySelector('input,select,textarea,button,[contenteditable=true]'),'read-only page has no edit or action controls');
+check(!/金额取最近快照|cardsFootnote/.test(panel().textContent),'no snapshot footnote below the overview cards');
 check(panel().textContent.includes('76%')&&panel().textContent.includes('60%'),'remaining quota is correctly converted');
 check(panel().textContent.includes('12 Credits')&&panel().textContent.includes('125 / 200'),'custom balance and partial gateway credits retained');
 check(panel().textContent.includes('余额42.75 USD'),'localized gateway balance preserves the upstream reading');

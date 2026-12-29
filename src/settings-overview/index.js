@@ -158,7 +158,6 @@ window.__ModuleLoader__.load({
             return el(h.Card, { key, title: t(label), value: h.ledgerMoney(day, config),
               breakdown: key === 'total' ? h.attemptCosts(day, config) : null, sub: t('callsTokens', { calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output) }) })
           }))),
-        note(t('cardsFootnote')),
         el(h.BillingAccuracyNote, { state }),
         note(t('cardsTogglePlanTotal') + ': ' + text(config.showTotalWithPlan ? '已开启' : '已关闭', config.showTotalWithPlan ? 'On' : 'Off')),
         config.budget?.enabled && config.hideBudget !== true ? el(h.BudgetBoxContent, { state, wide: true }) : null,
