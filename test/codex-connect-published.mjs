@@ -15,23 +15,28 @@ assert.equal(pkg.name, 'dsh-codex-connect')
 const source = read(pkg.main.replace(/^\.\//, ''))
 const declarations = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
   .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node).filter(Boolean)
-const functionSource = (text, name) => {
-  const fn = parse(text, { ecmaVersion: 'latest', sourceType: 'module' }).body
-    .find(node => node.type === 'FunctionDeclaration' && node.id.name === name)
+const functionSource = name => {
+  const fn = declarations.find(node => node.type === 'FunctionDeclaration' && node.id.name === name)
   assert.ok(fn, 'published function ' + name)
-  return text.slice(fn.start, fn.end)
+  return source.slice(fn.start, fn.end)
 }
 // Bundler suffixes changed in alpha.15; use the original record predicates in each package.
 const predicates = declarations.filter(node => node.type === 'FunctionDeclaration' && /^isRecord(?:\$\d+)?$/.test(node.id.name)).map(node => node.id.name)
-const functions = [...predicates, 'parseResetAt', 'parseWindow', 'parseLimit', 'exactAmount', 'parseCredits', 'parseIndividualLimit', 'parseOpenAICodexUsage',
-  'harnessHttpRejection', 'loopbackHost', 'normalizeTrustedOrigin', 'effectiveOrigin', 'exactOrigin', 'sameOriginMetadata', 'trustedRequestDecision', 'json$4', 'registerOpenAICodexAuthRoutes']
-  .map(name => functionSource(source, name)).join('\n')
+// alpha.17 added owner-peer admission. In alpha.23 the status route's
+// response helper changed from json$4 to json$5 while both names still exist.
+const routeSource = functionSource('registerOpenAICodexAuthRoutes')
+const jsonHelper = routeSource.match(/\b(json(?:\$\d+)?)\(res, 200,/)?.[1]
+assert.ok(jsonHelper, 'published status response helper')
+const supportsPeers = functionSource('harnessHttpRejection').includes('ownerPeerRejection(')
+const functions = [...predicates, ...(supportsPeers ? ['ownerPeerRejection'] : []), 'parseResetAt', 'parseWindow', 'parseLimit', 'exactAmount', 'parseCredits', 'parseIndividualLimit', 'parseOpenAICodexUsage',
+  'harnessHttpRejection', 'loopbackHost', 'normalizeTrustedOrigin', 'effectiveOrigin', 'exactOrigin', 'sameOriginMetadata', 'trustedRequestDecision', jsonHelper, 'registerOpenAICodexAuthRoutes']
+  .map(functionSource).join('\n')
 const classNode = declarations.filter(node => node.type === 'VariableDeclaration').flatMap(node => node.declarations)
   .find(node => node.id.name === 'OpenAICodexWebAuth')
 assert.ok(classNode)
 const statusPath = '/plugins/dsh-openai-codex/auth/status'
 const upstream = vm.runInNewContext(functions + '\nconst ' + source.slice(classNode.start, classNode.end) + ';\n({parseOpenAICodexUsage,registerOpenAICodexAuthRoutes})', {
-  URL, Error, setTimeout, clearTimeout,
+  URL, Error, AbortSignal, setTimeout, clearTimeout,
   MAX_DATE_UNIX_SECONDS: Math.floor(864e10), OPENAI_CODEX_AUTH_STATUS_PATH: statusPath,
   REMOTE_WEB_ORIGIN_NOT_TRUSTED: 'remote-web-origin-not-trusted',
   openAICodexAuthStatus: async snapshot => ({ authenticated: snapshot.signedIn }),
@@ -54,8 +59,9 @@ const store = { captureActiveAccount: async () => {
   const id = active
   return { id, signedIn, accounts: async () => ({ activeAccountKey: id, accounts: [{ accountKey: id, active: true }] }) }
 } }
+let peer, connection = { requestRejection: () => allowed ? undefined : 401 }
 const ctx = {
-  get: name => { assert.equal(name, 'connection'); return { requestRejection: () => allowed ? undefined : 401 } },
+  get: name => { assert.equal(name, 'connection'); return connection },
   webServer: { register: route => { routes.set(route.path, route); return () => routes.delete(route.path) } },
   effect: factory => {
     const iterator = factory()
@@ -72,7 +78,7 @@ upstream.registerOpenAICodexAuthRoutes(ctx, store, { has: async () => false }, {
 })
 assert.ok(routes.has(statusPath))
 const server = createServer((request, response) => {
-  Promise.resolve(routes.get(statusPath).handler(request, response)).catch(error => { response.writeHead(500); response.end(String(error.message)) })
+  Promise.resolve(routes.get(statusPath).handler(request, response, peer)).catch(error => { response.writeHead(500); response.end(String(error.message)) })
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const url = 'http://127.0.0.1:' + server.address().port + statusPath
@@ -98,9 +104,24 @@ try {
   allowed = false; assert.equal((await fetch(url)).status, 401)
   allowed = true; assert.equal((await fetch(url, { headers: { origin: 'https://untrusted.invalid' } })).status, 403)
   assert.equal(captures, noAuthCaptures, 'rejected requests never access account data')
+  if (supportsPeers) {
+    // The WebServer passes an admitted peer to the route on newer hosts.
+    connection = { admit() { assert.fail('admission belongs to the host') } }
+    assert.equal((await fetch(url)).status, 503)
+    peer = { principal: { kind: 'non-owner' }, signal: new AbortController().signal }
+    assert.equal((await fetch(url)).status, 403)
+    peer = { principal: { kind: 'owner' }, signal: AbortSignal.abort() }
+    assert.equal((await fetch(url)).status, 401)
+    peer = { principal: { kind: 'owner' }, signal: new AbortController().signal }
+    assert.equal((await fetch(url, { headers: { origin: 'https://untrusted.invalid' } })).status, 403)
+    assert.equal(captures, noAuthCaptures, 'rejected peers never access account data')
+    failQuota = false
+    assert.equal(client.parseCodexStatus(await query()).weekly.percent, 70)
+    assert.equal(captures, noAuthCaptures + 1)
+  }
   assert.throws(() => upstream.parseOpenAICodexUsage({ rate_limit: { primary_window: { used_percent: 101, limit_window_seconds: 604800 } } }))
   console.log(JSON.stringify({ check: 'published Codex Connect parser, status and HTTP route', version: pkg.version,
-    weeklyOnly: true, dualWindow: true, accountSnapshot: true, signedOut: true, quotaFailure: true, authenticatedReadOnly: true, externalRequests: 0 }))
+    weeklyOnly: true, dualWindow: true, accountSnapshot: true, signedOut: true, quotaFailure: true, authenticatedReadOnly: true, supportsPeers, externalRequests: 0 }))
 } finally {
   await new Promise(resolve => server.close(resolve))
   for (const dispose of disposers.reverse()) await dispose?.()
