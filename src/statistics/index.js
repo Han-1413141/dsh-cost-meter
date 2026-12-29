@@ -993,7 +993,7 @@ window.__ModuleLoader__.load({
             const inspect = () => onSelect(tile.filter, label)
             const info = embedded ? caption({ ...tile, label }) + ' · ' + tile.steps + text(' 步', tile.steps === 1 ? ' step' : ' steps') : caption(tile)
             const tight = embedded && tw < 73
-            const padX = narrow ? .5 : tight ? 2 : embedded ? 4 : 7, padY = embedded ? (th < 30 ? 0 : 2) : 5
+            const padX = tight && tw < 44 ? .5 : tight ? 2 : embedded ? 4 : 7, padY = embedded ? (th < 30 ? 0 : 2) : 5
             const active = embedded ? matchesFeeTile(inline.filter, tile.filter) : undefined
             return el('g', { key: tile.key, className: 'cm-fee-tile', role: 'button', tabIndex: 0, 'data-fee-operation': tile.key,
               'aria-label': info, 'aria-pressed': active, onMouseEnter: () => setHovered(tile), onFocus: () => setHovered(tile), onBlur: () => setHovered(null), onClick: inspect, onKeyDown: press(inspect) },

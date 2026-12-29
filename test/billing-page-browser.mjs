@@ -75,10 +75,16 @@ const checkScreen = async () => {
   await checkToolNames()
 }
 const checkToolNames = async () => {
-  assert.ok(await $('.cm-bill-map .cm-fee-tile').evaluateAll(tiles => tiles.length === 7 && tiles.every(t => {
+  const names = await $('.cm-bill-map .cm-fee-tile').evaluateAll(tiles => tiles.map(t => {
     const name = t.querySelector('.cm-fee-call-caption b')
-    return name?.clientHeight && name.scrollHeight <= name.clientHeight + 1 && name.scrollWidth <= name.clientWidth + 1
-  })), 'Missing or clipped native tool labels at ' + page.viewportSize().width)
+    if (!name?.clientHeight) return 'missing ' + t.dataset.feeOperation
+    if (name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1) {
+      return [name.innerText, name.scrollWidth, name.clientWidth, name.scrollHeight, name.clientHeight]
+    }
+    return null
+  }))
+  assert.equal(names.length, 7)
+  assert.deepEqual(names.filter(Boolean), [], 'Missing or clipped native tool labels at ' + page.viewportSize().width)
 }
 const panelShot = async (name, selector) => {
   await page.screenshot({ path: join(output, name + '.png'), animations: 'disabled',
@@ -179,7 +185,9 @@ try {
   await checkScreen()
   await view(950, 706)
   // Wider fallback fonts can exceed one line at the three-column breakpoint.
-  const wideLegend = await page.addStyleTag({ content: '.cm-bill-bins, .cm-bill-bins button { letter-spacing: 1.5px !important; }' })
+  const wideLegend = await page.addStyleTag({ content: `
+    .cm-bill-bins, .cm-bill-bins button { letter-spacing: 1.5px !important; }
+    .cm-bill-map .cm-fee-call-caption { font-family: monospace !important; }` })
   await checkScreen()
   await wideLegend.evaluate(node => node.remove())
   await checkViews()
