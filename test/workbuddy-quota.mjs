@@ -241,9 +241,9 @@ assert.equal(converged.codingPlans.unknownProvider, undefined)
 console.log('[workbuddy-quota] i18n appears exactly twice (zh+en) & panels literal')
 const i18nSrc = readFileSync(new URL('../src/client/01-open-styles-i18n.js', import.meta.url), 'utf8')
 assert.equal(i18nSrc.split('wbT').length - 1, 2, 'wbT zh+en')
-const indexSrc = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+const messages = readFileSync(new URL('../lib/server-messages.js', import.meta.url), 'utf8')
 for (const key of ['workbuddyNotInstalled', 'workbuddyAuthEncrypted', 'workbuddyTokenExpired', 'workbuddyUnlimited']) {
-  assert.equal(indexSrc.split(`${key}:`).length - 1, 2, `${key} zh+en`)
+  assert.equal(messages.split(`${key}:`).length - 1, 2, `${key} zh+en`)
 }
 const panelsSrc = readFileSync(new URL('../src/client/03-settings-panels-main.js', import.meta.url), 'utf8')
 assert.ok(panelsSrc.includes("{ id: 'workbuddy', labelKey: 'wbT' }"), 'panels row literal')
