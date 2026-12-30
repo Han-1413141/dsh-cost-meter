@@ -146,7 +146,8 @@
       // 高级字段不会因为站点后来被收录而消失。
       const templateMode = relogin !== null && loginSite !== null
         && (typeof relogin.url !== 'string' || relogin.url.trim() === '')
-      const [reloginBody, setReloginBody] = useState('')
+      const readReloginBody = () => typeof relogin?.body === 'string' ? relogin.body : relogin?.body ? JSON.stringify(relogin.body, null, 2) : ''
+      const [reloginBody, setReloginBody] = useState(readReloginBody)
       const [reloginErr, setReloginErr] = useState('')
       const [loginBusy, setLoginBusy] = useState(false)
       const [loginMsg, setLoginMsg] = useState('')
@@ -173,22 +174,29 @@
         setReloginBody('')
       }
       const openRef = useRef(false)
+      const leftGuide = useRef(false)
       const config = state.config
       const snapshots = Array.isArray(state.customBalances) ? state.customBalances : []
       const custom = snapshots.find(s => s.index === index) ?? null
       const enabled = entry.enabled === true
       const toggleOpen = () => { setOpen(v => !v) }
+      const guided = !!props.onCloseGuide
+      const visible = open || guided
       useEffect(() => {
-        if (open && !openRef.current) {
+        // Leaving the guide is navigation. The next entry through either
+        // the icon or the original card must keep unfinished JSON edits.
+        const resume = leftGuide.current && (reloginErr || Object.values(jsonErr).some(Boolean))
+        if (visible && !openRef.current && !resume) {
           setChannelsText((entry.channels ?? []).join(', '))
           setJsonText(readJsonText())
           setAllowedHostsText((entry.allowedHosts ?? []).join(', '))
-          setReloginBody(typeof entry.relogin?.body === 'string' ? entry.relogin.body : entry.relogin?.body ? JSON.stringify(entry.relogin.body, null, 2) : '')
+          setReloginBody(readReloginBody())
           setJsonErr({})
           setReloginErr('')
         }
-        openRef.current = open
-      }, [open])
+        if (visible) leftGuide.current = guided
+        openRef.current = visible
+      }, [visible, guided])
       const setField = (field, value) => onPatch({ [field]: value })
       const setRequest = (field, value) => onPatch({ request: { ...(entry.request ?? {}), [field]: value } })
       // 请求头里出现的全部 {{VAR}} 占位符名(去重保序):驱动凭据输入区。
@@ -450,7 +458,8 @@
                   onChange: e => applyJsonText('extract', JSON.stringify({ ...entry.extract, remaining: e.target.value || { op: 'auto-balance' } }, null, 2)) })),
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
-        priceAction: props.priceAction, modelSetup: props.modelSetup, toggleLabel: manual ? (uiText(en, '启用额度', 'Enable quota')) : undefined,
+        onCloseGuide: props.onCloseGuide, searchProps: props.searchProps, priceAction: props.priceAction, modelSetup: props.modelSetup,
+        toggleLabel: manual ? (uiText(en, '启用额度', 'Enable quota')) : undefined,
         onHide: props.onHide, display: (props.sidebarHidden ? 'settings' : entry.display), onSidebar: display => onPatch({ display }, display === 'both'),
         name: `#${index + 1} · ` + (resolveCustomBalanceLabel(entry, resolveLocale(config)) || t('customBalanceTitle')),
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },

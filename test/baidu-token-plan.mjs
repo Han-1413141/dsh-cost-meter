@@ -134,7 +134,7 @@ vm.runInNewContext(readFileSync(new URL('../lib/client.plan-accounts.js', import
   window: { __ModuleLoader__: { load: value => { factory = value.factory } } },
 })
 const el = (type, props, ...children) => ({ type, props, children })
-const Card = factory(() => ({ createElement: el, useState: value => [value, () => {}], Fragment: 'Fragment' })).mount({
+const Card = factory(() => ({ createElement: el, useState: value => [value, () => {}], useEffect() {}, Fragment: 'Fragment' })).mount({
   useQuotaRefresh: () => [false, null, () => {}], CredentialField: 'CredentialField', QuotaCard: 'QuotaCard',
   resolveLocale: () => 'en', quotaPlacementValue: () => 'both', quotaPlacementOptions: () => [], numInput: () => null,
 })

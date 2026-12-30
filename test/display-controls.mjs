@@ -157,10 +157,13 @@ control(balanceTree, 'Balance currency').props.onChange({ target: { value: 'GBP'
 assert.equal(config.balance.currency, 'GBP')
 // 语言与币种下拉框各占一整行(与余额显示币种同款),长文本不再被两列网格截断。
 const wideGeneral = nodes(general).filter(node => node.props['data-inspector-wide'] === true)
-assert.equal(wideGeneral.length, 2, 'language and currency selectors each take a full row')
-for (const label of ['languageLabel', 'currencyLabel']) {
+assert.equal(wideGeneral.length, 3, 'language, quota translation and currency each take a full row')
+for (const label of ['languageLabel', 'translateGatewayQuotaLabels', 'currencyLabel']) {
   assert.ok(wideGeneral.some(node => nodes(node).some(child => child.props['aria-label'] === label)), `${label} spans the full inspector width`)
 }
+assert.equal(control(general, 'translateGatewayQuotaLabels').props.checked, true)
+control(general, 'translateGatewayQuotaLabels').props.onChange({ target: { checked: false } })
+assert.equal(control(inspect('general'), 'translateGatewayQuotaLabels').props.checked, false)
 // 通用设置组渲染在 .cm-general-grid 里(不是 .cm-inspector-controls),整行规则必须两处都有。
 assert.ok(readFileSync(new URL('../src/display/preview.css', import.meta.url), 'utf8').includes('.cm-general-grid>[data-inspector-wide]{grid-column:1/-1}'), 'general grid lets wide fields span both columns')
 console.log('[ok] display controls: per-account visibility/placement, no query enablement, independent selection, targeted navigation and separate today control')

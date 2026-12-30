@@ -217,6 +217,9 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   if (selected === 'general') controls = [
     // 语言与币种是长文本下拉框:和余额显示币种一样各占一整行,避免被两列网格截断。
     React.cloneElement(choice(t('languageLabel'), config.locale ?? 'auto', [['auto', t('localeAuto')], .../* UI_LANGUAGE_CHOICES */ [['zh', '简体中文'], ['en', 'English']]], value => set({ locale: value })), { 'data-inspector-wide': true }),
+    React.cloneElement(check(t('translateGatewayQuotaLabels'), config.translateGatewayQuotaLabels !== false,
+      value => set({ translateGatewayQuotaLabels: value }), { 'data-display-option': 'translate-quota-labels' }),
+      { 'data-inspector-wide': true, title: t('translateGatewayQuotaLabelsHint') }),
     React.cloneElement(choice(t('currencyLabel'), config.currency ?? 'CNY', currencyChoices, value => { const patch = currencyPatch(value, config); if (patch !== null) set(patch) }), { 'data-inspector-wide': true }),
     check(text('每日自动更新汇率', 'Update exchange rates daily'), config.exchangeRateAuto !== false, value => set({ exchangeRateAuto: value })),
     config.exchangeRateAuto !== false ? el('p', { className: 'cm-inspector-note' }, text('参考汇率每日更新；人民币和欧元保留记录时的汇率，其他币种按最新参考汇率折算。', 'Daily reference rates; CNY and EUR keep their recorded rates, other currencies use the latest rate.'), config.exchangeRateDate ? ' · ' + config.exchangeRateDate : '') : null,

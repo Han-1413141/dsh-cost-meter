@@ -318,7 +318,10 @@ let writes = 0
 const quotaState = { ...state, config: draft }
 const quotaProps = () => ({ state: quotaState, draft, setDraft: v => { draft = v; writes++ }, api: {}, t })
 const quota = e.mount(e.ui.QuotasSection, quotaProps())
-const cards = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
+const listItems = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
+assert.equal(listItems()[0].props.key, 'finder', '紧凑查找栏位于赞助卡上方')
+assert.equal(listItems()[1].props.key, 'plan-modelgo')
+const cards = () => listItems().filter(node => node.props.key !== 'finder')
 const keys = () => cards().map(n => n.props.key)
 const otherPlanKeys = e.ui.CODING_PLAN_ROWS.filter(r => r.id !== 'modelgo').map(r => 'plan-' + r.id)
 assert.deepEqual(keys(), ['plan-modelgo', 'gw-gw-0', 'gw-gw-1', 'go', ...otherPlanKeys, 'cb-0', 'cb-1'])

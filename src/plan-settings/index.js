@@ -11,6 +11,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
   // 设置页据此判断这条余额卡能不能「填账号密码点一下就登录」,避免前后端各写一份站点表。
   /* BALANCE_LOGIN_SITES_SOURCE */
     const accountEditorCss = `
+      /* FINDER_STYLE */
       .cm-cred-row{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);align-items:baseline;gap:2px 16px;padding:8px 0;border-top:1px solid var(--dsw-alias-border-l1);min-width:0}
       .cm-cred-row:first-of-type{border-top:0;padding-top:2px}
       .cm-cred-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
@@ -19,13 +20,20 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-cred-row>.cm-field{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:0}
       @media (max-width:560px){.cm-cred-row{grid-template-columns:minmax(0,1fr)}.cm-cred-row>.cm-field{margin-top:2px}}
       .cm-account-editor,.cm-account-fields,.cm-account-select{display:grid;min-width:0;gap:10px}
-      .cm-quota-intro>.cm-check{margin-right:auto}
-      .cm-budget-head.cm-quota-intro{justify-content:flex-end;margin-bottom:5px;flex-wrap:wrap}
+      .cm-quota-intro>.cm-quota-recovery{margin:0 auto 0 0;max-width:100%;overflow-wrap:anywhere}
+      .cm-quota-intro>.cm-quota-recovery[open]{flex-basis:100%}
+      .cm-quota-recovery input{max-width:100%}
+      .cm-budget-head.cm-quota-intro{justify-content:flex-end;margin-bottom:4px;flex-wrap:wrap;gap:3px}
+      .cm-quota-intro>.cm-quota-actions{gap:2px}
+      .cm-quota-intro .cm-quota-actions .cm-btn{padding:1px 5px;min-height:22px;line-height:18px;font-size:12px;border:0;background:transparent;color:var(--dsw-alias-state-business-primary)}
+      .cm-quota-intro .cm-quota-actions .cm-btn:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--dsw-alias-interactive-bg-hover)}
+      .cm-quota-intro .cm-quota-recovery summary{font-size:12px;line-height:22px}
       .cm-quota-provider{margin:10px 0;min-width:0}
       .cm-quota-provider .cm-input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
       .cm-quota-provider .cm-field{min-width:0}
       .cm-provider-fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
       .cm-quota-list{display:flex;flex-direction:column;gap:8px;container:cm-quotas / inline-size}
+      .cm-quota-list>.cm-quota-card[hidden]{display:none!important}
       /* 无框箭头保留与查询开关等高的点击区域，和渠道名共用一个按钮。 */
       .cm-quota-card>.cm-budget-head{
         --quota-accent:var(--dsw-alias-state-business-primary,#4275ed);
@@ -214,7 +222,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         removed ? el('div', { role: 'status', className: 'cm-buttons' }, el('span', null, (uiText(en, '已删除 ', 'Removed ')) + name(removed.source)),
           el('button', { type: 'button', className: 'cm-btn small', disabled: full(removed.kind), onClick: () => restore(removed.kind, removed.source, removed.index) }, uiText(en, '撤销删除', 'Undo'))) : null,
         el('details', { className: 'cm-quota-recovery', onToggle: readSaved },
-          el('summary', { className: 'cm-note' }, uiText(en, '恢复额度来源', 'Restore quota sources')),
+          el('summary', { className: 'cm-note', 'aria-label': uiText(en, '恢复额度来源', 'Restore quota sources') }, uiText(en, '恢复来源', 'Restore')),
           saved && !candidates.size ? el('p', { className: 'cm-note' }, uiText(en, '没有可恢复的记录。可以选择删除前的配置备份，也可以用页面底部的按钮重新添加来源。', 'No removed sources found. Choose a backup from before deletion or add the source again below.')) : null,
           [...candidates].map(([key, { kind, source }]) => el('div', { key, className: 'cm-buttons' }, el('span', null, name(source) + ' · ' + (source.baseURL || source.request?.url || source.id)),
             el('button', { type: 'button', className: 'cm-btn small', disabled: full(kind), onClick: () => restore(kind, source) }, uiText(en, '恢复', 'Restore')))),
@@ -306,7 +314,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(value.unit) || t('credits')), value.used == null && value.limit == null ? el('span', { className: 'cm-bbox-pct cm-num' }, value.remaining == null ? '—' : (value.money ? value.remaining : rem(value.remaining))) : el(Fragment, null, el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(value.remaining)))), (value.packages ?? []).map(pkgRow))
       const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, credits(gatewayCredits(a, s, config, t)), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
       return el(QuotaCard, {
-        onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
+        onCloseGuide: props.onCloseGuide, searchProps: props.searchProps, onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
         statusNode: showStatus ? el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')) : null,
@@ -740,6 +748,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const name = props.name ?? t(labelKey)
       const sponsor = planId === 'modelgo'
       const modelGo = sponsor || planId === 'modelgo-cn'
+      const siteLogo = modelGo && modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' })
       const en = uiMode(resolveLocale(config))
       const enabled = cfgEntry.enabled === true
       const [open, setOpen] = useState(props.targeted === true)
@@ -885,7 +894,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           el('p', { className: 'cm-note' }, t('minimaxOriginNote'))) : null,
         planId === 'qwen' ? el('div', { className: 'cm-field' },
           el('label', null, t('qwenSource')),
-          el('select', { className: 'cm-input', value: cfgEntry.quotaSource ?? 'local', onChange: e => setPlan('quotaSource', e.target.value) },
+          el('select', { className: 'cm-input', 'aria-label': t('qwenSource'), 'data-qf-source': true, value: cfgEntry.quotaSource ?? 'local', onChange: e => setPlan('quotaSource', e.target.value) },
             el('option', { value: 'local' }, t('qwenSourceLocal')),
             el('option', { value: 'cli' }, t('qwenSourceCli')),
             el('option', { value: 'bailian' }, t('qwenSourceBailian')),
@@ -1041,9 +1050,11 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, uiText(resolveLocale(state.config), '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。', 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.')) : null))
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
-        planId, targeted: props.targeted, priceAction: props.priceAction, modelSetup: props.modelSetup,
+        planId, targeted: props.targeted, onCloseGuide: props.onCloseGuide, searchProps: props.searchProps,
+        priceAction: props.priceAction, modelSetup: props.modelSetup,
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
-          el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), name),
+          el('span', { className: 'cm-mg-brand' }, sponsor ? siteLogo
+            : siteLogo && el('span', { className: 'cm-mg-cn', 'aria-hidden': true }, siteLogo), name),
           sponsor && el('span', { className: 'cm-mg-sponsor' }, uiText(en, '赞助', 'Sponsored'))) : undefined,
         name, enabled, saved: config.codingPlans?.[planId], open, errorMsg: msg?.text === live.message ? null : msg,
         busy: busy || planId === 'scnet' && ['pending', 'refreshing'].includes(live.scnetWeb),
@@ -1223,10 +1234,6 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       if (props.mode === 'plan-stats') return el(PlanStatsPanel, props)
       if (props.mode === 'quotas') return el(Fragment, null,
         !sheet?.managed && el('style', { ref: sheet?.track }, accountEditorCss), el(QuotasSection, props))
-      if (props.mode === 'add-fireworks') return el('button', { type: 'button', className: 'cm-btn small', disabled: props.disabled,
-        onClick: () => props.onAdd({ adapter: 'fireworks', enabled: false, label: 'Fireworks.ai', labelEn: 'Fireworks.ai', unit: 'USD', display: 'both', refreshMinutes: 15,
-            dashboardUrl: 'https://app.fireworks.ai/account/billing', channels: ['fireworks'], allowedHosts: ['api.fireworks.ai'],
-            request: { url: '', method: 'GET', headers: { Authorization: 'Bearer {{FIREWORKS_API_KEY}}' } }, extract: { remaining: 'balance' } }) }, '+ Fireworks.ai')
       if (props.mode === 'recovery') return el(QuotaSourceRecovery, props)
       if (props.mode === 'gateway') return el(GatewayQuotaCard, props)
       if (props.mode === 'credential') return el(AccountCredentialField, props)

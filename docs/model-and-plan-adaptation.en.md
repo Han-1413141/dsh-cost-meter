@@ -87,7 +87,11 @@ Under **Settings → Cost → Quotas**, enable, configure and refresh each plan 
 
 DSH stores credentials saved through the panel. The plugin checks the credential store first, then the corresponding environment variables. Some providers can also use an existing CLI session.
 
-**ModelGo (project sponsor)** has separate China and Global balance cards. Both are off by default. Under **Settings → Cost → Quotas**, find **ModelGo China** at the bottom of the built-in providers. Enable it and select **Edit credential**. Create a [personal access token](https://modelgo.com/docs/public-api/overview) starting with `mgpat_` under **Personal settings → Security & sign-in** in the [China console](https://console.modelgo.com/), or set `MODELGO_CN_ACCESS_TOKEN` on the host. The existing [Global card](https://modelgo.ai/docs/public-api/overview) continues to use its saved token or `MODELGO_ACCESS_TOKEN`.
+![Searching for ModelGo shows just the China and Global balance cards](images/quota-search-en.png)
+
+Search by plan, provider or alias, or filter by category. Typing a query filters both the icons and the quota cards. Clear the search to restore the list. Select an icon to bring its settings to the top. Select it again to close the guide. Use **+** to add a custom endpoint or record a quota manually. **Translate provider quota labels** is under **Display → General**, below the language selector.
+
+**ModelGo (project sponsor)** has separate China and Global balance cards. Both are off by default. Search for `ModelGo` to see both sites. Select the icon with the `CN` badge in the lower right, enable the China balance query and select **Edit credential**. Create a [personal access token](https://modelgo.com/docs/public-api/overview) starting with `mgpat_` under **Personal settings → Security & sign-in** in the [China console](https://console.modelgo.com/), or set `MODELGO_CN_ACCESS_TOKEN` on the host. The existing [Global card](https://modelgo.ai/docs/public-api/overview) continues to use its saved token or `MODELGO_ACCESS_TOKEN`.
 
 Each site has its own token and tenant ID. A failed query never sends the token to the other site. The token has account management permissions. The plugin uses it only to read balances. Model API keys cannot access this endpoint. For multiple tenants, the plugin shows your personal balance by default. Enter a tenant ID to select a business account. The offer link opens separately. Local cost estimates do not automatically apply the promotion.
 

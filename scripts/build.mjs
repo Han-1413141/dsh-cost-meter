@@ -316,6 +316,8 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     source = source.replace('/* CHESO_OVERVIEW_LOGO */ null', () => javascriptLiteral('data:image/png;base64,' + logo))
   }
   if (chunk === 'plan-accounts') {
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src/plan-settings/quota-finder.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace('/* FINDER_STYLE */', () => styles.code)
     const logo = readFileSync(resolve(projectRoot, 'src/plan-settings/modelgo.svg')).toString('base64')
     source = source.replace('/* MODELGO_LOGO_SOURCE */ null', () => javascriptLiteral('data:image/svg+xml;base64,' + logo))
     source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))

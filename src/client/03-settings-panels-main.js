@@ -554,7 +554,13 @@
     function QuotaCard(props) {
       const card = useRef(null)
       useEffect(() => { if (props.targeted) { card.current?.scrollIntoView({ block: 'start' }); card.current?.focus({ preventScroll: true }) } }, [props.targeted])
-      const { name, enabled, saved, busy, open, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, onToggleOpen, t } = props
+      const { name, enabled, saved, busy, onCloseGuide, statusNode, configNode, errorMsg, onToggle, onRefresh, onLogin, loginRequired, onRemove, t } = props
+      // A temporary selection must not change the card's own expansion state.
+      const open = !!onCloseGuide || props.open
+      const onToggleOpen = onCloseGuide ?? props.onToggleOpen
+      // A temporary move must not discard an edited, unsaved form. Keep only
+      // edited controls mounted and never copy their contents into grid state.
+      const [keepDraft, setKeepDraft] = useState(false)
       const expandable = configNode != null
       // 启用和停用会重排列表。仅在用户切换后，让刚操作的卡头保持可见。
       const toggledHeader = useRef(null)
@@ -565,7 +571,7 @@
       const changeQuery = event => {
         const checked = event.target.checked
         toggledHeader.current = event.currentTarget?.closest('.cm-budget-head')
-        if (expandable && open !== checked) onToggleOpen()
+        if (!onCloseGuide && expandable && open !== checked) onToggleOpen()
         onToggle(checked)
       }
       const [confirmRemove, setConfirmRemove] = useState(false)
@@ -573,7 +579,7 @@
       const pending = saved?.enabled !== true || saved.display === 'off' && saved.showInComposer !== true
       const buttonAction = loginRequired ? onLogin : onRefresh
       const buttonText = busy === true ? t(loginRequired ? 'loggingIn' : 'refreshing') : loginRequired ? t('loginCodingPlan') : t('refresh')
-      return el('div', { ref: card, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
+      return el('div', { ref: card, ...props.searchProps, 'data-quota-plan': props.planId, tabIndex: props.targeted ? -1 : undefined, className: 'cm-budget cm-quota-card' },
         el('div', { className: 'cm-budget-head' },
           el('label', { className: 'cm-check cm-quota-toggle' },
             el('input', { type: 'checkbox', role: 'switch', 'aria-label': toggleLabel + ' · ' + name, checked: enabled === true, onChange: changeQuery }),
@@ -601,7 +607,10 @@
                 title: t(enabled !== true ? 'quotaEnableFirst' : pending ? 'quotaRefreshReady' : loginRequired ? 'loginCodingPlan' : 'refresh'),
               }, buttonText)))),
         statusNode, props.priceAction, props.modelSetup?.panel,
-        expandable && open === true ? el('div', { className: 'cm-collapse-body' }, configNode) : null,
+        expandable && (open || keepDraft) ? el('div', {
+          className: open ? 'cm-collapse-body' : undefined, hidden: !open,
+          onInputCapture: onCloseGuide && !keepDraft ? () => setKeepDraft(true) : undefined,
+        }, configNode) : null,
         errorMsg != null ? el('div', { className: 'cm-msg ' + errorMsg.kind }, errorMsg.text) : null)
     }
 
@@ -700,7 +709,7 @@
               ? el('p', { className: 'cm-note' }, goQuota.message)
               : null
       return el(QuotaCard, {
-        modelSetup: props.modelSetup,
+        modelSetup: props.modelSetup, onCloseGuide: props.onCloseGuide, searchProps: props.searchProps,
         display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
         onHide: props.onHide, name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
         configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
@@ -1123,8 +1132,9 @@
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
         tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
+          openBalance: () => { setQuotaTarget('balance'); setTab('overview') },
           modelPage: BillingStatistics, saveError: saveState.status === 'error',
-          useSessions: props.useSessions, visibleSessionId, billingClassOfLocal,
+          useSessions: props.useSessions, visibleSessionId, billingClassOfLocal, sessionPlanIdOf,
           openPrice: key => { setPriceTarget(key); setPricingView('models'); setTab('pricing') } })
         : null,
         // ── 用量:热图、按模型统计、历史、按会话统计、历史数据操作 ──
