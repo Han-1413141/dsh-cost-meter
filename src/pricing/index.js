@@ -102,6 +102,27 @@ window.__ModuleLoader__.load({
         .cm-scope-option[aria-checked=true]:before{content:'✓'}
         .cm-scope-option[data-local]{border-top:1px solid var(--dsw-alias-border-l1);margin-top:3px}
         .cm-scope-info{border-top:1px solid var(--dsw-alias-border-l1);margin-top:4px;padding:7px 9px 3px;color:var(--dsw-alias-label-secondary);font-size:12px}
+        .cm-overview-tools{display:flex;align-items:flex-start}
+        .cm-overview-tools>.cm-scope{flex:none}
+        .cm-cheso-space{flex:1 1 0;min-width:0;container:cm-cheso / inline-size}
+        /* Use only the existing gap after the tabs. Leave messages and the project picker clear. */
+        .cm-cheso{display:none;position:relative;align-items:center;width:min(448px,100% - 16px);height:54px;margin-block-start:-26px;inset-block-start:3px;white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+        @container cm-cheso (min-width:430px){.cm-tabs-row+.cm-overview-grid .cm-cheso{display:flex}}
+        .cm-cheso-copy{position:relative;padding-inline-start:38px;padding-block-end:14px}
+        .cm-cheso-title{display:flex;align-items:center;gap:8px;height:18px;font-size:13px;font-weight:500;line-height:20px;color:color-mix(in srgb,var(--dsw-alias-label-primary) 82%,var(--dsw-alias-label-secondary))}
+        .cm-cheso-link{display:inline-flex;align-items:center;color:inherit;text-decoration:none;border-radius:4px}
+        .cm-cheso-link img{position:absolute;inset-inline-start:-4px;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:8px;filter:contrast(1.05)}
+        .cm-cheso-tag{color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-secondary) 8%,transparent);font-size:10.5px;font-weight:400;line-height:16px;padding-inline:5px;border-radius:4px}
+        .cm-cheso-offer{width:max-content;font-size:12px;line-height:22px;color:var(--dsw-alias-label-primary);font-weight:600}
+        .cm-cheso-offer strong{color:#315ee8;font-weight:700;-webkit-text-stroke:.25px currentColor}
+        .cm-cheso-caption{position:absolute;bottom:0;width:max-content;font-size:10px;line-height:14px;color:color-mix(in srgb,var(--dsw-alias-label-secondary) 67%,var(--dsw-alias-label-tertiary))}
+        .cm-cheso-action{display:inline-flex;align-items:center;gap:2px;position:absolute;inset-inline-start:calc(100% + 4px);bottom:14px;color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 80%,var(--dsw-alias-label-primary));font-size:12px;font-weight:500;line-height:22px;padding-inline:9px 7px;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 8%,transparent)}
+        .cm-cheso-close{display:flex;align-items:center;justify-content:center;position:absolute;top:calc(50% - 12px);transform:translateY(-50%);inset-inline-end:2px;box-sizing:border-box;width:32px;height:32px;padding:0;margin:0;border:3px solid transparent;background:transparent;background-clip:padding-box;border-radius:9px;color:color-mix(in srgb,var(--dsw-alias-label-secondary) 80%,var(--dsw-alias-label-tertiary));cursor:pointer}
+        .cm-cheso-close:hover{background-color:color-mix(in srgb,var(--dsw-alias-label-secondary) 9%,transparent);color:var(--dsw-alias-label-primary)}
+        .cm-cheso-link:is(:hover,:focus-visible) .cm-cheso-action{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 16%,transparent)}
+        .cm-cheso-link:focus-visible,.cm-cheso-link:focus-visible .cm-cheso-action,.cm-cheso-close:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:1px}
+        html[data-theme=dark] .cm-cheso-offer strong{color:var(--dsw-alias-state-business-primary)}
+        html[data-theme=dark] .cm-cheso-link img{inset-inline-start:0;width:31px;height:31px;border-radius:7px}
       `
       return text
     }
@@ -1194,6 +1215,117 @@ window.__ModuleLoader__.load({
               [['auto', text('自动', 'Automatic')], ['plan', text('Plan 订阅', 'Plan subscription')], ['api', text('API 按量', 'Metered API')]].map(([value, label]) => el('option', { value, key: value }, label))))))
     }
 
+    const chesoOverviewUrl = 'https://cheso.ai/login/i/R5QBHV'
+    const chesoLogo = /* CHESO_OVERVIEW_LOGO */ null
+    // One seven-day campaign in Beijing time, irrespective of the viewer's time zone.
+    const chesoStart = Date.parse('2027-01-04T00:00:00+08:00')
+    const chesoEnd = Date.parse('2027-01-11T00:00:00+08:00')
+    const inCampaign = now => now >= chesoStart && now < chesoEnd
+    // Preserve the pre-schedule key. Neither the campaign nor a plugin upgrade resets it.
+    const dismissedKey = 'dsh-cost-meter:cheso-overview-dismissed'
+    const dismissListeners = new Set()
+    let dismissedInMemory = false
+    function hasDismissal(storage) {
+      try { return window[storage].getItem(dismissedKey) === '1' } catch { return false }
+    }
+    const locallyDismissed = () => dismissedInMemory || hasDismissal('localStorage') || hasDismissal('sessionStorage')
+    function rememberDismissal() {
+      dismissedInMemory = true
+      try { localStorage.setItem(dismissedKey, '1') } catch {
+        // Preserve a reload in the same tab even if persistent web storage is blocked.
+        try { sessionStorage.setItem(dismissedKey, '1') } catch { /* The host also saves this preference. */ }
+      }
+      for (const notify of dismissListeners) notify(true)
+    }
+    function OverviewSponsor({ label, trigger, saved, api }) {
+      const [hidden, setHidden] = useState(() => saved === true || locallyDismissed())
+      const [active, setActive] = useState(() => inCampaign(Date.now()))
+      // Only the closing window writes. Migrate pre-upgrade markers on mount,
+      // without treating a storage event from a different window as a new click.
+      const [pending, setPending] = useState(hidden && saved !== true)
+      useEffect(() => {
+        if (!pending || saved !== false) return
+        // Retry a temporary host disconnect without blocking the UI or polling forever.
+        const delays = [500, 2000, 8000]
+        let disposed = false, timer, attempts = 0
+        const write = async () => {
+          try {
+            await api.updateConfig({ chesoDismissed: true })
+            if (!disposed) setPending(false)
+          } catch {
+            if (disposed) return
+            if (attempts < delays.length) timer = setTimeout(write, delays[attempts++])
+            else window.addEventListener('online', write, { once: true })
+          }
+        }
+        void write()
+        return () => {
+          disposed = true
+          clearTimeout(timer)
+          window.removeEventListener('online', write)
+        }
+      }, [pending, api, saved])
+      useLayoutEffect(() => {
+        if (hidden || saved === true) {
+          rememberDismissal()
+          setHidden(true)
+          return
+        }
+        let timer
+        const refresh = () => {
+          clearTimeout(timer)
+          if (locallyDismissed()) return setHidden(true)
+          const now = Date.now()
+          setActive(inCampaign(now))
+          if (now >= chesoEnd) return
+          const next = now < chesoStart ? chesoStart : chesoEnd
+          timer = setTimeout(refresh, Math.min(next - now, 0x7fffffff))
+        }
+        const sync = event => {
+          if (event.key === dismissedKey && event.newValue === '1') setHidden(true)
+        }
+        dismissListeners.add(setHidden)
+        window.addEventListener('storage', sync)
+        window.addEventListener('pageshow', refresh)
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        refresh()
+        return () => {
+          clearTimeout(timer)
+          dismissListeners.delete(setHidden)
+          window.removeEventListener('storage', sync)
+          window.removeEventListener('pageshow', refresh)
+          window.removeEventListener('focus', refresh)
+          document.removeEventListener('visibilitychange', refresh)
+        }
+      }, [hidden, saved])
+      if (hidden || saved !== false || !active || !inCampaign(Date.now()) || !chesoLogo) return null
+      const hide = () => {
+        rememberDismissal()
+        setPending(true)
+        trigger.current?.focus({ preventScroll: true })
+      }
+      const close = label('关闭这条赞助', 'Dismiss this sponsor')
+      const icon = (size, d) => el('svg', {
+        width: size, height: size, viewBox: '0 0 16 16', 'aria-hidden': true,
+        stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none',
+      }, el('path', { d }))
+      return el('div', { className: 'cm-cheso-space' },
+        el('aside', { className: 'cm-cheso', 'aria-label': label('赞助', 'Sponsored') },
+          el('div', { className: 'cm-cheso-copy' },
+            el('div', { className: 'cm-cheso-title' },
+              el('a', { className: 'cm-cheso-link', href: chesoOverviewUrl, target: '_blank', rel: 'sponsored noopener noreferrer' },
+                el('img', { alt: '', src: chesoLogo }), 'Cheso AI',
+                el('span', { className: 'cm-cheso-action' }, label('去试试', 'Try it'), icon(13, 'M4 12L12 4M4.7 4H12V11.3'))),
+              el('span', { className: 'cm-cheso-tag' }, label('赞助', 'Sponsored'))),
+            el('div', { className: 'cm-cheso-offer' }, label('腾讯Cheso创意平台，注册即享 ', 'Tencent Cheso · Sign up for '),
+              el('strong', null, label('2000 AI积分', '2,000 AI credits')), label('！', '!')),
+            el('div', { className: 'cm-cheso-caption' },
+              label('一句话生成 PPT、海报、图片、视频与动效，轻松实现创意', 'Create slides, posters, images, videos and animations with a prompt.'))),
+          el('button', { className: 'cm-cheso-close', type: 'button', title: close, 'aria-label': close, onClick: hide },
+            icon(16, 'M3.5 3.5l9 9m0-9-9 9'))))
+    }
+
     // The scope belongs only to the three overview cards. Never substitute a
     // Platform total into the local ledger, sessions, budget or sidebar.
     function ProjectScope({ state, api, resolveLocale, project, setProject }) {
@@ -1311,7 +1443,7 @@ window.__ModuleLoader__.load({
           : status === 'local' ? label('当前汇总本机 DSH 用量。登录 DSH 后可按项目查看。', 'Local DSH only. Sign in to DSH to filter by project.')
             : label('项目用量暂不可用，当前显示本机 DSH。', 'Platform usage unavailable. Showing local DSH.')
       const scope = label('项目范围', 'Project scope')
-      return el('div', { className: 'cm-scope', ref: root },
+      const picker = el('div', { className: 'cm-scope', ref: root },
         el('button', { ref: trigger, className: 'cm-scope-trigger', type: 'button', title: title + ' · ' + info,
           'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': open ? id : undefined, 'aria-label': scope + ' · ' + title,
           onClick: () => setOpen(v => !v) }, el('span', null, title)),
@@ -1319,6 +1451,8 @@ window.__ModuleLoader__.load({
           ...(rows ? rows.map(row => option(row.id, rowName(row))) : [option('', local)]),
           rows && option('local', local),
           el('div', { className: 'cm-scope-info', role: 'status' }, info)))
+      return el('div', { className: 'cm-overview-tools' },
+        el(OverviewSponsor, { label, trigger, saved: state.config.chesoDismissed, api }), picker)
     }
 
     function ProjectCards({ project, t, formatTokens, resolveLocale, state, helpers: { Card, fixedAmount } }) {
