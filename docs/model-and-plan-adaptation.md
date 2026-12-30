@@ -87,7 +87,9 @@
 
 在面板中保存的密钥由 DSH 凭据库管理。插件优先读取凭据库，其次查找对应的环境变量。部分厂商还支持从本机 CLI 登录态读取凭据。
 
-**ModelGo（项目赞助商）** 默认关闭。勾选后，点击「编辑凭据」保存以 `mgpat_` 开头的[个人访问令牌](https://modelgo.ai/docs/public-api/overview)，也可在宿主设置 `MODELGO_ACCESS_TOKEN`。令牌具有账号管理权限，插件仅用它查询余额。模型 API Key 无法用于此查询。账户有多个租户时，默认显示个人租户的余额。可填写租户 ID 选择企业租户。优惠链接单独打开，折扣不会自动套用到本地计费。
+**ModelGo（项目赞助商）** 的中国站和国际站可分别启用，默认都关闭。在「设置 → 费用 → 额度」的内置来源列表底部找到「ModelGo 中国站」，开启查询并点击「编辑凭据」。用[中国站控制台](https://console.modelgo.com/)「个人设置 → 安全与登录」生成的 [Access Token](https://modelgo.com/docs/public-api/overview)（`mgpat_` 开头），也可在宿主设置 `MODELGO_CN_ACCESS_TOKEN`。原「ModelGo」卡片对应[国际站](https://modelgo.ai/docs/public-api/overview)，继续使用原凭据或 `MODELGO_ACCESS_TOKEN`。
+
+两站各自保存令牌和租户 ID，查询失败时不会把令牌发往另一站。个人访问令牌具有账号管理权限，插件仅用它查询余额。模型 API Key 无法用于此查询。账户有多个租户时，默认显示个人租户的余额。可填写租户 ID 选择企业租户。优惠链接单独打开，折扣不会自动套用到本地计费。
 
 **中转站与自定义余额** 启用后，卡片上的「去调整 API 倍率」会直接打开所选渠道和模型的定价。优先显示当前会话在该渠道使用的模型。自定义余额可展开填写 DSH 归属渠道，优先于自动识别。尚无可用模型时，先在该渠道配置或调用模型。5 折填 `0.5`，确认应用后统一替换该模型各项单价和时段的倍率，保留其他渠道的同名模型价格。没有参考价时需先设置单价。
 
@@ -101,7 +103,7 @@
 | Ollama Cloud | `ollama.com/api/balance` | 月度套餐及购买余额，旧套餐会话与周额度 | 官方响应示例回归，凭据为 `OLLAMA_API_KEY`。[接口说明](https://docs.ollama.com/api/balance) |
 | OpenRouter | `openrouter.ai/api/v1/credits` | 预付 credits 已用% | 端点存活(401) |
 | SiliconFlow 硅基流动 | `api.siliconflow.cn/v1/user/info` | 账户余额文本 | 端点存活(30014) |
-| ModelGo | [租户余额接口](https://modelgo.ai/docs/public-api/balance) | 单个租户的可用余额，保留人民币或美元原币种 | 按官方文档模拟单租户、多租户及异常响应，未用真实账号联调 |
+| ModelGo | [中国站余额](https://modelgo.com/docs/public-api/balance) · [国际站余额](https://modelgo.ai/docs/public-api/balance) | 每站读取一个租户的可用余额，保留人民币或美元原币种 | 模拟双站、租户选择和异常响应，未用真实账号联调 |
 | CommandCode | `api.commandcode.ai/alpha/billing/credits` | 5 小时/周窗口用量% + 月度 Credits 余额文本 | 端点存活(401;issue #30);凭据 `COMMANDCODE_API_KEY`(`user_*`) |
 | Cline Pass | `api.cline.bot/api/v1/users/me/plan/usage-limits` | 5 小时 / 周 / 月三窗口用量% + 重置时间 | 端点存活(401;2026-10 实测);凭据 `CLINE_PASS_API_KEY`(`sk_*`);响应里的 `percentUsed` 已是已用百分比 |
 | SCNet 超算互联网 Token Plan | —(无 API 端点,本地计量) | 月度 Credits 已用% + 用量文本 | 平台仅提供 `sk-tp-` 推理端点,用量只在控制台可见;按官方抵扣表本地估算 |

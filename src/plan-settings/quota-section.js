@@ -202,12 +202,17 @@
       }
       const locale = resolveLocale(config)
       const en = uiMode(locale), canConnect = !!(props.modelPage && api?.loadQuotaModels)
+      const planName = (id, labelKey) => {
+        if (id === 'modelgo-cn') return uiText(en, 'ModelGo 中国站', 'ModelGo China')
+        if (id === 'modelgo') return uiText(en, 'ModelGo 国际站', 'ModelGo Global')
+        return t(labelKey)
+      }
       const items = [
         ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
           name: source.label || source.id || t('gatewayQuotaTitle') })),
         { kind: 'go', key: 'go', config: base.goQuota, name: t('goQuotaTitle') },
         ...CODING_PLAN_ROWS.map(({ id, labelKey }) => ({ kind: 'plan', key: 'plan-' + id, planId: id, labelKey,
-          config: plans[id], name: t(labelKey) })),
+          config: plans[id], name: planName(id, labelKey) })),
         ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, config: entry,
           name: '#' + (index + 1) + ' · ' + (resolveCustomBalanceLabel(entry, locale) || t('customBalanceTitle')) })),
       ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true }))
@@ -267,7 +272,7 @@
         }
         if (item.enabled && props.openPrice && (item.kind === 'custom'
           || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
-          || ['modelgo', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
+          || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
           const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
           const saved = item.kind === 'custom' ? config.customBalances?.[id]
             : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
@@ -296,7 +301,7 @@
             panel: expanded && el('div', { className: 'cm-model-inline', 'data-model-card': item.key }, modelPanel()),
           }
         }
-        if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
+        if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, name: item.name, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
         if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }),
           accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })

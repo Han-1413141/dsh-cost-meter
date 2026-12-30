@@ -128,12 +128,12 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-rate .cm-rate-open:disabled{opacity:.58}
       /* 尚无可调模型时，灰色倍率按钮只在额度设置展开后显示。 */
       .cm-quota-card:has(.cm-model-toggle)>.cm-quota-rate:has(.cm-rate-open:disabled):not(:has(~.cm-collapse-body)){display:none}
-      [data-quota-plan=modelgo] .cm-collapse-body{margin-top:2px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
+      [data-quota-plan|=modelgo] .cm-collapse-body{margin-top:2px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l2)}
       .cm-mg-credentials{display:flex;flex-direction:column;gap:6px}
       .cm-mg-credentials .cm-hint{line-height:1.6;overflow-wrap:anywhere}
       .cm-mg-credentials>.cm-field{flex-flow:row wrap;align-items:center;gap:8px}
       .cm-mg-credentials form{flex:1 0 100%}
-      [data-quota-plan=modelgo] .cm-input{min-width:0;max-width:100%;box-sizing:border-box}
+      [data-quota-plan|=modelgo] .cm-input{min-width:0;max-width:100%;box-sizing:border-box}
       @container cm-modelgo (max-width:455px){
         .cm-mg-deal{order:1;width:100%}
         .cm-mg-deal::before{display:none}
@@ -699,12 +699,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           uiText(en, '立即体验', 'Try ModelGo'), el('span', { 'aria-hidden': true }, ' ↗')))
     }
 
-    function ModelGoConnection({ en, live, t, api, tenantId, setPlan }) {
+    function ModelGoConnection({ planId, en, live, t, api, tenantId, setPlan }) {
+      const consoleHost = planId === 'modelgo-cn' ? 'console.modelgo.com' : 'console.modelgo.ai'
       // Keep partial IDs out of autosave and avoid querying a tenant per keystroke.
       const [editing, setEditing] = useState(null)
       const tenant = editing ?? tenantId ?? ''
       const id = tenant.trim()
-      const invalid = !/^[A-Za-z0-9._:-]{0,128}$/.test(id) || /^(?:mgpat_|sk-)/i.test(id)
+      const invalid = !/^[A-Za-z0-9._:-]{0,128}$/.test(id) || /^(?:mgpat_|mgk_|sk-)/i.test(id)
       const commit = () => {
         if (invalid || editing === null) return
         setEditing(null)
@@ -714,7 +715,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         el('div', { className: 'cm-mg-credentials' },
           el('strong', null, uiText(en, '个人访问令牌', 'Personal access token')),
           el('span', { className: 'cm-hint' }, uiText(en, '在 ModelGo 控制台的「个人设置 → 安全与登录」中创建 Access Token。令牌具有账号管理权限，插件仅用它查询余额。', 'Create an Access Token in ModelGo Console → Personal settings → Security & sign-in. It has account management permissions. The plugin only queries balances.')),
-          el(CredentialField, { target: 'codingPlans.modelgo', configured: live.keyConfigured === true,
+          el('a', { href: 'https://' + consoleHost + '/', target: '_blank', rel: 'noopener noreferrer' }, consoleHost + ' ↗'),
+          el(CredentialField, { target: 'codingPlans.' + planId, configured: live.keyConfigured === true,
             source: live.keySource, t, api, hideHint: true, placeholder: 'mgpat_…' })),
         el('label', { className: 'cm-field' },
           uiText(en, '租户 ID（选填）', 'Tenant ID (optional)'),
@@ -735,7 +737,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const plansState = state.codingPlans ?? {}
       const cfgEntry = draft?.codingPlans?.[planId] ?? config.codingPlans?.[planId] ?? {}
       const live = plansState[planId] ?? { status: 'off', message: '', fetchedAt: 0, windows: {} }
-      const modelGo = planId === 'modelgo'
+      const name = props.name ?? t(labelKey)
+      const sponsor = planId === 'modelgo'
+      const modelGo = sponsor || planId === 'modelgo-cn'
       const en = uiMode(resolveLocale(config))
       const enabled = cfgEntry.enabled === true
       const [open, setOpen] = useState(props.targeted === true)
@@ -835,7 +839,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               ? el('p', { className: 'cm-note' }, live.message)
               : null
       const configNode = el(Fragment, null,
-        modelGo && el(ModelGoConnection, { en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
+        modelGo && el(ModelGoConnection, { planId, en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
         planId === 'scnet' && el(Fragment, null,
           el('div', { className: 'cm-field' },
             cfgEntry.useScnetPlan === true && el('label', { className: 'cm-check' },
@@ -1039,11 +1043,11 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
         planId, targeted: props.targeted, priceAction: props.priceAction, modelSetup: props.modelSetup,
         heading: modelGo ? el('span', { className: 'cm-mg-name', lang: en ? 'en' : 'zh' },
-          el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), 'ModelGo'),
-          el('span', { className: 'cm-mg-sponsor' }, uiText(en, '赞助', 'Sponsored'))) : undefined,
-        name: t(labelKey), enabled, saved: config.codingPlans?.[planId], open, errorMsg: msg?.text === live.message ? null : msg,
+          el('span', { className: 'cm-mg-brand' }, modelGoLogo && el('img', { src: modelGoLogo, width: 23, height: 16, alt: '' }), name),
+          sponsor && el('span', { className: 'cm-mg-sponsor' }, uiText(en, '赞助', 'Sponsored'))) : undefined,
+        name, enabled, saved: config.codingPlans?.[planId], open, errorMsg: msg?.text === live.message ? null : msg,
         busy: busy || planId === 'scnet' && ['pending', 'refreshing'].includes(live.scnetWeb),
-        statusNode: modelGo ? el(Fragment, null, el(ModelGoOffer, { en }), enabled && statusNode)
+        statusNode: sponsor ? el(Fragment, null, el(ModelGoOffer, { en }), enabled && statusNode)
           : el(Fragment, null, feeNode,
             planId === 'scnet' && enabled && el(ScnetConsole, { api, live, en, busy, ready: config.codingPlans?.scnet?.enabled === true }),
             live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,

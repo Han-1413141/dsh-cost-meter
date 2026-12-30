@@ -1156,6 +1156,7 @@ const officialHosts = {
   clinepass: ['api.cline.bot'],
   openkodo: ['api.openkodo.dev'],
   modelgo: ['modelgo-web-api.modelgo.ai'],
+  'modelgo-cn': ['modelgo-web-api.modelgo.com'],
   scnet: [],
   volcengine: ['open.volcengineapi.com'],
   'volcengine-agent': ['open.volcengineapi.com'],

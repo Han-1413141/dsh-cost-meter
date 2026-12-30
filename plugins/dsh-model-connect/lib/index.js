@@ -891,7 +891,17 @@ async function readJsonBounded(response, maxBytes = 262144, options) {
 }
 
 // lib/modelgo-balance.js
-var MODELGO_TOKEN_REF = "MODELGO_ACCESS_TOKEN";
+var MODELGO_SITES = Object.freeze({
+  modelgo: Object.freeze({
+    endpoint: "https://modelgo-web-api.modelgo.ai/api/openapi/v1/user/balance",
+    tokenRef: "MODELGO_ACCESS_TOKEN"
+  }),
+  "modelgo-cn": Object.freeze({
+    endpoint: "https://modelgo-web-api.modelgo.com/api/openapi/v1/user/balance",
+    tokenRef: "MODELGO_CN_ACCESS_TOKEN"
+  })
+});
+var MODELGO_IDS = Object.freeze(Object.keys(MODELGO_SITES));
 
 // lib/secret-refs.js
 var SECRET_REF_MAP = {
@@ -911,7 +921,8 @@ var SECRET_REF_MAP = {
   "codingPlans.volcengine.ak": "VOLC_ACCESSKEY",
   "codingPlans.volcengine.sk": "VOLC_SECRETKEY",
   "codingPlans.tokenplus": "TOKENPLUS_COOKIE",
-  "codingPlans.modelgo": MODELGO_TOKEN_REF,
+  "codingPlans.modelgo": MODELGO_SITES.modelgo.tokenRef,
+  "codingPlans.modelgo-cn": MODELGO_SITES["modelgo-cn"].tokenRef,
   "codingPlans.mimo": "MIMO_COOKIE",
   "codingPlans.baidu-coding": "BAIDU_QIANFAN_COOKIE",
   "codingPlans.factory": "FACTORY_API_KEY"
