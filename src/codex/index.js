@@ -34,13 +34,6 @@ window.__ModuleLoader__.load({
       } catch {}
     }
 
-    // Fetch dsh-codex-connect auth status and release non-2xx bodies before parsing.
-    async function readConnectStatus(path, parseStatus) {
-      const response = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
-      if (!response.ok) { await discardBody(response); return null }
-      return parseStatus(await response.json())
-    }
-
     // Read quota through the signed-in plugin; only window facts leave this helper.
     async function readChatgptQuota(force = false, meta = {}) {
       try {
@@ -502,6 +495,6 @@ window.__ModuleLoader__.load({
       return props => el(props.view === 'timeline' ? CodexTimeline : props.view === 'prompt' ? CodexCompatPrompt : CodexCompatPanel, props)
     }
     return { monitor: typeof monitor === 'function' ? monitor : null, decodeForecast: typeof decodeForecast === 'function' ? decodeForecast : null,
-      forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readConnectStatus, readSubscriptionsCodexQuota: readSubsCodex }
+      forecastInfo, renderCard, creditInfo, creditMarkers, watchQuota, stripTip, mount, CodexCompatPrompt, CodexCompatPanel, readChatgptQuota, readChatgptSubQuota, readSubscriptionsCodexQuota: readSubsCodex }
   },
 })

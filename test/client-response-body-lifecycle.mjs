@@ -128,6 +128,7 @@ async function loadUi(fetchImpl) {
       const pollTimers = [...intervals.values()].filter(timer => timer.ms === 60000)
       assert.equal(pollTimers.length, 1, 'connect polling interval registered')
       return {
+        quota: () => hooks.find(h => h?.value?.source === 'connect' && h.value.windows)?.value,
         async tick(count = 1) {
           for (let i = 0; i < count; i++) {
             clock += 61_000
@@ -298,27 +299,29 @@ testCase('connect branch (src + lib/client.ui.js): statuses 401/500, rejecting c
 })
 
 testCase('connect branch (src + lib/client.ui.js): 200 signed-in consumes JSON without cancel and 200 signed-out keeps degrading', async () => {
-  const signedIn = trackedResponse({ status: 200, payload: JSON.stringify(connectPayload) })
-  const ui = await loadUi(async () => signedIn.response)
-  try {
-    for (const mode of ui.modes) {
-      mode.mountFooter('connect')
-      await flush()
-    }
-    assert.equal(signedIn.cancels(), 0, '200 success body read by json(), never cancelled')
-    assert.equal(signedIn.response.bodyUsed, true)
-  } finally { ui.dispose() }
-
-  const signedOut = trackedResponse({ status: 200, payload: JSON.stringify({ status: 'signed-out' }) })
-  const signedOutUi = await loadUi(async () => signedOut.response)
-  try {
-    for (const mode of signedOutUi.modes) {
-      const mounted = mode.mountFooter('connect')
-      await flush()
-      await mounted.tick(1)
-    }
-    assert.equal(signedOut.cancels(), 0, '200 signed-out also parsed via json() rather than cancel')
-  } finally { signedOutUi.dispose() }
+  for (const [payload, signedIn] of [[connectPayload, true], [{ status: 'signed-out' }, false]]) {
+    const tracked = []
+    const ui = await loadUi(async () => {
+      const item = trackedResponse({ status: 200, payload: JSON.stringify(payload) })
+      tracked.push(item)
+      return item.response
+    })
+    try {
+      for (const mode of ui.modes) {
+        const before = tracked.length
+        const mounted = mode.mountFooter('connect')
+        await flush()
+        assert.equal(mounted.quota()?.status, signedIn ? 'ok' : 'unavailable')
+        if (signedIn) assert.equal(mounted.quota().windows.weekly.percent, 25)
+        await mounted.tick(1)
+        assert.equal(tracked.length - before, signedIn ? 1 : 2, 'cache signed-in results and retry signed-out reads')
+        for (const item of tracked.slice(before)) {
+          assert.equal(item.cancels(), 0, 'successful response uses json()')
+          assert.equal(item.response.bodyUsed, true)
+        }
+      }
+    } finally { ui.dispose() }
+  }
 })
 
 let passed = 0, failed = 0

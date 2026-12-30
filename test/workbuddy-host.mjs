@@ -12,7 +12,7 @@ const root = mkdtempSync(join(tmpdir(), 'cm-workbuddy-host-'))
 const names = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'WORKBUDDY_AUTH_FILE']
 const saved = Object.fromEntries(names.map(name => [name, process.env[name]]))
 const disposers = [], requests = [], originalFetch = globalThis.fetch
-let balance = 100, failing = false, pool = false
+let balance = 100, globalBalance = 25, failing = false, pool = false
 const server = createServer((req, res) => {
   requests.push({ path: req.url, method: req.method, authorization: req.headers.authorization })
   const url = new URL(req.url, 'http://localhost')
@@ -25,7 +25,7 @@ const server = createServer((req, res) => {
   if (url.pathname !== '/plugins/dsh-connect-workbuddy/account-credits') { res.writeHead(404); res.end('{}'); return }
   res.end(JSON.stringify({ accounts: url.searchParams.get('region') === 'cn'
     ? [{ id: 'a', accountName: 'Synthetic A', selected: true, credits: balance, token: 'DO_NOT_FORWARD' }]
-    : [{ id: 'b', accountName: 'Synthetic B', selected: true, credits: 25 }] }))
+    : [{ id: 'b', accountName: 'Synthetic B', selected: true, credits: globalBalance }] }))
 })
 await new Promise(done => server.listen(0, '127.0.0.1', done))
 try {
@@ -65,6 +65,19 @@ try {
   const selected = (await meter.refreshCodingPlan('workbuddy')).state
   assert.equal(selected.codingPlans.workbuddy.windows.balance.text, '25')
   assert.equal(selected.codingPlans.workbuddy.workbuddy.accounts.find(row => row.id === 'cn:a').observedTotal, 10, 'filter changes do not recount')
+  balance = 123.45000029
+  globalBalance = 2289.99000012
+  await meter.updateConfig({ codingPlans: { workbuddy: { accountScope: 'all', showAccountQuotas: true } } })
+  const fractional = (await meter.refreshCodingPlan('workbuddy')).state
+  for (const state of [stateSchema.parse(fractional), codec.parse(JSON.parse(JSON.stringify(fractional)))]) {
+    const plan = state.codingPlans.workbuddy
+    assert.equal(plan.windows.balance.text, '2,413')
+    assert.deepEqual(plan.accountQuotas.map(row => row.windows.balance.text).sort(), ['123', '2,290'])
+    assert.equal(plan.workbuddy.accounts.find(row => row.id === 'global:b').remaining, globalBalance)
+  }
+  await meter.updateConfig({ codingPlans: { workbuddy: { accountScope: 'selected', showAccountQuotas: false } } })
+  globalBalance = 25
+  await meter.refreshCodingPlan('workbuddy')
   failing = true
   assert.equal((await meter.refreshCodingPlan('workbuddy')).ok, false)
   const failedCount = requests.length
@@ -79,6 +92,7 @@ try {
   assert.equal(damaged.state.codingPlans.workbuddy.workbuddy.historyUnavailable, true)
   assert.equal(damaged.state.codingPlans.workbuddy.windows.balance.text, '25')
   assert.equal(readFileSync(history, 'utf8'), '{broken')
+  balance = 90
   pool = true
   await meter.updateConfig({ codingPlans: { workbuddy: { accountSource: 'xdpool', accountScope: 'all' } } })
   const poolState = (await meter.refreshCodingPlan('workbuddy')).state

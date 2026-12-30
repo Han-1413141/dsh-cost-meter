@@ -17,7 +17,7 @@ const tipOf = tree => nodes(tree).find(node => node.type === 'tooltip')?.props.l
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 
 // 每个实例拥有自己的 hook 槽位;effect 依赖变化先 cleanup,异步 setState 支持函数更新。
-function environment(fetchImpl = async () => ({ ok: false })) {
+function environment(fetchImpl = async () => ({ ok: false }), chunkMode = 'normal', chunkReady) {
   let factory, current, nextTimer = 0
   const storage = new Map(), timers = new Map(), requests = []
   const schedule = (fn, delay, repeat) => { const id = ++nextTimer; timers.set(id, { fn, delay, repeat }); return id }
@@ -48,7 +48,8 @@ function environment(fetchImpl = async () => ({ ok: false })) {
   let codexChunk
   const trackedFetch = (...args) => { requests.push(args); return fetchImpl(...args) }
   vm.runInNewContext(source.replace('exports.apply = apply', `exports.test = { ${expose.join(', ')} }; exports.apply = apply`), {
-    navigator: { language: 'en' }, console, AbortSignal, crypto: globalThis.crypto,
+    navigator: { language: 'en' }, console, crypto: globalThis.crypto,
+    AbortSignal: chunkMode === 'pending' ? { timeout: () => AbortSignal.timeout(20) } : AbortSignal,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) } },
     fetch: trackedFetch,
     setTimeout: (fn, delay) => schedule(fn, delay, false), clearTimeout: id => timers.delete(id),
@@ -57,6 +58,9 @@ function environment(fetchImpl = async () => ({ ok: false })) {
   const require = name => name === 'react' ? React : { Tooltip: 'tooltip' }
   require.async = async path => {
     assert.equal(path, './client.codex.js')
+    if (chunkMode === 'pending') await (chunkReady ?? new Promise(() => {}))
+    if (chunkMode === 'reject') throw Error('chunk unavailable')
+    if (chunkMode === 'old') return {}
     if (!codexChunk) {
       let chunkFactory
       vm.runInNewContext(readFileSync(new URL('../lib/client.codex.js', import.meta.url), 'utf8'), {
@@ -68,6 +72,7 @@ function environment(fetchImpl = async () => ({ ok: false })) {
     }
     return codexChunk
   }
+  if (chunkMode === 'missing') delete require.async
   const ui = factory(require).test
   const instances = []
   const mount = (render, props = {}) => {
@@ -532,6 +537,53 @@ for (const locale of ['en', 'zh']) {
 const connectReply = remainingPercent => ({ ok: true, json: async () => ({ status: 'signed-in', usage: {
   rateLimits: [{ id: 'codex', windows: [{ windowSeconds: 604800, remainingPercent }] }],
 } }) })
+// Connect must still work when optional Codex UI code is unavailable.
+for (const mode of ['missing', 'reject', 'old', 'pending']) {
+  for (const source of ['connect', 'auto']) {
+    const env = environment(async () => connectReply(75), mode)
+    let timer
+    try {
+      const stuck = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('quota request stuck: ' + mode + '/' + source)), 2000)
+      })
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        await Promise.race([env.ui.fetchCodexQuota(true, true, source), stuck])
+        assert.equal(env.ui.codexQuotaCache.provider, 'connect', mode + '/' + source)
+        assert.equal(env.ui.codexQuotaCache.windows.weekly.percent, 25)
+        assert.equal(env.ui.codexQuotaCache.inFlight, null)
+        assert.equal(env.requests.filter(([url]) => url === '/plugins/dsh-openai-codex/auth/status').length, attempt)
+      }
+      const state = { config: { ...config, codexQuotaEnabled: true, codexQuotaSource: source,
+        quotaStrip: { enabled: true, budget: false, go: false, plans: false } } }
+      const card = env.mount(env.ui.CodexPlanBox, { state, wide: true })
+      const strip = env.mount(env.ui.QuotaStrip, { wide: true, useCost: pick => pick({ state }) })
+      await env.flush()
+      assert.match(textOf(card.tree), /75%/, mode + '/' + source + ' sidebar')
+      assert.match(textOf(strip.tree), /Codex/, mode + '/' + source + ' strip')
+      assert.equal(env.requests.length, 2, 'cached windows should render without a new request')
+    } finally { clearTimeout(timer); env.dispose() }
+  }
+}
+// A late chunk must not start a refresh or bridge read after the caller timed out.
+for (const [source, path, method] of [
+  ['chatgpt', '/api/dsh-chatgpt-subscription/quota/refresh', 'POST'],
+  ['chatgpt-sub', '/_dsh/dsh-chatgpt-sub/getCodexBridgeStatus', 'GET'],
+]) {
+  const ready = deferred()
+  const late = environment(async () => ({ ok: false }), 'pending', ready.promise)
+  let timer
+  try {
+    await Promise.race([late.ui.fetchCodexQuota(true, true, source), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error('missing chunk timeout')), 2000)
+    })])
+    assert.equal(late.ui.codexQuotaCache.inFlight, null)
+    ready.resolve()
+    await late.flush()
+    assert.equal(late.requests.length, 0, 'late chunk must not refresh a stale request')
+    await late.ui.fetchCodexQuota(true, true, source)
+    assert.deepEqual(late.requests.map(([url, options]) => [url, options.method ?? 'GET']), [[path, method]])
+  } finally { clearTimeout(timer); late.dispose() }
+}
 const oldConnect = deferred(), newSubscription = deferred()
 const race = environment(() => oldConnect.promise)
 let raceRpcCalls = 0
