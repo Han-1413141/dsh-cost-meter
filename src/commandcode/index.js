@@ -86,13 +86,13 @@ window.__ModuleLoader__.load({
       store: ['宿主凭据库', 'Host credential store'], env: ['宿主环境变量', 'Host environment'],
       legacy: ['原有配置', 'Legacy configuration'], none: ['未配置', 'Not configured'],
     }
-    function quotaView(row, text) {
+    function quotaView(row, text, entries = Object.entries, config) {
       if (!row) return note(text('尚未查询', 'Not queried'))
       const names = { fiveHour: text('5 小时', '5 hours'), weekly: text('本周', 'Weekly'), monthly: text('本月', 'Monthly') }
       return el(Fragment, null, row.message && note(row.message),
         row.plan && note(text('套餐 ', 'Plan ') + row.plan),
         Number.isFinite(row.credits) && note(text('剩余积分 ', 'Credits remaining ') + row.credits),
-        ...Object.entries(row.windows ?? {}).map(([key, win]) => el('p', { className: 'cm-note cm-num', key },
+        ...entries(row.windows ?? {}, 'commandcode', config).map(([key, win]) => el('p', { className: 'cm-note cm-num', key },
           (names[key] || key) + ' · ' + (typeof win?.percent === 'number' ? win.percent + '% ' + text('已用', 'used') : win?.text || '—'),
           win?.resetsAt ? ' · ' + text('重置 ', 'Resets ') + new Date(win.resetsAt).toLocaleString() : '')),
         row.fetchedAt > 0 && note(text('上次查询 ', 'Last checked ') + new Date(row.fetchedAt).toLocaleString()))
@@ -129,7 +129,7 @@ window.__ModuleLoader__.load({
         select(text('优先为此模型服务的账号', 'Preferred account for this model'), value('modelAccounts') || '',
           [['', text('跟随账号轮换', 'Use account rotation')], ...accounts.filter(([id]) => ids.includes(id))], id => set('modelAccounts', id)))
     }
-    function Panel({ state, api, remote, resolveLocale, store, notifyAuth, subscribeAuth }) {
+    function Panel({ state, api, remote, resolveLocale, store, notifyAuth, subscribeAuth, codingPlanWindowEntries }) {
       const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)
       const [selected, selectAccount] = useState('default'), [newName, setNewName] = useState('')
       const [runtime, setRuntime] = useState(null), [auth, setAuth] = useState(null), [quotas, setQuotas] = useState({})
@@ -290,9 +290,9 @@ window.__ModuleLoader__.load({
             edit(text('重试次数', 'Retry limit'), settings.retryLimit, value => save({ retryLimit: value }), 'number', { min: 0, max: 10, step: 1, required: true })),
           section('usage', text('用量', 'Usage'),
             note(text('最近服务账号 ', 'Last serving account ') + (serving?.[1] || text('尚无请求', 'No request yet'))),
-            serving && servingId !== id && el(Fragment, null, quotaView(quotaFor(servingId), text),
+            serving && servingId !== id && el(Fragment, null, quotaView(quotaFor(servingId), text, codingPlanWindowEntries, state.config),
               button(text('刷新服务账号额度', 'Refresh serving account usage'), () => change(() => readRuntime({ refresh: false, quotaAccountId: servingId })))),
-            note(text('所选账号 ', 'Selected account ') + current[1]), quotaView(quotaFor(id), text),
+            note(text('所选账号 ', 'Selected account ') + current[1]), quotaView(quotaFor(id), text, codingPlanWindowEntries, state.config),
             button(text('刷新所选账号额度', 'Refresh selected account usage'), () => change(() => readRuntime({ refresh: false, quotaAccountId: id })))) ))
     }
     async function mount(ctx, store) {

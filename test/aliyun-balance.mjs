@@ -234,6 +234,17 @@ try {
       assert.equal(result.maxBudget, null)
       assert.equal(result.spend, null)
     }
+    {
+      const transport = byAction({
+        GetFundAccountAvailableAmount: () => ({ ...cash('1.004'), Currency: 'USD' }),
+        [couponAction]: () => coupons(['1.001', '0.999'].map((value, index) =>
+          ({ ...coupon('usd' + index, value, 'Available', '2035-01-01 00:00:00'), Currency: 'USD' }))),
+      })
+      const result = await queryAliyunBalance(ctx, cfg, { fetchImpl: transport })
+      assert.equal(result.cashRemaining, 1.004)
+      assert.equal(result.couponBalance, 2)
+      assert.equal(result.remaining, 3.004, '合计不能在换算为人民币前取整')
+    }
     // 券接口被拒（RAM 缺 bss:QueryCashCoupons）：余额不失败，降级为现金并说明原因。
     {
       const transport = async (url, init) => (init.headers['x-acs-action'] === couponAction

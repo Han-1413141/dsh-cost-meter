@@ -22,7 +22,7 @@ try {
     assert.equal(address.origin, 'https://api.commandcode.ai')
     assert.equal(init.headers.authorization, 'Bearer fixture')
     if (address.pathname.endsWith(failure) && failure) return new Response('{}', { status: 403 })
-    if (address.pathname.endsWith('/credits')) return Response.json(credits)
+    if (address.pathname.endsWith('/credits')) return Response.json({ ...credits, credits: { ...credits.credits, monthlyCredits: String(credits.credits.monthlyCredits) } })
     assert.equal(init.redirect, 'error')
     if (address.pathname.endsWith('/subscriptions')) return Response.json(subscription)
     assert.equal(address.searchParams.get('since'), summary.periodStart)

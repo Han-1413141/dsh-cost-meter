@@ -200,12 +200,12 @@ for (const windowKey of ['monthly', 'weekly']) {
   const zh = cardStateOf('zh', { monthlyFee: FEE }, windowKey)
   const en = cardStateOf('en', { monthlyFee: FEE }, windowKey)
   const scopeZh = zhLine(windowKey), scopeEn = enLine(windowKey)
-  assert.equal(feeLineOf(zh, 'kimi'), `月费 ¥${FEE} · ${scopeZh}已用等值 ¥${USED}（已回本 ${round(USED / FEE)} 倍） · ${scopeZh}满额约 ¥${FULL}（${round(FULL / FEE)} 倍）`, '中文:月费 · 已回本倍数 · 满额回本倍数(' + windowKey + ')')
-  assert.equal(feeLineOf(en, 'kimi'), `Monthly fee ¥${FEE} · ${scopeEn}used ≈ ¥${USED} (${round(USED / FEE)}×) · ${scopeEn}full quota ≈ ¥${FULL} (${round(FULL / FEE)}×)`, '英文:月费 · 已回本倍数 · 满额回本倍数(' + windowKey + ')')
+  assert.equal(feeLineOf(zh, 'kimi'), `月费 ¥${FEE.toFixed(2)} · ${scopeZh}已用等值 ¥${USED.toFixed(2)}（已回本 ${round(USED / FEE)} 倍） · ${scopeZh}满额约 ¥${FULL.toFixed(2)}（${round(FULL / FEE)} 倍）`, '中文:月费 · 已回本倍数 · 满额回本倍数(' + windowKey + ')')
+  assert.equal(feeLineOf(en, 'kimi'), `Monthly fee ¥${FEE.toFixed(2)} · ${scopeEn}used ≈ ¥${USED.toFixed(2)} (${round(USED / FEE)}×) · ${scopeEn}full quota ≈ ¥${FULL.toFixed(2)} (${round(FULL / FEE)}×)`, '英文:月费 · 已回本倍数 · 满额回本倍数(' + windowKey + ')')
 }
 // 没有估算数据:只显示月费,不显示倍数;未填月费:整行不显示。
-assert.equal(feeLineOf(cardStateOf('zh', { monthlyFee: FEE }, ''), 'kimi'), '月费 ¥199', '无估算数据时只显示月费')
-assert.equal(feeLineOf(cardStateOf('en', { monthlyFee: FEE }, ''), 'kimi'), 'Monthly fee ¥199', '无估算数据时只显示月费(英文)')
+assert.equal(feeLineOf(cardStateOf('zh', { monthlyFee: FEE }, ''), 'kimi'), '月费 ¥199.00', '无估算数据时只显示月费')
+assert.equal(feeLineOf(cardStateOf('en', { monthlyFee: FEE }, ''), 'kimi'), 'Monthly fee ¥199.00', '无估算数据时只显示月费(英文)')
 assert.equal(feeLineOf(cardStateOf('zh', {}), 'kimi'), null, '未填月费时不显示月费行')
 // 设置面板:月费输入框与币种选择写入草稿;清空输入框提交 null。
 for (const [locale, feeLabel, currencyLabel] of [['zh', '月费', '月费币种'], ['en', 'Monthly fee', 'Fee currency']]) {

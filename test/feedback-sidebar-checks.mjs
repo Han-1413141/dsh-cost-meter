@@ -47,11 +47,11 @@ export async function checkFeedbackSidebar(page, output) {
   await page.evaluate(() => window.configure({ sidebarSimple: false }))
   assert.ok(await host.locator('.cm-inline-today').evaluate(node => node.querySelector('[data-cm-today=tokens]').getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom), 'both amount and tokens remain fully visible')
   const plan = host.locator('[data-cm-plan=opendesign]')
-  assert.match(await plan.locator('.cm-mm-title').textContent(), /OpenDesign.*\$1\.5000/)
+  assert.match(await plan.locator('.cm-mm-title').textContent(), /OpenDesign.*¥1\.50$/)
   assert.equal(await plan.locator('.cm-mm-row:not(.cm-mm-title)').count(), 2, 'only the two quota windows remain below the title')
   const title = await plan.locator('.cm-mm-title').boundingBox(), balance = await plan.locator('.cm-mm-title .cm-mm-text').boundingBox()
   assert.ok(balance.y >= title.y && balance.y + balance.height <= title.y + title.height + 1, 'wallet balance fits the title row')
-  assert.match(await plan.getAttribute('data-test-tooltip'), /余额.*\$1\.5000/, 'full balance meaning remains available')
+  assert.match(await plan.getAttribute('data-test-tooltip'), /余额.*¥1\.50(?!\d)/, 'full balance meaning remains available')
   await page.screenshot({ path: join(output, 'feedback-desktop-page.png'), fullPage: true })
   await host.screenshot({ path: join(output, 'feedback-desktop-sidebar.png') })
   // Review the two reported layouts separately, using unchanged plugin CSS.

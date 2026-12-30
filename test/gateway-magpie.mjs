@@ -105,6 +105,45 @@ try {
   const readCards = (cards, options = {}) => queryGatewayQuota(ctx, { ...source, ...options }, {
     fetchImpl: async () => json({ cards }),
   })
+  const cash = 1.441375044575
+  const monetary = await readCards([
+    { provider: 'cash', balance: cash, currency: 'usd', windows: [
+      { name: 'Credits', currency: 'usd', amount: cash, limit: 3 },
+      { name: 'Monthly', unit: 'CNY', balance: cash, limit: 2 },
+      { name: 'Tokens', unit: 'tokens', amount: 3, limit: 20 },
+    ] },
+    { provider: 'cash-only', credits: { unit: 'usd', remaining: cash } },
+    { provider: 'both', balance: '¥42.50', credits: { unit: 'EUR', used: 2, limit: 5 } },
+  ])
+  const [mixedCash, cashOnlyAccount, both] = monetary.accounts
+  assert.equal(mixedCash.credits, undefined, 'a USD window named Credits must not be added to a point pool')
+  assert.deepEqual(mixedCash.windows.map(w => w.unit), ['USD', 'CNY', 'tokens', 'USD'])
+  assert.equal(mixedCash.windows[0].creditRemaining, 3 - cash)
+  assert.equal(mixedCash.windows[1].creditUsed, 2 - cash)
+  assert.equal(mixedCash.windows[3].reading, String(cash))
+  assert.equal(cashOnlyAccount.credits.unit, 'USD')
+  assert.equal(cashOnlyAccount.windows[0].unit, 'USD')
+  assert.equal(cashOnlyAccount.windows[0].creditRemaining, cash)
+  assert.equal(both.windows[1].unit, 'EUR')
+  assert.equal(both.windows[1].creditRemaining, 3)
+  for (const balance of [{ balance: 'USD 1.23' }, { balance: 1.23, currency: 'USD' }]) {
+    const raw = await readCards([{ provider: 'mixed', ...balance, credits: { unit: 'USD', remaining: 1.23 }, windows: [{ name: 'weekly', used: 10 }] }])
+    const row = visibleMagpieQuota(raw, { hiddenWindows: ['balance'] }).accounts[0]
+    assert.deepEqual(row.windows.map(w => w.id), ['weekly'])
+    assert.equal(row.credits, undefined, 'the hidden balance must not reappear below weekly usage')
+    assert.equal(raw.accounts[0].credits.remaining, 1.23)
+  }
+  const wallets = await readCards([
+    { provider: 'text', windows: [{ name: 'Wallet', display: 'USD 1.23' }, { name: 'weekly', used: 10 }], credits: { unit: 'USD', remaining: 1.23 } },
+    { provider: 'capped', windows: [{ name: 'Wallet', unit: 'USD', amount: 4, limit: 5 }, { name: 'weekly', used: 10 }], credits: { unit: 'USD', remaining: 1, limit: 10 } },
+  ])
+  const [duplicate, distinct] = visibleMagpieQuota(wallets, { hiddenWindows: ['Wallet'] }).accounts
+  assert.equal(duplicate.credits, undefined, 'provider-specific wallet labels must not bypass hiding')
+  assert.equal(distinct.credits.limit, 10, 'an independent account limit survives a hidden window with the same amount')
+  const filtered = visibleMagpieQuota(monetary, { hiddenWindows: ['EUR'] })
+  assert.equal(filtered.accounts[2].windows[0].reading, '¥42.50')
+  assert.equal(filtered.accounts[2].credits, undefined, 'hidden amounts must not reappear as account-level credits')
+  stateSchema.pick({ gatewayQuotas: true }).parse({ gatewayQuotas: [monetary] })
   const first = { provider: 'workbuddy', user: 'first@example.com', windows: [
     { name: 'Plan credits', unit: 'credits', amount: 500, limit: 500 },
     { name: 'Extra credits', unit: 'credits', amount: 3355.59, limit: 3392 },
