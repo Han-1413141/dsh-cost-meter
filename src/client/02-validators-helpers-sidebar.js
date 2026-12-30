@@ -3114,7 +3114,7 @@
     let codexTools
     const loadCodexQuota = async () => codexTools ??= await require.async('./client.codex.js')
     const emptyQuota = { fetchedAt: 0, status: 'idle', windows: {}, resetCredits: undefined, message: '' }
-    const watchCodexQuota = () => codexTools?.watchQuota(codexQuotaCache, fetchCodexQuota)
+    const watchCodexQuota = () => codexTools?.watchQuota?.(codexQuotaCache, fetchCodexQuota)
     function resetCodexQuota(rpc, readPiAi = null, readChatgptSub = null) {
       Object.assign(codexQuotaCache, emptyQuota, { rpc, readPiAi, readChatgptSub, request: null, inFlight: null })
       watchCodexQuota()
@@ -3152,15 +3152,19 @@
             else if (kind === 'connect') {
               const resp = await fetch(CODEX_STATUS_PATH, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
               if (resp.ok) candidate.windows = parseCodexStatus(await resp.json())
+              else await (typeof resp.body?.cancel === 'function' ? resp.body.cancel() : resp.text?.())
             } else if (kind === 'pi-ai' || kind === 'chatgpt-sub') {
-              const result = await boundedCodexRead(async () => {
-                if (kind === 'chatgpt-sub') return (await loadCodexQuota()).readChatgptSubQuota(cache.readChatgptSub)
+              const result = await boundedCodexRead(async signal => {
+                if (kind === 'chatgpt-sub') {
+                  const tools = await loadCodexQuota()
+                  return signal.aborted ? null : tools.readChatgptSubQuota(cache.readChatgptSub)
+                }
                 const reply = await cache.readPiAi?.()
                 return reply?.ok === true ? reply.value : null
               })
               if (result?.status === 'error') message = result.message
               if (result?.status === 'ok') candidate = result
-            } else if (kind === 'chatgpt') candidate.windows = await (await loadCodexQuota()).readChatgptQuota(force, candidate)
+            } else if (kind === 'chatgpt') candidate.windows = await (await boundedCodexRead(loadCodexQuota)).readChatgptQuota(force, candidate)
             else if (kind === 'subscriptions') candidate.windows = await boundedCodexRead(async signal => (await loadCodexQuota()).readSubscriptionsCodexQuota(cache.rpc, force, { signal }))
             if (candidate.windows?.five || candidate.windows?.weekly) {
               windows = candidate.windows
@@ -3227,7 +3231,7 @@
       if (snap.status !== 'ok') return el('div', { ...card, title: unavailable },
         el('div', { className: 'cm-mm-title' }, wide === false ? 'Codex' : title),
         el('span', { className: 'cm-hint' }, wide === false ? '—' : snap.status === 'idle' || refresh.busy ? t('refreshing') : unavailable))
-      const info = codexTools?.creditInfo(snap, uiMode(locale), Date.now(), !props.preview && config)
+      const info = codexTools?.creditInfo?.(snap, uiMode(locale), Date.now(), !props.preview && config)
       const f = !props.preview && codexTools?.forecastInfo?.(config, uiMode(locale))
       const views = [['five', 'codexQuotaFive', '5h'], ['weekly', 'codexQuotaWeek', '7d']].flatMap(([key, label, short]) => {
         const win = snap.windows[key]
@@ -3713,7 +3717,7 @@
         if (segs.length) chips.push({
           forecast, key: 'codex', plan: 'codex', label: 'Codex',
           level: worst <= 0 ? 'over' : worst <= 20 ? 'warn' : 'ok',
-          tip: codexTools?.stripTip(codex, t, en, forecast, config) ?? t('codexQuotaTitle'),
+          tip: codexTools?.stripTip?.(codex, t, en, forecast, config) ?? t('codexQuotaTitle'),
           segs,
         })
       }

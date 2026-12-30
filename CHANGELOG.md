@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.142] - 2026-12-30
+
+- [#781](https://github.com/Han-1413141/dsh-cost-meter/issues/781) Codex 额度查询和刷新遇到非 2xx 响应时释放响应体。可选界面模块加载失败或超时时，仍可直接读取 Connect 额度。
+- [#783](https://github.com/Han-1413141/dsh-cost-meter/issues/783) WorkBuddy 侧栏子账号积分与汇总行统一取整并添加千分位分隔符，保留原始余额精度。
+- [#780](https://github.com/Han-1413141/dsh-cost-meter/issues/780) 增加 Codex Subscription 3.7.1 发布包的兼容性回归，保留 3.7.0 测试。详见[更新说明与贡献者](docs/release-notes/v1.9.142.md)。
+
 ## [1.9.141] - 2026-12-30
 
 - 适配 DSH 0.4.0-rc.2 和预发布版 0.4.1-alpha.1。支持新版 Cordis 插件生命周期，并保留旧版回退。多宿主同时选价时保留手动选择，按完整价表处理币种冲突。详见[更新说明](docs/release-notes/v1.9.141.md)。
