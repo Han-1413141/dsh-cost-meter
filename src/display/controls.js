@@ -65,7 +65,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   const precision = (label, value, save) => React.cloneElement(choice(label, value ?? 2,
     [['configured', text('跟随货币设置', 'Currency setting')], ...Array.from({ length: 11 }, (_, i) => [i, String(i)])],
     v => save(v === 'configured' ? v : Number(v))), { 'data-inspector-wide': true })
-  const balanceOptions = () => [['auto', text('自动（中文显示人民币）', 'Automatic (CNY in Chinese)')], ['native', text('原币种', 'Native currency')],
+  const balanceOptions = () => [['auto', text('自动 · 人民币', 'Automatic (CNY in Chinese)')], ['native', text('原币种', 'Native currency')],
     ['display', text('跟随显示币种', 'Follow display currency')], ...(balanceCurrencies ?? [])]
   const walletControls = () => [
     React.cloneElement(choice(text('余额显示币种', 'Balance currency'), config.balance?.currency ?? 'auto',
