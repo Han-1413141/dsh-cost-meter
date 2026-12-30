@@ -12,7 +12,7 @@ const { chromium } = req('playwright-core')
 const main = readdirSync('src/client').filter(name => name.endsWith('.js')).sort()
   .map(name => readFileSync('src/client/' + name, 'utf8')).join('\n')
   .replace('exports.apply = apply', 'exports.testUI = { TurnCost, TodaySessions, HistoryPanel, SessionRankPanel, css }; exports.apply = apply')
-const config = sanitizeConfig({ locale: 'en', currency: 'USD', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
+const config = sanitizeConfig({ locale: 'en', currency: 'USD', symbol: '$', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
 const usage = { input: 2, output: 3, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: 1, apiCost: 1, calls: 1 }
 const at = Date.parse('2026-12-22T00:00:00Z')
 const sessions = [
@@ -37,15 +37,22 @@ const api = {
   getTurnCost: async (id, start, end, extra) => {
     window.requests.push(!!extra)
     const group = { rows: [], calls: 1, cost: 2, apiCost: 1, count: 1 }
-    return { found: true, rows: [], calls: [], cost: 1, apiCost: 1, extras: extra ? {
-      agents: group, background: { ...group, types: [{label:'Idle review',count:1}] }, until: Date.now(), live: true
-    } : undefined }
+    if (window.partial) return { found: true, cost: 0, apiCost: 0, attempts: { unknown: 1 }, rows: [], calls: [],
+      extras: { agents: group, incomplete: true } }
+    const extras = extra ? {
+      agents: group, background: { ...group, apiCost: 7, cost: 9, types: [{label:'Idle review',count:1}] }, until: Date.now(), live: true
+    } : state.config.includeSubagentCost ? { agents: group } : undefined
+    return { found: true, rows: [], calls: [], cost: 1, apiCost: 1, extras }
   },
 }
 const props = { api, state, useCost: () => ({state}), sessionId: 'session-parent', turn: { start: {seq: 1}, end: {seq: 3} } }
-createRoot(document.querySelector('#root')).render(h(React.Fragment, null,
-  h('style', null, ui.css),
-  ...['TodaySessions','HistoryPanel','SessionRankPanel','TurnCost'].map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+const root = createRoot(document.querySelector('#root'))
+window.configure = patch => {
+  state.config = { ...state.config, ...patch }
+  root.render(h(React.Fragment, null, h('style', null, ui.css),
+    ...['TodaySessions','HistoryPanel','SessionRankPanel','TurnCost'].map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+}
+window.configure({})
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'browser' })
 const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync)
@@ -75,13 +82,41 @@ try {
   assert.deepEqual(await page.evaluate(() => window.requests), [false])
   const mainCharge = await summary.innerText()
   await summary.click()
-  await turn.getByText(/Turn total.*5/).waitFor()
+  await turn.getByText(/Subagents \(additional\).*1/).waitFor()
   await turn.getByText(/Background tasks \(additional\)/).click()
   await turn.getByText(/Idle review.*1/).waitFor()
   assert.equal(await summary.innerText(), mainCharge)
   await summary.click()
   await turn.locator('[data-cm-turn-extras]').waitFor({ state: 'detached' })
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true])
+  const height = (await turn.boundingBox()).height
+  await page.evaluate(() => window.configure({ includeSubagentCost: true }))
+  await turn.getByText('Turn cost ≈ $2', { exact: true }).waitFor()
+  assert.equal((await turn.boundingBox()).height, height)
+  assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false])
+  await page.evaluate(() => window.configure({ locale: 'zh', showTotalWithPlan: true }))
+  await page.setViewportSize({ width: 320, height: 700 })
+  await turn.getByText('本轮费用 ≈ $3', { exact: true }).waitFor()
+  assert.equal(await turn.innerText(), '本轮费用 ≈ $3')
+  await summary.press('Enter')
+  await turn.getByText(/子代理任务 ≈ \$2/).waitFor()
+  await turn.getByText(/后台自治任务（另计） ≈ \$9/).waitFor()
+  assert.match(await turn.innerText(), /主对话 API ≈ \$1/)
+  assert.doesNotMatch(await turn.innerText(), /本轮总计|含子代理|子代理任务（另计）/)
+  assert.equal(await summary.innerText(), '本轮费用 ≈ $3')
+  assert.ok(await turn.evaluate(node => node.scrollWidth <= node.clientWidth + 1))
+  await summary.press('Enter')
+  await turn.locator('[data-cm-turn-extras]').waitFor({ state: 'detached' })
+  await page.evaluate(() => window.configure({ includeSubagentCost: false }))
+  await page.waitForFunction(() => window.requests.length >= 5)
+  await turn.getByText('本轮费用 ≈ $1', { exact: true }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false, true, false])
+  await page.evaluate(() => { window.partial = true; window.configure({ includeSubagentCost: true }) })
+  await turn.getByText('本轮费用 ≈ $2 ⚠', { exact: true }).waitFor()
+  await summary.press('Enter')
+  await turn.getByText(/次失败无回执，费用未知/).waitFor()
+  await turn.getByText('部分任务记录不可用。').waitFor()
+  assert.doesNotMatch(await turn.innerText(), /后台自治任务/)
   // Recreate the 248px English WorkBuddy panel without loading an external account.
   const panel = await browser.newPage()
   const prefix = 'dsm-workbuddy-composer-panel'

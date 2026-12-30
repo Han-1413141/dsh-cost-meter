@@ -337,7 +337,7 @@ window.__ModuleLoader__.load({
           : null)
     }
 
-    function TurnExtras({ value, extras, en, money, rowView }) {
+    function TurnExtras({ config, extras, en, money, rowView }) {
       const { agents, background, until, live, unavailable, incomplete } = extras
       const text = (zh, english) => uiText(en, zh, english)
       const agentName = text('子代理任务', 'Subagents')
@@ -346,22 +346,18 @@ window.__ModuleLoader__.load({
         if (!group?.calls) return null
         return el('details', { style: { marginBlock: 8 } },
           el('summary', { style: { cursor: 'pointer' } },
-            heading + text('（另计）', ' (additional)') + ' ≈ ' + money(group.cost) + ' · ' + group.count
+            heading + (isBackground || !config.includeSubagentCost ? text('（另计）', ' (additional)') : '')
+              + ' ≈ ' + money(config.showTotalWithPlan ? group.cost : group.apiCost) + ' · ' + group.count
               + (isBackground ? text(' 次运行', ' runs') : text(' 个任务', ' tasks')) + ' / ' + group.calls + text(' 次调用', ' calls')),
           el('p', null, 'API ≈ ' + money(group.apiCost) + ' · Plan ≈ ' + money(group.cost - group.apiCost) + text('（等值）', ' (equivalent)')),
           group.types?.map(type => el('p', { key: type.label }, type.label + ' · ' + type.count + text(' 次运行', ' runs'))),
           group.rows.map(rowView))
       }
-      const hasCosts = agents?.calls || background?.calls
       return el('div', { 'data-cm-turn-extras': true },
         section(agents, agentName, false), section(background, backgroundName, true),
         background && el('p', null, text('按同工作区内的启动时间归属，可能与本轮无关。统计至 ', 'Grouped by start time in this workspace. These runs may be unrelated. Through ')
           + new Date(until).toLocaleString() + (live ? text(' · 可能继续增加', ' · may increase') : '')),
-        (unavailable || incomplete) && el('p', { role: 'status' }, text('部分任务记录不可用。', 'Some task records are unavailable.')),
-        hasCosts ? el('div', null,
-          el('strong', null, text('本轮总计（含 Plan 等值）', 'Turn total incl. Plan equivalent') + ' ≈ ' + money(value.cost + (agents?.cost ?? 0) + (background?.cost ?? 0))),
-          el('p', null, [text('主对话 ', 'Main ') + money(value.cost), agents && agentName + ' ' + money(agents.cost),
-            background && backgroundName + ' ' + money(background.cost)].filter(Boolean).join(' · '))) : null)
+        (unavailable || incomplete) && el('p', { role: 'status' }, text('部分任务记录不可用。', 'Some task records are unavailable.')))
     }
 
     function SettingsOverview(props) {

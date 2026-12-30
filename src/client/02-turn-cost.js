@@ -107,19 +107,20 @@
         } else void read()
         return () => { active = false; observer?.disconnect() }
       }, [sessionId, start, end, pricingKey])
-      const [extras, setExtras] = useState(null)
+      const extras = value?.extras
       const canShowExtras = !!value && !value.inherited && typeof props.api?.loadSettingsOverview === 'function'
       useEffect(() => {
-        setExtras(null)
         if (!open || !canShowExtras || !sessionId || start == null || end == null || pricingKey === null) return
         let active = true, timer
+        const updateExtras = data => setValue(current => current && ({ ...current, extras: data?.unavailable
+          ? { ...current.extras, unavailable: true } : data }))
         const update = async () => {
           try {
             const data = (await props.api.getTurnCost(sessionId, start, end, true)).extras
             if (!active) return
-            setExtras(data)
+            updateExtras(data)
             if (data?.live) timer = setTimeout(update, 8000)
-          } catch { if (active) setExtras({ unavailable: true }) }
+          } catch { if (active) updateExtras({ unavailable: true }) }
         }
         void update()
         return () => { active = false; clearTimeout(timer) }
@@ -141,14 +142,19 @@
         !row.priced ? (uiText(en, '（未配置价格）', ' (price unavailable)')) : row.bucket === 'reasoning' && row.rate === 0 ? (uiText(en, '（不单独收费）', ' (no separate charge)')) : '')
       const title = uiText(en, '本轮按会话日志估算，可含安装前的调用。', 'This turn can include logged calls before installation.') + ' ' + makeT(resolveLocale(config))('todayCostTitle')
       const unknownOnly = value?.attempts?.unknown && !value.calls.length && !value.cost
-      const amount = unknownOnly ? (uiText(en, ' · 费用未知', ' · cost unknown'))
-        : value?.found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(value, config)
-        : value?.found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(displayCostOf(value, config), config) : money(displayCostOf(value, config))) + (value.rows.some(r => !r.priced) ? (uiText(en, ' + 未定价用量', ' + unpriced usage')) : '') : value?.inherited ? (uiText(en, ' · 继承历史', ' · inherited history')) : error ? ' ⚠' : ''
+      const agents = config.includeSubagentCost && extras?.agents
+      const found = value?.found || !!agents
+      const total = found && displayCostOf(value, config) + (agents ? displayCostOf(agents, config) : 0)
+      const amount = unknownOnly && !agents ? (uiText(en, ' · 费用未知', ' · cost unknown'))
+        : found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(agents ? { rows: value.rows.concat(agents.rows) } : value, config)
+        : found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(total, config) : money(total))
+          + (value.rows.some(r => !r.priced) || agents && agents.rows.some(r => !r.priced) ? (uiText(en, ' + 未定价用量', ' + unpriced usage')) : '')
+        : value?.inherited ? (uiText(en, ' · 继承历史', ' · inherited history')) : error ? ' ⚠' : ''
       const label = uiText(en, '本轮费用', 'Turn cost')
+      const summary = amount + (unknownOnly && agents ? ' ⚠' : '')
       const mainBody = open && (error ? el('div', { role: 'alert' }, error) : !value ? (uiText(en, '加载中…', 'Loading…')) : !value.found ? value.inherited ? (uiText(en, '继承的历史用量不在本会话重复计费。', 'Inherited usage is not billed again in this conversation.')) : (uiText(en, '没有完整用量记录', 'Complete usage records unavailable')) :
-          el(Fragment, null, el('p', null, uiText(en, '按当前会话本轮的调用估算，单价单位为每百万 Token。团队成员的调用列在会话账单明细中。', 'Estimated from this session’s calls in this turn, at rates per 1M tokens. Team calls are listed in session billing details.')),
-            unknownOnly ? null : el('p', null, 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (uiText(en, '（等值）', ' (equivalent)'))),
-            el('p', null, title),
+          el(Fragment, null,
+            unknownOnly ? null : el('p', null, uiText(en, '主对话 ', 'Main ') + 'API ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: false })) + ' · Plan ≈ ' + money(displayCostOf(value, { ...config, showTotalWithPlan: true }) - displayCostOf(value, { ...config, showTotalWithPlan: false })) + (uiText(en, '（等值）', ' (equivalent)'))),
             attemptCosts(value, config, money),
             value.rows.map(rowView),
             el('details', null, el('summary', { style: { cursor: 'pointer' } }, (uiText(en, '逐次调用明细', 'Individual calls')) + ' (' + value.calls.length + ')'),
@@ -157,13 +163,13 @@
                 call.metering ? el('p', null, 'billion-context · ' + call.metering.upstream + (call.metering.attempt > 1 ? (uiText(en, ' · 重试 ', ' · Retry ')) + call.metering.attempt : '') + (!call.metering.complete ? (uiText(en, ' · 用量回执不完整', ' · partial usage')) : '')) : null,
                 call.rows.map(rowView))))))
       const body = el(Fragment, null, mainBody, open && extras && canShowExtras
-        ? el(BillingStatistics, { api: props.api, load: props.api.loadSettingsOverview, view: 'extras', value, extras, en, money, rowView, quiet: true }) : null)
+        ? el(BillingStatistics, { api: props.api, load: props.api.loadSettingsOverview, view: 'extras', config, extras, en, money, rowView, quiet: true }) : null)
       const compact = inActions && target && require('react-dom').createPortal
       if (compact) return el('div', { ref: details, className: 'cm-note', style: open ? undefined : { position: 'absolute', width: 1, height: 1, pointerEvents: 'none' } },
-        compact(el('button', { type: 'button', className: 'cm-turn-action', title, 'aria-label': label + amount, 'aria-expanded': open,
+        compact(el('button', { type: 'button', className: 'cm-turn-action', title, 'aria-label': label + summary, 'aria-expanded': open,
           style: { order: 1, border: 0, background: 'var(--cm-turn-bg,transparent)', color: 'var(--dsw-alias-label-secondary,inherit)' },
-          onClick: () => setOpen(!open) }, el(WalletIcon, { size: 12 }), ' ', amount.trim() || label), target), body)
+          onClick: () => setOpen(!open) }, el(WalletIcon, { size: 12 }), ' ', summary.trim() || label), target), body)
       return el('div', { ref: details }, el('details', { className: 'cm-note', style: { fontSize: 12, marginTop: 6 },
         open, onToggle: event => { if (event.target === event.currentTarget) setOpen(event.currentTarget.open) } },
-        el('summary', { style: { cursor: 'pointer' }, title }, label, amount), body))
+        el('summary', { style: { cursor: 'pointer' }, title }, label, summary), body))
     }

@@ -1547,7 +1547,7 @@ window.__ModuleLoader__.load({
       if (!turnPricingKeys.has(config)) {
         turnPricingKeys.set(config, JSON.stringify([config.prices, config.priceOverrides, config.priceMatch, config.planBilling,
           config.codingPlans, config.goQuota?.enabled, config.peakEnabled, config.peakEffectiveAt, config.peakWindows,
-          config.peakHolidays, config.currency, config.exchangeRate]))
+          config.peakHolidays, config.currency, config.exchangeRate, config.includeSubagentCost, config.includeSubagentCost && config.backgroundTaskRules]))
       }
       return turnPricingKeys.get(config)
     }

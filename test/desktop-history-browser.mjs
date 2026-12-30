@@ -7,7 +7,7 @@ import { sanitizeConfig } from '../lib/store.js'
 
 const req = createRequire(resolve(process.env.DSH_TEST_UI_MODULES, '__history.cjs'))
 const { chromium } = req('playwright-core')
-const config = sanitizeConfig({ locale: 'en', codingPlans: { opendesign: { enabled: true, display: 'sidebar' } } })
+const config = sanitizeConfig({ locale: 'en', includeSubagentCost: true, currency: 'USD', symbol: '$', exchangeRate: 1, codingPlans: { opendesign: { enabled: true, display: 'sidebar' } } })
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: `
 import React from ${JSON.stringify(req.resolve('react'))}
@@ -48,7 +48,8 @@ const remote = {
   }),
   getTurnCost: async (id, start) => {
     window.reads.push(start)
-    return { ok: true, value: { found: true, cost: 1, apiCost: 1, rows: [], calls: [] } }
+    return { ok: true, value: { found: true, cost: 1, apiCost: 1, rows: [], calls: [],
+      extras: { agents: { cost: 2, apiCost: 2, count: 1, calls: 1, rows: [] } } } }
   },
 }
 const slots = { inject: (_, fn) => fn(), register: (option, component) => {
@@ -142,6 +143,8 @@ try {
   await compact.scrollIntoViewIfNeeded()
   await page.waitForFunction(() => document.querySelector('article:last-child nav button')?.textContent.includes('≈'))
   assert.equal(await footer.locator('summary').count(), 0, 'one cost entry in the native action bar')
+  assert.equal(await compact.getAttribute('aria-label'), 'Turn cost ≈ $3')
+  assert.equal((await compact.innerText()).trim(), '≈ $3')
   assert.match(await compact.getAttribute('title'), /before installation.*verified from logs/)
   assert.equal(await page.locator('article').first().locator('summary').count(), 1, 'turn without native actions falls back inline')
   assert.equal(await footer.locator('svg').count(), 1)
