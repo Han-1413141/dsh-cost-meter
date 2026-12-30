@@ -49,11 +49,13 @@ assert.ok(miniMaxEndpoints('').includes(legacyUrl))
 assert.ok(miniMaxEndpoints('').includes(percentUrl))
 assert.deepEqual(miniMaxEndpoints(origin), [origin + '/v1/token_plan/remains', origin + '/v1/api/openplatform/coding_plan/remains'])
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
-for (const endpoint of miniMaxEndpoints('')) assert.ok(pkg.dshhub.permissions.network.includes(new URL(endpoint).origin))
+for (const chinaOnly of [false, true]) {
+  for (const endpoint of miniMaxEndpoints('', { chinaOnly })) assert.ok(pkg.dshhub.permissions.network.includes(new URL(endpoint).origin))
+}
 
 const payload = used => ({ base_resp: { status_code: 0 }, current_interval_remaining_percent: 100 - used, current_weekly_remaining_percent: 100 - used })
 const originalFetch = globalThis.fetch
-const savedEnv = Object.fromEntries(['DSH_HOME', 'MINIMAX_API_KEY'].map(name => [name, process.env[name]]))
+const savedEnv = Object.fromEntries(['DSH_HOME', 'MINIMAX_API_KEY', 'MINIMAX_CN_API_KEY'].map(name => [name, process.env[name]]))
 const root = mkdtempSync(join(tmpdir(), 'cm-minimax-'))
 const cleanups = []
 const until = async predicate => { for (let i = 0; i < 300; i++) { if (await predicate()) return; await delay(10) } throw new Error('fixture wait timed out') }
@@ -154,6 +156,7 @@ try {
   assert.deepEqual([...new Set(calls.map(call => call.url))], [tokenPlanUrl], '域名解析失败后不再重试同域的其他路径')
 
   process.env.DSH_HOME = root
+  delete process.env.MINIMAX_CN_API_KEY
   process.env.MINIMAX_API_KEY = 'TEST_MINIMAX_KEY'
   respond = async () => Response.json(payload(25))
   const services = {}

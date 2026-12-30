@@ -4,7 +4,8 @@
 
 在「设置 → 费用 → 额度」展开 **MiniMax Token Plan**，编辑「查询域名（HTTPS）」。配置会随账本保存，更新插件后保留。
 
-- **留空时**，插件先查询 `https://api.minimaxi.com/v1/token_plan/remains`。若没有读到额度，会继续尝试 `www.minimax.io`、`www.minimax.cn`、`www.minimaxi.com` 和备用路径，包括国内 API 的 `/backend/account/token_plan/remains_percent`。
+- **留空时**，默认账号优先使用通用凭据 `MINIMAX_API_KEY`。通用凭据和命名账号先查询 `https://api.minimaxi.com/v1/token_plan/remains`，再按需尝试 `www.minimax.io`、`www.minimax.cn`、`www.minimaxi.com` 和备用路径，包括国内 API 的 `/backend/account/token_plan/remains_percent`。若默认账号只有 `MINIMAX_CN_API_KEY`，则从 `api.minimax.cn` 开始，仅尝试国内官方站点。
+- **使用国内模型路由时**，默认账号可填写 `https://api.minimax.cn`。该地址和 `https://www.minimax.cn`、`https://api.minimaxi.com`、`https://www.minimaxi.com` 优先使用国内凭据，缺少时才使用通用凭据。国际站及其他自定义地址不会使用国内凭据。国内凭据由 DSH 管理，插件内可单独管理通用凭据。命名账号只使用自己的密钥。
 - **手动填写时**，可使用 `https://api.minimaxi.com` 或可信代理的 `https://quota.example:8443`。填写完整 HTTPS 地址，只含主机和可选端口。尾部 `/` 会去掉。不能填写 API 路径、账号密码、查询参数或片段。
 - 手动模式仅尝试所填域名上的 `/v1/token_plan/remains` 和旧版 `/v1/api/openplatform/coding_plan/remains`。请求失败不会切换其他域名；清空输入框可恢复自动模式。
 - **MiniMax Key 会发送到填写的域名**，请只使用你信任的服务。插件拒绝重定向；代理需返回 MiniMax 兼容的 JSON 用量响应。若部署环境另有出站域名限制，需在该环境中放行自定义域名。
@@ -32,7 +33,8 @@ When the MiniMax response explicitly reports `current_weekly_status: 3`, the wee
 
 Open **Settings → Cost → Quota → MiniMax Token Plan** and edit **Quota origin (HTTPS)**. The setting persists in the ledger across plugin updates.
 
-- Leave the field empty to try `https://api.minimaxi.com/v1/token_plan/remains` first. Fallbacks include `www.minimax.io`, `www.minimax.cn`, `www.minimaxi.com` and the mainland API's `/backend/account/token_plan/remains_percent` path.
+- With a blank origin, the default account prefers `MINIMAX_API_KEY`. Generic keys and named accounts start at `https://api.minimaxi.com/v1/token_plan/remains`. Fallbacks include `www.minimax.io`, `www.minimax.cn`, `www.minimaxi.com` and the mainland API's `/backend/account/token_plan/remains_percent` path. If only `MINIMAX_CN_API_KEY` is available, the default account starts at `api.minimax.cn` and stays on official mainland sites.
+- On the default account, `https://api.minimax.cn`, `https://www.minimax.cn`, `https://api.minimaxi.com` and `https://www.minimaxi.com` prefer the mainland key when present. International and other custom origins never use it. DSH manages the mainland key. The plugin provides a separate editor for the generic key. Named accounts use only their own keys.
 - Set a complete HTTPS origin, such as `https://api.minimaxi.com` or a trusted proxy at `https://quota.example:8443`. Omit the API path, credentials, query and fragment. A trailing slash is removed.
 - Explicit origins use only `/v1/token_plan/remains` and `/v1/api/openplatform/coding_plan/remains` on that origin. Failures never fall back to another origin. Clear the field to restore automatic selection.
 - **Your MiniMax Key is sent to the configured origin.** Use a trusted service returning MiniMax-compatible quota JSON. Redirects are refused. Environments with additional outbound restrictions must allow the custom origin separately.
