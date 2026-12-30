@@ -12,7 +12,7 @@ const { chromium } = req('playwright-core')
 const main = readdirSync('src/client').filter(name => name.endsWith('.js')).sort()
   .map(name => readFileSync('src/client/' + name, 'utf8')).join('\n')
   .replace('exports.apply = apply', 'exports.testUI = { TurnCost, TodaySessions, HistoryPanel, SessionRankPanel, css }; exports.apply = apply')
-const config = sanitizeConfig({ locale: 'en', currency: 'USD', symbol: '$', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
+const config = sanitizeConfig({ locale: 'en', includeSubagentCost: false, currency: 'USD', symbol: '$', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
 const usage = { input: 2, output: 3, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: 1, apiCost: 1, calls: 1 }
 const at = Date.parse('2026-12-22T00:00:00Z')
 const sessions = [
@@ -47,12 +47,15 @@ const api = {
 }
 const props = { api, state, useCost: () => ({state}), sessionId: 'session-parent', turn: { start: {seq: 1}, end: {seq: 3} } }
 const root = createRoot(document.querySelector('#root'))
+function render(names) {
+  root.render(h(React.Fragment, null, h('style', null, ui.css),
+    ...names.map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+}
+render(['TodaySessions','HistoryPanel','SessionRankPanel'])
 window.configure = patch => {
   state.config = { ...state.config, ...patch }
-  root.render(h(React.Fragment, null, h('style', null, ui.css),
-    ...['TodaySessions','HistoryPanel','SessionRankPanel','TurnCost'].map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+  render(['TurnCost'])
 }
-window.configure({})
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'browser' })
 const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync)
@@ -76,6 +79,9 @@ try {
     await view.getByText('Updated title').waitFor()
     await view.getByText('Idle review', { exact: false }).waitFor()
   }
+  // A turn only loads on intersection. Keep its viewport independent of
+  // the expanded ranking and history fixtures and their font-dependent heights.
+  await page.evaluate(() => window.configure({}))
   const turn = page.locator('#TurnCost')
   const summary = turn.locator('summary').first()
   await turn.getByText(/Turn cost.*1/).waitFor()
@@ -95,7 +101,7 @@ try {
   assert.equal((await turn.boundingBox()).height, height)
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false])
   await page.evaluate(() => window.configure({ locale: 'zh', showTotalWithPlan: true }))
-  await page.setViewportSize({ width: 320, height: 700 })
+  await page.setViewportSize({ width: 320, height: 350 })
   await turn.getByText('本轮费用 ≈ $3', { exact: true }).waitFor()
   assert.equal(await turn.innerText(), '本轮费用 ≈ $3')
   await summary.press('Enter')

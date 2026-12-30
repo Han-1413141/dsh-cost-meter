@@ -7,7 +7,7 @@ import { sanitizeConfig } from '../lib/store.js'
 
 const req = createRequire(resolve(process.env.DSH_TEST_UI_MODULES, '__history.cjs'))
 const { chromium } = req('playwright-core')
-const config = sanitizeConfig({ locale: 'en', includeSubagentCost: true, currency: 'USD', symbol: '$', exchangeRate: 1, codingPlans: { opendesign: { enabled: true, display: 'sidebar' } } })
+const config = sanitizeConfig({ locale: 'en', currency: 'USD', symbol: '$', exchangeRate: 1, codingPlans: { opendesign: { enabled: true, display: 'sidebar' } } })
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: `
 import React from ${JSON.stringify(req.resolve('react'))}

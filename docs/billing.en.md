@@ -36,7 +36,7 @@ For example, 320 credits corresponding to $12.80 and 4 million tokens imply that
 
 ### Installing during a turn
 
-Turn cost estimates the entire turn from logged calls, including those recorded before installation. Enable **Include subagents in session cost** to add subagent calls within the turn. Background tasks always appear separately.
+Turn cost estimates the entire turn from logged calls, including those recorded before installation. New installations and the first upgrade enable **Include subagents in session cost**. You can turn it off afterward, and the setting persists across restarts. Background tasks always appear separately.
 
 Today uses the host’s local calendar day. If live charges already exist for the same session during the first import, the plugin checks the models, call counts, token categories and amounts against the log. It backs up the ledger before adding verified earlier usage. An upgrade also checks existing sessions from the first automatic import day once.
 

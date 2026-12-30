@@ -36,7 +36,7 @@ Below the ownership panel, switch between **Steps**, **Calls**, **By turn** and 
 
 Today’s sessions and rankings use current session titles. Enable subagent costs to roll ordinary subagent usage into the parent in both views. Expand the Mnemon idle review group to inspect individual runs. To group other plugins, enter one `prefix=label` rule per line under Background task owner ID prefixes in Display settings, for example `daily-review-owner-=Daily review`.
 
-**Turn cost** shows the main conversation by default. Enable **Include subagents in session cost** to add calls from subagents, including nested ones, within the turn’s start and end times. Expand the amount to inspect the breakdown. With the setting off, subagents appear as additional charges. The setting only affects display and leaves the ledger unchanged.
+**Include subagents in session cost** turns on for new installations and once on upgrade, even if previously disabled. The plugin remembers your choice thereafter. **Turn cost** includes the main conversation and calls from subagents, including nested ones, within the turn’s start and end times. Click **Subagents included** in the conversation’s **Billing** tab to show only the main conversation. Expand the amount to see subagent charges separately. The setting leaves the ledger unchanged.
 
 Background tasks appear separately in the expanded details and never count toward Turn cost. Their start times determine which main turn in the same workspace they appear under. They may be unrelated to that turn. The latest turn refreshes about every eight seconds while expanded.
 

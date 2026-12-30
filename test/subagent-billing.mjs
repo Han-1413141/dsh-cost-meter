@@ -60,12 +60,14 @@ const ctx = { get: name => name === 'sessionQuery' ? { listSessions: async () =>
   return headers.map(header => ({ header, live: false, persisted: true }))
 } } : name === 'sessions' ? { list: () => [{ header: header('root') }] } : undefined }
 const config = defaultConfig()
-assert.equal(config.includeSubagentCost, false)
+assert.equal(config.includeSubagentCost, true)
+assert.equal(sanitizeConfig({}).includeSubagentCost, true, '旧配置缺少开关时采用新默认值')
+assert.equal(sanitizeConfig({ includeSubagentCost: false }).includeSubagentCost, false)
 assert.equal(config.codexQuotaEnabled, false)
-const ledger = { config, days }
+const ledger = { config: applyConfigPatch(config, { includeSubagentCost: false }).config, days }
 assert.deepEqual(await getSessionCost(ledger, ctx, 'root'), off)
 assert.equal(listings, 0, '关闭开关时不扫描宿主会话目录')
-ledger.config.includeSubagentCost = true
+ledger.config = config
 assert.deepEqual(await getSessionCost(ledger, ctx, 'root'), on, '持久化目录包含未加载到客户端的子代理')
 assert.equal(listings, 1)
 await assert.rejects(getSessionCost(ledger, ctx, ''), /session id/)
@@ -190,6 +192,30 @@ try {
   const restored = sanitizeConfig(saved.config)
   assert.equal(restored.includeSubagentCost, true)
   assert.equal(restored.codexQuotaEnabled, true)
+
+  // An older ledger could persist false even without an intentional opt-out.
+  // Upgrade once, then respect both new and upgraded users turning it off.
+  for (const legacy of [true, false]) {
+    const path = join(temp, legacy ? 'previous.json' : 'fresh.json')
+    if (legacy) {
+      const old = new Ledger({ ...restored, includeSubagentCost: false }, {}, path)
+      old.scheduleWrite()
+      old.close()
+      assert.equal(JSON.parse(readFileSync(path, 'utf8')).config.includeSubagentCost, false)
+    }
+    const first = Ledger.load(path)
+    assert.equal(first.config.includeSubagentCost, true)
+    const id = 'turn-subagent-cost-default-v1'
+    assert.ok(first.migrations.includes(id))
+    first.config = applyConfigPatch(first.config, { includeSubagentCost: false }).config
+    first.scheduleWrite()
+    first.close()
+    const reopened = Ledger.load(path)
+    assert.equal(reopened.config.includeSubagentCost, false, 'closing the switch survives restart')
+    assert.equal(reopened.migrations.filter(key => key === id).length, 1)
+    assert.equal(reopened.config.codexQuotaEnabled, legacy)
+    reopened.close()
+  }
 } finally { rmSync(temp, { recursive: true, force: true }) }
 
 // 聚合日桶不能推导按请求上下文分档:两个短请求的总量越阈值也必须保留原成本。

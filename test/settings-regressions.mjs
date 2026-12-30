@@ -88,6 +88,12 @@ const button = (tree, label) => nodes(tree).find(node => node.type === 'button' 
 const rowFor = (tree, model) => nodes(tree).find(node => node.props.className === 'cm-match-row' && textOf(node).includes(model))
 const roundTrip = config => ui.parseConfig(sanitizeConfig(config), 'config')
 {
+  const legacy = sanitizeConfig({})
+  delete legacy.includeSubagentCost
+  assert.equal(ui.parseConfig(legacy, 'config').includeSubagentCost, true)
+  assert.equal(roundTrip({ includeSubagentCost: false }).includeSubagentCost, false)
+}
+{
   let config = roundTrip({ locale: 'zh', currency: 'USD', symbol: '$', exchangeRate: 1, decimals: 2 }), reads = 0
   const row = { provider: 'test', model: 'm', bucket: 'input', tokens: 100000000, rate: .12345678, cost: 12.345678, priced: true }
   const value = { found: true, cost: row.cost, apiCost: row.cost, rows: [row], calls: [{ ...row, kind: 'model', atMs: 1, rows: [row] }] }

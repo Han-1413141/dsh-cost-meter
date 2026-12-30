@@ -12,7 +12,7 @@ const headers = [{ id: 'lead' }, { id: 'mate', parentSession: 'lead', origin: 's
 const row = (id, cost, calls = 1) => ({ id, cost, apiCost: cost / 2, input: 10, output: 2, calls,
   costCny: cost * 7, apiCostCny: cost * 3.5, costEur: cost * .9, apiCostEur: cost * .45, byProviderModel: {} })
 const today = localDayKey(Date.now())
-const ledger = { config: defaultConfig(), days: {
+const ledger = { config: { ...defaultConfig(), includeSubagentCost: false }, days: {
   '2020-01-01': { sessions: [row('lead', .1), row('mate', .2)] },
   [today]: { sessions: [row('lead', .02189559, 30), row('mate', .00590655), row('nested', .01), row('fork', 10), row('foreign', 20)] },
 } }
