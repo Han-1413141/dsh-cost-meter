@@ -14,6 +14,16 @@ Open **Settings → Cost → Display** and expand **General · appearance, curre
 
 The new language packs ship with the plugin and load locally on demand. The interface falls back to English if a translation is missing or a pack fails to load. Some host service messages, third-party text and exports remain in Chinese or English. Native speakers have yet to review some of the other new translations.
 
+## 套餐余额 / Plan balances
+
+在「设置 → 费用 → 显示 → 侧栏」的「调整组件」中选择「套餐进度条」，或点击预览里的 ModelGo 卡片。套餐余额默认保留两位小数。选择「自动」时，简体和繁体中文界面显示人民币，其他语言保留原币种。例如汇率为 7.2 时，USD 1.441375044575 显示为 ¥10.38。选择「原币种」可显示 USD 1.44。
+
+套餐与网关共用这两项设置，在输入区的「套餐进度条」中也能调整。币种可跟随钱包余额、通用显示币种或指定目录中的币种。小数位可选 0 至 10 位或跟随通用货币设置。缺少汇率时保留原币种，积分、用量比例和账本金额不变。
+
+In **Settings → Cost → Display → Sidebar**, choose **Plan bars** under **Customize** or click the ModelGo preview. Plan balances default to two decimal places. **Automatic** shows CNY in Simplified and Traditional Chinese and the original currency in other languages. At a rate of 7.2, USD 1.441375044575 appears as ¥10.38 in Chinese. Choose **Native currency** to see USD 1.44.
+
+Plans and gateways share these settings, also available under **Composer → Plan strip**. Choose a currency, follow the wallet or general currency setting, and select 0–10 decimal places or follow the general precision. Missing rates keep the original currency. Credits, percentages and ledger amounts stay unchanged.
+
 ## 图标 / Icons
 
 在“费用 → 显示 → 侧栏 → 侧栏布局”主动选择“图标”。原有布局、简洁模式和查询偏好不会自动迁移。图标行沿用上游费用区块，在设置入口上方占用原有区域；不定位或重排设置按钮及其他插件。
@@ -41,9 +51,9 @@ Collapsed rails, viewports up to 1023px, coarse pointers and forced Pocket mobil
 
 **Display currency:** the **Currency** field in **Cost → Display → General** (also in **Sidebar → Customize → General**) lists 26 reference currencies. Selecting one updates the symbol and that currency's daily rate; the decimal places stay as configured. With auto-update off the manual rate applies, and switching currency falls back to the catalog rate. A custom currency saved by an older version stays listed. CNY and EUR keep the amount recorded per call, other currencies follow the latest daily rate — see [daily rates and historical amounts](exchange-rates.md).
 
-在“侧栏 → 调整组件 → 官方余额 → 余额显示币种”可单独选择余额金额的展示币种:原币种(默认)、跟随显示币种或币种目录中的任一代码。换算使用当前每日参考汇率;金额使用币种目录中的符号显示。进度比例与预算上限仍按余额记账币种计算，金额随所选币种换算展示。详见[自定义余额来源](custom-balance-sources.md)。
+在「侧栏 → 调整组件」中选择「官方余额」或自定义余额，两者共用币种和小数位。默认保留两位小数，中文界面自动换算为人民币。旧版已保存的币种选择会保留，可将「余额显示币种」改为「自动」。进度比例和预算上限仍按记账币种计算。详见[自定义余额来源](custom-balance-sources.md)。
 
-**Balance currency:** under **Sidebar → Customize → Official balance → Balance currency** the balance amount can be shown in its native currency (default), the display currency, or any catalog code. Conversion uses the current daily reference rate, and amounts use the symbol from the currency catalog. Progress percentages and budget limits stay in the balance's own currency. See [custom balance sources](custom-balance-sources.en.md).
+Under **Sidebar → Customize**, official and custom balances share a currency and precision. The default is two decimal places with automatic CNY conversion in Chinese. Previously saved wallet currency choices are retained. Select **Automatic** to follow the interface language. Progress percentages and budget limits use the source currency. See [custom balance sources](custom-balance-sources.en.md).
 
 在“费用 → 显示 → 侧栏”打开“隐藏进度条，仅显示紧凑文本”，可去掉峰谷时段、套餐额度、余额、预算和模型占比的图形条。额度保留窗口名与百分比，峰谷保留当前时段、倒计时和切换时间；悬停详情、点击刷新与超额警告仍可使用。偏好会保存，重启后保留。此选项只影响侧栏和侧栏预览，不改变用量查询、账本、计价、输入区额度条或原有布局/条形方向；关闭后恢复原样式。在峰谷组件里仍可选择只显示倒计时或切换时间。
 

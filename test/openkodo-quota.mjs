@@ -11,11 +11,11 @@ const expected = {
   fiveHour: { percent: 1.06, resetsAt: '2026-12-07T03:16:28.380Z' },
   weekly: { percent: 0.53, resetsAt: '2026-12-13T12:16:28.380Z' },
   monthly: { percent: 0.26, resetsAt: '2027-01-05T12:16:28.380Z' },
-  balance: { text: '$12.35', resetsAt: '' },
+  balance: { text: '$12.35', amounts: [12.345678], resetsAt: '' },
 }
 assert.deepEqual(parseOpenKodoUsage(sample), expected)
 assert.deepEqual(parseOpenKodoUsage({ api_version: 1, window_5h_used_pct: 0, plan_used_pct: null }), { fiveHour: { percent: 0, resetsAt: '' } })
-assert.deepEqual(parseOpenKodoUsage({ api_version: 1, credits_remaining_micros: 0 }), { balance: { text: '$0.00', resetsAt: '' } })
+assert.deepEqual(parseOpenKodoUsage({ api_version: 1, credits_remaining_micros: 0 }), { balance: { text: '$0.00', amounts: [0], resetsAt: '' } })
 assert.deepEqual(parseOpenKodoUsage({ api_version: 1, credits_remaining_micros: null }), null)
 assert.equal(parseOpenKodoUsage({ ...sample, api_version: 2 }), null)
 assert.equal(parseOpenKodoUsage({ api_version: 1 }), null)

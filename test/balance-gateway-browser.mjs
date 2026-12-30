@@ -139,7 +139,7 @@ try {
     return route.continue()
   })
   await page.goto(origin)
-  await page.locator('#sidebar').getByText('¥82.5593', { exact: true }).waitFor()
+  await page.locator('#sidebar').getByText('¥82.56', { exact: true }).waitFor()
   assert.equal(balanceCalls, 1)
   const display = async () => {
     await page.getByRole('tab', { name: '显示', exact: true }).click()
@@ -156,7 +156,7 @@ try {
   await page.evaluate(() => window.openSettings(true))
   await display()
   await page.getByRole('switch', { name: '显示此组件', exact: true }).check()
-  await page.locator('#sidebar').getByText('¥82.5593', { exact: true }).waitFor()
+  await page.locator('#sidebar').getByText('¥82.56', { exact: true }).waitFor()
   assert.equal(balanceCalls, 1, 'sidebar-only hiding reuses the fresh balance cache')
   // Older configurations can still disable all balance queries with display=off.
   await page.evaluate(() => window.setLegacyBalanceOff())
@@ -166,7 +166,7 @@ try {
   await page.evaluate(() => window.openSettings(true))
   await display()
   await page.getByRole('switch', { name: '显示此组件', exact: true }).check()
-  await page.locator('#sidebar').getByText('¥82.5593', { exact: true }).waitFor()
+  await page.locator('#sidebar').getByText('¥82.56', { exact: true }).waitFor()
   assert.equal(balanceCalls, 2, 'reopen queries exactly once, without restarting the host or waiting 60 minutes')
   await page.locator('#composer .cm-qchip').waitFor()
   const chip = await page.locator('#composer .cm-qchip').evaluate(node => ({ background: getComputedStyle(node).backgroundColor, parent: getComputedStyle(node.parentElement).backgroundColor, text: node.textContent, width: node.querySelector('.cm-qbar').getBoundingClientRect().width }))

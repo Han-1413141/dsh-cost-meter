@@ -8,7 +8,7 @@ const el = (type, props, ...children) => ({ type, props, children })
 const fragment = readFileSync(new URL('../src/client/02-validators-helpers-sidebar.js', import.meta.url), 'utf8')
 export const quotaPlacementHelpers = new Function('el', fragment.slice(fragment.indexOf('function quotaInComposer('), fragment.indexOf('function QuotaStrip(')) + '\nreturn { quotaInComposer, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions }')(el)
 const { quotaInComposer, quotaPlacementValue, quotaPlacementPatch } = quotaPlacementHelpers
-let config = sanitizeConfig({ codingPlans: { zai: { enabled: true, display: 'sidebar' }, kimi: { enabled: true, display: 'both' } } })
+let config = sanitizeConfig({ locale: 'zh', codingPlans: { zai: { enabled: true, display: 'sidebar' }, kimi: { enabled: true, display: 'both' } } })
 assert.equal(config.balance.showSource, false)
 assert.equal(config.codingPlans.zai.showInComposer, undefined, 'old placement remains governed by existing strip defaults')
 const save = patch => {
@@ -62,10 +62,34 @@ for (const planAmounts of [true, false]) {
   assert.equal(ui.parseConfig(config, 'config').quotaStrip.planAmounts, planAmounts)
   const state = { config, codingPlans: { opendesign: { status: 'ok', windows: { weekly: { percent: 36 }, balance: { text: '$1.0000' } } } } }
   const tree = ui.QuotaStrip({ useCost: () => ({ state }) })
-  assert.equal(textOf(tree).includes('$1.0000'), planAmounts, 'amount switch changes visible text')
+  assert.equal(textOf(tree).includes('¥7.20'), planAmounts, 'amount switch changes visible text')
+  assert.ok(!textOf(tree).includes('$1.0000'), 'strip uses the same precision as the sidebar')
   assert.ok(nodes(tree).some(node => node.props?.className === 'cm-qseg'), 'progress remains visible')
-  assert.ok(nodes(tree).some(node => String(node.props?.label ?? '').includes('$1.0000')), 'full balance remains in the tooltip')
+  assert.ok(nodes(tree).some(node => String(node.props?.label ?? '').includes('¥7.20')), 'balance remains in the tooltip')
 }
+for (const direction of ['used', 'remaining']) {
+  const config = sanitizeConfig({ locale: 'zh', barDirections: { plan: direction }, codingPlans: { anthropic: { enabled: true, showInComposer: true } } })
+  const state = { config, codingPlans: { anthropic: { status: 'ok', windows: { five_hour: { percent: 0.4 } } } } }
+  const tree = ui.QuotaStrip({ useCost: () => ({ state }) })
+  const shown = direction === 'used' ? '0.4%' : '99.6%'
+  assert.ok(textOf(tree).includes(shown), textOf(tree))
+  assert.ok(nodes(tree).some(node => String(node.props?.label ?? '').includes(shown)), 'tooltip and strip show the same direction')
+}
+save({ planBalanceCurrency: 'balance' })
+assert.equal(sanitizeConfig(config).planBalanceCurrency, 'balance')
+for (const value of [0, 4, 10, 'configured']) {
+  save({ planBalanceCurrency: 'CNY', planBalanceDecimals: value })
+  const parsed = ui.parseConfig(config, 'config')
+  assert.equal(parsed.planBalanceCurrency, 'CNY')
+  assert.equal(parsed.planBalanceDecimals, value)
+  assert.equal(parsed.balance.currency, 'auto')
+}
+for (const value of [-1, 11, 0.5, null, '4', true]) {
+  assert.ok(applyConfigPatch(config, { planBalanceDecimals: value }).errors.length)
+  assert.equal(sanitizeConfig({ planBalanceDecimals: value }).planBalanceDecimals, 2)
+}
+assert.ok(applyConfigPatch(config, { planBalanceCurrency: 'XYZ' }).errors.length)
+assert.equal(sanitizeConfig({ planBalanceCurrency: 'XYZ' }).planBalanceCurrency, 'auto')
 assert.equal(sanitizeConfig({}).quotaStrip.planAmounts, true, 'older configurations keep amounts visible')
 for (const locale of ['zh', 'en']) for (const direction of ['used', 'remaining']) {
   const c = sanitizeConfig({ locale, currency: 'USD', symbol: '$', exchangeRate: 1,

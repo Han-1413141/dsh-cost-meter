@@ -42,7 +42,7 @@ function turnCostPosition(text, config, change) {
       el('option', { value: 'actions' }, text('回复操作栏（紧凑）', 'Reply action bar (compact)'))))
 }
 
-function DisplayInspector({ props, config, set, selected, selectedPlan, selectPlan, openQuota, openBalance, select, labels, registry, text, region, general = false, examples, previewData, stylesOpen = false, setStylesOpen, currencyChoices, currencyPatch }) {
+function DisplayInspector({ props, config, set, selected, selectedPlan, selectPlan, openQuota, openBalance, select, labels, registry, text, region, general = false, examples, previewData, stylesOpen = false, setStylesOpen, currencyChoices, balanceCurrencies = currencyChoices, currencyPatch }) {
   const { t, numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE } = props
   const nested = (key, patch) => set({ [key]: { ...config[key], ...patch } })
   const check = (label, value, change, extra = {}) => el('label', { className: 'cm-check cm-display-switch', key: label },
@@ -62,6 +62,25 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     [['money', text('金额', 'Money')], ['credits', text('千问 Credits（估算）', 'Qwen Credits (estimated)')]], value => set({ sessionCostUnit: value }))
   const qwenQuotaUnit = () => choice(text('千问套餐显示口径', 'Qwen quota display'), config.qwenQuotaUnit ?? 'both',
     [['percent', text('百分比', 'Percentage')], ['credits', 'Credits'], ['both', text('两者', 'Both')]], value => set({ qwenQuotaUnit: value }))
+  const precision = (label, value, save) => React.cloneElement(choice(label, value ?? 2,
+    [['configured', text('跟随货币设置', 'Currency setting')], ...Array.from({ length: 11 }, (_, i) => [i, String(i)])],
+    v => save(v === 'configured' ? v : Number(v))), { 'data-inspector-wide': true })
+  const balanceOptions = () => [['auto', text('自动 · 人民币', 'Automatic (CNY in Chinese)')], ['native', text('原币种', 'Native currency')],
+    ['display', text('跟随显示币种', 'Follow display currency')], ...(balanceCurrencies ?? [])]
+  const walletControls = () => [
+    React.cloneElement(choice(text('余额显示币种', 'Balance currency'), config.balance?.currency ?? 'auto',
+      balanceOptions(),
+      value => nested('balance', { currency: value })),
+    { 'data-inspector-wide': true }),
+    precision(text('余额小数位', 'Balance decimal places'), config.balance?.decimals, decimals => nested('balance', { decimals })),
+  ]
+  const planBalanceControls = () => [
+    React.cloneElement(choice(text('套餐余额币种', 'Plan balance currency'), config.planBalanceCurrency ?? 'auto',
+      [['balance', text('跟随余额显示币种', 'Follow balance currency')], ...balanceOptions()],
+      value => set({ planBalanceCurrency: value })), { 'data-inspector-wide': true }),
+    precision(text('套餐余额小数位', 'Plan balance decimal places'), config.planBalanceDecimals, value => set({ planBalanceDecimals: value })),
+    el('p', { className: 'cm-inspector-note cm-inspector-help' }, text('套餐和网关共用，仅换算货币金额，积分和用量不变。', 'Applies to plans and gateways. Only money is converted. Credits and usage stay unchanged.')),
+  ]
   const sessionControls = () => [
     sessionUnit(),
     choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'configured',
@@ -98,10 +117,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     quickHide(),
     // 控件区在面板够宽时是两列;这一项跨满整行(与上方「调整组件」同宽),
     // 保留完整的币种名称也不会被半宽列截断。
-    React.cloneElement(choice(text('余额显示币种', 'Balance currency'), config.balance?.currency ?? 'native',
-      [['native', text('原币种', 'Native currency')], ['display', text('跟随显示币种', 'Follow display currency')], ...(currencyChoices ?? [])],
-      value => nested('balance', { currency: value })),
-    { 'data-inspector-wide': true }),
+    ...walletControls(),
     check(text('仅官方渠道显示', 'Show only on official channels'), config.balance?.officialChannelOnly === true, value => nested('balance', { officialChannelOnly: value }), { 'data-display-option': 'balance-official-only', title: text('仅影响侧栏余额。', 'Applies to sidebar balances.') }),
     check(text('显示余额来源（DeepSeek）', 'Show balance source (DeepSeek)'), config.balance?.showSource === true, value => nested('balance', { showSource: value }), { 'data-display-option': 'balance-source' }),
     check(text('余额进度条 (蓝=余额,橙=当日,灰=已用)', 'Balance progress bar (blue=balance, orange=today, gray=spent)'), config.balance?.showProgressBar === true, value => nested('balance', { showProgressBar: value }), { 'data-display-option': 'balance-progress' }),
@@ -154,10 +170,11 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
     .map(([key, label]) => check(t(label), config.corner?.[key] !== false, value => nested('corner', { [key]: value })))
   if (selected?.startsWith('strip-')) controls = [direction(selected === 'strip-plans' ? 'plan' : selected.slice(6))]
   if (selected === 'strip-plans') controls.push(qwenQuotaUnit(), check(text('显示套餐余额', 'Show plan balance'), config.quotaStrip?.planAmounts !== false, value => nested('quotaStrip', { planAmounts: value }), { 'data-display-option': 'plan-amounts' }),
+    ...planBalanceControls(),
     // 横条跟随当前会话(issue #661):只显示当前对话所用套餐的额度,预算横条不受影响。
     check(text('侧栏和输入框上方只显示当前对话所用套餐的额度', 'Only show the current session’s plan in the sidebar and above the composer'), config.quotaStrip?.followSession === true, value => nested('quotaStrip', { followSession: value }), { 'data-display-option': 'plan-follow-session' }))
   const customKeys = Object.keys(registry ?? {}).filter(key => key.startsWith('customBalance'))
-  if (customKeys.includes(selected)) controls = [quickHide(),
+  if (customKeys.includes(selected)) controls = [quickHide(), ...walletControls(),
     check(text('余额进度条（与官方余额共用）', 'Progress bar (shared with official balance)'), config.balance?.showProgressBar === true, value => nested('balance', { showProgressBar: value }), { 'data-display-option': 'balance-progress' }), direction('balance'),
     el('button', { type: 'button', className: 'cm-btn small', onClick: openQuota }, text('在额度页设置各来源 →', 'Configure sources in Quotas →'))]
   if (selected === 'plan') {
@@ -167,6 +184,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
       choice(text('套餐', 'Plan'), selectedPlan, props.planOptions, selectPlan),
       selectedPlan === 'qwen' ? qwenQuotaUnit() : null,
       field(text('显示位置', 'Placement'), el('select', { className: 'cm-input', value: quotaPlacementValue(entry, config.quotaStrip, 'plans'), onChange: e => setPlanDisplay(e.target.value) }, ...quotaPlacementOptions(t).filter(option => option.props.value !== 'off'))),
+      ...planBalanceControls(),
       ...(config.gatewayQuotas?.sources ?? []).flatMap((source, index) => source.enabled ? [check(source.label || source.id,
         ['both', 'sidebar'].includes(source.display), visible => nested('gatewayQuotas', { sources: config.gatewayQuotas.sources.map((item, i) =>
           i === index ? { ...item, display: visible ? 'both' : 'settings' } : item) }))] : []),

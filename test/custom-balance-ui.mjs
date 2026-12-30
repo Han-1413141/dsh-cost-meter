@@ -151,7 +151,7 @@ for (const locale of ['zh', 'en']) {
   assert.deepEqual(fields.map(field => field.props.target), ['customVar:TOKENRHYTHM_COOKIE', 'customVar:TOKENRHYTHM_ACCOUNT', 'customVar:TOKENRHYTHM_PASSWORD'])
   assert.deepEqual(fields.map(field => field.props.placeholder), ['tr_session=…', 'you@example.com', '••••••••'])
   for (const key of ['tokenRhythmCredentialCookie', 'tokenRhythmCredentialAccount', 'tokenRhythmCredentialPassword']) assert.ok(textOf(card).includes(t(key)))
-  assert.equal(ui.formatCustomBalanceMoney(68.125, config, { unit: 'CNY' }, saved.config.customBalances[0]), '¥68.125')
+  assert.equal(ui.formatCustomBalanceMoney(68.125, config, { unit: 'CNY' }, saved.config.customBalances[0]), '¥68.13')
   const budgetConfig = { ...config, balance: { ...config.balance, budgetCap: 200, showProgressBar: true } }
   const live = { status: 'ok', remaining: 68.125, unit: 'CNY', spend: null, maxBudget: null }
   assert.equal(ui.segmentsForCustomBalance(state, budgetConfig, live, saved.config.customBalances[0]).cap, null, 'Token Rhythm 不借用其他账户预算生成进度')
@@ -235,7 +235,7 @@ for (const locale of ['zh', 'en']) {
   const raw = { status: 'ok', unit: 'USD', remaining: 54.3792, spend: 45.6208, maxBudget: 100, fetchedAt: 0, index: 0 }
   const before = JSON.stringify(raw)
   const entry = { enabled: true, channels: ['balance-api'], unit: 'USD', display: 'both', request: { url: 'https://balance.example/status' } }
-  const config = sanitizeConfig({ decimals: 2, currency: 'CNY', symbol: '¥', exchangeRate: 7.2, customBalances: [entry] })
+  const config = sanitizeConfig({ balance: { currency: 'native', decimals: 'configured' }, decimals: 2, currency: 'CNY', symbol: '¥', exchangeRate: 7.2, customBalances: [entry] })
   const enabled = { ...config.customBalances[0], convertToDisplayCurrency: true }
   const format = (cfg = config, balance = raw, row = enabled) => ui.formatCustomBalanceMoney(balance.remaining, cfg, balance, row)
   assert.equal(format(config, raw, entry), '$54.38', '开关缺省关闭，保留源币种')
@@ -244,11 +244,11 @@ for (const locale of ['zh', 'en']) {
   assert.equal(format({ ...config, decimals: 0 }), '¥392')
   assert.equal(format({ ...config, currency: 'USD', symbol: '$' }), '$54.38', '同币种不再次乘汇率')
   assert.equal(format({ ...config, currency: 'EUR', symbol: '€', exchangeRate: 0.92 }), '€50.03')
-  assert.equal(format({ ...config, currency: 'custom', symbol: '£', exchangeRate: 0.8 }), '£43.5')
+  assert.equal(format({ ...config, currency: 'custom', symbol: '£', exchangeRate: 0.8 }), '£43.50')
   for (const rate of [0, -1, NaN, Infinity]) assert.equal(format({ ...config, exchangeRate: rate }), '$54.38', '无效汇率保留原币种')
   assert.equal(format(config, { ...raw, remaining: Number.MAX_VALUE }), '—', '换算溢出不能显示 Infinity')
-  assert.equal(format(config, { ...raw, remaining: 0 }), '¥0')
-  assert.equal(format(config, { ...raw, remaining: -10 }), '¥-72')
+  assert.equal(format(config, { ...raw, remaining: 0 }), '¥0.00')
+  assert.equal(format(config, { ...raw, remaining: -10 }), '¥-72.00')
   for (const [unit, expected] of [['CNY', '¥54.38'], ['EUR', '€54.38'], ['CREDITS', '54.38 Credits']]) {
     assert.equal(format(config, { ...raw, unit }, { ...enabled, unit }), expected)
   }

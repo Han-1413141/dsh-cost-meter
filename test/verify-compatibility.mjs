@@ -1875,6 +1875,14 @@ function m_costOf85(entry, tokens) {
   assert.equal(xai.windows.find(w => w.id === 'billing-weekly').periodHours, 168)
   assert.equal(xai.windows.find(w => w.id === 'on-demand').percent, 20)
   assert.equal(xai.windows.some(w => w.scope === 'product'), true)
+  const monthlyFallback = parseXaiBilling({
+    weekly: { currentPeriod: { type: 'weekly', start: '2026-09-01T00:00:00Z', end: '2026-09-08T00:00:00Z' } },
+    monthly: { monthlyLimit: 1000, used: 360, currentPeriod: { type: 'monthly', start: '2026-09-01T00:00:00Z', end: '2026-10-01T00:00:00Z' } },
+  }).windows[0]
+  assert.deepEqual([monthlyFallback.id, monthlyFallback.percent, monthlyFallback.periodHours, monthlyFallback.resetsAt],
+    ['billing-monthly', 36, 720, '2026-10-01T00:00:00.000Z'])
+  assert.equal(parseXaiBilling({ weekly: { monthlyLimit: 100, used: 25 } }).windows[0].percent, 25)
+  assert.equal(parseXaiBilling({ monthly: { creditUsagePercent: 0 } }).windows[0].percent, 0)
   assert.equal(parseXaiBilling({ weekly: null, monthly: { monthlyLimit: 1000, used: 250, currentPeriod: { type: 'monthly', start: '2026-09-01T00:00:00Z', end: '2026-10-01T00:00:00Z' } } }).windows.find(w => w.id === 'billing-monthly').percent, 25)
 
   const workbuddy = parseWorkBuddyCredits({ accounts: [
@@ -1887,6 +1895,18 @@ function m_costOf85(entry, tokens) {
   assert.equal(workbuddy.accounts[0].credits.packages[0].resetsAt, '2026-10-01T00:00:00.000Z')
   assert.equal(workbuddy.accounts[1].status, 'unknown')
   assert.equal(workbuddy.accounts[2].status, 'error')
+  const partialCredits = parseWorkBuddyCredits({ accounts: [
+    { auth_index: 'only-remaining', credits: { total_remain: '0.625' } },
+    { auth_index: 'fractional', credits: { total_size: 2, total_used: 0.75, packages: [{ remain: '1.25', used: 0.75, size: 2 }] } },
+    { auth_index: 'invalid', credits: { total_size: false, total_remain: ' ', total_used: -1 } },
+  ] }).accounts
+  assert.equal(partialCredits[0].status, 'ok')
+  assert.equal(partialCredits[0].credits.remaining, 0.625)
+  assert.equal(partialCredits[0].windows.length, 0)
+  assert.equal(partialCredits[1].windows[0].percent, 37.5)
+  assert.equal(partialCredits[1].credits.packages[0].remaining, 1.25)
+  assert.equal(partialCredits[2].status, 'unknown')
+  assert.equal(partialCredits[2].credits.used, null)
   assert.equal(JSON.stringify(workbuddy).includes('Real Person'), false)
   assert.equal(JSON.stringify(workbuddy).includes('real-uid'), false)
 
