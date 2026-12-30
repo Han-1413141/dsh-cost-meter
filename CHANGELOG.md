@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- 费用概览将于北京时间 2027 年 1 月 4 日至 10 日展示 Cheso AI 赞助信息。关闭后会记住选择，更新插件后仍保持隐藏。额度页不受影响。
 - [#787](https://github.com/Han-1413141/dsh-cost-meter/issues/787) 修复 Command Code Go 套餐在 CLI 直连或从 Messages 回退时因请求头过旧而返回 HTTP 403 的问题。受影响的用户升级插件后重启 DSH 即可，无需重新配置账号。感谢 @improvedball 提供复现步骤和实测结果。
 
 ## [1.9.143] - 2026-12-30
