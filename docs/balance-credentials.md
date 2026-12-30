@@ -4,7 +4,7 @@ DSH 的账号登录模式使用推理令牌，它与开放平台 API Key 是不�
 
 ## 概览中的项目范围
 
-打开「设置 → 费用 → 概览」，登录了 DeepSeek 官方账号的 DSH 默认汇总全部项目。用费用卡片右上方的下拉框切换到某个项目，今日、本月和累计三张卡会一起更新。选择「本机 DSH」可查看原来的本地统计。项目选择只影响当前概览，侧栏、会话、预算和对账仍使用本机数据。
+打开「设置 → 费用 → 概览」，登录了 DeepSeek 官方账号的 DSH 默认汇总全部项目。用费用卡片右上方的下拉框切换到某个项目，今日、本月和累计三张卡会一起更新。选择「本机 DSH」可查看原来的本地统计。项目选择只影响当前概览，侧栏、会话、预算和对账仍使用本机数据。选择会记在当前浏览器，下次打开概览或刷新后沿用；保存的项目已不在平台列表时回到「全部项目」。
 
 项目视图使用当前 DSH 登录账号的开放平台账单，可能包含其他工具的调用。人民币和美元分别汇总。日期按 DSH 所在电脑的时区划分，累计卡标出本次统计的起点。历史范围不完整时，累计卡显示「—」。未登录、宿主不支持或本次读取失败时，选择器标明「本机 DSH」。
 
@@ -51,7 +51,7 @@ Desktop 使用相同的费用设置页与宿主凭据接口。更新时使用 De
 
 DSH account login uses an inference token, which is not an Open Platform API key: sending it as `Authorization: Bearer` to `/user/balance` returns 401. Older plugin versions read only the credential name named by the model settings, so a host-provided environment variable of that name could shadow a stored Open Platform key ([#201](https://github.com/Han-1413141/dsh-cost-meter/issues/201)).
 
-**Project scope in Overview.** When signed in to DeepSeek through DSH, open **Settings → Cost → Overview** to see all projects. Use the menu above the cards on the right to filter daily, monthly and cumulative charges by project. DeepSeek charges may include calls from other tools. The cards keep currencies separate and use the host computer's time zone. The cumulative card shows its starting date, or a dash if the history is incomplete. Choose **Local DSH** to see the original totals. Sessions, budgets, the sidebar and reconciliation continue to use local figures. The overview falls back to **Local DSH** if signed out, unsupported or temporarily unavailable.
+**Project scope in Overview.** When signed in to DeepSeek through DSH, open **Settings → Cost → Overview** to see all projects. Use the menu above the cards on the right to filter daily, monthly and cumulative charges by project. DeepSeek charges may include calls from other tools. The cards keep currencies separate and use the host computer's time zone. The cumulative card shows its starting date, or a dash if the history is incomplete. Choose **Local DSH** to see the original totals. Sessions, budgets, the sidebar and reconciliation continue to use local figures. The overview falls back to **Local DSH** if signed out, unsupported or temporarily unavailable. The last choice is remembered in this browser and restored the next time the overview opens or the page reloads; a saved project that is no longer offered falls back to all projects.
 
 The plugin calls `deepseekAccount.getPlatformSession()` on the host to request project names, charges and usage only from `https://platform.deepseek.com`. Redirects are blocked. The plugin keeps credentials out of its configuration, ledger and UI. Users sharing the same DSH instance can see project names and costs. The UI does not receive API key names, identifiers or secrets. The balance query selects its account independently.
 

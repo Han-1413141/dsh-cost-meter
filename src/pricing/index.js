@@ -1326,6 +1326,18 @@ window.__ModuleLoader__.load({
             icon(16, 'M3.5 3.5l9 9m0-9-9 9'))))
     }
 
+    // The overview scope is a per-browser presentation preference. Component
+    // state alone is lost when Settings unmounts, which sent the next visit
+    // back to "All projects". Values are '' (all), 'local', or an opaque
+    // platform project id; the platform list still decides whether it exists.
+    const projectScopeKey = 'dsh-cost-meter:overview-project-scope'
+    function readProjectScope() {
+      try { return window.localStorage?.getItem(projectScopeKey) ?? '' } catch { return '' }
+    }
+    function rememberProjectScope(value) {
+      try { window.localStorage?.setItem(projectScopeKey, value) } catch { /* Storage is optional. */ }
+    }
+
     // The scope belongs only to the three overview cards. Never substitute a
     // Platform total into the local ledger, sessions, budget or sidebar.
     function ProjectScope({ state, api, resolveLocale, project, setProject }) {
@@ -1373,9 +1385,13 @@ window.__ModuleLoader__.load({
             const data = await api.deepseekProjects()
             if (!mounted || parent.visibilityState === 'hidden') return
             setStatus(data.status)
-            setProject(prev => data.status === 'ready' && data.validUntil > Date.now()
-              ? { ...data, selected: prev?.selected === 'local' || data.rows.some(row => row.id === prev?.selected) ? prev.selected : '' }
-              : discard(prev))
+            setProject(prev => {
+              if (!(data.status === 'ready' && data.validUntil > Date.now())) return discard(prev)
+              // A remount has no previous selection; restore the last choice only
+              // while the platform still offers that project (or it is local).
+              const wanted = prev?.selected ?? readProjectScope()
+              return { ...data, selected: wanted === 'local' || data.rows.some(row => row.id === wanted) ? wanted : '' }
+            })
           } catch {
             if (mounted) { setProject(discard); setStatus('unavailable') }
           } finally { loading = false }
@@ -1426,7 +1442,10 @@ window.__ModuleLoader__.load({
         type: 'button', role: 'menuitemradio', key: value, className: 'cm-scope-option',
         'aria-checked': value === selected, 'data-local': value === 'local' ? '' : undefined,
         onClick: () => {
-          if (rows) setProject(prev => prev && ({ ...prev, selected: value }))
+          if (rows) {
+            setProject(prev => prev && ({ ...prev, selected: value }))
+            rememberProjectScope(value)
+          }
           close()
         },
       }, name)
