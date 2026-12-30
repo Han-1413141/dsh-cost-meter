@@ -787,72 +787,208 @@ window.__ModuleLoader__.load({
             icon('refresh', 14), el('span', null, busy ? text('刷新中…', 'Refreshing…') : text('刷新', 'Refresh')))))
     }
 
-    function LedgerOverview({ data, basis, text, money, formatTokens, kit, chooseModel, filtered }) {
-      const top = data.totals
-      const input = turnInputs(top), tokens = input + top.output
-      const selected = recordedAmount(top, basis)
-      const all = text('全部计费口径', 'All cost bases')
-      const parts = [['input', text('非缓存输入', 'Uncached input')], ['cacheRead', text('缓存读取', 'Cache read')],
-        ['cacheWrite', text('缓存写入', 'Cache write')], ['output', text('输出', 'Output')]]
+    const tokenTotal = row => turnInputs(row) + row.output
+    const hasUsage = row => row.calls || row.cost || tokenTotal(row) || row.attempts?.unknown || row.attempts?.failed?.calls
+    const dateSpan = (from, to) => from === to ? from : from + ' – ' + to
+
+    // Reduce only the bars. Peak, average and daily comparisons always use
+    // individual ledger days, including empty dates within the retained range.
+    function ledgerSeries(days, metric, basis, kit, missingRate) {
+      const cost = metric === 'cost'
+      const points = days.map(day => {
+        const missing = day.attempts?.unknown ?? 0
+        const unpriced = cost && kit.noRecordedPrice(day, missingRate)
+        const partial = (metric !== 'calls' && missing > 0) || unpriced || (cost && kit.unpricedAttempts(day) > 0)
+        let value = day.calls
+        if (cost) value = kit.unknownOnly(day) || unpriced ? null : recordedAmount(day, basis)
+        if (metric === 'tokens') value = kit.unknownOnly(day) ? null : tokenTotal(day)
+        return { date: day.date, missing, value, partial }
+      })
+      const width = Math.ceil(points.length / 60) || 1
+      const bars = []
+      for (let i = 0; i < points.length; i += width) {
+        const group = points.slice(i, i + width)
+        const known = group.filter(p => p.value !== null)
+        bars.push({ from: group[0].date, to: group.at(-1).date, partial: group.some(p => p.partial),
+          missing: sum(group, 'missing'), value: known.length ? sum(known, 'value') : null })
+      }
+      const known = points.filter(p => p.value !== null)
+      const peak = known.reduce((best, p) => !best || p.value > best.value ? p : best, null)
+      const partial = points.some(p => p.partial)
+      const reference = days.length > 1 && !partial ? sum(points, 'value') / points.length : null
+      return { points, bars, peak, width, partial, average: reference, metric }
+    }
+
+    function DayPlot({ series, text, format, chooseRange, today }) {
+      const { bars, peak, width, average } = series
+      const [cursor, move] = useState(null)
+      const last = bars.length - 1
+      const highlighted = today ? last : bars.findIndex(b => b.from <= peak?.date && b.to >= peak?.date)
+      const index = cursor != null && cursor <= last ? cursor : Math.max(0, highlighted)
+      const max = Math.max(0, ...bars.map(b => b.value ?? 0))
+      const unknown = series.metric === 'tokens' ? text('用量未知', 'Unknown usage') : text('费用未知', 'Unknown cost')
+      const label = b => dateSpan(b.from, b.to) + ' · ' + (b.value === null ? unknown
+        : (b.partial ? text('已知 ', 'Known ') : '') + format(b.value))
+        + (b.missing ? text(' · 无回执 ', ' · No receipt ') + b.missing : '')
+      const select = b => chooseRange({ from: b.from, to: b.to })
+      const keys = (event, i) => {
+        const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }
+        if (!Object.hasOwn(to, event.key)) return
+        event.preventDefault()
+        event.currentTarget.parentElement.children[Math.max(0, Math.min(last, to[event.key]))].focus()
+      }
+      const tickCount = bars.length <= 8 ? bars.length : 5
+      const ticks = Array.from({ length: tickCount }, (_, i) => Math.round(last * i / (tickCount - 1)))
+      const hint = today ? (index === last ? text('今天截至目前', 'Today so far') : text('全天', 'Full day')) : width === 1
+        ? text('点柱子筛选日期', 'Select a day to filter')
+        : text('每柱最多 ' + width + ' 天合计，点选查看', 'Select a bar to explore up to ' + width + ' days')
+      return el('div', { className: 'cm-bill-day-plot' },
+        el('div', { className: 'cm-bill-day-info' },
+          el('strong', { dir: 'ltr' }, label(bars[index])), el('small', null, hint),
+          !today && el('select', { className: 'cm-bill-date-picker', 'aria-label': text('按日期筛选', 'Filter by date'),
+            value: '', onChange: e => { if (e.target.value) select(bars[Number(e.target.value)]) } },
+            el('option', { value: '' }, text('选择日期', 'Select dates')),
+            ...bars.map((b, i) => el('option', { key: b.from, value: i }, label(b))))),
+        el('div', { className: 'cm-bill-day-grid', dir: 'ltr' },
+          el('div', { className: 'cm-bill-day-scale', 'aria-hidden': true },
+            ...[1, .5, 0].map(n => el('span', { key: n }, !n ? '0' : max ? format(max * n) : ''))),
+          el('div', { className: 'cm-bill-day-bars', onMouseLeave: e => {
+            if (!e.currentTarget.contains(document.activeElement)) move(null)
+          } },
+            ...bars.map((b, i) => action({
+              key: b.from, className: 'cm-stat-bar', 'data-highlight': i === index, 'data-unknown': b.value === null,
+              tabIndex: i === index ? 0 : -1, 'aria-label': label(b),
+              onMouseEnter: () => move(i), onFocus: () => move(i), onKeyDown: e => keys(e, i),
+              onClick: () => today ? move(i) : select(b),
+            }, el('span', { style: { height: max && b.value ? b.value / max * 100 + '%' : 0 } },
+              today && el('i', { 'aria-hidden': true }, format(b.value))))),
+            !today && width === 1 && average > 0 && max > 0 && el('i', { className: 'cm-bill-mean', 'aria-hidden': true,
+              style: { bottom: average / max * 100 + '%' } })),
+          el('div', { className: 'cm-bill-day-ticks', 'aria-hidden': true, 'data-dense': tickCount > 5 },
+            ...ticks.map(i => el('span', { key: i, style: { left: (i + .5) / bars.length * 100 + '%' } },
+              today && i === last ? text('今天', 'Today') : bars[i].from.slice(5).replace('-', '/'))))))
+    }
+
+    function LedgerTrend({ data, basis, kit, text, money, formatTokens, today, chooseRange, metric, setMetric, missingRate }) {
+      const days = today ? [...(data.previousDays ?? []), ...data.days] : data.days
+      if (days.length < 2) return null
+      const series = ledgerSeries(days, metric, basis, kit, missingRate)
+      const { points, peak, partial } = series
+      const cost = metric === 'cost'
+      const format = n => n == null ? '—' : cost ? money(n) : metric === 'tokens' ? formatTokens(n)
+        : n.toLocaleString(undefined, { maximumFractionDigits: 1 })
+      const title = today ? text('今日对比', 'Today in context') : text('每日趋势', 'Daily trend')
+      const facts = []
+      if (today) {
+        const history = points.slice(0, -1)
+        const current = points.at(-1), previous = history.at(-1)
+        const diff = current.partial || previous.partial ? null : current.value - previous.value
+        const average = history.some(p => p.partial) ? null : sum(history, 'value') / history.length
+        facts.push([text('今日较昨日全天', 'Today vs. yesterday'), diff === null ? '—' : (diff > 0 ? '+' : diff < 0 ? '−' : '') + format(Math.abs(diff))],
+          [text('昨日全天', 'Yesterday'), format(previous.partial ? null : previous.value)],
+          [text('前 ' + history.length + ' 日均值', 'Previous ' + history.length + 'd avg.'), format(average)])
+      } else {
+        facts.push([text('单日最高', 'Peak day') + (peak?.value ? ' · ' + peak.date : ''), format(peak?.value)],
+          [text('日均（含空白日）', 'Avg. incl. idle days'), format(series.average)],
+          [text('有调用的天数', 'Days with calls'), days.filter(day => day.calls).length + ' / ' + days.length])
+      }
+      return el('section', { className: 'cm-bill-card cm-bill-days' },
+        el('div', { className: 'cm-bill-head' }, heading('chart', title),
+          partial && el('small', null, cost ? text('仅显示已知费用', 'Known costs only') : text('仅显示已知用量', 'Known usage only')),
+          segment(title, [['cost', basisTitle(basis, text)], ['calls', text('有回执调用', 'Calls with usage')], ['tokens', 'Token']], metric, setMetric)),
+        el('div', { className: 'cm-bill-day-body' },
+          el(DayPlot, { key: days[0].date + ':' + data.to, series, text, format, chooseRange, today }),
+          el('div', { className: 'cm-bill-day-facts' }, ...facts.map(([name, value], i) =>
+            el('div', { key: name }, el('small', null, !today && i === 1 && series.width === 1 && series.average > 0 && el('i', { className: 'cm-bill-mean-key' }), name), el('strong', { dir: 'ltr' }, value))))))
+    }
+
+    function LedgerOverview({ data, basis, text, money, formatTokens, kit, missingRate }) {
+      const top = data.totals, input = turnInputs(top)
       const metric = (name, value, hint, accent = false) => el('div', { className: 'cm-bill-metric' },
         el('span', null, name), el('strong', { dir: 'ltr', title: value, className: accent ? 'cm-bill-sum' : '' }, value),
         el('small', { title: hint }, hint))
-      const cost = part => kit.unknownOnly(top) ? '—' : money(recordedAmount(top, part))
+      const cost = part => kit.unknownOnly(top) ? '—' : kit.noRecordedPrice(top, missingRate)
+        ? text('未定价', 'Unpriced') : money(recordedAmount(top, part))
       const share = (n, total) => total ? kit.feeShare(n, total) : '—'
-      return el(Fragment, null,
-        el('section', { className: 'cm-bill-summary' },
-          metric(basisTitle('api', text), cost('api'), text('已入账估算', 'Recorded estimate'), basis === 'api'),
-          metric(basisTitle('plan', text), cost('plan'), text('按 API 单价折算', 'At API rates'), basis === 'plan'),
-          metric(text('合计', 'Total'), cost('total'), text('API + Plan 等值', 'API + Plan equivalent'), basis === 'total'),
-          metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), data.sessionCount.toLocaleString() + text(' 个对话', ' conversations')),
-          metric(text('Token 用量', 'Tokens'), formatTokens(tokens), all),
-          metric(text('缓存命中率', 'Cache hit rate'), share(top.cacheRead, input), text('缓存读取 ', 'Read ') + formatTokens(top.cacheRead))),
-        el('div', { className: 'cm-bill-overview' },
-          el('section', { className: 'cm-bill-card cm-bill-models' },
-            el('div', { className: 'cm-bill-head' }, heading('cube', text('模型费用排行', 'Cost by model')),
-              el('small', null, basisTitle(basis, text))),
-            data.models.length ? el('div', { className: 'cm-bill-model-list' }, ...data.models.map(row => {
-              const value = recordedAmount(row, basis)
-              const name = row.model || row.key
-              return action({ key: row.key, className: 'cm-bill-model', title: row.key, 'aria-pressed': filtered,
-                onClick: () => chooseModel(filtered ? null : row) },
-                modelMark(row.provider), el('span', { className: 'cm-bill-cut' }, name),
-                el('small', { className: 'cm-bill-cut' }, row.provider),
-                el('strong', { dir: 'ltr' }, !row.priced && !value ? text('未定价', 'Unpriced') : money(value)),
-                el('small', null, share(value, selected)), el(Meter, { value, total: selected }))
-            })) : el('p', { className: 'cm-bill-caption' }, text('暂无可用记录', 'No records available')),
-            data.unmodeledCost > 1e-8 && el('p', { className: 'cm-bill-caption' },
-              text('未关联模型', 'No model') + ' · ' + money(data.unmodeledCost))),
-          el('section', { className: 'cm-bill-card cm-bill-tokens' },
-            el('div', { className: 'cm-bill-head' }, heading('tokens', text('Token 构成', 'Token composition')), el('small', null, all)),
-            el('div', { className: 'cm-bill-bar', 'aria-hidden': true }, ...parts.map(([key]) =>
-              el('i', { key, 'data-part': key, style: { width: (tokens ? top[key] / tokens * 100 : 0) + '%' } }))),
-            ...parts.map(([key, label]) => el('div', { key, className: 'cm-bill-token-row' },
-              el('i', { className: 'cm-bill-dot', 'data-part': key }), label, el('strong', { title: top[key].toLocaleString() }, formatTokens(top[key])),
-              el('small', null, share(top[key], tokens)))))))
+      return el('section', { className: 'cm-bill-summary' },
+        metric(basisTitle('api', text), cost('api'), top.cost ? text('占合计 ', 'Of total · ') + share(top.apiCost, top.cost) : text('已入账估算', 'Recorded estimate'), basis === 'api'),
+        metric(basisTitle('plan', text), cost('plan'), top.cost ? text('占合计 ', 'Of total · ') + share(recordedAmount(top, 'plan'), top.cost) : text('按 API 单价折算', 'At API rates'), basis === 'plan'),
+        metric(text('合计', 'Total'), cost('total'), text('API + Plan 等值', 'API + Plan equivalent'), basis === 'total'),
+        metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), text('全部计费口径', 'All cost bases')),
+        metric(text('Token 用量', 'Tokens'), formatTokens(tokenTotal(top)), text('输入 ', 'In ') + formatTokens(input) + text(' · 输出 ', ' · out ') + formatTokens(top.output)),
+        metric(text('缓存命中率', 'Cache hit rate'), share(top.cacheRead, input), text('缓存读取 / 总输入', 'Read / all input')))
     }
 
-    function LedgerSessions({ data, query, kit, text, money, formatTokens, setOffset, revision }) {
+    function LedgerBreakdown({ data, basis, text, money, formatTokens, kit, chooseModel, filtered }) {
+      const top = data.totals, tokens = tokenTotal(top)
+      const selected = recordedAmount(top, basis)
+      const parts = [['input', text('非缓存输入', 'Uncached input')], ['cacheRead', text('缓存读取', 'Cache read')],
+        ['cacheWrite', text('缓存写入', 'Cache write')], ['output', text('输出', 'Output')]]
+      const share = (n, total) => total ? kit.feeShare(n, total) : '—'
+      return el('div', { className: 'cm-bill-overview' },
+        el('section', { className: 'cm-bill-card cm-bill-models' },
+          el('div', { className: 'cm-bill-head' }, heading('cube', text('模型费用排行', 'Cost by model')),
+            el('small', null, basisTitle(basis, text) + ' · ' + (filtered ? text('点选取消筛选', 'Select to clear') : text('点选筛选', 'Select to filter')))),
+          data.models.length ? el('div', { className: 'cm-bill-model-list' }, ...data.models.map(row => {
+            const value = recordedAmount(row, basis), unknown = kit.unknownOnly(row)
+            const missingPrice = kit.noRecordedPrice(row)
+            const split = []
+            if (row.apiCost && basis !== 'api') split.push('API ' + money(row.apiCost))
+            const plan = recordedAmount(row, 'plan')
+            if (plan && basis !== 'plan') split.push(text('Plan 等值 ', 'Plan equiv. ') + money(plan))
+            if (!row.priced && !missingPrice) split.push(text('当前缺少单价', 'No current rate'))
+            if ((row.attempts?.unknown || kit.unpricedAttempts(row)) && !unknown && !missingPrice) split.push(text('仅已知费用', 'Known cost only'))
+            return action({ key: row.key, className: 'cm-bill-model', title: row.key, 'aria-pressed': filtered,
+              onClick: () => chooseModel(filtered ? null : row) },
+              modelMark(row.provider),
+              el('span', { className: 'cm-bill-model-name' }, el('span', { className: 'cm-bill-cut' }, row.model || row.key),
+                el('small', { className: 'cm-bill-cut' }, row.provider)),
+              el('strong', { dir: 'ltr' }, unknown ? text('费用未知', 'Unknown cost')
+                : missingPrice ? text('未定价', 'Unpriced') : money(value)),
+              el('small', null, unknown || missingPrice ? '—' : share(value, selected)),
+              el('small', { className: 'cm-bill-model-info' },
+                el('span', null, row.calls.toLocaleString() + text(' 次调用', ' calls') + ' · ' + formatTokens(tokenTotal(row)) + ' Token'),
+                split.length ? el('span', null, split.join(' · ')) : null),
+              el(Meter, { value, total: selected }))
+          })) : el('p', { className: 'cm-bill-caption' }, text('暂无可用记录', 'No records available')),
+          data.unmodeledCost > 1e-8 && el('p', { className: 'cm-bill-caption' },
+            text('未关联模型', 'No model') + ' · ' + money(data.unmodeledCost))),
+        el('section', { className: 'cm-bill-card cm-bill-tokens' },
+          el('div', { className: 'cm-bill-head' }, heading('tokens', text('Token 构成', 'Token composition')),
+            el('small', null, text('占全部 Token', 'Share of all tokens'))),
+          el('div', { className: 'cm-bill-bar', 'aria-hidden': true }, ...parts.map(([key]) =>
+            el('i', { key, 'data-part': key, style: { width: (tokens ? top[key] / tokens * 100 : 0) + '%' } }))),
+          ...parts.map(([key, label]) => el('div', { key, className: 'cm-bill-token-row' },
+            el('i', { className: 'cm-bill-dot', 'data-part': key }), label, el('strong', { title: top[key].toLocaleString() }, formatTokens(top[key])),
+            el('small', null, share(top[key], tokens)))),
+          top.reasoning > 0 && el('small', { className: 'cm-bill-reasoning' },
+            text('单列推理 Token ', 'Reasoning tokens · ') + formatTokens(top.reasoning) + text('（不重复计入总量）', ' (not added to the total)'))))
+    }
+
+    function LedgerSessions({ data, query, kit, text, money, formatTokens, setOffset, revision, grouped, missingRate }) {
       const [session, inspect] = useState(null)
       const { basis } = query
       const title = text('对话费用排行', 'Cost by conversation')
       const total = recordedAmount(data.totals, basis)
       const ranking = el('section', { className: 'cm-bill-card cm-bill-ranking' },
         el('div', { className: 'cm-bill-head' }, heading('agents', title),
-          el('small', null, text('按费用排序', 'Ranked by cost') + ' · ' + basisTitle(basis, text)),
+          el('small', null, data.sessionCount.toLocaleString() + text(' 项', ' entries') + ' · ' +
+            (grouped ? text('子代理计入主会话', 'Subagents grouped') : text('普通子代理分列', 'Regular subagents listed separately'))),
           data.sessionCount > 25 && el(kit.Pager, { count: data.sessionCount, offset: data.offset, size: 25, onChange: setOffset, text })),
         el('table', { className: 'cm-bill-table' },
           el('thead', null, el('tr', null, ...[text('对话', 'Conversation'), text('全部调用次数', 'All calls'), 'Token',
             text('缓存命中率', 'Cache hit rate'), basisTitle(basis, text), text('费用占比', 'Cost share')].map(label => el('th', { key: label }, label)))),
           el('tbody', null, ...data.sessions.map((row, i) => {
             const value = recordedAmount(row, basis), inputs = turnInputs(row)
+            const missing = kit.unknownOnly(row) || kit.noRecordedPrice(row, missingRate)
             return el('tr', { key: row.id },
-              el('td', null, el('div', null, el('small', null, data.offset + i + 1), kit.sessionLink(row, inspect, text, money))),
+              el('td', null, el('div', null, el('small', null, data.offset + i + 1), kit.sessionLink(row, inspect, text, money, missingRate))),
               el('td', null, row.calls.toLocaleString()), el('td', null, formatTokens(inputs + row.output)),
               el('td', null, inputs ? kit.feeShare(row.cacheRead, inputs) : '—'),
-              el('td', null, el('strong', { dir: 'ltr' }, kit.unknownOnly(row) ? '—' : money(value))),
+              el('td', null, el('strong', { dir: 'ltr' }, missing ? '—' : money(value)),
+                total && !missing ? el('small', { className: 'cm-bill-mobile-share' }, kit.feeShare(value, total)) : null),
               el('td', null, el('div', { className: 'cm-bill-share' }, el(Meter, { value, total }),
-                total && !kit.unknownOnly(row) ? kit.feeShare(value, total) : '—')))
+                total && !missing ? kit.feeShare(value, total) : '—')))
           }))),
         data.unassignedCost > 1e-8 && el('p', { className: 'cm-bill-caption' },
           text('未关联对话', 'No conversation') + ' · ' + money(data.unassignedCost)))
@@ -867,6 +1003,7 @@ window.__ModuleLoader__.load({
     function Overview({ state, kit, text, preference, scope, chooseScope, formatTokens }) {
       const [page, setPage] = useState(null), [revision, refresh] = useState(0)
       const [model, setModel] = useState(null), [range, setRange] = useState(null)
+      const [metric, setMetric] = useState('cost')
       const { basis } = preference, today = state.meta.dayKey
       const offset = page?.basis === basis ? page.offset : 0
       const setOffset = offset => setPage({ basis, offset })
@@ -877,12 +1014,17 @@ window.__ModuleLoader__.load({
       const query = { sessionId: '', from: scope === 'today' ? today : range?.from ?? '', to: range?.to ?? today,
         provider: model?.provider ?? '', model: model?.model ?? '', basis, offset }
       const key = kit.refreshKeyOf(state, revision)
-      const result = kit.useRequest(kit.api, 'getBillingStatistics', query, key)
+      const daily = scope === 'today'
+      const result = kit.useRequest(kit.api, 'getBillingStatistics', daily ? { ...query, includePreviousWeek: true } : query, key)
       const data = result.value
       const retry = () => refresh(n => n + 1)
       useEffect(() => { if (data && offset && offset >= data.sessionCount) setOffset(0) }, [data, offset])
-      const dates = data ? data.from === data.to ? data.to : data.from + ' – ' + data.to : ''
-      const empty = data && !data.totals.calls && !data.totals.cost && !data.totals.attempts?.unknown
+      const dates = data ? dateSpan(data.from, data.to) : ''
+      const empty = data && !hasUsage(data.totals)
+      // Only an explicit model filter identifies the rate for comparison days.
+      const missingRate = !!model && (data?.models.find(row => row.key === model.key) ?? model).priced === false
+      const shared = { data, kit, basis, money, formatTokens, text, missingRate }
+      const recent = n => ({ from: new Date(Date.parse(today) - (n - 1) * 86400000).toISOString().slice(0, 10), to: today, n })
       return el(Fragment, null,
         el(PageHeader, { kit, text, scope, chooseScope, preference, query, retry, busy: result.loading }),
         el('div', { className: 'cm-bill-notices' },
@@ -891,17 +1033,21 @@ window.__ModuleLoader__.load({
             !model && text(' · 全部模型', ' · all models')),
           model && action({ className: 'cm-bill-clear', title: text('清除筛选', 'Clear filter'), onClick: () => chooseModel(null) }, model.key + ' ×'),
           range && action({ className: 'cm-bill-clear', onClick: () => chooseRange(null) }, text('返回全部记录', 'All retained') + ' ×'),
+          !daily && data && data.retainedFrom && data.retainedFrom < recent(7).from && el('div', { className: 'cm-bill-period' },
+            segment(text('日期范围', 'Date range'), [[0, text('全部', 'All')], [7, text('近 7 天', '7 days')],
+              ...(data.retainedFrom < recent(30).from ? [[30, text('近 30 天', '30 days')]] : [])],
+            range ? range.n : 0, n => chooseRange(n ? recent(n) : null))),
           preference.error && el('span', { role: 'alert' }, preference.error),
           result.failed && el('div', { className: 'cm-bill-note', role: 'alert' }, result.error, action({ className: 'cm-bill-link', onClick: retry }, text('重试', 'Retry'))),
           data && kit.attemptSummary(data.totals, basis, money, text)),
         !data ? !result.failed && el('div', { className: 'cm-bill-empty', role: 'status' }, text('加载统计…', 'Loading statistics…'))
-          : empty ? el('div', { className: 'cm-bill-empty' }, icon('calendar', 28), text('所选范围没有已记录的用量。', 'No recorded usage in this range.'))
           : el(Fragment, null,
-            el(LedgerOverview, { kit, text, data, basis, money, formatTokens, chooseModel, filtered: !!model }),
-            scope === 'all' && data.days.length > 1 && el('section', { className: 'cm-bill-card cm-bill-days' },
-              el(kit.Chart, { rows: kit.dailyChartRows(data.days, basis), money, text, onSelect: chooseRange,
-                label: text('费用趋势 · ', 'Cost over time · ') + basisTitle(basis, text) })),
-            el(LedgerSessions, { kit, text, data, query, money, formatTokens, setOffset, revision: key })))
+            (!empty || daily) && el(LedgerOverview, shared),
+            el(LedgerTrend, { ...shared, today: daily, chooseRange, metric, setMetric }),
+            empty ? el('div', { className: 'cm-bill-empty' }, icon('calendar', 28), text('所选范围没有已记录的用量。', 'No recorded usage in this range.'))
+              : el(Fragment, null,
+                el(LedgerBreakdown, { ...shared, chooseModel, filtered: !!model }),
+                el(LedgerSessions, { ...shared, query, setOffset, revision: key, grouped: state.config.includeSubagentCost }))))
     }
 
     async function mount(ctx, store, resolveLocale, { loadStatistics }) {

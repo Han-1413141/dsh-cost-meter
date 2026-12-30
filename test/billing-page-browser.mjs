@@ -853,20 +853,69 @@ try {
   assert.equal(todayRequest.from, '2026-12-30')
   assert.equal(todayRequest.to, todayRequest.from)
   assert.equal(await ranking.count(), 7)
+  assert.equal(await sum(), '¥104.4001')
+  assert.match(await $('.cm-bill-day-facts').innerText(), /\+¥82\.2731/)
+  await basis.selectOption('api')
+  await ranking.first().waitFor()
   const dailyTotals = await $('.cm-bill-summary').innerText()
   assert.match(dailyTotals, /API 费用/)
   assert.match(dailyTotals, /Plan 等值/)
   assert.match(dailyTotals, /806/)
+  assert.equal(todayRequest.includePreviousWeek, true)
+  const dayBars = $('.cm-bill-days .cm-stat-bar')
+  const facts = $('.cm-bill-day-facts')
+  assert.equal(await dayBars.count(), 8)
+  assert.match(await facts.innerText(), /\+¥65\.9026/)
+  assert.match(await facts.innerText(), /前 7 日均值\s+¥13\.8952/)
+  assert.match(await $('.cm-bill-model').last().innerText(), /Plan 等值 ¥19\.1256/)
   await shot('today')
+  await dayBars.last().press('Home')
+  assert.match(await $('.cm-bill-day-info').innerText(), /2026-12-23/)
+  await dayBars.first().press('End')
+  await dayBars.first().click()
+  assert.equal(await $('.cm-bill-summary').innerText(), dailyTotals, 'inspecting history does not filter today')
+  await click('导出费用记录')
+  const [todayCsv] = await Promise.all([page.waitForEvent('download', { timeout: 12000 }), click('导出文件')])
+  assert.equal(read(await todayCsv.path()).split('\n')[1].split(',')[1], '806')
+  await closeDialog()
+  await click('有回执调用')
+  assert.match(await dayBars.last().getAttribute('aria-label'), /806/)
+  await click('Token')
+  assert.match(await dayBars.last().getAttribute('aria-label'), /144M/)
+  await $('.cm-bill-days .cm-bill-switch button').first().click()
   await $('.cm-bill-model').first().click()
   await $('.cm-bill-clear').waitFor()
   assert.equal(await $('.cm-bill-model').count(), 1)
+  assert.match(await dayBars.last().getAttribute('aria-label'), /¥32\.8280/)
+  assert.doesNotMatch(await facts.innerText(), /¥13\.8952/)
   await $('.cm-bill-clear').click()
   await ranking.first().waitFor()
   assert.equal(await $('.cm-bill-summary').innerText(), dailyTotals)
+  await page.evaluate(() => {
+    const read = fixture.remote.getBillingStatistics
+    fixture.remote.getBillingStatistics = async query => {
+      fixture.remote.getBillingStatistics = read
+      const response = await read(query)
+      const days = response.value.previousDays
+      const empty = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, calls: 0, cost: 0, apiCost: 0 }
+      Object.assign(days.at(-1), empty, { attempts: { unknown: 3 } })
+      Object.assign(days.at(-2), empty, { calls: 1, input: 123,
+        attempts: { failed: { calls: 1, cost: 0, apiCost: 0, unpriced: 1 } } })
+      return response
+    }
+  })
   await basis.selectOption('plan')
   await ranking.first().waitFor()
   assert.equal(await sum(), '¥20.7930')
+  assert.equal(await facts.locator('strong').allTextContents().then(values => values.join('')), '———')
+  assert.match(await dayBars.nth(5).getAttribute('aria-label'), /费用未知/)
+  await click('Token')
+  assert.match(await dayBars.nth(5).getAttribute('aria-label'), /123/)
+  assert.match(await dayBars.nth(6).getAttribute('aria-label'), /用量未知/)
+  assert.equal(await facts.locator('strong').first().innerText(), '—')
+  await click('有回执调用')
+  assert.match(await dayBars.nth(6).getAttribute('aria-label'), /无回执 3/)
+  await $('.cm-bill-days .cm-bill-switch button').first().click()
   await basis.selectOption('total')
   await ranking.first().waitFor()
   assert.equal(await sum(), '¥104.4001')
@@ -885,10 +934,23 @@ try {
   const allQuery = await page.evaluate(() => fixture.requests.at(-1))
   assert.equal(allQuery.from, '')
   assert.equal(allQuery.sessionId, '')
+  assert.equal(allQuery.includePreviousWeek, undefined)
   assert.equal(await ranking.count(), 25)
   assert.equal(await $('.cm-stat-bar').count(), 35)
   const allTotals = await $('.cm-bill-summary').innerText()
+  assert.match(await facts.innerText(), /2026-12-30\s+¥104\.4001/)
+  assert.match(await facts.innerText(), /35 \/ 35/)
   await shot('all')
+  await click('近 7 天')
+  await ranking.first().waitFor()
+  assert.equal(await dayBars.count(), 7)
+  assert.match(await $('.cm-bill-notices').innerText(), /2026-12-24/)
+  await click('近 30 天')
+  await ranking.first().waitFor()
+  assert.equal(await dayBars.count(), 30)
+  await $('.cm-bill-period button').first().click()
+  await ranking.first().waitFor()
+  assert.equal(await $('.cm-bill-summary').innerText(), allTotals)
   await click('下一页')
   await ranking.first().waitFor()
   assert.equal(await ranking.count(), 16)
@@ -941,6 +1003,71 @@ try {
   assert.equal(await unknownRow.locator('td').last().innerText(), '¥0.0000')
   await closeDialog()
   await click('切换深色模式')
+  // Interval sums and a single-day high are deliberately different. A missing
+  // receipt is not a zero cost. A missing current rate cannot erase prior cost.
+  await page.evaluate(() => {
+    const read = fixture.remote.getBillingStatistics
+    fixture.remote.getBillingStatistics = async query => {
+      fixture.remote.getBillingStatistics = read
+      const response = await read(query)
+      const data = response.value
+      const empty = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, calls: 0, cost: 0, apiCost: 0 }
+      const missing = { ...empty, attempts: { unknown: 1 } }
+      data.days = Array.from({ length: 61 }, (_, i) => {
+        const date = new Date(Date.parse(data.to) - (60 - i) * 86400000).toISOString().slice(0, 10)
+        const cost = i < 2 ? 4 : i === 2 ? 6 : 0
+        return i > 3 ? { date, ...missing } : { ...empty, date, cost, apiCost: cost, calls: cost ? 1 : 0 }
+      })
+      data.from = data.retainedFrom = data.days[0].date
+      data.totals = { ...empty, calls: 3, cost: 14, apiCost: 14, attempts: { unknown: 57 } }
+      data.models = [{ ...data.models[0], ...empty, cost: 14, apiCost: 14, calls: 3, priced: false },
+        { ...data.models[1], ...missing },
+        { ...data.models[2], ...empty, calls: 1, priced: false },
+        { ...data.models[3], ...empty, calls: 1, priced: true }]
+      data.sessions = [{ ...data.sessions[0], ...data.totals, runs: [
+        { ...missing, id: 'no-receipt', at: 0, workspace: 'demo' },
+        { ...empty, id: 'retry', at: 0, workspace: 'retry', calls: 1,
+          attempts: { retried: { calls: 1, cost: 0, apiCost: 0, unpriced: 1 } } },
+      ] }]
+      data.sessionCount = 1
+      return response
+    }
+  })
+  await click('刷新统计')
+  await $('.cm-bill-model').first().filter({ hasText: '当前缺少单价' }).waitFor()
+  assert.equal(await dayBars.count(), 31)
+  assert.match(await dayBars.first().getAttribute('aria-label'), /¥56\.0000/)
+  assert.match(await facts.innerText(), /单日最高 · 2026-11-02\s+¥42\.0000/)
+  assert.match(await facts.innerText(), /日均（含空白日）\s+—/)
+  assert.match(await dayBars.last().getAttribute('aria-label'), /费用未知/)
+  assert.match(await $('.cm-bill-model').first().innerText(), /¥98\.0000/)
+  assert.match(await $('.cm-bill-model').nth(1).innerText(), /费用未知/)
+  assert.doesNotMatch(await $('.cm-bill-model').nth(1).innerText(), /¥0|0\.0%/)
+  assert.match(await $('.cm-bill-model').nth(2).innerText(), /未定价/)
+  assert.doesNotMatch(await $('.cm-bill-model').nth(2).innerText(), /¥0|0\.0%/)
+  assert.match(await $('.cm-bill-model').last().innerText(), /¥0\.0000/)
+  await ranking.locator('summary').click()
+  assert.match(await ranking.innerText(), /费用未知/)
+  assert.match(await ranking.innerText(), /未定价/)
+  assert.doesNotMatch(await ranking.locator('details').innerText(), /API ¥0/)
+  await $('.cm-bill-date-picker').selectOption('30')
+  await ranking.first().waitFor()
+  assert.equal(await ranking.count(), 7)
+  await page.evaluate(() => {
+    const read = fixture.remote.getBillingStatistics
+    fixture.remote.getBillingStatistics = async query => {
+      fixture.remote.getBillingStatistics = read
+      const response = await read(query)
+      const data = response.value
+      data.models[0].priced = false
+      for (const row of [data.totals, ...data.models, ...data.sessions, ...data.days]) row.cost = row.apiCost = 0
+      return response
+    }
+  })
+  await $('.cm-bill-model').first().click()
+  await $('.cm-bill-model[aria-pressed=true]').filter({ hasText: '未定价' }).waitFor()
+  assert.equal(await sum(), '未定价')
+  assert.equal(await ranking.first().locator('td').nth(4).innerText(), '—')
   await scopeButtons.first().click()
   await waitSteps(100)
   assert.equal(await basis.inputValue(), 'total')

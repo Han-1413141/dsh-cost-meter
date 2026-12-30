@@ -12,11 +12,15 @@ On hosts with conversation tabs, **Billing** shows usage, categories, input and 
 
 **Conversation** shares the original dialog’s cost basis. Choose API cost, Plan equivalent or both. The chart spans every call in that selection. Switch between cost, tokens and cache hit rate. Focus the chart and use the arrow keys, Home or End to select a call, then press Enter to inspect it. For histories with large spikes, you can switch between square-root and linear scales. Scroll down to see multiple rows of records. Paging the list keeps the full chart in view when you scroll back up. Select a step or call to check usage and rates. **View call content** loads its contents on demand. Charts use available call logs and flag missing prices. Percentages use known costs. Exports retain both amounts.
 
-Use **Today** for all conversations on the ledger’s current day, or **All time** for all retained days. Both views show API cost, Plan equivalent and their sum. The selected basis controls rankings, shares and chart amounts. Call and token counts span all cost bases. Select a model or a bar in the historical chart to filter the results, then select a conversation to inspect its calls. Filters stay in place when you change the cost basis. The total includes Plan usage valued at API rates.
+**Today** compares usage so far with yesterday’s full day and the average of the previous seven calendar days. Inspecting earlier bars keeps rankings and exports limited to today.
+
+**All time** covers the retained ledger. For longer histories, use the last 7 or 30 days. The chart shows the peak day, the calendar-day average and the number of days with calls. Select a bar to inspect its day or date range.
+
+Both views let you chart cost, calls or tokens. Select a model to filter the results, then a conversation to inspect its calls. Changing the cost basis preserves both filters. The total combines API cost and Plan usage valued at API rates. Calls and tokens span all cost bases.
 
 Below the ownership panel, switch between **Steps**, **Calls**, **By turn** and **By type**. Selecting a member filters only the steps.
 
-[Conversation and turn details](screenshots/billing-tab-en.png) · [All-time summary](screenshots/billing-summary-en.png) · [Statistics and call details](billing-statistics.md#english) · [Context costs](context-costs-design.md)
+[Conversation and turn details](screenshots/billing-tab-en.png) · [Today](screenshots/billing-today-en.png) · [All-time summary](screenshots/billing-summary-en.png) · [Statistics and call details](billing-statistics.md#english) · [Context costs](context-costs-design.md)
 
 [![DeepSeek Harness desktop showing the account balance, turn cost and Codex quotas](images/conversation-light.png)](images/conversation-light.png)
 

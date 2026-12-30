@@ -202,7 +202,11 @@ function sampleStatistics(q) {
   }
   const value = r => q.basis === 'total' ? r.cost : q.basis === 'plan' ? Math.max(0, r.cost - r.apiCost) : r.apiCost
   const sort = (a, b) => value(b) - value(a) || b.calls - a.calls
+  const previousDays = q.includePreviousWeek ? sampleStatistics({ ...q, includePreviousWeek: false,
+    from: new Date(Date.parse(from) - 7 * 86400000).toISOString().slice(0, 10),
+    to: new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10) }).days : undefined
   return { from, to: q.to, retainedFrom: summaries.at(-1).date, retainedTo: summaries[0].date,
+    previousDays,
     sessions: sessions.sort(sort).slice(q.offset, q.offset + 25), sessionCount: sessions.length, offset: q.offset,
     models: [...models.values()].sort(sort), totals, days: [...days.values()].reverse(), providers: [], modelOptions: [], unassignedCost: 0, unmodeledCost: 0 }
 }

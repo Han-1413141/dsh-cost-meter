@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
       return row
     }
     const sessionBase = object({ ...bucketSpec, id: string, title: string })
-    const parseRuns = array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number }))
+    const parseRuns = array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number, attempts }))
     const sessionRow = value => {
       const row = sessionBase(value)
       if (value.at !== undefined) row.at = number(value.at)
@@ -62,6 +62,7 @@ window.__ModuleLoader__.load({
       return row
     }
     const parseStatistics = object({ from: string, to: string, retainedFrom: string, retainedTo: string, totals: buckets,
+      previousDays: optional(array(object({ ...bucketSpec, date: string }))),
       days: array(object({ ...bucketSpec, date: string })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
       sessions: array(sessionRow), providers: array(string), modelOptions: array(string),
       sessionCount: number, offset: number, unassignedCost: number, unmodeledCost: number })
@@ -128,6 +129,7 @@ window.__ModuleLoader__.load({
       q.turnOffset = number(v.turnOffset ?? 0)
       if (v.basisOnly != null) q.basisOnly = boolean(v.basisOnly)
       if (v.includeTrend != null) q.includeTrend = boolean(v.includeTrend)
+      if (v.includePreviousWeek != null) q.includePreviousWeek = boolean(v.includePreviousWeek)
       if (v.knownTrend != null) q.knownTrend = string(v.knownTrend)
       if (v.background != null) q.background = boolean(v.background)
       if (v.generation != null) q.generation = string(v.generation)
@@ -799,6 +801,11 @@ window.__ModuleLoader__.load({
 
     const attemptLabel = (call, text) => (call?.retry ? text(' · 重试', ' · Retry') : '') + (call?.failed ? text(' · 失败', ' · Failed') : '')
     const unknownOnly = row => row.attempts?.unknown && !(row.totalCalls ?? row.calls) && !row.cost
+    const unpricedAttempts = row => (row.attempts?.failed?.unpriced ?? 0) + (row.attempts?.retried?.unpriced ?? 0)
+    // A missing current rate must not hide a historical amount, including
+    // a Plan-only charge when the selected API amount is genuinely zero.
+    const noRecordedPrice = (row, missingRate = false) =>
+      !row.cost && (unpricedAttempts(row) > 0 || (row.priced === false || missingRate) && row.calls > 0)
     function attemptSummary(row, basis, money, text) {
       const { attempts } = row
       if (!attempts) return null
@@ -1696,7 +1703,7 @@ window.__ModuleLoader__.load({
             el(Pager, { offset, count: data.sessionCount, size: 25, onChange: setOffset, text })) : null)) : null)
     }
 
-    function sessionLink(row, chooseScope, text, money) {
+    function sessionLink(row, chooseScope, text, money, missingRate = false) {
       const time = at => at ? new Date(at).toLocaleString() : ''
       const title = row.title && row.title !== row.id ? row.title : [text('未命名会话', 'Untitled session'), time(row.at)].filter(Boolean).join(' · ')
       if (!row.runs) return el('button', { type: 'button', title: row.id, onClick: () => chooseScope({ id: row.id, title }) },
@@ -1707,7 +1714,9 @@ window.__ModuleLoader__.load({
           const name = [time(run.at), run.workspace].filter(Boolean).join(' · ') || text('运行明细', 'Run details')
           return el('div', { key: run.id, style: { marginTop: 6 } },
             el('button', { type: 'button', title: run.id, onClick: () => chooseScope({ id: run.id, title: name }) }, name),
-            el('div', { className: 'cm-stat-sub' }, 'API ' + money(run.apiCost) + ' · Plan ' + money(Math.max(0, run.cost - run.apiCost)) + ' · ' + run.calls + text(' 次调用', ' calls')))
+            el('div', { className: 'cm-stat-sub' }, unknownOnly(run) ? text('费用未知', 'Cost unknown')
+              : noRecordedPrice(run, missingRate) ? text('未定价', 'Unpriced') : 'API ' + money(run.apiCost) + ' · Plan ' + money(Math.max(0, run.cost - run.apiCost)) + ' · ' + run.calls + text(' 次调用', ' calls')),
+            attemptSummary(run, 'total', money, text))
         }))
     }
 
@@ -1771,7 +1780,7 @@ window.__ModuleLoader__.load({
       // The session tab shares the dialog's validated RPC, cache and drill-downs.
       // Keep these bindings scoped to this host, never in a global page registry.
       Page.billing = { api, useRequest, useStatisticsBasis, refreshKeyOf, statisticsMoney, CallPopup, ExportEntry, compressionBillingNotice,
-        Pager, Chart, dailyChartRows, sessionLink, SessionDetail, unknownOnly,
+        Pager, Chart, dailyChartRows, sessionLink, SessionDetail, unknownOnly, noRecordedPrice, unpricedAttempts,
         attemptSummary, feeShare, requestNames, feeKinds, feeColors, feeColorKey, feeMapData, FeeTreemap, FeeOwnershipTree, StepFeeGrid,
         FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts, ContextIntegrationSettings,
         integration: manager ? { manager, getLocale } : null,
