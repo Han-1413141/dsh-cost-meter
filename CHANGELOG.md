@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- [#787](https://github.com/Han-1413141/dsh-cost-meter/issues/787) 修复 Command Code Go 套餐在 CLI 直连或从 Messages 回退时因请求头过旧而返回 HTTP 403 的问题。受影响的用户升级插件后重启 DSH 即可，无需重新配置账号。感谢 @improvedball 提供复现步骤和实测结果。
+
 ## [1.9.143] - 2026-12-30
 
 - [#785](https://github.com/Han-1413141/dsh-cost-meter/issues/785) 修复 MiniMax 国内站已配置模型凭据却无法刷新 Coding Plan 额度的问题。默认账号可复用 `MINIMAX_CN_API_KEY`，该凭据只用于国内官方地址。详见[更新说明与贡献者](docs/release-notes/v1.9.143.md)。

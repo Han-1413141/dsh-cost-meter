@@ -29,10 +29,20 @@ for (const [name, contents] of Object.entries(entries)) {
       plugin.onLoad({ filter: /[/\\]stream-trace\.ts$/ }, () => ({
         contents: 'export const STREAM_TRACE_ENV = "DSH_COMMANDCODE_TRACE"; export const boundTraceText = () => ""; export const openStreamTrace = () => ({enabled:false,record(){},close(){}})',
       }))
-      // Bind published model capabilities to the same catalogue row used for routing.
       plugin.onLoad({ filter: /[/\\]adapter\.ts$/ }, async ({ path }) => {
         let source = await readFile(path, 'utf8')
         for (const [before, after] of [
+          // Backport Mars-Sea/dsh-commandcode-provider#157 (v0.21.1) and the v0.21.6 CLI version.
+          // Search imports the same constant. Only CLI generation replaces DSH's User-Agent.
+          ["export const COMMAND_CODE_CLI_VERSION = '1.89.3'", "export const COMMAND_CODE_CLI_VERSION = '1.100.3'"],
+          ["const headers = protocol === 'cli'", `if (protocol === 'cli') {
+    for (const name of Object.keys(sharedHeaders)) {
+      if (name.toLowerCase() === 'user-agent') delete sharedHeaders[name]
+    }
+    sharedHeaders['user-agent'] = 'cli'
+  }
+  const headers = protocol === 'cli'`],
+          // Bind published model capabilities to the same catalogue row used for routing.
           ['const vision = KNOWN_IMAGE_MODELS.has(model.id)', 'const vision = model.image ?? KNOWN_IMAGE_MODELS.has(model.id)'],
           ['const imageCapable = KNOWN_IMAGE_MODELS.has(model)', 'const imageCapable = this.gatewayFacts.knownModel(this.deps.options(), model)?.image ?? KNOWN_IMAGE_MODELS.has(model)'],
           ['const vision = KNOWN_IMAGE_MODELS.has(model)', 'const vision = entry?.image ?? KNOWN_IMAGE_MODELS.has(model)'],
