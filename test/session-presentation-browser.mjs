@@ -47,12 +47,15 @@ const api = {
 }
 const props = { api, state, useCost: () => ({state}), sessionId: 'session-parent', turn: { start: {seq: 1}, end: {seq: 3} } }
 const root = createRoot(document.querySelector('#root'))
+function render(names) {
+  root.render(h(React.Fragment, null, h('style', null, ui.css),
+    ...names.map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+}
+render(['TodaySessions','HistoryPanel','SessionRankPanel'])
 window.configure = patch => {
   state.config = { ...state.config, ...patch }
-  root.render(h(React.Fragment, null, h('style', null, ui.css),
-    ...['TodaySessions','HistoryPanel','SessionRankPanel','TurnCost'].map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
+  render(['TurnCost'])
 }
-window.configure({})
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'browser' })
 const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync)
@@ -76,6 +79,9 @@ try {
     await view.getByText('Updated title').waitFor()
     await view.getByText('Idle review', { exact: false }).waitFor()
   }
+  // A turn only loads on intersection. Keep its viewport independent of
+  // the expanded ranking and history fixtures and their font-dependent heights.
+  await page.evaluate(() => window.configure({}))
   const turn = page.locator('#TurnCost')
   const summary = turn.locator('summary').first()
   await turn.getByText(/Turn cost.*1/).waitFor()
@@ -96,9 +102,6 @@ try {
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false])
   await page.evaluate(() => window.configure({ locale: 'zh', showTotalWithPlan: true }))
   await page.setViewportSize({ width: 320, height: 350 })
-  // The expanded fixtures above the turn wrap differently with CI fonts.
-  // A hidden footer intentionally waits for IntersectionObserver before reading.
-  await summary.scrollIntoViewIfNeeded()
   await turn.getByText('本轮费用 ≈ $3', { exact: true }).waitFor()
   assert.equal(await turn.innerText(), '本轮费用 ≈ $3')
   await summary.press('Enter')
@@ -111,12 +114,10 @@ try {
   await summary.press('Enter')
   await turn.locator('[data-cm-turn-extras]').waitFor({ state: 'detached' })
   await page.evaluate(() => window.configure({ includeSubagentCost: false }))
-  await summary.scrollIntoViewIfNeeded()
   await page.waitForFunction(() => window.requests.length >= 5)
   await turn.getByText('本轮费用 ≈ $1', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false, true, false])
   await page.evaluate(() => { window.partial = true; window.configure({ includeSubagentCost: true }) })
-  await summary.scrollIntoViewIfNeeded()
   await turn.getByText('本轮费用 ≈ $2 ⚠', { exact: true }).waitFor()
   await summary.press('Enter')
   await turn.getByText(/次失败无回执，费用未知/).waitFor()
