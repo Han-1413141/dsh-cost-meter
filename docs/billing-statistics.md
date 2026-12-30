@@ -8,12 +8,20 @@ In **Cost → Pricing → Sync & rules → Channel billing**, select a channel a
 
 Automatic classification recognizes `dsh-opencode-go`, `opencode-go` and `opencode-go-plus` (including the `llm-` prefix) as Go subscriptions even when `planBilling.autoProviders` is empty. Explicit model/channel/family choices still take priority. Existing records receive a one-time classification correction. Other ambiguous channels continue using their saved automatic membership; `opencode-zen` remains metered API.
 
+### Today and All time in the Billing tab
+
+**Today** uses the host’s ledger date. The comparison includes up to seven earlier calendar days with the same model filter. The first retained date limits the lookback. Today’s rankings, totals and exports stay on the current date.
+
+**All time** includes idle days in the average and counts days with calls separately. For more than 60 days, a bar sums several days. Focus a bar to read its dates, move with the arrow keys and press Enter to filter. The peak always comes from a single day. The dashed average line appears only for daily bars.
+
+A missing usage receipt leaves the cost unknown. When some costs are known, the chart shows the recorded portion and omits averages and differences affected by missing receipts. The current price list does not change past charges. A model may show zero API cost and a positive Plan equivalent. Token shares use all tokens, while the cache hit rate uses input tokens only.
+
 ### Conversation cost views
 
 The conversation **Cost details** view defaults to the treemap and offers four layouts over the same complete cost totals:
 
 - **Categories:** a donut and compact cost bars group file reading, local search, web search, file changes, commands, agent coordination, compaction, model responses and other tools across all agents. Classification uses recorded tool names only. A model step spanning different activities remains one mixed-tools item and is counted once.
-- **Treemap:** frames show activities and the smaller rectangles show named tools, with the five highest-cost tool combinations retained per activity. Switch to **By agent** to see each agent's own costs divided into activities. Areas follow costs; headings zoom in, and selecting a tile opens its calls in a detail dialog. No steps are hidden behind an undifferentiated step-count remainder.
+- **Treemap** groups known costs by activity. If a step records `run_code` alongside specific tools, those tools determine its activity. A standalone `run_code` counts as command execution. Combinations of known activities are grouped by purpose, and unknown tools retain their names. Each activity shows up to 32 named combinations ranked by cost. Additional combinations and names that exceed the filter length limit are grouped in a selectable remainder. Select a header to zoom in, or switch to **By agent** to see each agent’s own costs. Select a tile to inspect its steps and original tool names.
 - **Ownership:** an expandable tree keeps the actual parent/subagent chain. The tree uses the full panel width. Each row shows cost, steps, calls, share of its parent and share of the conversation; clicking a name opens its calls. Agent totals include descendants; categories underneath contain only the agent's own calls.
 - **Step heatmap:** each fixed-size cell represents one billed step, including zero-cost and unpriced steps. Hue identifies activity; shade indicates relative cost. Scroll through large histories, filter by activity or agent, sort by time or cost, or jump to an index. Selecting a cell opens its token counts, unit prices, charges and recorded inputs, response and tools in a dialog. The viewport reads bounded metadata pages and renders only visible cells.
 
@@ -55,7 +63,7 @@ On the two built-in DeepSeek routes, an invalid tool argument can hide the usage
 
 ### What the numbers mean
 
-The **Cost statistics** page reads the DSH ledger, including records written by other host processes. Opening statistics does not reprice history. Rankings combine days into one row per conversation. With subagent costs enabled, each agent is grouped under its owning conversation so the ranking matches its detail. Otherwise sessions stay separate. Each cost is counted once. Historical amounts without a known model or conversation are explicitly listed as unassigned costs.
+The **Cost statistics** page reads the DSH ledger, including records written by other host processes. Opening statistics does not reprice history. Rankings combine days into one row per conversation. With subagent costs enabled, each agent is grouped under its owning conversation in the ranking. Otherwise ordinary subagents are listed separately. Team details can include teammates. Each cost is counted once. Historical amounts without a known model or conversation are explicitly listed as unassigned costs.
 
 From 1.8.10, the ledger retains every conversation instead of pruning details after 200 sessions per day. Legacy daily totals are restored from recorded conversation amounts only when all token buckets and call counts match exactly. Anonymous usage and old pruned residues retain their original totals. This repair does not reprice requests.
 
@@ -79,12 +87,20 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 
 自动归类按明确的订阅渠道识别 `dsh-opencode-go`、`opencode-go`、`opencode-go-plus`，支持 `llm-` 前缀，不再受空 `planBilling.autoProviders` 列表影响。用户显式设置的模型、原始渠道或套餐家族分类优先。已有账本启动后进行一次分类修正；其他无法仅凭渠道名判断的来源继续使用已保存的自动归属，`opencode-zen` 仍为 API 按量。
 
+### 费用页的今日汇总与累计汇总
+
+**今日汇总**按宿主账本日期统计。对比最多读取今天之前的 7 个自然日，沿用相同的模型筛选，最早从账本保留的第一天算起。今日合计、排行和导出只包含今天。
+
+**累计汇总**按自然日计算日均，包含没有调用的日期，另列有调用的天数。超过 60 天时，每根柱表示一段时间的合计。聚焦柱子可读起止日期，按方向键移动，按回车筛选。单日峰值始终按逐日记录计算。图中虚线表示日均，仅在每柱为一天时显示。
+
+没有用量回执时，费用未知。只知道部分费用时，图表显示已知金额，受影响的均值和差额留空。当前价目表缺少模型单价不影响历史金额。模型的 API 费用为零时仍可能有 Plan 等值。Token 构成以全部 Token 为分母，缓存命中率以全部输入 Token 为分母。
+
 ### 对话费用视图
 
 对话中的「费用明细」提供四种视图，使用同一份完整费用：
 
 - **归类占比**：圆环图配合费用条，把所有代理的读取文件、本地检索、网页搜索、文件修改、命令执行、代理协作、压缩、模型回复及其他工具分别汇总。只按已记录的工具名称分类；同一步涉及多种用途时归入「多类工具」，费用只计一次。
-- **矩形分布**（默认）：大框显示用途，小框显示具体工具；每类费用最高的五种工具组合单列，其余合并为其他工具。切到「按代理」后，每个代理的大框内展示它自身的用途分类。面积按金额分配，点击类别标题放大，点击小框弹出对应调用的详细信息，不再用「其余多少步」代替分类。
+- **矩形分布**默认按用途显示已知费用。同一步里，`run_code` 与其他工具一起出现时，按其他工具的用途归类。单独使用 `run_code` 计入命令执行。多种已知用途按用途组合汇总，无法识别的工具保留原名。每类按费用单列最多 32 种组合，超出数量或筛选长度限制的归入「其余组合」。点击标题放大，点击小块可查看对应步骤和原始工具名。切到「按代理」后，每个代理的大框只展示它自身的费用。
 - **父子归属**：占满面板宽度，按实际的子代理父子关系展开，显示费用、步数、调用次数、占父级和占对话的比例，点击名称弹出对应调用。代理合计包含后代；其下面的费用类别只统计自身调用。
 - **步骤热力图**：每格对应一个计费步骤，零费用和未定价步骤也保留。颜色区分类别，深浅表示相对费用；支持滚动、类别与代理筛选、金额或轨迹排序，以及按序号定位。点击格子弹出该步 Token、单价、金额及已记录的输入、回复与工具信息。只读取当前区域所需的精简元数据，避免同时渲染数千行表格。
 
@@ -130,7 +146,7 @@ DSH 内置的 DeepSeek 账号和官方 API 渠道可能在校验工具参数失�
 
 ### 统计口径
 
-汇总读取 DSH 账本，打开页面会同步其他进程已写入的记录，不重新定价或修改历史金额。全局日、周及全部统计中，跨天对话合并成一行，开启子代理费用合计时，排行把子代理及其后代归入所属主会话，点击后的明细与排行金额一致；关闭时各会话分别列出。每笔费用只计一次。历史中未归属模型或对话的金额会单独提示。从 1.8.10 起，账本保留全部对话记录，不再按每日 200 个裁剪。若已记录的全部 Token 与调用次数完整覆盖一个日期，旧日总额会按这些对话已记录的金额修复；匿名调用和旧版裁剪留下的金额保留。此修复不重新定价。
+汇总读取 DSH 账本，打开页面会同步其他进程已写入的记录，不重新定价或修改历史金额。全局日、周及全部统计中，跨天对话合并成一行，开启子代理费用合计时，排行把子代理及其后代归入所属主会话，关闭后普通子代理分列。团队主会话明细可能包含队友。每笔费用只计一次。历史中未归属模型或对话的金额会单独提示。从 1.8.10 起，账本保留全部对话记录，不再按每日 200 个裁剪。若已记录的全部 Token 与调用次数完整覆盖一个日期，旧日总额会按这些对话已记录的金额修复；匿名调用和旧版裁剪留下的金额保留。此修复不重新定价。
 
 开启设置中的“本会话费用包含子代理”后，输入区费用入口、单对话汇总和费用明细均包含该会话的子代理及全部子代理后代。明细单列主会话与各子代理的账本费用，逐次调用、轮次和步骤标注所属会话，展开子代理轮次可查看它自己的输入与工具调用。普通分叉会话不归入父会话，子代理继承的历史消息不重复收费。关闭开关时，普通对话只显示自身费用。从 1.9.23 起，正在运行的智能体团队主代理会根据宿主公开的团队名册自动包含成员及其后代，不受此开关影响；各代理继续分别入账。会话列表的今日与累计费用采用同一范围。在 DSH 0.3.0-alpha.1 中，插件读取 `agentTeam.enabled` 判断是否开启团队模式，再从主会话的 `subagentCatalog` 中选取 `continuable` 成员。撤回消息后生成的 `rewind` 会话单独计费，继承的历史不重复计入。旧版宿主 `agentTeam` 快照的顶层 `id` 标识主代理，`members` 只包含队友；客户端视图才添加 `lead` / `teammate` 角色。两种格式均已支持，依据 `@deepseek-ai/dsh-experimental-agent-team` 0.2.0-rc.2 和 0.2.1-rc.2 发布包中的 `lib/types/projection.js` 核对（[#420](https://github.com/Han-1413141/dsh-cost-meter/issues/420)）。
 

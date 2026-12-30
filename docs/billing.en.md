@@ -16,19 +16,21 @@ See [statistics and call scope](billing-statistics.md#english), [Search / Fetch 
 
 ### Today's blended rate and credit conversion
 
-The daily summary in **Billing** covers the host's local day. The charts below cover the current conversation. Each view chooses independently. Plan-only usage shows the Plan equivalent, metered usage shows API cost, and mixed usage defaults to the category with more tokens. Ties use the higher amount, then API.
+The daily summary at the top of **Conversation** and unfiltered **Today** in **Billing** covers the host’s local day. The daily summary and conversation charts choose their cost bases independently. Plan-only usage shows the Plan equivalent, metered usage shows API cost, and mixed usage defaults to the category with more tokens. Ties use the higher amount, then API.
 
 The daily summary, sidebar and overview use the cost and tokens from the same category. The rate divides the selected amount by its token count and multiplies by one million. Count input, cache reads, cache writes and output once. Reasoning is already included in output. API costs include per-request fees such as search. Plan equivalents use model prices and exclude subscription fees. The tokens-only sidebar shows all tokens without amounts or rates.
 
-On mixed days, choose API, Plan or both in the summary. Copying includes only the date and figures for the selected scope with their explanation. The conversation's cost filter remembers manual choices. Select **Auto** to restore automatic selection. **Include plan totals** shows combined amounts in the overview. Changing the daily summary does not change budgets or ledger data.
+On mixed days, choose API, Plan or both in the daily summary above the conversation. The conversation's cost filter remembers manual choices. Select **Auto** to restore automatic selection. **Include plan totals** shows combined amounts in the overview. Changing the daily summary does not change budgets or ledger data.
 
-Where the ledger has separate amounts but only a combined token count, the summary uses the larger amount and shows a dash for the separate token count and rate. Select the combined view for total usage. The rate requires tokens, a positive amount and complete pricing in the selected category. A missing price traced to one category affects only that category and the combined rate. The ledger may not identify unpriced calls mixed into the same model. After a failed refresh, the original date remains visible and copying and daily or monthly references are suspended.
+Where the ledger has separate amounts but only a combined token count, the summary uses the larger amount and shows a dash for the separate token count and rate. Select the combined view for total usage. The rate requires tokens, a positive amount and complete pricing in the selected category. A missing price traced to one category affects only that category and the combined rate. The ledger may not identify unpriced calls mixed into the same model. After a failed refresh, the original date remains visible and credit conversion is suspended.
 
-Open **Credit conversion** to see the value per credit, the converted amount and estimated tokens. When a reference supplies credits, the credits-used input disappears. You can change references or switch to manual entry.
+The daily summary offers credit conversion only for an identifiable credit plan used today and included in the selected cost basis. API usage, subscriptions without credits, unrelated accounts and past usage alone do not trigger it. When available, the value per credit appears directly in the summary. Select it to estimate amounts and tokens, change the reference or enter values manually. A known credit count needs no further input.
 
-- Z.ai Lite and OpenDesign can pair reported credit usage with local usage for the same five-hour or weekly window on a single account. Activity on other devices, hourly boundaries and the refresh interval can affect estimates.
-- When every model has a credit rate, Qwen and SCNet can estimate credits from Plan usage today, this month or in the current conversation. These references are marked as estimates.
-- For a credit count that only covers the account, select it and supply the Plan equivalent for the same period. The token count is optional. If only a percentage, balance or request count is available, the reading is stale or usage is zero, manual conversion remains available.
+![Daily summary with a five-hour credit rate](screenshots/billing-unit-en.png)
+
+- Z.ai Lite and OpenDesign can pair reported credit usage with local usage for the same five-hour or weekly window on a single account. The label identifies the period used for the rate. A window’s credit count is never reported as today’s total. Activity on other devices, hourly boundaries and the refresh interval can affect estimates.
+- When every model has a credit rate, Qwen Individual, configured Qwen credit plans and SCNet credit plans support local estimates. The daily summary marks local estimates with **Est.** Hover over a rate for its source and credit count.
+- For a credit count that only covers the account, select it and supply the Plan equivalent for the same period. The token count is optional. Percentages, balances, request counts, stale readings and zero usage do not trigger credit conversion.
 
 For example, 320 credits corresponding to $12.80 and 4 million tokens imply that 1,000 credits are worth about $40 and 12.5 million tokens at the same usage mix. You can reverse the calculation. Without a reference token count the monetary estimate is still available. Reopen the dialog to update the reference. Calculations never redeem credits or change the ledger.
 

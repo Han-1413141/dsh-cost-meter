@@ -1433,7 +1433,7 @@
         if (!pages[name]) {
           const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
             .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal,
-              creditMath: () => ({ scnetModelCredits, scnetCanonModelId, qwenCreditRateLookup }), codingPlanWindowLabel, planProviderLabelOf, sessionPlanIdOf,
+              creditMath: () => ({ scnetModelCredits, scnetCanonModelId, qwenCreditRateLookup }), codingPlanWindowLabel, planProviderLabelOf, sessionPlanIdOf, modelRouteBase, explicitBillingClassLocal,
               makeT, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task

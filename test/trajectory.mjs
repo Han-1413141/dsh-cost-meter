@@ -120,6 +120,9 @@ for (const [tools, kind] of [
   [['web_search', 'web_fetch'], 'multi-tool'],
   [['apply_patch', 'edit_file'], 'write'], [['functions.exec_command', 'bash'], 'command'], [['pwsh'], 'command'], [['tools.pwsh', 'bash'], 'command'],
   [['spawn_agent', 'wait_agent'], 'coordination'], [['read_file', 'write_file'], 'multi-tool'],
+  [['run_code'], 'command'], [['run_code', 'tools.pwsh'], 'command'], [['run_code', 'read'], 'read'],
+  [['job_output', 'run_code'], 'job'], [['run_code', 'create_goal', 'todo_write'], 'planning'],
+  [['list_agents', 'subagent'], 'coordination'], [['run_code', 'grep', 'edit'], 'multi-tool'],
   [['mcp__example__read_all_accounts'], 'tool'], [[], 'model'],
 ]) assert.equal(stepOperation({ kind: 'model', tools, content: 'read_file web_search' }), kind)
 assert.equal(stepOperation({ kind: 'search', tools: ['read_file'] }), 'search', 'standalone search billing keeps its kind')
@@ -130,9 +133,8 @@ near(operations.operationGroups.reduce((sum, row) => sum + row.cost, 0), rootNod
 near(operations.operations.find(row => row.key === 'search').cost, .1)
 near(operations.operations.find(row => row.key === 'multi-tool').cost, .004)
 assert.equal(operations.operations.find(row => row.key === 'search').steps, 852, 'every agent contributes its search cost')
-assert.equal(operations.operationGroups.filter(row => row.operationKey === 'tool').length, 6)
-assert.equal(operations.operationGroups.find(row => row.kind === 'other-tools').steps, 3)
-assert.equal(operations.steps.filter(row => row.operationGroupKey === '["tool","other-tools"]').length, 3)
+assert.equal(operations.operationGroups.filter(row => row.operationKey === 'tool').length, 8)
+assert.ok(!operations.operationGroups.some(row => row.kind === 'other-tools'))
 assert.ok(operations.steps.every(row => operations.operations.some(group => group.key === row.operationKey)
   && operations.operationGroups.some(group => group.key === row.operationGroupKey)))
 for (const group of operations.operationGroups) {
@@ -142,9 +144,34 @@ for (const group of operations.operationGroups) {
 const readTools = ['read', 'read_file', 'read_files', 'read_text_file', 'read_multiple_files', 'view_file', 'open_file']
 const readTail = groupOperationCosts(readTools.map((tool, i) => priced(`read-${i}`, 'child-a', 'model', [tool], i + 1)))
 assert.equal(readTail.operations.length, 1)
-assert.equal(readTail.operationGroups.filter(row => row.tools.length).length, 5)
-assert.equal(readTail.operationGroups.find(row => row.kind === 'other-tools').steps, 2)
+assert.equal(readTail.operationGroups.filter(row => row.tools.length).length, 7)
+assert.ok(readTail.operationGroups.every(row => row.kind === 'read'))
 near(readTail.operationGroups.reduce((sum, row) => sum + row.cost, 0), 28)
+const combined = groupOperationCosts([
+  priced('a', 'root', 'model', ['run_code', 'pwsh', 'write'], 7),
+  priced('b', 'child', 'model', ['edit', 'pwsh', 'run_code'], 3, 0),
+  priced('c', 'child', 'model', ['pwsh', 'mcp__custom__do_it'], 0, 0, true),
+])
+assert.equal(combined.operationGroups.length, 2)
+assert.deepEqual(combined.operationGroups[0].activities, ['command', 'write'])
+assert.equal(combined.operationGroups[0].cost, 10)
+assert.equal(combined.operationGroups[0].apiCost, 7)
+assert.equal(combined.steps[0].operationGroupKey, combined.steps[1].operationGroupKey)
+assert.deepEqual(combined.steps[0].tools, ['run_code', 'pwsh', 'write'])
+assert.ok(combined.operationGroups[1].tools.includes('mcp__custom__do_it'))
+const exotic = Array.from({ length: 40 }, (_, i) => priced('ext-' + i, 'root', 'model', ['extension_' + i], i + 1, i % 2 ? 0 : i + 1))
+exotic.push(priced('wide', 'root', 'model', Array.from({ length: 20 }, (_, i) => 'x'.repeat(230) + i), 100))
+for (const basis of ['plan', 'api', 'total']) {
+  const tail = groupOperationCosts(exotic, basis)
+  assert.ok(tail.operationGroups.length <= 33)
+  assert.ok(tail.operationGroups.every(row => row.key.length <= 4096))
+  assert.ok(tail.steps.every(row => tail.operationGroups.some(group => group.key === row.operationGroupKey)))
+  for (const group of tail.operationGroups) {
+    const selected = tail.steps.filter(row => row.operationGroupKey === group.key)
+    assert.equal(group.steps, selected.length)
+    for (const field of ['cost', 'apiCost', 'calls']) near(group[field], selected.reduce((n, row) => n + row[field], 0))
+  }
+}
 assert.equal(groupOperationCosts([priced('plan-1', 'child-a', 'model', ['read_file'], 5, 0)], 'plan').operations[0].apiCost, 0)
 
 // Exercise the real RPC computation, including global sorting before page/filter.

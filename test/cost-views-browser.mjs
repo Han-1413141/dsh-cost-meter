@@ -42,7 +42,7 @@ assert.equal(initial.totalSteps, 870)
 assert.equal(initial.groups.filter(row => row.kind === 'tool').length, 5)
 assert.equal(initial.operations.length, 8)
 assert.ok(Math.abs(initial.operations.reduce((sum, row) => sum + row.cost, 0) - initial.cost) < 1e-10)
-assert.ok(initial.operationGroups.some(row => row.kind === 'other-tools'))
+assert.equal(initial.operationGroups.filter(row => row.kind === 'tool').length, 9)
 const client = readFileSync('src/statistics/index.js', 'utf8').replace('return { mount, prefetchStatistics,', 'return { StepCosts, css, feeRectangles, parseTrajectory, mount, prefetchStatistics,')
 const code = `
 import React from ${literal(req.resolve('react'))};

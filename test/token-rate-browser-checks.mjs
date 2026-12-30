@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 
 // Run against the shipped client registrations. The fixture never reads a real
-// ledger or clipboard, and subscriptions have intentionally different values.
+// ledger, and subscriptions have intentionally different values.
 export async function checkTokenRate(page, output) {
   const $ = selector => page.locator(selector)
   const daily = $('.cm-bill-today')
@@ -18,26 +18,22 @@ export async function checkTokenRate(page, output) {
   const side = $('#side-preview')
   const shape = async node => assert.ok(await node.evaluate(el =>
     el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'content fits the panel')
-  const close = async () => {
+  const close = async (target = open) => {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    assert.ok(await open.evaluate(node => node === document.activeElement))
+    assert.ok(await target.evaluate(node => node === document.activeElement))
   }
   const configure = patch => page.evaluate(data => fixture.configure(data), patch)
   const ledger = row => page.evaluate(day => fixture.ledger(day), row)
   await $('.cm-bill-step').first().waitFor()
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥21.36', '1.28 亿', '¥0.1669'])
   await daily.screenshot({ path: join(output, 'today.png') })
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: {
-    writeText: async value => { if (window.deny) throw Error('Denied'); window.summary = value },
-  } }).clipboard !== undefined)
-  await $('.cm-bill-copy').press('Enter')
-  const copied = await page.evaluate(() => window.summary)
-  assert.match(copied, /2026-12-29.*¥21\.36.*1\.28 亿 Token.*¥0\.1669/)
-  assert.doesNotMatch(copied, /agents|分析项目|审查|qwen|tokenplus|余额/)
-  await page.evaluate(() => { window.deny = true })
-  await $('.cm-bill-copy').click()
-  assert.equal(await $('.cm-bill-manual-copy input').inputValue(), copied)
+  const noCredits = async reason => {
+    assert.equal(await open.count(), 0, reason)
+    assert.doesNotMatch(await daily.innerText(), /积分|Credits/)
+  }
+  await noCredits('API alone, despite prior monthly Plan usage')
+  assert.equal(await daily.locator('button').count(), 0, 'no extra actions on a pure API day')
   await $('#sidebar').click()
   const quote = side.locator('[data-cm-unit-price]')
   await quote.waitFor()
@@ -57,8 +53,9 @@ export async function checkTokenRate(page, output) {
     }
   }
   await page.keyboard.press('Escape')
+  await $('#plan-day').selectOption('qwen')
   await open.press('Enter')
-  assert.deepEqual(await source.locator('option').allInnerTexts(), ['本月 · qwen', '本月 · tokenplus', '手动输入'])
+  await source.selectOption({ label: '本月 · qwen' })
   assert.equal(await inputs.first().inputValue(), '¥64.0000')
   await inputs.nth(1).fill('1600')
   assert.equal(await result.innerText(), '¥40.0000')
@@ -70,7 +67,7 @@ export async function checkTokenRate(page, output) {
   await inputs.last().fill('10')
   assert.equal(await result.innerText(), '250 积分')
   assert.equal(await converted.innerText(), '≈ 1250 万 Token')
-  await source.selectOption('2')
+  await source.selectOption({ label: '手动输入' })
   assert.equal(await inputs.nth(1).inputValue(), '')
   await inputs.first().fill('1.25')
   await inputs.nth(1).fill('2.5')
@@ -87,6 +84,57 @@ export async function checkTokenRate(page, output) {
   }
   await close()
   await $('#plan-day').selectOption('plan')
+  assert.match(await open.innerText(), /5h.*¥0\.04\/积分/s)
+  assert.match(await open.getAttribute('title'), /5h.*已用 320 积分/, 'preserve the provider reading without rounding')
+  assert.doesNotMatch(await open.innerText(), /320/, 'a five-hour reading is not a daily count')
+  const scopes = $('.cm-bill-scope button')
+  // Simulate an independently refreshed report. Its top line must agree
+  // with the charts even if the store still has a different daily snapshot.
+  await page.evaluate(() => {
+    const read = fixture.remote.getBillingStatistics
+    window.planReport = true
+    fixture.remote.getBillingStatistics = async query => {
+      const reply = await read(query)
+      if (window.planReport && query.includePreviousWeek) {
+        const data = reply.value, row = { ...data.models[0], key: 'zai:glm-5.2', provider: 'zai', model: 'glm-5.2', apiCost: 0 }
+        data.models = [row]
+        data.totals = row
+        data.days = [{ ...row, date: data.to }]
+        data.sessions = [{ ...row, id: 'demo-0', title: 'Plan' }]
+        data.sessionCount = 1
+      }
+      return reply
+    }
+  })
+  await scopes.nth(1).click()
+  await $('.cm-bill-ranking tbody tr').first().waitFor()
+  assert.match(await daily.innerText(), /5h.*¥0\.04/s)
+  await page.evaluate(() => { window.planReport = false })
+  await $('.cm-bill-refresh:enabled').click()
+  const autoBasis = async name => {
+    await sessionBasis.locator('option:checked').filter({ hasText: new RegExp('自动.*' + name) }).waitFor({ state: 'attached' })
+    await $('.cm-bill-ranking tbody tr').first().waitFor()
+  }
+  await autoBasis('API')
+  assert.equal((await values())[0], '¥83.6071', 'use the same API amount as the report')
+  await noCredits('a previously loaded account must not trigger a conversion for a different report')
+  await $('.cm-bill-model[title="openai:GPT-5.4"]').click()
+  await autoBasis('Plan')
+  assert.equal(await daily.count(), 0, 'do not put an all-day quote over a filtered model')
+  assert.equal(await page.evaluate(() => fixture.requests.at(-1).basis), 'plan')
+  await $('.cm-bill-clear').click()
+  await autoBasis('API')
+  await scopes.nth(2).click()
+  assert.equal(await daily.count(), 0)
+  await autoBasis('API')
+  await $('.cm-bill-model[title="openai:GPT-5.4"]').click()
+  await autoBasis('Plan')
+  await $('.cm-bill-period button').filter({ hasText: '近 7 天' }).click()
+  await autoBasis('Plan')
+  await $('.cm-bill-clear').first().click()
+  await autoBasis('API')
+  await scopes.first().click()
+  await $('.cm-bill-step').first().waitFor()
   await open.click()
   const automatic = dialog.locator('.cm-credit-auto')
   assert.equal(await automatic.innerText(), '自动')
@@ -107,8 +155,13 @@ export async function checkTokenRate(page, output) {
   assert.equal(await converted.innerText(), '≈ 312.5 万 Token')
   await $('#plan-day').evaluate(el => { el.value = 'api'; el.dispatchEvent(new Event('change')) })
   assert.equal(await result.innerText(), '250 积分', 'the quota is frozen while the dialog is open')
-  await close()
+  await close(daily)
+  await noCredits('switching back to API removes the calculator')
   await $('#plan-day').selectOption('qwen')
+  assert.match(await open.innerText(), /估.*¥0\.0533\/积分/s)
+  assert.match(await open.getAttribute('title'), /240 Credits（估算）/)
+  await $('#plan-day').focus()
+  await daily.screenshot({ path: join(output, 'today-credits.png') })
   await open.click()
   assert.match(await automatic.innerText(), /估算/)
   assert.equal(await inputs.count(), 1)
@@ -119,7 +172,8 @@ export async function checkTokenRate(page, output) {
   assert.equal(await automatic.count(), 0)
   assert.equal(await inputs.nth(1).inputValue(), '')
   await close()
-  await $('#plan-day').selectOption('manual-plan')
+  await $('#plan-day').selectOption('plain-plan')
+  await noCredits('ordinary subscriptions have no credit action')
   assert.deepEqual(await values(), ['¥12.8', '400 万', '¥3.2'])
   assert.match(await daily.innerText(), /Plan 等值/)
   assert.equal(await dayBasis.count(), 0)
@@ -129,23 +183,24 @@ export async function checkTokenRate(page, output) {
   assert.equal(await quote.innerText(), '¥3.2/1M')
   await side.screenshot({ path: join(output, 'sidebar-plan.png') })
   await page.keyboard.press('Escape')
+  await $('#plan-day').selectOption('plan')
   await open.click()
-  assert.equal(await source.locator('option:checked').innerText(), '今日 · tokenplus')
+  await source.selectOption({ label: '今日 · zai' })
   await inputs.nth(1).fill('320')
   assert.equal(await result.innerText(), '¥40.0000')
   assert.equal(await converted.innerText(), '≈ 1250 万 Token')
   await dialog.screenshot({ path: join(output, 'credits-plan.png') })
   await close()
   await $('#plan-day').selectOption('more-api')
+  await noCredits('the dominant API category does not expose minority Plan credits')
   assert.equal(await dayBasis.inputValue(), '')
   assert.deepEqual(await values(), ['¥21.36', '1.28 亿', '¥0.1669'])
   await $('#plan-day').selectOption('more-plan')
   assert.deepEqual(await values(), ['¥12.8', '400 万', '¥3.2'], 'more tokens wins even when API money is larger')
   await daily.screenshot({ path: join(output, 'mixed-plan.png') })
-  await page.evaluate(() => { window.deny = false })
-  await $('.cm-bill-copy').click()
-  assert.match(await page.evaluate(() => window.summary), /Plan 等值 ¥12.8.*400 万 Token.*¥3.2/)
+  assert.match(await open.getAttribute('title'), /240 Credits/)
   await dayBasis.selectOption('api')
+  await noCredits('manual API selection')
   assert.deepEqual(await values(), ['¥21.36', '200 万', '¥10.68'])
   await dayBasis.selectOption('total')
   assert.deepEqual(await values(), ['¥34.16', '600 万', '¥5.6933'])
@@ -165,15 +220,15 @@ export async function checkTokenRate(page, output) {
   await dayBasis.selectOption('')
   await $('#plan-day').selectOption('api')
   const qday = { date: '2026-12-30', cost: 1, apiCost: 0, calls: 1, input: 1e6 }
-  const quotaSample = async (id, window, account = {}, extra = {}) => page.evaluate(({ id, window, account, extra, qday }) => {
+  const quotaSample = async (id, window, account = {}, extra = {}, provider = id) => page.evaluate(({ id, window, account, extra, qday, provider }) => {
     const now = Date.now()
     const win = { percent: 25, resetsAt: new Date(now + 3600000).toISOString(), ...window }
-    fixture.ledger(qday, { codingPlans: { [id]: { enabled: true, display: 'both', refreshMinutes: 15, status: 'ok',
+    fixture.ledger({ ...qday, byProviderModel: { [provider + ':m']: qday } }, { codingPlans: { [id]: { enabled: true, display: 'both', refreshMinutes: 15, status: 'ok',
       fetchedAt: now, windows: { weekly: win }, ...account } },
       planStats: { generatedAt: now, providers: { [id]: { windows: { weekly: {
         ...win, matchedCredits: win.creditUsed, localCost: 2, localTokens: 2000000, method: 'live', ...extra,
       } } } } } })
-  }, { id, window, account, extra, qday })
+  }, { id, window, account, extra, qday, provider })
   await quotaSample('opendesign', { creditUsed: 500 })
   await open.click()
   assert.equal(await result.innerText(), '¥28.0000')
@@ -182,12 +237,19 @@ export async function checkTokenRate(page, output) {
   for (const [win, acct] of [[{}, {}], [{ creditUsed: 0 }, {}], [{ creditUsed: 500 }, { status: 'error' }],
     [{ creditUsed: 500 }, { fetchedAt: 1 }], [{ creditUsed: 500, resetsAt: '2001-01-01' }, {}]]) {
     await quotaSample('zai', win, acct)
-    await open.click()
-    assert.equal(await automatic.count(), 0, 'ignore zero, percentage-only, stale and failed readings')
-    await close()
+    await noCredits('zero, percentage-only, stale and failed readings')
   }
-  for (const [id, account, extra] of [['zai', { accountQuotas: [{ status: 'off' }] }, {}],
-    ['opendesign', {}, { resetsAt: '' }], ['zai', {}, { matchedCredits: null }], ['qwen', {}, {}]]) {
+  for (const provider of ['deepseek-official', 'tokenplus', 'claude', 'mimo']) {
+    await quotaSample('zai', { creditUsed: 100 }, {}, {}, provider)
+    await noCredits('unrelated quota cannot make ' + provider + ' credit based')
+  }
+  for (const provider of ['qwen-token-plan', 'qwen-token-plan-cn-cm-quick', 'llm-qwen-token-plan-cm-aa11223344556677-cm-quick']) {
+    await quotaSample('qwen', { creditUsed: 500 }, {}, {}, provider)
+    await noCredits('team channels cannot use a personal reading, including aliases')
+  }
+  await quotaSample('zai', { creditUsed: 100 }, { accountQuotas: [{ status: 'off' }] })
+  await noCredits('cannot attribute the quota to one account')
+  for (const [id, account, extra] of [['opendesign', {}, { resetsAt: '' }], ['zai', {}, { matchedCredits: null }], ['qwen', {}, {}]]) {
     await quotaSample(id, { creditUsed: 100 }, account, extra)
     await open.click()
     assert.equal(await automatic.innerText(), '自动')
@@ -199,13 +261,11 @@ export async function checkTokenRate(page, output) {
   }
   await configure({ queryAccounts: { 'codingPlans.zai': { selected: 'default', accounts: [{ id: 'hidden-02', label: 'Secondary' }] } } })
   await quotaSample('zai', { creditUsed: 100 })
-  await open.click()
-  assert.equal(await result.innerText(), '—', 'a hidden secondary account prevents automatic pairing')
-  await close()
+  await noCredits('a hidden secondary account prevents automatic pairing')
   await configure({ queryAccounts: {} })
   const gateway = { id: 'pool', enabled: true, type: 'magpie', label: 'Test pool', display: 'both', refreshMinutes: 15 }
   await configure({ gatewayQuotas: { sources: [gateway] } })
-  await page.evaluate(({ gateway, qday }) => fixture.ledger(qday, { gatewayQuotas: [{
+  const gatewayData = await page.evaluate(({ gateway }) => ({ gatewayQuotas: [{
     ...gateway, status: 'ok', fetchedAt: Date.now(), accounts: [
       { id: 'a', provider: 'workbuddy', status: 'ok', credits: { unit: 'credits', used: 300, remaining: 240 } },
       { id: 'b', provider: 'other', status: 'ok', credits: { unit: 'USD', used: 300 } },
@@ -215,9 +275,13 @@ export async function checkTokenRate(page, output) {
       { id: 'e', provider: 'expired-window', status: 'ok', credits: { unit: 'credits', used: 100 },
         windows: [{ id: 'expired', scope: 'credits', creditUsed: 100, resetsAt: '2001-06-03' }] },
     ],
-  }] }), { gateway, qday })
+  }] }), { gateway })
+  await page.evaluate(({ qday, gatewayData }) => fixture.ledger(qday, gatewayData), { qday, gatewayData })
+  await noCredits('gateway balance is not evidence of local credit usage')
+  const qwenDay = { ...qday, byProviderModel: { 'qwen-token-plan-individual-cn:qwen3.7-plus': qday } }
+  await page.evaluate(({ qwenDay, gatewayData }) => fixture.ledger(qwenDay, gatewayData), { qwenDay, gatewayData })
   await open.click()
-  assert.match(await source.locator('option:checked').innerText(), /workbuddy/)
+  await source.selectOption(await source.locator('option').filter({ hasText: 'workbuddy' }).getAttribute('value'))
   assert.doesNotMatch(await source.innerText(), /other|codex|expired|merged-foo/)
   await inputs.first().fill('12')
   assert.equal(await result.innerText(), '¥40.0000')
@@ -235,10 +299,17 @@ export async function checkTokenRate(page, output) {
   assert.equal(await result.innerText(), '¥3500.0000', 'custom per-model cache rates are respected')
   await close()
   await ledger({ ...qday, byProviderModel: { 'qwen:local-model': qday, 'qwen:no-price': qday } })
-  await open.click()
-  assert.equal(await automatic.count(), 0, 'an unknown rate disables the whole group')
-  await close()
-  await ledger({ ...qday, byProviderModel: { 'scnet:DeepSeek-V4-Flash': qday } })
+  await noCredits('an unknown rate disables the whole group')
+  for (const provider of ['qwen', 'qwen-token-plan-cn', 'qwen-token-plan', 'api']) {
+    await ledger({ ...qday, byProviderModel: { [provider + ':qwen3.7-plus']: qday } })
+    await noCredits('a model alone cannot prove a personal credit plan')
+  }
+  await configure({ codingPlans: { qwen: { enabled: true, localAccounts: [{ provider: 'relay', enabled: true, planCredits: 8000 }] } },
+    planBilling: { providers: { relay: 'api' } } })
+  await ledger({ ...qday, byProviderModel: { 'relay:qwen3.7-plus': qday } })
+  await noCredits('a local account may not bypass an API override')
+  await configure({ codingPlans: {}, planBilling: {} })
+  await ledger({ ...qday, byProviderModel: { 'scnet-token-plan:DeepSeek-V4-Flash': qday } })
   await open.click()
   assert.match(await automatic.innerText(), /估算/)
   assert.equal(await result.innerText(), '¥5.8333')
@@ -274,33 +345,28 @@ export async function checkTokenRate(page, output) {
   assert.match(await daily.innerText(), /无法拆分/)
   await dayBasis.selectOption('api')
   assert.deepEqual(await values(), ['¥5', '—', '—'])
-  assert.equal(await $('.cm-bill-manual-copy').count(), 0)
+  await noCredits('mixed model buckets cannot supply Plan-only credits')
   await configure({ showTotalWithPlan: true })
   await dayBasis.selectOption('total')
   assert.deepEqual(await values(), ['¥11', '400 万', '¥2.75'])
-  await open.press('Enter')
-  assert.deepEqual(await source.locator('option').allInnerTexts(), ['今日 · alpha', '本月 · qwen', '本月 · tokenplus', '手动输入'])
-  assert.equal(await inputs.first().inputValue(), '¥6.0000')
-  await inputs.nth(1).fill('12')
+  await noCredits('today contains only non-credit or mixed-model references')
   await ledger({ ...day, attempts: { unknown: 1 } })
-  assert.equal(await result.innerText(), '¥500.0000', 'new activity must not change the reference mid-calculation')
-  assert.equal(await converted.innerText(), '— Token', 'mixed buckets have no exact Plan token denominator')
-  await close()
-  assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥11 + ?', '400 万', '—'])
+  assert.deepEqual(await values(), ['¥11 + ?', '400 万', '—'])
+  await noCredits('an unattributed gap cannot supply a conversion')
   // Different models on one gateway can be assigned to different plans.
   await configure({ showTotalWithPlan: false, planBilling: { modelPlans: {
     'relay:a': 'qwen', 'relay:b': 'mimo', 'relay:c': 'qwen',
   }, models: { 'relay:c': 'plan' } } })
   const plans = { ...day, apiCost: 0, costCny: 96, apiCostCny: 0, byProviderModel: {
-    'relay:a': { cost: 1, apiCost: 0, costCny: 64 },
+    'relay:a': { cost: 1, apiCost: 0, costCny: 64, input: 1000000 },
     'relay:b': { cost: 1, apiCost: 0, costCny: 32 },
   } }
+  await configure({ codingPlans: { qwen: { rates: { a: { input: 1600, cachedInput: 400, output: 4000 } } } } })
   await ledger(plans)
   assert.equal(await dayBasis.count(), 0)
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96', '400 万', '¥24'])
   await open.click()
   assert.deepEqual((await source.locator('option').allInnerTexts()).slice(0, 2), ['今日 · relay / qwen', '今日 · relay / mimo'])
-  await inputs.nth(1).fill('1600')
   assert.equal(await result.innerText(), '¥40.0000')
   await source.selectOption('1')
   assert.equal(await inputs.first().inputValue(), '¥32.0000')
@@ -315,11 +381,11 @@ export async function checkTokenRate(page, output) {
   await close()
   await ledger({ ...plans, byProviderModel: { ...plans.byProviderModel, 'relay:c': { input: 50, cost: 0, apiCost: 0 } } })
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96 + ?', '400 万', '—'])
-  await open.click()
-  assert.doesNotMatch(await source.innerText(), /relay \/ qwen/)
-  assert.match(await source.innerText(), /relay \/ mimo/)
-  await close()
+  await noCredits('another Plan cannot substitute for unpriced local credit usage')
   await ledger(plans)
+  await configure({ modelStatistics: { 'relay:a': { today: false } } })
+  await noCredits('hidden models cannot trigger a credit reference')
+  await configure({ modelStatistics: { 'hidden:m': { today: false } } })
   await page.evaluate(() => {
     window.getState = fixture.remote.getState
     fixture.remote.getState = async () => { throw Error('') }
@@ -327,13 +393,10 @@ export async function checkTokenRate(page, output) {
   await $('.cm-bill-refresh').click()
   await daily.getByRole('alert').waitFor()
   assert.equal(await daily.locator('time').innerText(), plans.date)
-  assert.equal(await daily.locator('.cm-bill-copy').count(), 0)
-  await open.click()
-  assert.deepEqual(await source.locator('option').allInnerTexts(), ['手动输入'])
-  await close()
+  await noCredits('stale daily data')
   await page.evaluate(() => { fixture.remote.getState = window.getState })
   await $('.cm-bill-refresh').click()
-  await daily.locator('.cm-bill-copy').waitFor()
+  await open.waitFor()
   // During a background replay the API can return a valid but stale
   // snapshot with refreshing=true. Wait for its replacement before using it.
   await page.evaluate(() => {
@@ -365,15 +428,18 @@ export async function checkTokenRate(page, output) {
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥11', '0', '—'])
   await configure({ hideTodayCost: true })
   assert.equal(await daily.count(), 0)
-  await open.press('Enter')
-  assert.doesNotMatch(await source.innerText(), /今日|alpha/)
-  await close()
+  assert.equal(await open.count(), 0, 'the hidden day has no fallback button')
   await configure({ hideTodayCost: false, currency: 'USD', symbol: '$', exchangeRate: 1 })
   await ledger(day)
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['$2', '400 万', '$0.5'])
+  await ledger(qwenDay)
   await page.setViewportSize({ width: 360, height: 780 })
   await $('#theme').click()
+  await shape(daily)
+  await daily.screenshot({ path: join(output, 'today-credits-dark.png') })
   await open.press('Enter')
+  await source.selectOption({ label: '手动输入' })
+  await inputs.first().fill('20')
   await inputs.nth(1).fill('20')
   await inputs.nth(2).fill('1000000')
   await shape(dialog)
@@ -382,9 +448,10 @@ export async function checkTokenRate(page, output) {
   await close()
   await $('#locale').click()
   await open.press('Enter')
+  await source.selectOption({ label: 'Enter manually' })
   await dialog.getByText('Credits used', { exact: true }).waitFor()
   await shape(dialog)
   await close()
   await shape(daily)
-  console.log('[ok] automatic API/Plan, mixed billing, tokens per credit, manual override, frozen FX, sidebar, validation, local copy, privacy, keyboard and mobile')
+  console.log('[ok] automatic API/Plan, mixed billing, tokens per credit, manual override, frozen FX, sidebar, validation, conditional daily rates, privacy, keyboard and mobile')
 }
