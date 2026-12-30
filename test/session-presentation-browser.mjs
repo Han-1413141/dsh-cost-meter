@@ -12,7 +12,7 @@ const { chromium } = req('playwright-core')
 const main = readdirSync('src/client').filter(name => name.endsWith('.js')).sort()
   .map(name => readFileSync('src/client/' + name, 'utf8')).join('\n')
   .replace('exports.apply = apply', 'exports.testUI = { TurnCost, TodaySessions, HistoryPanel, SessionRankPanel, css }; exports.apply = apply')
-const config = sanitizeConfig({ locale: 'en', currency: 'USD', symbol: '$', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
+const config = sanitizeConfig({ locale: 'en', includeSubagentCost: false, currency: 'USD', symbol: '$', exchangeRate: 1, hideTurnCost: false, turnCostPlacement: 'below' })
 const usage = { input: 2, output: 3, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: 1, apiCost: 1, calls: 1 }
 const at = Date.parse('2026-12-22T00:00:00Z')
 const sessions = [
@@ -95,7 +95,10 @@ try {
   assert.equal((await turn.boundingBox()).height, height)
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false])
   await page.evaluate(() => window.configure({ locale: 'zh', showTotalWithPlan: true }))
-  await page.setViewportSize({ width: 320, height: 700 })
+  await page.setViewportSize({ width: 320, height: 350 })
+  // The expanded fixtures above the turn wrap differently with CI fonts.
+  // A hidden footer intentionally waits for IntersectionObserver before reading.
+  await summary.scrollIntoViewIfNeeded()
   await turn.getByText('本轮费用 ≈ $3', { exact: true }).waitFor()
   assert.equal(await turn.innerText(), '本轮费用 ≈ $3')
   await summary.press('Enter')
@@ -108,10 +111,12 @@ try {
   await summary.press('Enter')
   await turn.locator('[data-cm-turn-extras]').waitFor({ state: 'detached' })
   await page.evaluate(() => window.configure({ includeSubagentCost: false }))
+  await summary.scrollIntoViewIfNeeded()
   await page.waitForFunction(() => window.requests.length >= 5)
   await turn.getByText('本轮费用 ≈ $1', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false, true, false])
   await page.evaluate(() => { window.partial = true; window.configure({ includeSubagentCost: true }) })
+  await summary.scrollIntoViewIfNeeded()
   await turn.getByText('本轮费用 ≈ $2 ⚠', { exact: true }).waitFor()
   await summary.press('Enter')
   await turn.getByText(/次失败无回执，费用未知/).waitFor()
