@@ -1579,9 +1579,6 @@
   "项目用量暂不可用，当前显示本机 DSH。": "Využití projektu je dočasně nedostupné. Zobrazují se údaje místního DSH.",
   "项目范围": "Rozsah projektu",
   "综合单价": "Průměrná jednotková cena",
-  "API 分摊": "Rozpočítání nákladů na API",
-  "按今日已记费用和全部 Token 折算，含按次费用。": "Dnešní evidované náklady včetně poplatků za jednotlivá volání se dělí celkovým počtem jednotek Token.",
-  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Pouze náklady na API se rozpočítají na všechny jednotky Token včetně těch čerpaných v rámci tarifu.",
   "复制今日摘要": "Kopírovat dnešní souhrn",
   "已复制": "Zkopírováno",
   "请选中摘要手动复制。": "Označte souhrn a zkopírujte ho ručně.",
@@ -1593,5 +1590,8 @@
   "试算金额": "Odhadovaná částka",
   "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Použijte kredity a peněžní ekvivalent tarifu Plan ze stejného tarifu a za stejné období. Výsledek je orientační. Nic vám nebude účtováno.",
   "请输入大于 0 的数。": "Zadejte číslo větší než 0.",
-  "手动输入": "Ruční zadání"
+  "手动输入": "Ruční zadání",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Chybí údaje pro rozdělení spotřeby tokenů mezi API a Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Výpočet vychází z nákladů a spotřeby tokenů podle stejných pravidel účtování. Zahrnuje i poplatky za jednotlivá volání.",
+  "Token 用量（可选）": "Spotřeba tokenů (volitelné)"
 }

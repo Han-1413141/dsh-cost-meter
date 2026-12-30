@@ -478,7 +478,7 @@
   "sessionRankError": "Načtení žebříčku relací se nezdařilo",
   "sessionRankLimit": "Počet zobrazených položek",
   "cardsTogglePlanTotal": "Zahrnout do částek celkovou hodnotu tarifu",
-  "cardsTogglePlanTotalHint": "Po zapnutí budou všechny částky zahrnovat i ekvivalent předplatného. Při vypnutí (výchozí stav) se započítávají pouze skutečně placená volání API.",
+  "cardsTogglePlanTotalHint": "Zahrnout do součtů ekvivalent tarifu Plan. Po vypnutí karta Dnes vybere API nebo Plan podle využití.",
   "hideSessionCostHeader": "Skrýt odkaz na podrobnosti nákladů v záhlaví",
   "hideSessionCostDock": "Skrýt odkaz na podrobnosti nákladů pod vstupním polem",
   "hideTurnCost": "Skrýt náklady na jednotlivá kola po každé odpovědi",

@@ -478,7 +478,7 @@
   "sessionRankError": "Sitzungsrangliste konnte nicht geladen werden",
   "sessionRankLimit": "Anzahl angezeigter Einträge",
   "cardsTogglePlanTotal": "Tarifgegenwert einrechnen",
-  "cardsTogglePlanTotalHint": "Wenn aktiviert, enthalten alle Beträge den Gegenwert des Abos. Standardmäßig werden nur tatsächlich berechnete API-Kosten erfasst.",
+  "cardsTogglePlanTotalHint": "Den Gegenwert des Plans in die Summen einbeziehen. Bei ausgeschalteter Option wählt die Karte „Heute“ je nach Nutzung API oder Plan.",
   "hideSessionCostHeader": "Zugang zu Kostendetails in der Titelleiste ausblenden",
   "hideSessionCostDock": "Zugang zu Kostendetails unter dem Eingabefeld ausblenden",
   "hideTurnCost": "Kosten der jeweiligen Runde nach jeder Antwort ausblenden",

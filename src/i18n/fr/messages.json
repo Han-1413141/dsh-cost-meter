@@ -478,7 +478,7 @@
   "sessionRankError": "Échec du chargement du classement des sessions",
   "sessionRankLimit": "Nombre de lignes à afficher",
   "cardsTogglePlanTotal": "Inclure l’équivalent des forfaits dans les montants",
-  "cardsTogglePlanTotalHint": "Si cette option est activée, tous les montants incluent l’équivalent des abonnements. Par défaut, seuls les appels API facturés à l’usage sont comptés.",
+  "cardsTogglePlanTotalHint": "Inclure la valeur équivalente du forfait dans les totaux. Si cette option est désactivée, la carte du jour choisit entre API et Plan selon l’utilisation.",
   "hideSessionCostHeader": "Masquer l’accès au détail des coûts dans la barre de titre",
   "hideSessionCostDock": "Masquer l’accès au détail des coûts sous le champ de saisie",
   "hideTurnCost": "Masquer le coût de chaque échange après la réponse",

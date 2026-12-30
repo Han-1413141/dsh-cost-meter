@@ -86,9 +86,8 @@
 .cm-bill-totals bdi { direction: ltr; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .cm-bill-rate bdi { color: var(--blue); }
 .cm-bill-day-actions { margin-inline-start: auto; flex-wrap: wrap; }
-.cm-bill-plan-total { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; }
-.cm-bill-plan-total + .cm-bill-day-actions { margin-inline-start: 0; }
-.cm-bill .cm-bill-plan-total input { margin: 0; width: 14px; height: 14px; accent-color: var(--blue); cursor: pointer; }
+.cm-bill .cm-bill-day-basis { min-width: 0; max-width: 100%; width: auto; height: 27px; padding: 2px 5px; font-size: 12px; }
+.cm-bill-day-incomplete { flex-basis: 100%; order: 4; font-size: 12px; }
 .cm-bill-day[role=alert] { color: var(--dsw-alias-state-error-primary, #c33); flex-wrap: wrap; }
 .cm-bill .cm-bill-calc { height: 29px; font-size: 12px; padding: 4px 9px; border-radius: 7px; color: var(--ink); }
 .cm-bill .cm-bill-copy { background: transparent; color: var(--sub); border: none; border-radius: 6px; padding: 7px; }
@@ -102,6 +101,9 @@
 .cm-bill .cm-bill-credits input[aria-invalid=true] { border-color: var(--dsw-alias-state-error-primary, #c33); }
 .cm-bill .cm-bill-credits [role=alert] { color: var(--dsw-alias-state-error-primary, #c33); }
 .cm-credit-pair { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cm-credit-reference { display: flex; justify-content: space-between; gap: 8px; color: var(--sub); }
+.cm-credit-reference bdi { color: var(--ink); font-weight: 500; }
+.cm-credit-tokens { font-size: 13px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .cm-credit-rate { padding-bottom: 15px; border-bottom: 1px solid var(--line); justify-content: space-between; }
 .cm-credit-rate bdi, .cm-credit-estimate output { overflow-wrap: anywhere; color: var(--blue); font-weight: 600; font-size: 17px; }
 .cm-credit-estimate { padding: 12px 14px; border-radius: 9px; background: var(--tint); }
@@ -123,8 +125,6 @@
 }
 @container bill (max-width: 900px) {
   .cm-bill-today { padding: 7px 10px 10px; }
-  .cm-bill-plan-total { order: 4; margin-inline-start: 0; }
-  .cm-bill-plan-total + .cm-bill-day-actions { margin-inline-start: auto; }
   .cm-bill-totals { order: 3; flex-basis: 100%; column-gap: 14px; }
   .cm-bill-totals > span + span::before { display: none; }
 }

@@ -66,13 +66,10 @@ window.__ModuleLoader__.load({
       }).filter(row => row.cost || row.missing || (row.key !== 'reasoning' && (row.tokens || row.requests)))
     }
 
-    function DailySummary({ day, config, locale, text, todayRate, t, stale, calculator }) {
-      // A local, opt-in comparison for Plan users. Never change the sidebar
-      // or global spending preference from this read-only day summary.
-      const [includePlan, setIncludePlan] = useState(false)
-      const canInclude = !config.showTotalWithPlan && day.cost > day.apiCost
-      const withPlan = canInclude && includePlan ? { ...config, showTotalWithPlan: true } : config
-      const quote = todayRate(day, withPlan)
+    function DailySummary({ day, config, locale, text, todayRate, t, stale, calculator, selected, select }) {
+      // The day's selection is local to this summary. Keep automatic mode
+      // live when a new call changes which class has the most usage.
+      const quote = todayRate(day, config, selected)
       const [copied, setCopied] = useState('')
       useEffect(() => {
         if (copied !== 'ok') return
@@ -80,13 +77,20 @@ window.__ModuleLoader__.load({
         return () => clearTimeout(timer)
       }, [copied])
       const zh = (locale.id ?? locale).startsWith('zh')
-      const { label, price, amount: cost, tokens, count, hint } = quote
+      const { basis, mixed, price, amount: cost, tokens, count, hint } = quote
       const volume = count + (zh ? ' Token' : ' tokens')
       const scope = stale ? t('rpcSyncFailed') : text('今日', 'Today') + ' · DSH'
-      const type = withPlan.showTotalWithPlan && day.cost > day.apiCost
-        ? text('API + Plan 等值', 'API + Plan equivalent') : text('API 费用', 'API cost')
+      const types = { api: text('API 费用', 'API cost'), plan: text('Plan 等值', 'Plan equivalent'),
+        total: text('API + Plan 等值', 'API + Plan equivalent') }
+      const type = types[basis], label = text('综合单价', 'Blended rate')
+      const selector = mixed && !stale ? el('select', { className: 'cm-bill-day-basis', value: selected,
+        'aria-label': text('今日', 'Today') + ' · ' + text('计费口径', 'Cost basis'),
+        onChange: event => { select(event.target.value); setCopied('') } },
+        el('option', { value: '' }, text('自动', 'Auto') + (!selected ? ' · ' + type : '')),
+        ...Object.entries(types).map(([value, title]) => el('option', { key: value, value }, title))) : type
       const divisor = zh ? locale === 'zh' ? '百万 Token' : '百萬 Token' : '1M tokens'
       const summary = [scope, day.date, type + ' ' + cost, volume, label + ' ' + price + ' / ' + divisor, hint].filter(Boolean).join(' · ')
+      useEffect(() => { setCopied('') }, [summary])
       const copy = async () => {
         // Never include session names, providers, balances or account details.
         try { await navigator.clipboard.writeText(summary); setCopied('ok') }
@@ -97,17 +101,15 @@ window.__ModuleLoader__.load({
         el('span', { className: 'cm-bill-day', role: stale ? 'alert' : undefined }, icon('calendar', 15), scope,
           day.date && el('time', { dateTime: day.date }, day.date)),
         el('div', { className: 'cm-bill-totals' },
-          el('span', null, type, el('bdi', null, cost)),
-          el('span', { title: tokens.toLocaleString() + ' tokens' }, el('bdi', null, count), zh ? 'Token' : 'tokens'),
+          el('span', null, selector, el('bdi', null, cost)),
+          el('span', { title: tokens == null ? hint : tokens.toLocaleString() + ' tokens' }, el('bdi', null, count), zh ? 'Token' : 'tokens'),
           el('span', { title: hint, className: 'cm-bill-rate' }, label,
             el('bdi', null, price), '/ ' + divisor)),
-        canInclude && !stale && el('label', { className: 'cm-bill-plan-total' },
-          el('input', { type: 'checkbox', checked: includePlan, onChange: event => { setIncludePlan(event.target.checked); setCopied('') } }),
-          t('cardsTogglePlanTotal')),
         el('div', { className: 'cm-bill-day-actions' },
           !stale && action({ className: 'cm-bill-copy', title: copyLabel, 'aria-label': copyLabel, onClick: copy },
             icon(copied === 'ok' ? 'check' : 'copy', 15)),
           calculator),
+        tokens == null && el('span', { className: 'cm-bill-day-incomplete' }, hint),
         !stale && copied === 'manual' && el('div', { className: 'cm-bill-manual-copy', role: 'status' },
           text('请选中摘要手动复制。', 'Select the summary and copy it manually.'),
           el('input', { value: summary, readOnly: true, 'aria-label': copyLabel, onFocus: event => event.target.select() })))
@@ -115,16 +117,22 @@ window.__ModuleLoader__.load({
 
     // A gateway can serve distinct plans. Reuse the same model assignments
     // and routed provider rules as the rest of the client for every source.
-    function planSamples(state, detail, displayCostOf, planProviderIdOfLocal, text, stale) {
+    function planSamples(state, detail, displayCostOf, rateTokens, planProviderIdOfLocal, text, stale) {
       const { config } = state
       const samples = []
       const groupOf = (provider, model) => {
         const plan = planProviderIdOfLocal(provider, config, model)
         return plan && plan !== provider ? provider + ' / ' + plan : provider
       }
+      const add = (groups, group, usd, tokens) => {
+        const sample = groups.get(group) ?? { usd: 0, tokens: 0 }
+        sample.usd += usd
+        sample.tokens = tokens == null || sample.tokens == null ? null : sample.tokens + tokens
+        groups.set(group, sample)
+      }
       const append = (name, groups) => {
-        for (const [group, usd] of groups) if (usd > 0 && Number.isFinite(usd)) {
-          samples.push({ name: name + ' · ' + group, usd })
+        for (const [group, sample] of groups) if (sample.usd > 0 && Number.isFinite(sample.usd)) {
+          samples.push({ name: name + ' · ' + group, ...sample })
         }
       }
       const gaps = row => [row.attempts?.unknown ?? 0, row.attempts?.failed?.unpriced ?? 0, row.attempts?.retried?.unpriced ?? 0]
@@ -143,7 +151,10 @@ window.__ModuleLoader__.load({
           if (!uncertain && !(row.cost > row.apiCost)) continue
           const group = groupOf(key.slice(0, split), key.slice(split + 1))
           const plan = displayCostOf(row, total) - displayCostOf(row, api)
-          groups.set(group, !uncertain && plan > 0 ? (groups.get(group) ?? 0) + plan : NaN)
+          // A mixed model still has a known Plan equivalent. Its combined
+          // token count cannot be used for a plan-only extrapolation.
+          const tokens = rateTokens(row)
+          add(groups, group, !uncertain && plan > 0 ? plan : NaN, row.apiCost === 0 && tokens > 0 ? tokens : null)
         }
         // An unattributed gap could belong to any plan in this period.
         if (!missing.some(n => n > 0)) append(name, groups)
@@ -154,7 +165,8 @@ window.__ModuleLoader__.load({
         const groups = new Map()
         for (const row of detail.rows) if (row.plan) {
           const group = groupOf(row.provider, row.model)
-          groups.set(group, row.priced ? (groups.get(group) ?? 0) + row.cost : NaN)
+          add(groups, group, row.priced ? row.cost : NaN,
+            ['input', 'cacheRead', 'cacheWrite', 'output'].includes(row.bucket) ? row.tokens : 0)
         }
         append(text('本会话', 'This conversation'), groups)
       }
@@ -166,9 +178,10 @@ window.__ModuleLoader__.load({
       return /^(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/.test(value) && n > 0 && Number.isFinite(n) ? n : null
     }
 
-    function CreditCalculator({ samples, config, text, money }) {
+    function CreditCalculator({ samples, config, text, money, tokenText }) {
       const [source, selectSource] = useState('0')
       const [manual, setManual] = useState('')
+      const [manualTokens, setManualTokens] = useState('')
       const [spent, setSpent] = useState('')
       const [direction, setDirection] = useState('credits')
       const [target, setTarget] = useState('1000')
@@ -182,35 +195,45 @@ window.__ModuleLoader__.load({
       const perCredit = value && used ? value / used : null
       const result = perCredit && quantity ? forward ? quantity * perCredit : quantity / perCredit : null
       const valid = n => n > 0 && Number.isFinite(n)
+      const tokenNumber = raw => Number.isSafeInteger(positiveNumber(raw)) ? Number(raw) : null
+      const tokens = sample?.tokens || tokenNumber(manualTokens)
+      const tokenEstimate = valid(result) && tokens ? tokens * (forward ? quantity / used : quantity / value) : null
+      const hasEstimate = valid(tokenEstimate) && tokenEstimate <= Number.MAX_SAFE_INTEGER
+      const usageText = n => valid(n) && n <= Number.MAX_SAFE_INTEGER ? (n < 1 ? '<1' : tokenText(Math.round(n))) + ' Token' : '—'
       const currencyText = n => valid(n) && valid(n / scale) ? money(n / scale) : '—'
       const countText = n => valid(n) ? Number(n.toPrecision(8)).toString() + ' ' + credits : '—'
       const invalid = text('请输入大于 0 的数。', 'Enter a number greater than 0.')
-      const field = (label, raw, change, placeholder) => {
-        const bad = raw !== '' && !positiveNumber(raw)
+      const field = (label, raw, change, placeholder, parse = positiveNumber) => {
+        const bad = raw !== '' && !parse(raw)
         return el('label', null, label,
-          el('input', { dir: 'ltr', type: 'text', inputMode: 'decimal', placeholder, value: raw, autoComplete: 'off',
+          el('input', { dir: 'ltr', type: 'text', inputMode: parse === tokenNumber ? 'numeric' : 'decimal', placeholder, value: raw, autoComplete: 'off',
             'aria-invalid': !!bad, onChange: event => change(event.target.value.trim()) }),
-          bad && el('small', { role: 'alert' }, invalid))
+          bad && el('small', { role: 'alert' }, parse === tokenNumber ? text('请输入正整数。', 'Enter a positive whole number.') : invalid))
       }
       const basis = text('换算基准', 'Reference')
       const plan = text('Plan 等值', 'Plan equivalent') + ' (' + currency + ')'
       return el('div', { className: 'cm-bill-credits' },
         el('label', null, basis,
-          el('select', { value: source, onChange: event => { selectSource(event.target.value); setSpent('') } },
+          el('select', { value: source, onChange: event => { selectSource(event.target.value); setSpent(''); setManualTokens('') } },
             ...samples.map((row, index) => el('option', { key: index, value: index }, row.name)),
             el('option', { value: samples.length }, text('手动输入', 'Enter manually')))),
         el('div', { className: 'cm-credit-pair' },
           sample ? el('label', null, plan, el('input', { dir: 'ltr', readOnly: true, value: money(sample.usd), title: money(sample.usd, true) }))
             : field(plan, manual, setManual, '0.00'),
           field(text('已用积分', 'Credits used'), spent, setSpent, '0')),
+        sample?.tokens ? el('div', { className: 'cm-credit-reference' }, text('Token 用量', 'Token usage'),
+          el('bdi', { title: tokens.toLocaleString() }, usageText(tokens)))
+          : field(text('Token 用量（可选）', 'Token usage (optional)'), manualTokens, setManualTokens, '1000000', tokenNumber),
         el('div', { className: 'cm-credit-rate' }, text('每积分等值', 'Value per credit'),
           el('bdi', null, currencyText(perCredit))),
         segment(text('积分换算', 'Credit conversion'), [['credits', credits + ' → ' + amount], ['money', amount + ' → ' + credits]], direction,
           next => { if (next !== direction) { setDirection(next); setTarget(next === 'credits' ? '1000' : '1') } }),
         el('div', { className: 'cm-credit-pair cm-credit-estimate' },
           field(forward ? text('试算积分', 'Credits to convert') : text('试算金额', 'Amount to convert') + ' (' + currency + ')', target, setTarget, '0'),
-          el('div', null, forward ? text('API 等值', 'API equivalent') : credits,
-            el('output', { dir: 'ltr', 'aria-live': 'polite' }, forward ? currencyText(result) : countText(result)))),
+          el('div', { 'aria-live': 'polite' }, forward ? text('Plan 等值', 'Plan equivalent') : credits,
+            el('output', { dir: 'ltr' }, forward ? currencyText(result) : countText(result)),
+            el('bdi', { className: 'cm-credit-tokens', title: hasEstimate ? tokenEstimate.toLocaleString() : undefined },
+              hasEstimate ? '≈ ' + usageText(tokenEstimate) : '— Token'))),
         el('p', null, text('请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。',
           'Use credits and Plan equivalent from the same plan and period. This estimate does not incur a charge.')))
     }
@@ -222,7 +245,7 @@ window.__ModuleLoader__.load({
       return (basis === 'plan' ? text('另有 API 费用 ', 'Also recorded API costs ') : text('另有 Plan 等值 ', 'Also recorded Plan equivalent ')) + money(other)
     }
 
-    function Summary({ detail, basis, text, money, formatTokens, missing, history, sessionId, feeShare, enabled, ledgerMembers }) {
+    function Summary({ detail, basis, automatic, text, money, formatTokens, missing, history, sessionId, feeShare, enabled, ledgerMembers }) {
       const { inputs, cacheRead, output, tokens } = usage(detail.rows)
       const plan = Math.max(0, detail.cost - detail.apiCost)
       const hasPlan = plan > 0 || detail.rows.some(row => row.plan)
@@ -241,7 +264,7 @@ window.__ModuleLoader__.load({
         metric(label, missing && !detail.cost ? '—' : money(detail.cost) + (missing ? ' + ?' : ''),
           missing ? text('仅显示已知费用', 'Known costs only') : hasPlan && hasApi
             ? 'API ' + money(detail.apiCost) + ' · Plan ' + money(plan)
-            : other || text('按本对话调用日志估算', 'Estimated from call logs'), 'cm-bill-sum'),
+            : (!automatic && other) || text('按本对话调用日志估算', 'Estimated from call logs'), 'cm-bill-sum'),
         metric(other ? text('当前口径调用次数', 'Calls in scope') : text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(),
           priced ? text('平均每次 ', 'Per call ') + money(detail.cost / detail.totalCalls) : text('含未核定费用', 'Incomplete costs')),
         metric(text('步骤数', 'Steps'), history?.totalSteps.toLocaleString() ?? '—',
@@ -820,12 +843,12 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-plan cm-bill-details' }, content ?? text('暂无可用记录', 'No records available')))
     }
 
-    async function mount(ctx, store, resolveLocale, { loadStatistics, displayCostOf, todayRate, planProviderIdOfLocal, makeT }) {
+    async function mount(ctx, store, resolveLocale, { loadStatistics, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal, makeT }) {
       const kit = (await loadStatistics()).billing
       const { api, useRequest, refreshKeyOf, statisticsMoney, ExportEntry, compressionBillingNotice,
         attemptSummary, feeShare, requestNames, styles, SubagentCostSwitch } = kit
 
-      function Statement({ state, ledgerFailed, api: client, sessionId, formatTokens, locale, text, preference }) {
+      function Statement({ state, ledgerFailed, dayChoice, api: client, sessionId, formatTokens, locale, text, preference }) {
         const { config } = state
         const { basis } = preference
         const [offset, setOffset] = useState(0), [revision, setRevision] = useState(0), [popup, open] = useState(null)
@@ -904,7 +927,7 @@ window.__ModuleLoader__.load({
         const split = (attempts?.unknown ?? 0) !== (detail?.recorded.attempts?.unknown ?? 0)
         const enabled = config.includeSubagentCost === true
         const ledgerMembers = unmatchedMembers(detail, history, sessionId, basis)
-        const view = { detail, basis, ledgerMembers, history, stepResult, kit, catalog, text, money, formatTokens, inspect: open, open,
+        const view = { detail, basis, automatic: preference.selection === 'auto', ledgerMembers, history, stepResult, kit, catalog, text, money, formatTokens, inspect: open, open,
           go, sessionId, missing, feeShare, names, enabled, revision: refreshKey, stepQuery, setStepQuery,
           filter: group === 'steps' ? filter : {}, filterBy, group, setGroup, table, retry, parts: hasCalls ? partsOf(detail.rows, names) : [] }
         const legacy = styles()
@@ -913,8 +936,15 @@ window.__ModuleLoader__.load({
         // Freeze the source at open time. A background refresh must not
         // pair a new equivalent amount with credits entered for an older one.
         const referenceDetail = failed || result.loading || detail?.refreshing ? null : detail
+        // Older servers have no preferredBasis. A pure Plan ledger still
+        // identifies the only useful choice, even if the API page is empty.
+        const suggested = referenceDetail && (referenceDetail.preferredBasis ||
+          (referenceDetail.recorded.cost > 0 && referenceDetail.recorded.apiCost === 0 ? 'plan' : 'api'))
+        useEffect(() => {
+          if (suggested && !popup) preference.detect(suggested)
+        }, [suggested, popup, preference.detect])
         const calculator = action({ className: 'cm-stat-btn cm-bill-calc', 'aria-haspopup': 'dialog',
-          onClick: () => open({ type: 'credits', samples: planSamples(state, referenceDetail, displayCostOf, planProviderIdOfLocal, text, ledgerFailed) }) },
+          onClick: () => open({ type: 'credits', samples: planSamples(state, referenceDetail, displayCostOf, rateTokens, planProviderIdOfLocal, text, ledgerFailed) }) },
           icon('calculator', 15), title)
         const reference = text('上下文费用参考', 'Context cost reference')
         const different = detail && history && (detail.totalCalls !== history.totalCalls || changed(detail.cost, history.cost))
@@ -922,14 +952,16 @@ window.__ModuleLoader__.load({
           legacy && el('style', null, legacy), !sheet?.managed && el('style', null, css),
           el('div', { className: 'cm-bill-shell' },
             showDay && el(DailySummary, { key: state.meta.dayKey, day: state.today, config, locale, text,
-              todayRate, t: makeT(locale), stale: ledgerFailed, calculator }),
+              todayRate, t: makeT(locale), stale: ledgerFailed, calculator, ...dayChoice }),
             el('header', { className: 'cm-bill-header' },
               el('h2', null, icon('receipt', 18), text('本会话费用明细', 'Conversation costs')),
               sessionTime(detail, locale),
               el('div', { className: 'cm-bill-tools' },
                 el('select', { className: 'cm-bill-basis', 'aria-label': text('计费口径', 'Cost basis'),
-                  value: basis, disabled: preference.saving, onChange: event => preference.choose(event.target.value),
+                  value: preference.selection, disabled: preference.saving, onChange: event => preference.choose(event.target.value),
                   title: text('计费口径与费用明细共用', 'Shared with conversation cost details') },
+                  el('option', { value: 'auto' }, text('自动', 'Auto') + (preference.selection === 'auto'
+                    ? ' · ' + (basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')) : '')),
                   el('option', { value: 'api' }, text('API 费用', 'API cost')),
                   el('option', { value: 'plan' }, text('Plan 等值', 'Plan equivalent')),
                   el('option', { value: 'total' }, text('API + Plan 等值', 'API + Plan equivalent'))),
@@ -964,13 +996,13 @@ window.__ModuleLoader__.load({
               el(Records, view))
               : el('div', { className: 'cm-bill-empty' }, icon('receipt', 28),
                 text('当前口径没有可回放的调用。缺少明细不代表零费用。', 'No calls available for this selection. Missing details do not mean zero cost.'),
-                otherLedgerCost(detail, basis, money, text),
+                !view.automatic && otherLedgerCost(detail, basis, money, text),
                 basis !== 'total' && action({ className: 'cm-bill-link', onClick: () => preference.choose('total') },
                   text('切换至 API + Plan 等值', 'Show API + Plan equivalent')))
             : !failed ? el('div', { role: 'status', className: 'cm-bill-empty' }, text('正在读取本对话的用量明细…', 'Loading usage records…')) : null,
             popup?.type === 'credits'
               ? el(kit.FeeDialog, { title: 'Token Plan · ' + title, compact: true, text, onClose: () => open(null) },
-                el(CreditCalculator, { samples: popup.samples, config, text,
+                el(CreditCalculator, { samples: popup.samples, config, text, tokenText: n => formatRateTokens(n, locale),
                   money: statisticsMoney({ ...config, decimals: Math.max(4, config.decimals ?? 0) }) }))
               : popup ? el(DetailDialog, { ...view, popup }) : null))
       }
@@ -979,8 +1011,18 @@ window.__ModuleLoader__.load({
         const { config } = props.state
         const locale = resolveLocale(config)
         const text = (zh, en) => locale?.text?.(zh, en) ?? (locale === 'zh' ? zh : en)
-        const preference = kit.useStatisticsBasis(config, api, text)
-        return el(Statement, { ...props, locale, text, preference, key: JSON.stringify([
+        const [detected, detect] = useState(() => {
+          // Use this session's ledger as a first-paint hint only. The replay
+          // below covers the complete session, including previous days.
+          const current = props.state.today?.sessions?.find(row => row.id === props.sessionId)
+          return current ? todayRate(current, config).basis : 'api'
+        })
+        const [choice, setChoice] = useState(null)
+        const date = props.state.today?.date
+        const dayChoice = { selected: choice?.date === date ? choice?.value : '', select: value => setChoice({ date, value }) }
+        const saved = kit.useStatisticsBasis(config, api, text, true)
+        const preference = { ...saved, selection: saved.basis, detect, basis: saved.basis === 'auto' ? detected : saved.basis }
+        return el(Statement, { ...props, locale, text, preference, dayChoice, key: JSON.stringify([
           props.sessionId, config.currency, config.exchangeRate, config.includeSubagentCost, preference.basis,
         ]) })
       }

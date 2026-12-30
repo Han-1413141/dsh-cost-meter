@@ -478,7 +478,7 @@
   "sessionRankError": "Gagal memuat peringkat sesi",
   "sessionRankLimit": "Jumlah entri",
   "cardsTogglePlanTotal": "Sertakan nilai paket dalam total biaya",
-  "cardsTogglePlanTotalHint": "Jika diaktifkan, semua biaya mencakup nilai setara paket langganan. Jika dinonaktifkan (default), hanya biaya aktual kanal API berbayar yang dihitung",
+  "cardsTogglePlanTotalHint": "Sertakan nilai setara Plan dalam total biaya. Jika dinonaktifkan, kartu hari ini memilih API atau Plan berdasarkan pemakaian.",
   "hideSessionCostHeader": "Sembunyikan pintasan rincian biaya di bilah judul",
   "hideSessionCostDock": "Sembunyikan pintasan rincian biaya di bawah kotak input",
   "hideTurnCost": "Sembunyikan biaya per giliran setelah setiap balasan",

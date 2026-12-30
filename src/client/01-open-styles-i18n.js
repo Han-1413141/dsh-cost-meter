@@ -299,7 +299,6 @@ window.__ModuleLoader__.load({
       '.cm-dir-row .cm-input{flex:1 1 60%;width:auto}',
       '.cm-bbox-fill{height:100%;border-radius:999px;background:var(--dsw-alias-state-business-primary,#4d6bfe)}',
       '.cm-balance-name{display:inline-flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}',
-      '.cm-model-costs{font-size:12px}.cm-model-costs .cm-bal-label,.cm-today-values>span{white-space:nowrap}.cm-model-top{gap:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis}.cm-model-costs .cm-collapse-h{min-width:0;width:100%;white-space:nowrap}.cm-model-costs .cm-bbox-bar{margin-top:3px}',
       '.cm-bal-label{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       // WorkBuddy's own composer popover (#716). Permit controls and expiry
       // warnings to wrap without altering the panel's measured anchor width.
@@ -359,9 +358,6 @@ window.__ModuleLoader__.load({
       '.cm-footer-stack{display:flex;flex:none;order:-1;flex-direction:column;gap:6px;width:100%;min-width:0;max-width:100%;align-items:stretch;box-sizing:border-box}',
       '.cm-footer-stack.rail{align-items:center;order:1}',
       '.cm-footer-stack .cm-bbox{width:100%;min-width:0}',
-      '.cm-footer-stack .cm-foot{width:100%;box-sizing:border-box}.cm-footer-stack .cm-foot:not(.cm-foot-rail){justify-content:space-between}.cm-model-costs .cm-collapse-h{width:100%}.cm-model-costs .cm-collapse-h>.cm-bal-amt{margin-left:auto}',
-      '.cm-footer-stack.simple{gap:0;max-height:38vh;max-height:min(38dvh,320px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}',
-      '.cm-simple-summary{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-layer-1);display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;font-size:12px;font-weight:600;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.cm-go-card .cm-bbox-bar{height:4px}',
       '@media (max-width:640px){.cm-cards,.cm-grid,.cm-budget-controls{grid-template-columns:1fr}}',
       // ── dsh-pocket 手机端适配(task-10):双判据 —— @media (max-width:1023px) 覆盖真实窄屏,
@@ -375,7 +371,6 @@ window.__ModuleLoader__.load({
       'body{--cm-opaque-base:#fff}body[data-ds-dark-theme],body[data-theme=dark],html[data-theme=dark] body{--cm-opaque-base:#151517}',
       '.cm-section,.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-footer-stack.simple{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1)}',
       '.cm-simple-summary{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base,#fff)) r g b / 1)}',
-      '.cm-plan-gauges{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px}.cm-plan-gauges .cm-mm-row{display:grid;grid-template-columns:1fr;gap:0;justify-items:center;margin:0;padding:0;color:var(--dsw-alias-state-business-primary,#4b7ff5)}.cm-plan-gauges svg{grid-area:1/1;width:100%;max-width:64px}.cm-plan-gauges .cm-bbox-pct{grid-area:1/1;align-self:center;text-align:center;transform:translateY(-3px);font-size:12px}.cm-plan-gauges .cm-bbox-label{grid-area:1/1;align-self:end;padding-bottom:8%;max-width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis}.cm-plan-gauges .cm-mm-row:not(:has(svg)){grid-column:1/-1;display:flex}.cm-plan-gauges .warn{color:var(--dsw-alias-state-warn-primary,#d97706)}.cm-plan-gauges .over{color:var(--dsw-alias-state-error-primary,#dc2626)}',
     ].join('\n')
     // 样式表注入。**按内容比对,不按 id 去重**:客户端插件热更新(DSH 的 client HMR,不刷新
     // 页面就换掉插件代码)时,页面上留着的是上一版的 <style>,旧写法只看 id 存不存在就跳过
@@ -861,7 +856,7 @@ window.__ModuleLoader__.load({
         sessionRankError: '会话排行加载失败',
         sessionRankLimit: '显示条数',
         cardsTogglePlanTotal: '金额含 Plan 总额',
-        cardsTogglePlanTotalHint: '开启后所有金额按含 Plan 订阅等值的总费用展示;关闭(默认)仅计真金白银 API 渠道',
+        cardsTogglePlanTotalHint: '开启后累计费用包含 Plan 等值。关闭时，今日卡片按用量自动选择 API 或 Plan。',
         hideSessionCostHeader: '隐藏标题栏费用明细入口',
         hideSessionCostDock: '隐藏输入框下方费用明细入口',
         hideTurnCost: '隐藏每轮回复后的本轮费用',
@@ -1398,7 +1393,7 @@ window.__ModuleLoader__.load({
         sessionRankError: 'Failed to load session ranking',
         sessionRankLimit: 'Rows',
         cardsTogglePlanTotal: 'Include plan totals',
-        cardsTogglePlanTotalHint: 'When on, every amount shows total equivalent cost including plan subscriptions; off (default) counts real-money API channels only',
+        cardsTogglePlanTotalHint: 'Include Plan equivalents in totals. When off, the Today card selects API or Plan by usage.',
         hideSessionCostHeader: 'Hide header cost details',
         hideSessionCostDock: 'Hide composer cost details',
         hideTurnCost: 'Hide turn cost summaries',

@@ -478,7 +478,7 @@
   "sessionRankError": "Oturum sıralaması yüklenemedi",
   "sessionRankLimit": "Gösterilecek kayıt sayısı",
   "cardsTogglePlanTotal": "Plan toplamını tutarlara dahil et",
-  "cardsTogglePlanTotalHint": "Açıkken tüm tutarlar Plan aboneliği karşılığı dahil toplam maliyeti gösterir. Kapalıyken (varsayılan) yalnızca doğrudan ödeme yapılan API kanalları hesaba katılır.",
+  "cardsTogglePlanTotalHint": "Plan eşdeğerini toplamlara dahil et. Kapalıyken Bugün kartı kullanım miktarına göre API veya Plan seçer.",
   "hideSessionCostHeader": "Başlık çubuğundaki maliyet ayrıntıları bağlantısını gizle",
   "hideSessionCostDock": "Giriş alanının altındaki maliyet ayrıntıları bağlantısını gizle",
   "hideTurnCost": "Her yanıtın altındaki tur maliyetini gizle",

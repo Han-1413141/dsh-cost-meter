@@ -34,15 +34,17 @@ export function countdownWindow(nextAtMs, now) {
   return { percent: Math.min(100, remaining / COUNTDOWN_WINDOW_MS * 100), countdown: remaining <= COUNTDOWN_WINDOW_MS }
 }
 
-export function claudeShare(today, config, displayCostOf) {
-  let amount = 0, used = false
+export function claudeShare(today, config, displayCostOf, basis) {
+  const api = { ...config, showTotalWithPlan: false }
+  const full = { ...config, showTotalWithPlan: true }
+  const value = row => basis === 'plan' ? Math.max(0, displayCostOf(row, full) - displayCostOf(row, api)) : displayCostOf(row, api)
+  let amount = 0
   for (const [key, bucket] of Object.entries(today?.byProviderModel ?? {})) {
-    if (!bucket || !key.slice(key.indexOf(':') + 1).toLowerCase().includes('claude')) continue
-    amount += displayCostOf(bucket, config)
-    used ||= bucket.calls > 0 || bucket.cost > 0 || bucket.apiCost > 0
+    if (!bucket || config.modelStatistics?.[key]?.today === false || !key.slice(key.indexOf(':') + 1).toLowerCase().includes('claude')) continue
+    amount += value(bucket)
   }
-  const total = displayCostOf(today, config)
-  return used ? { amount, percent: total > 0 ? Math.max(0, Math.min(100, amount / total * 100)) : 0 } : null
+  const total = value(today)
+  return amount > 0 && total > 0 ? { amount, percent: Math.min(100, amount / total * 100) } : null
 }
 
 // Normalized quota snapshots store *used* percent. Never interpret a text-only

@@ -478,7 +478,7 @@
   "sessionRankError": "セッションランキングを読み込めませんでした",
   "sessionRankLimit": "表示件数",
   "cardsTogglePlanTotal": "プランを含む合計額を表示する",
-  "cardsTogglePlanTotalHint": "オンにすると、すべての金額にプラン契約分の換算額を含めます。オフ（既定）の場合は、実際に料金が発生する API チャネルのみを集計します",
+  "cardsTogglePlanTotalHint": "合計に Plan 換算額を含めます。オフのとき、今日のカードには使用量に応じて API または Plan が表示されます。",
   "hideSessionCostHeader": "タイトルバーの料金明細へのリンクを非表示にする",
   "hideSessionCostDock": "入力欄の下の料金明細へのリンクを非表示にする",
   "hideTurnCost": "各返信の後に表示されるそのターンの料金を非表示にする",

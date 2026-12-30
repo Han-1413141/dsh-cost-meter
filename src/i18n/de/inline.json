@@ -1579,9 +1579,6 @@
   "项目用量暂不可用，当前显示本机 DSH。": "Projektverbrauch derzeit nicht verfügbar. Angezeigt wird die lokale DSH-Instanz.",
   "项目范围": "Projektumfang",
   "综合单价": "Mittlerer Einzelpreis",
-  "API 分摊": "API-Kostenumlage",
-  "按今日已记费用和全部 Token 折算，含按次费用。": "Die heute erfassten Kosten einschließlich der Gebühren pro Aufruf werden durch die Gesamtzahl der Token geteilt.",
-  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Nur die API-Kosten werden auf alle Token verteilt, auch auf die im Tarif genutzten Token.",
   "复制今日摘要": "Tagesübersicht kopieren",
   "已复制": "Kopiert",
   "请选中摘要手动复制。": "Bitte die Übersicht markieren und manuell kopieren.",
@@ -1593,5 +1590,8 @@
   "试算金额": "Geschätzter Betrag",
   "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Verwenden Sie Credits und Plan-Gegenwert aus demselben Tarif und Zeitraum. Das Ergebnis ist eine Schätzung. Es fallen keine Gebühren an.",
   "请输入大于 0 的数。": "Geben Sie eine Zahl größer als 0 ein.",
-  "手动输入": "Manuelle Eingabe"
+  "手动输入": "Manuelle Eingabe",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Für die Aufteilung des Token-Verbrauchs auf API und Plan fehlen Detaildaten.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Berechnet aus Kosten und Token-Verbrauch auf derselben Abrechnungsgrundlage, einschließlich der Gebühren pro Aufruf.",
+  "Token 用量（可选）": "Token-Verbrauch (optional)"
 }

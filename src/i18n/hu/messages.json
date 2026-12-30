@@ -478,7 +478,7 @@
   "sessionRankError": "Nem sikerült betölteni a munkamenetek rangsorát",
   "sessionRankLimit": "Megjelenített tételek száma",
   "cardsTogglePlanTotal": "Az összegek tartalmazzák az előfizetés értékét is",
-  "cardsTogglePlanTotalHint": "Bekapcsolva minden összeg az előfizetés egyenértékét is tartalmazza. Kikapcsolva (alapértelmezés) csak a ténylegesen fizetős API-csatornák költségét számítjuk be.",
+  "cardsTogglePlanTotalHint": "A Plan egyenértékének beszámítása az összesített költségekbe. Kikapcsolva a Mai nap kártya a használat alapján választ az API és a Plan között.",
   "hideSessionCostHeader": "A költségrészletek gombjának elrejtése a címsorban",
   "hideSessionCostDock": "A költségrészletek gombjának elrejtése a beviteli mező alatt",
   "hideTurnCost": "Az adott kör költségének elrejtése a válaszok után",

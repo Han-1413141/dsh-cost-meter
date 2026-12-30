@@ -478,7 +478,7 @@
   "sessionRankError": "Falha ao carregar a classificação das sessões",
   "sessionRankLimit": "Número de itens exibidos",
   "cardsTogglePlanTotal": "Incluir o equivalente do plano nos valores",
-  "cardsTogglePlanTotalHint": "Quando ativado, todos os valores incluem o custo equivalente da assinatura do plano. Quando desativado (padrão), contam apenas os canais de API pagos por consumo.",
+  "cardsTogglePlanTotalHint": "Incluir o valor equivalente do plano nos totais. Se desativado, o cartão de hoje escolhe API ou Plan conforme o uso.",
   "hideSessionCostHeader": "Ocultar atalho para os detalhes de custos na barra de título",
   "hideSessionCostDock": "Ocultar atalho para os detalhes de custos abaixo do campo de mensagem",
   "hideTurnCost": "Ocultar o custo da rodada após cada resposta",

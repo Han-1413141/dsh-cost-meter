@@ -155,7 +155,7 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-overview-grid' }, el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
           [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].filter(([key]) => key !== 'today' || config.hideTodayCost !== true).map(([key, label]) => {
             const day = state[key]
-            return el(h.Card, { key, title: t(label), value: h.ledgerMoney(day, config),
+            return el(key === 'today' ? h.TodayCard : h.Card, { key, title: t(label), day, config, value: h.ledgerMoney(day, config),
               breakdown: key === 'total' ? h.attemptCosts(day, config) : null, sub: t('callsTokens', { calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output) }) })
           }))),
         el(h.BillingAccuracyNote, { state }),

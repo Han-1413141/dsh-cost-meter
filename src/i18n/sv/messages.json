@@ -478,7 +478,7 @@
   "sessionRankError": "Kunde inte läsa in rangordningen av sessioner",
   "sessionRankLimit": "Antal poster att visa",
   "cardsTogglePlanTotal": "Inkludera abonnemangsvärdet i beloppen",
-  "cardsTogglePlanTotalHint": "När funktionen är på ingår abonnemangets motsvarande värde i alla belopp. När den är av (standard) räknas bara API-kanaler med faktiska avgifter.",
+  "cardsTogglePlanTotalHint": "Räkna in motsvarande värde för Plan i totalsummorna. Om det är avstängt väljer kortet I dag API eller Plan utifrån användningen.",
   "hideSessionCostHeader": "Dölj genvägen till kostnadsdetaljer i namnlisten",
   "hideSessionCostDock": "Dölj genvägen till kostnadsdetaljer under inmatningsfältet",
   "hideTurnCost": "Dölj omgångens kostnad efter varje svar",

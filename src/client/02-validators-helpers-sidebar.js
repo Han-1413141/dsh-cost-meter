@@ -1420,7 +1420,7 @@
      * 展示口径(v1.6.0「含 Plan 总额」全局开关):
      *  - 关(默认):真金白银 apiCost;
      *  - 开(showTotalWithPlan):总等值 cost(含 Plan 订阅等值金额)。
-     * 预算/卡片/徽章/表格等全部金额展示统一走这里,保证同一开关下口径一致。
+     * 预算等沿用全局开关，今日摘要通过 todayRate 分别取两种金额。
      */
     function displayCostOf(entry, config) {
       const suffix = { CNY: 'Cny', EUR: 'Eur' }[config?.currency]
@@ -3818,10 +3818,10 @@
             wide ? view.body : el('div', { className: 'cm-bbox-rail cm-num' }, view.rail)))
       }
 
-      const { value: todayValue, hint } = todayDisplay(today, config, t)
+      const { value: todayValue, hint, mixed } = todayDisplay(today, config, t)
       const detail = [
         config.sidebarTodayMetric === 'tokens' ? t('todayTokensTitle') : t('todayCostTitle') + hint,
-        t('callsTokens', {
+        (mixed ? 'API + Plan · ' : '') + t('callsTokens', {
           calls: today.calls,
           input: formatTokens(today.input),
           cache: formatTokens(today.cacheRead + today.cacheWrite),
@@ -3839,7 +3839,7 @@
 
     const loadSidebarIcons = () => require.async('./client.sidebar-icons.js').then(module => module.mount({
       makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot, codexMonitor, codexModule: () => codexTools,
-      displayCostOf, formatMoneyUsd, formatBalanceMoney, isBalanceHidden, balancePrivacy, sidebarTodayValue, CODING_PLAN_ROWS,
+      displayCostOf, formatMoneyUsd, formatBalanceMoney, isBalanceHidden, balancePrivacy, todayDisplay, CODING_PLAN_ROWS,
       windows: codingPlanWindowEntries, windowLabel: codingPlanWindowLabel, quotaLabel, gatewaySelection, budgetUsage,
       customRows: visibleCustomEntries, customBar: segmentsForCustomBalance, balanceBar: segmentsForOfficialBalance,
     }))
