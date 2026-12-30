@@ -13,7 +13,7 @@ Automatic classification recognizes `dsh-opencode-go`, `opencode-go` and `openco
 The conversation **Cost details** view defaults to the treemap and offers four layouts over the same complete cost totals:
 
 - **Categories:** a donut and compact cost bars group file reading, local search, web search, file changes, commands, agent coordination, compaction, model responses and other tools across all agents. Classification uses recorded tool names only. A model step spanning different activities remains one mixed-tools item and is counted once.
-- **Treemap:** frames show activities and the smaller rectangles show named tools, with the five highest-cost tool combinations retained per activity. Switch to **By agent** to see each agent's own costs divided into activities. Areas follow costs; headings zoom in, and selecting a tile opens its calls in a detail dialog. No steps are hidden behind an undifferentiated step-count remainder.
+- **Treemap** groups known costs by activity. If a step records `run_code` alongside specific tools, those tools determine its activity. A standalone `run_code` counts as command execution. Combinations of known activities are grouped by purpose, and unknown tools retain their names. Each activity shows up to 32 named combinations ranked by cost. Additional combinations and names that exceed the filter length limit are grouped in a selectable remainder. Select a header to zoom in, or switch to **By agent** to see each agent’s own costs. Select a tile to inspect its steps and original tool names.
 - **Ownership:** an expandable tree keeps the actual parent/subagent chain. The tree uses the full panel width. Each row shows cost, steps, calls, share of its parent and share of the conversation; clicking a name opens its calls. Agent totals include descendants; categories underneath contain only the agent's own calls.
 - **Step heatmap:** each fixed-size cell represents one billed step, including zero-cost and unpriced steps. Hue identifies activity; shade indicates relative cost. Scroll through large histories, filter by activity or agent, sort by time or cost, or jump to an index. Selecting a cell opens its token counts, unit prices, charges and recorded inputs, response and tools in a dialog. The viewport reads bounded metadata pages and renders only visible cells.
 
@@ -84,7 +84,7 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 对话中的「费用明细」提供四种视图，使用同一份完整费用：
 
 - **归类占比**：圆环图配合费用条，把所有代理的读取文件、本地检索、网页搜索、文件修改、命令执行、代理协作、压缩、模型回复及其他工具分别汇总。只按已记录的工具名称分类；同一步涉及多种用途时归入「多类工具」，费用只计一次。
-- **矩形分布**（默认）：大框显示用途，小框显示具体工具；每类费用最高的五种工具组合单列，其余合并为其他工具。切到「按代理」后，每个代理的大框内展示它自身的用途分类。面积按金额分配，点击类别标题放大，点击小框弹出对应调用的详细信息，不再用「其余多少步」代替分类。
+- **矩形分布**默认按用途显示已知费用。同一步里，`run_code` 与其他工具一起出现时，按其他工具的用途归类。单独使用 `run_code` 计入命令执行。多种已知用途按用途组合汇总，无法识别的工具保留原名。每类按费用单列最多 32 种组合，超出数量或筛选长度限制的归入「其余组合」。点击标题放大，点击小块可查看对应步骤和原始工具名。切到「按代理」后，每个代理的大框只展示它自身的费用。
 - **父子归属**：占满面板宽度，按实际的子代理父子关系展开，显示费用、步数、调用次数、占父级和占对话的比例，点击名称弹出对应调用。代理合计包含后代；其下面的费用类别只统计自身调用。
 - **步骤热力图**：每格对应一个计费步骤，零费用和未定价步骤也保留。颜色区分类别，深浅表示相对费用；支持滚动、类别与代理筛选、金额或轨迹排序，以及按序号定位。点击格子弹出该步 Token、单价、金额及已记录的输入、回复与工具信息。只读取当前区域所需的精简元数据，避免同时渲染数千行表格。
 

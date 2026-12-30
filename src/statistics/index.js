@@ -76,7 +76,17 @@ window.__ModuleLoader__.load({
     const nonnegative = v => { if (number(v) < 0) throw new Error('Invalid context costs amount'); return v }
     /** 展示币种参数:大写 ISO 代码。目录外代码由宿主按美元视图处理,这里只管形状。 */
     const isCurrencyCode = value => typeof value === 'string' && /^[A-Z]{3}$/.test(value)
-    const parseDetail = v => ({ ...parseDetailBase(v), ...Object.fromEntries(['costCny', 'apiCostCny', 'costEur', 'apiCostEur'].filter(key => v[key] !== undefined).map(key => [key, number(v[key])])) })
+    const parseTrend = object({ cost: array(nullableNumber), tokens: array(number), cache: array(nullableNumber) })
+    const parseDetail = v => {
+      const detail = parseDetailBase(v)
+      if (v.snapshotId != null) detail.snapshotId = string(v.snapshotId)
+      if (v.trend != null) {
+        detail.trend = parseTrend(v.trend)
+        if (Object.values(detail.trend).some(series => series.length !== detail.totalCalls)) throw Error('Invalid call history length')
+      }
+      for (const key of ['costCny', 'apiCostCny', 'costEur', 'apiCostEur']) if (v[key] !== undefined) detail[key] = number(v[key])
+      return detail
+    }
     const contextRates = object(Object.fromEntries(['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => [key, nonnegative])))
     const optionalRates = v => v === null ? null : contextRates(v)
     const parseContextCosts = object({ status: string, sessionId: string, generatedAt: number, revision: number, provider: string, model: string, basis: string,
@@ -95,7 +105,8 @@ window.__ModuleLoader__.load({
       shares: array(object({ key: string, sessionId: string, turn: nullableNumber, step: nullableNumber, kind: string, tools: array(string), cost: number, apiCost: number, unpriced: boolean, other: boolean, count: number })),
       tiles: v => array(object({ key: string, groupKey: string, sessionId: string, turn: nullableNumber, step: nullableNumber, kind: string, tools: array(string), cost: number, apiCost: number, unpriced: boolean, other: boolean, count: number }))(v ?? []),
       groups: array(trajectoryGroup),
-      operations: v => array(trajectoryGroup)(v ?? []), operationGroups: v => array(row => ({ ...trajectoryGroup(row), operationKey: string(row.operationKey) }))(v ?? []),
+      operations: v => array(trajectoryGroup)(v ?? []), operationGroups: v => array(row => ({ ...trajectoryGroup(row),
+        operationKey: string(row.operationKey), activities: array(string)(row.activities ?? []) }))(v ?? []),
       distribution: v => array(object({ key: string, steps: number, calls: number, cost: number, apiCost: number, unpriced: boolean }))(v ?? []),
       hierarchy: v => array(object({ id: string, parentId: string, title: string, cost: number, apiCost: number, ownCost: number, ownApiCost: number, steps: number, calls: number, ownSteps: number, ownCalls: number, unpriced: v => boolean(v ?? false), groups: array(trajectoryGroup), operations: v => array(trajectoryGroup)(v ?? []) }))(v ?? []),
       steps: array(object({ key: string, groupKey: v => string(v ?? ''), typeKey: v => string(v ?? ''), operationKey: v => string(v ?? ''), operationGroupKey: v => string(v ?? ''), sessionId: string, turn: nullableNumber, step: nullableNumber, kind: string, tools: array(string), atMs: number, calls: number, cost: number, apiCost: number, unpriced: boolean, rows: array(costRow), callRefs: v => array(callRow)(v ?? []) })) })
@@ -116,6 +127,8 @@ window.__ModuleLoader__.load({
       const q = object({ from: string, to: string, provider: string, model: string, sessionId: string, basis: string, offset: number })(v)
       q.turnOffset = number(v.turnOffset ?? 0)
       if (v.basisOnly != null) q.basisOnly = boolean(v.basisOnly)
+      if (v.includeTrend != null) q.includeTrend = boolean(v.includeTrend)
+      if (v.knownTrend != null) q.knownTrend = string(v.knownTrend)
       if (v.background != null) q.background = boolean(v.background)
       if (v.generation != null) q.generation = string(v.generation)
       if (!['api', 'plan', 'total'].includes(q.basis) || ![q.offset, q.turnOffset].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 1e7)) throw new Error('Invalid statistics query')
@@ -710,10 +723,15 @@ window.__ModuleLoader__.load({
       return rows
     }
 
+    function displayFee(value, incomplete, money, text, full = false) {
+      if (!incomplete) return money(value, full)
+      return value ? text('已知 ', 'Known ') + money(value, full) : text('未定价', 'Unpriced')
+    }
+
     function ShareChart({ title, rows, total, format, text, columns = false }) {
       return el('section', { 'aria-label': title }, el('h3', null, title), total <= 0 ? el('p', { className: 'cm-stat-sub' }, text('暂无可计算的占比', 'No measurable share yet')) :
         el('ol', { className: 'cm-stat-share-list' + (columns ? ' cm-stat-step-list' : '') }, rows.map((row, i) => el('li', { key: i, 'data-other': row.other || undefined },
-          el('div', { className: 'cm-stat-share-head' }, el('span', null, row.label), el('span', { className: 'cm-stat-share-value' }, format(row.value) + (row.unpriced ? ' + ?' : '') + ' · ' + pct(row.value, total))),
+          el('div', { className: 'cm-stat-share-head' }, el('span', null, row.label), el('span', { className: 'cm-stat-share-value' }, format(row.value) + (row.unpriced ? text('（仅已知）', ' (known only)') : '') + ' · ' + pct(row.value, total))),
           el('div', { className: 'cm-stat-share-track', 'aria-hidden': true }, el('span', { className: 'cm-stat-share-fill', style: { width: Math.min(100, 100 * row.value / total) + '%' } }))))))
     }
 
@@ -806,7 +824,7 @@ window.__ModuleLoader__.load({
         value: row.cost, unpriced: !row.priced, amount: row.priced ? money(row.cost) : text('未定价', 'Unpriced'), color: contextColors[bucketColors[row.bucket] ?? 7] }))
       return el('div', { className: 'cm-call-detail-grid' + (compact ? ' cm-call-compact' : '') }, !sheet?.managed && el('style', null, callDetailCss),
         el('section', { className: 'cm-plan cm-call-bill', 'aria-label': text('本次计费明细', 'Call billing breakdown') },
-          el('div', { className: 'cm-stat-panel-head' }, el('h3', null, call.plan ? text('Plan 等值费用', 'Plan equivalent') : text('API 费用', 'API cost')), el('strong', { className: 'cm-stat-value' }, call.priced ? money(call.cost) : '?')),
+          el('div', { className: 'cm-stat-panel-head' }, el('h3', null, call.plan ? text('Plan 等值费用', 'Plan equivalent') : text('API 费用', 'API cost')), el('strong', { className: 'cm-stat-value' }, call.priced ? money(call.cost) : text('未定价', 'Unpriced'))),
           el('p', { className: 'cm-stat-sub' }, (webSourceName(call, text) ? webSourceName(call, text) + ' · ' : '') + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + new Date(call.atMs).toLocaleString() + attemptLabel(call, text)),
           call.metering ? el('p', { className: 'cm-stat-note' }, 'billion-context · ' + call.metering.upstream
             + (call.metering.attempt > 1 ? text(' · 重试 ', ' · Retry ') + call.metering.attempt : '')
@@ -815,15 +833,21 @@ window.__ModuleLoader__.load({
           el('div', { className: 'cm-stat-scroll cm-step-rates' }, el('table', { className: 'cm-stat-table' },
             el('thead', null, el('tr', null, ...[text('计费项目', 'Component'), text('用量', 'Usage'), rows.some(row => row.requests) ? text('单价 / 次', 'Rate / request') : text('单价 / 百万', 'Rate / 1M'), text('金额', 'Cost'), text('占比', 'Share')].map(label => el('th', { key: label }, label)))),
             el('tbody', null, ...rows.map(row => { const included = row.bucket === 'reasoning' && row.priced && row.rate === 0; return el('tr', { key: row.bucket },
-              el('td', null, names[row.bucket] ?? requestNames(text)[row.bucket]), el('td', null, row.requests ? row.requests + text(' 次', ' requests') : row.tokens.toLocaleString() + ' tokens'), el('td', null, row.priced ? money(row.rate) + (row.requests ? text(' / 次', ' / request') : ' / 1M') : '?'),
-              el('td', null, included ? text('未单独计费', 'No separate charge') : row.priced ? money(row.cost) : '?'), el('td', null, row.priced && !included ? pct(row.cost, call.cost) : '—')) }))))),
+              el('td', null, names[row.bucket] ?? requestNames(text)[row.bucket]), el('td', null, row.requests ? row.requests + text(' 次', ' requests') : row.tokens.toLocaleString() + ' tokens'), el('td', null, row.priced ? money(row.rate) + (row.requests ? text(' / 次', ' / request') : ' / 1M') : text('未定价', 'Unpriced')),
+              el('td', null, included ? text('未单独计费', 'No separate charge') : row.priced ? money(row.cost) : text('未定价', 'Unpriced')), el('td', null, row.priced && !included ? pct(row.cost, call.cost) : '—')) }))))),
         deferContent && !showContent && call.logSeq != null
           ? button(text('查看调用内容', 'View call content'), () => setShowContent(true))
           : call.logSeq != null ? el(CallInspection, { api, sessionId: call.sessionId || sessionId, seq: call.logSeq, atMs: call.logAtMs ?? call.atMs, revision, text, view, onViewChange: setView, focusOnOpen: showContent })
           : el('p', { className: 'cm-stat-sub' }, text('未保存调用内容', 'Call content not stored')))
     }
 
-    const feeKinds = (text) => ({ read: text('读取文件', 'Read files'), 'local-search': text('本地检索', 'Local search'), write: text('文件修改', 'File changes'), command: text('命令执行', 'Commands'), tool: text('其他工具', 'Other tools'), model: text('模型回复', 'Model responses'), search: text('网页搜索', 'Web search'), fetch: text('网页抓取', 'Web fetch'), compaction: text('上下文压缩', 'Compaction'), coordination: text('代理协作', 'Agent coordination'), 'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('未归类调用', 'Unclassified calls'), other: text('其他调用', 'Other calls') })
+    const feeKinds = (text) => ({
+      read: text('读取文件', 'Read files'), 'local-search': text('本地检索', 'Local search'), write: text('文件修改', 'File changes'),
+      command: text('命令执行', 'Commands'), tool: text('其他工具', 'Other tools'), model: text('模型回复', 'Model responses'),
+      search: text('网页搜索', 'Web search'), fetch: text('网页抓取', 'Web fetch'), compaction: text('上下文压缩', 'Compaction'),
+      coordination: text('代理协作', 'Agent coordination'), job: text('后台任务', 'Background jobs'), planning: text('任务规划', 'Planning'),
+      'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('其余组合', 'Other combinations'), other: text('其他调用', 'Other calls'),
+    })
     function statisticsMoney(config) {
       const rate = Number(config.exchangeRate)
       const symbol = config.symbol || '$'
@@ -850,7 +874,7 @@ window.__ModuleLoader__.load({
       // Keep common activities on the same hue across sessions, the ring and both treemaps.
       const accents = new Map([
         ['command', '#3888ff'], ['read', '#ffae19'], ['local-search', '#09c6a6'],
-        ['coordination', '#9564ff'], ['model', '#ff648f'], ['write', '#ff7642'],
+        ['coordination', '#9564ff'], ['model', '#ff648f'], ['write', '#ff7642'], ['job', '#40c9dc'], ['planning', '#8981ff'],
         ['search', '#21bbfc'], ['fetch', '#ec65cc'], ['compaction', '#87c936'],
       ])
       const palette = [...accents.values(), '#6e78ff', '#23bdde', '#ff9160']
@@ -915,7 +939,8 @@ window.__ModuleLoader__.load({
       const leaves = group => {
         const tiles = byAgent ? group.operations : semantic ? value.operationGroups.filter(row => row.operationKey === group.key) : []
         const rows = (tiles?.length ? tiles : [group]).map(row => ({
-          ...row, value: amount(row, basis), label: byAgent ? groupName(row) : row.tools.join(' + ') || groupName(row),
+          ...row, value: amount(row, basis), label: byAgent ? groupName(row) : row.activities?.length
+            ? row.activities.map(kind => groupName({ kind, tools: [] })).join(' + ') : row.tools.join(' + ') || groupName(row),
           filter: !semantic ? { group: group.key } : byAgent ? { agent: group.sessionId, operation: row.key }
             : { operation: group.key, operationGroup: row.operationKey ? row.key : '' },
         }))
@@ -959,7 +984,7 @@ window.__ModuleLoader__.load({
       }
       const main = value.hierarchy.find(row => !row.parentId)
       const shareText = units => embedded && !units ? '<0.1%' : (units / 10).toFixed(1) + '%'
-      const caption = (node, full = false) => node.label + ' · ' + money(node.value, full) + (node.unpriced ? ' + ?' : '') + ' · ' + shareText(node.share)
+      const caption = (node, full = false) => node.label + ' · ' + displayFee(node.value, node.unpriced, money, text, full) + ' · ' + shareText(node.share)
       const smallGroups = []
       const press = action => event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); action() } }
       const rects = feeRectangles(shownGroups, 0, 0, width, height)
@@ -1002,7 +1027,7 @@ window.__ModuleLoader__.load({
               show ? el('foreignObject', { x: tx + padX, y: ty + padY, width: Math.max(0, tw - padX * 2), height: Math.max(0, th - padY * 2), pointerEvents: 'none' },
                 el('div', { className: 'cm-fee-call-caption', 'data-tight': tight || undefined, 'data-line': (embedded && th < (tight ? 25 : 31)) || undefined },
                   el('b', null, embedded ? shortName.split(/(?<=_)/).flatMap((s, i) => i ? [el('wbr', { key: i }), s] : [s]) : shortName),
-                  amountFits ? el('span', null, money(tile.value) + (tile.unpriced ? ' + ?' : '')) : null,
+                  amountFits ? el('span', null, displayFee(tile.value, tile.unpriced, money, text)) : null,
                   shareFits ? el('small', null, shareText(tile.share)) : null)) : null)
           }),
           header ? el('g', { className: 'cm-fee-category-head', role: 'button', tabIndex: 0, 'aria-label': group.label, 'aria-pressed': selected?.key === group.key,
@@ -1059,7 +1084,7 @@ window.__ModuleLoader__.load({
               onClick: () => setOpen(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id]) }, row.id === main.id || open.includes(row.id) ? '⌄' : '›') : el('span', { className: 'cm-fee-tree-toggle' }),
             el('i', { className: 'cm-plan-dot', style: { background: row.color } }), el('button', { type: 'button', className: 'cm-fee-link', title: row.label, onClick: () => onSelect(row.filter, row.label) }, row.label))),
           el('td', null, row.steps.toLocaleString()), el('td', null, row.calls.toLocaleString()),
-          el('td', null, money(amount(row, basis)) + (row.unpriced ? ' + ?' : '')),
+          el('td', null, displayFee(amount(row, basis), row.unpriced, money, text)),
           el('td', null, feeShare(amount(row, basis), total)), el('td', { className: 'cm-fee-parent' }, feeShare(amount(row, basis), row.parentTotal)))))))
     }
 
@@ -1086,7 +1111,7 @@ window.__ModuleLoader__.load({
       return el('section', { className: 'cm-fee-popup-detail', 'aria-label': text('选中步骤费用', 'Selected step cost') },
         result.error ? el(Fragment, null, errorNotice(result.error), button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : null,
         !full ? !result.error ? el('span', { className: 'cm-stat-sub', role: 'status' }, result.loading || result.value?.refreshing ? text('读取调用明细…', 'Loading call details…') : text('未找到该步骤的调用记录', 'Call records for this step are unavailable')) : null : el(Fragment, null,
-          calls.length > 1 ? el('label', { className: 'cm-fee-popup-call-select' }, text('本步骤调用', 'Calls in this step'), el('select', { value: selected, onChange: event => setSelected(Number(event.target.value)) }, ...calls.map((item, i) => el('option', { key: i, value: i }, '#' + (i + 1) + ' · ' + item.model + attemptLabel(item, text) + ' · ' + (item.priced ? money(item.cost) : '?'))))) : null,
+          calls.length > 1 ? el('label', { className: 'cm-fee-popup-call-select' }, text('本步骤调用', 'Calls in this step'), el('select', { value: selected, onChange: event => setSelected(Number(event.target.value)) }, ...calls.map((item, i) => el('option', { key: i, value: i }, '#' + (i + 1) + ' · ' + item.model + attemptLabel(item, text) + ' · ' + (item.priced ? money(item.cost) : text('未定价', 'Unpriced')))))) : null,
           call ? el(CallDetail, { key: [call.sessionId, call.logSeq, call.atMs].join(':'), call, sessionId: row.sessionId || sessionId, api, revision, money, text, names, compact: true, deferContent }) : el('p', { className: 'cm-stat-sub' }, text('未保存调用内容', 'Call content not stored'))))
     }
 
@@ -1102,7 +1127,7 @@ window.__ModuleLoader__.load({
           result.error ? el(Fragment, null, errorNotice(result.error), button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : null,
           !rows.length && result.loading ? el('p', { role: 'status' }, text('读取调用列表…', 'Loading calls…')) : null,
           ...rows.slice(0, limit).map(row => el('button', { type: 'button', key: row.key, className: 'cm-fee-popup-step', 'aria-pressed': current?.key === row.key, onClick: () => setSelected(row.key) },
-            el('span', null, caption(row), el('b', null, money(amount(row, basis)) + (row.unpriced ? ' + ?' : ''))), el('small', { title: actorName(row.sessionId) + ' · ' + row.tools.join(' + ') }, actorName(row.sessionId) + ' · ' + (row.tools.join(' + ') || kinds[row.kind] || row.kind)))),
+            el('span', null, caption(row), el('b', null, displayFee(amount(row, basis), row.unpriced, money, text))), el('small', { title: actorName(row.sessionId) + ' · ' + row.tools.join(' + ') }, actorName(row.sessionId) + ' · ' + (row.tools.join(' + ') || kinds[row.kind] || row.kind)))),
           limit < (result.value?.matchingSteps ?? 0) ? button(text('展开更多', 'Show more'), () => { setLimit(n => n + 40); if (limit >= rows.length) setOffset(rows.length) }, { disabled: result.loading }) : null),
         current ? el(StepFeeInspector, { key: current.key, api, sessionId, basis, revision, row: current, money, text }) : !result.loading && !result.error ? el('p', { className: 'cm-stat-sub' }, text('没有可用的调用', 'No available calls')) : null)
     }
@@ -1188,7 +1213,7 @@ window.__ModuleLoader__.load({
         const row = current.current === identity ? pages[Math.floor(i / 400) * 400]?.[i % 400] : null, cost = row ? amount(row, basis) : 0
         const color = row ? colors.get(feeColorKey(value.operations?.find(group => group.key === row.operationKey) ?? { kind: row.kind, tools: [] })) || '#627bff' : 'var(--cm-border)'
         const opacity = cost > 0 && max > 0 ? 30 + 70 * Math.sqrt(Math.min(1, cost / max)) : 0
-        const title = row ? label(row) + ' · ' + money(cost) + (row.unpriced ? ' + ?' : '') + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
+        const title = row ? label(row) + ' · ' + displayFee(cost, row.unpriced, money, text) + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
         cells.push(el('button', { key: i, type: 'button', className: 'cm-step-cell', disabled: !row, 'data-grid-index': i, 'data-grid-step': row?.key, 'aria-label': title, title,
           'aria-haspopup': inline ? undefined : 'dialog', 'data-unpriced': row?.unpriced || undefined,
           style: { position: 'absolute', left: 8 + i % columns * pitch, top: Math.floor(i / columns) * cell, width: pitch - 3, height: cell - 3, background: row ? `color-mix(in srgb, ${color} ${opacity}%, var(--cm-bg))` : 'var(--cm-surface)', borderColor: row && !cost ? color : 'transparent' },
@@ -1203,7 +1228,7 @@ window.__ModuleLoader__.load({
           } }))
       }
       const stepCount = total.toLocaleString() + text(' 步', ' steps')
-      const hoverLabel = hovered ? hovered.label + ' · ' + money(amount(hovered, basis)) + (hovered.unpriced ? ' + ?' : '') : ''
+      const hoverLabel = hovered ? hovered.label + ' · ' + displayFee(amount(hovered, basis), hovered.unpriced, money, text) : ''
       return el('div', { className: 'cm-step-grid' },
         el('div', { className: 'cm-grid-controls' },
           el('select', { value: operation, onChange: event => setOperation(event.target.value), 'aria-label': text('步骤类别', 'Step category') }, el('option', { value: '' }, text('全部用途', 'All activities')), ...(value.operations ?? []).map(row => el('option', { key: row.key, value: row.key }, kinds[row.kind] || row.kind))),
@@ -1261,7 +1286,7 @@ window.__ModuleLoader__.load({
       const inspect = row => setPopup({ row, label: row.label || text('步骤费用明细', 'Step billing details') })
       const categories = value.operations?.length ? value.operations : value.groups
       const rows = categories.map(row => ({ key: row.key, label: groupName(row), value: amount(row, basis), unpriced: row.unpriced,
-        amount: money(amount(row, basis)) + (row.unpriced ? ' + ?' : ''), caption: row.steps + text(' 步', ' steps'),
+        amount: displayFee(amount(row, basis), row.unpriced, money, text), caption: row.steps + text(' 步', ' steps'),
         meta: row.steps + text(' 步 · ', ' steps · ') + row.calls + text(' 次调用 · 单步均值 ', ' calls · average per step ') + money(row.steps ? amount(row, basis) / row.steps : 0), color: colors.get(feeColorKey(row)) }))
       const loaded = pages.key === rankKey && pages.rows.length ? pages.rows : result.value?.steps ?? [], shown = loaded.slice(0, limit), matching = result.value?.matchingSteps ?? 0
       const top10 = value.shares.filter(row => !row.other).slice(0, 10).reduce((sum, row) => sum + amount(row, basis), 0)
@@ -1272,7 +1297,7 @@ window.__ModuleLoader__.load({
       const compositionView = el('section', { className: 'cm-fee-views cm-trajectory-pie cm-fee-wide', 'aria-label': text('费用类型构成', 'Cost by category') },
         el('div', { className: 'cm-fee-toolbar' }, el('h3', null, text('费用类型构成', 'Cost by category'), value.refreshing ? el('span', { className: 'cm-fee-updating', role: 'status' }, text('更新中', 'Updating')) : value.refreshFailed ? button('↻', () => setRetry(n => n + 1), { title: text('更新未完成，点击重试', 'Refresh incomplete, click to retry') }) : null),
           el('div', { className: 'cm-fee-view-tabs', role: 'group', 'aria-label': text('费用视图', 'Cost views') }, ...[['types', text('归类占比', 'Categories')], ['blocks', text('矩形分布', 'Treemap')], ['tree', text('父子归属', 'Ownership')], ['grid', text('步骤热力图', 'Step heatmap')]].map(([key, label]) => button(label, () => setView(key), { key, 'aria-pressed': view === key })))),
-        view === 'types' ? el(CostBreakdown, { rows, total, label: text('对话总费用', 'Conversation total'), centerValue: money(total) + (rows.some(row => row.unpriced) ? ' + ?' : ''), text, ranked: true, amounts: true, onSelect: row => select(value.operations?.length ? { operation: row.key } : { group: row.key }, row.label) })
+        view === 'types' ? el(CostBreakdown, { rows, total, label: text('对话总费用', 'Conversation total'), centerValue: displayFee(total, rows.some(row => row.unpriced), money, text), text, ranked: true, amounts: true, onSelect: row => select(value.operations?.length ? { operation: row.key } : { group: row.key }, row.label) })
           : view === 'blocks' ? el(FeeTreemap, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select })
             : view === 'grid' ? el(StepFeeGrid, { api, sessionId, basis, revision, value, colors, actorName, money, text, onInspect: inspect }) : el(FeeOwnershipTree, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select }), totals, categories.some(row => row.kind === 'fetch') ? el('p', { className: 'cm-stat-note' }, text('网页抓取分类包含相关模型步骤；DeepSeek Fetch API 的成功请求另计次数费，本地 HTTP 抓取不另收费。', 'Web fetch includes related model steps. Successful DeepSeek Fetch API requests have a separate request fee; local HTTP fetching has no separate fee.')) : null)
       const binNames = { tiny: '<0.1%', small: '0.1%–1%', medium: '1%–5%', large: '≥5%', free: text('零费用', 'Zero cost'), unpriced: text('含未定价', 'Includes unpriced') }
@@ -1281,7 +1306,7 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-fee-distribution-grid' }, ...value.distribution.map(row => el('div', { className: 'cm-fee-bin', key: row.key },
           el('div', { className: 'cm-fee-bin-head' }, el('span', null, binNames[row.key] ?? row.key), el('b', null, row.steps + text(' 步', ' steps'))),
           el('div', { className: 'cm-fee-bin-track', 'aria-hidden': true }, el('i', { style: { width: (value.totalSteps ? row.steps / value.totalSteps * 100 : 0) + '%' } })),
-          el('small', null, money(amount(row, basis)) + (row.unpriced ? ' + ?' : '') + ' · ' + feeShare(amount(row, basis), total)))))) : null
+          el('small', null, displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + feeShare(amount(row, basis), total)))))) : null
       const rankRows = shown.map((row, index) => {
         const rowAmount = amount(row, basis)
         const title = (row.sessionId !== sessionId ? actorName(row.sessionId) + ' · ' : '') + (row.turn == null ? kinds[row.kind] ?? row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step))
@@ -1289,7 +1314,7 @@ window.__ModuleLoader__.load({
           el('td', null, index + 1), el('td', null, el('button', { type: 'button', className: 'cm-step-name', 'aria-haspopup': 'dialog', onClick: () => inspect({ ...row, label: title }) },
             el('i', { className: 'cm-plan-dot', style: { background: colors.get(row.sessionId !== sessionId ? 'agent:' + row.sessionId : feeColorKey(value.groups.find(group => group.key === row.groupKey) ?? { kind: row.kind, tools: row.tools })) } }),
             el('span', null, title, el('small', null, row.tools.join(' + ') || kinds[row.kind] || row.kind)))),
-          el('td', { className: 'cm-rank-calls' }, row.calls), el('td', { className: 'cm-step-amount', title: money(rowAmount, true) }, money(rowAmount) + (row.unpriced ? ' + ?' : '')),
+          el('td', { className: 'cm-rank-calls' }, row.calls), el('td', { className: 'cm-step-amount', title: money(rowAmount, true) }, displayFee(rowAmount, row.unpriced, money, text)),
           el('td', null, feeShare(rowAmount, total)))
       })
       return el('section', { className: (detailed ? 'cm-step-cards' : 'cm-step-costs') + ' cm-plan', 'aria-label': text('归类计费明细', 'Categorized billing details') }, !sheet?.managed && el('style', null, contextCostsCss + feeViewCss),
@@ -1357,7 +1382,7 @@ window.__ModuleLoader__.load({
       const shareLabel = unknown ? text('已知费用占比', 'Known cost share') : text('费用占比', 'Cost share')
       const selectCall = row => setCallPopup(row)
       const chartPart = row => ({ key: row.bucket, label: names[row.bucket] ?? requestNames(text)[row.bucket], tokens: row.tokens, ...(row.requests ? { meta: row.requests + text(' 次请求', ' requests') } : {}), value: row.cost, unpriced: row.unpriced,
-        amount: row.unpriced && !row.cost ? text('未定价', 'Unpriced') : money(row.cost) + (row.unpriced ? ' + ?' : ''), color: contextColors[bucketColors[row.bucket] ?? 7] })
+        amount: displayFee(row.cost, row.unpriced, money, text), color: contextColors[bucketColors[row.bucket] ?? 7] })
       const models = new Map()
       for (const row of detail.rows.filter(visible)) {
         const key = JSON.stringify([row.provider, row.model]), model = models.get(key) ?? { key, label: row.model, provider: row.provider, tokens: 0, value: 0, unpriced: false }
@@ -1365,11 +1390,11 @@ window.__ModuleLoader__.load({
         models.set(key, model)
       }
       const modelRows = [...models.values()].sort((a, b) => b.value - a.value).map((row, i) => ({ ...row, label: prettyProviderKey(row.provider + ':' + row.label),
-        amount: row.unpriced && !row.value ? text('未定价', 'Unpriced') : money(row.value) + (row.unpriced ? ' + ?' : ''), color: contextColors[i % 7] }))
+        amount: displayFee(row.value, row.unpriced, money, text), color: contextColors[i % 7] }))
       if (modelRows.length > 7) {
         const rest = modelRows.splice(7), value = rest.reduce((n, row) => n + row.value, 0), unpriced = rest.some(row => row.unpriced)
         modelRows.push({ key: 'other-models', label: text('其余 ', 'Other ') + rest.length + text(' 个模型', ' models'), value,
-          tokens: rest.reduce((n, row) => n + row.tokens, 0), unpriced, amount: unpriced && !value ? text('未定价', 'Unpriced') : money(value) + (unpriced ? ' + ?' : ''), color: contextColors[7] })
+          tokens: rest.reduce((n, row) => n + row.tokens, 0), unpriced, amount: displayFee(value, unpriced, money, text), color: contextColors[7] })
       }
       const cacheRead = parts.find(row => row.bucket === 'cacheRead'), inputs = parts.filter(row => ['input', 'cacheRead', 'cacheWrite'].includes(row.bucket))
       const cacheComparison = cacheRead.tokens > 0 ? el('div', { className: 'cm-cache-compare' }, el('h3', null, text('缓存读取的占比', 'Cache read share')),
@@ -1385,19 +1410,23 @@ window.__ModuleLoader__.load({
         el('h3', null, text('高额调用', 'Highest-cost calls')),
         ...rankedCalls.map((row, i) => el('button', { type: 'button', className: 'cm-call-rank-row', key: row.index, onClick: () => selectCall(row), 'aria-haspopup': 'dialog' },
           el('span', { className: 'cm-call-rank-index' }, i + 1), el('span', { className: 'cm-call-rank-main' },
-            el('span', { className: 'cm-call-rank-caption' }, el('span', null, text('调用 #', 'Call #') + (row.index + 1) + attemptLabel(row.call, text)), el('span', null, money(amount(row, basis)) + (row.unpriced ? ' + ?' : ''), el('small', null, feeShare(amount(row, basis), cost)))),
+            el('span', { className: 'cm-call-rank-caption' }, el('span', null, text('调用 #', 'Call #') + (row.index + 1) + attemptLabel(row.call, text)), el('span', null, displayFee(amount(row, basis), row.unpriced, money, text), el('small', null, feeShare(amount(row, basis), cost)))),
             el('span', { className: 'cm-call-rank-track', 'aria-hidden': true }, el('i', { style: { width: (maxCall > 0 ? amount(row, basis) / maxCall * 100 : 0) + '%' } }))))),
         el('div', { className: 'cm-call-rank-footer' }, el('span', null, text('前 ', 'Top ') + rankedCalls.length + text(' 次合计 ', ' calls ') + money(topCallsCost)), el('span', null, text('占对话 ', 'Of conversation ') + feeShare(topCallsCost, cost))),
-        restCalls ? el('div', { className: 'cm-call-rank-rest' }, text('其余 ', 'Other ') + restCalls.calls + text(' 次调用', ' calls'), el('span', null, money(amount(restCalls, basis)) + (restCalls.unpriced ? ' + ?' : ''))) : null) : null
+        restCalls ? el('div', { className: 'cm-call-rank-rest' }, text('其余 ', 'Other ') + restCalls.calls + text(' 次调用', ' calls'), el('span', null, displayFee(amount(restCalls, basis), restCalls.unpriced, money, text))) : null) : null
+      // The missing-price flag belongs to the whole row. It cannot identify
+      // whether the missing calls were API or Plan calls.
       const summaryTable = (label, rows, name) => el('div', { className: 'cm-stat-scroll', style: { marginTop: 20 } }, el('h3', null, label), el('table', { className: 'cm-stat-table' },
         el('thead', null, el('tr', null, ...[label, text('调用次数', 'Calls'), text('输入 / 缓存 / 输出 Tokens', 'Input / cache / output tokens'), 'API', text('Plan 等值', 'Plan equivalent')].map(v => el('th', { key: v }, v)))),
-        el('tbody', null, rows.map((row, i) => el('tr', { key: i }, el('td', null, name(row)), el('td', null, row.calls),
-          el('td', null, [row.input, row.cacheRead + row.cacheWrite, row.output].map(formatTokens).join(' / ')), el('td', null, money(row.apiCost) + (row.unpriced ? ' + ?' : '')), el('td', null, money(Math.max(0, row.cost - row.apiCost)) + (row.unpriced ? ' + ?' : '')))))))
+        el('tbody', null, rows.map((row, i) => el('tr', { key: i }, el('td', null, name(row),
+          row.unpriced && el('small', { className: 'cm-stat-sub' }, ' · ', text('仅显示已知费用', 'Known costs only'))), el('td', null, row.calls),
+          el('td', null, [row.input, row.cacheRead + row.cacheWrite, row.output].map(formatTokens).join(' / ')),
+          el('td', null, money(row.apiCost)), el('td', null, money(Math.max(0, row.cost - row.apiCost))))))))
       return el('section', { className: 'cm-stat-panel' }, !sheet?.managed && el('style', null, contextCostsCss + spendCss),
         callPopup != null ? el(CallPopup, { key: [query.sessionId, basis, callPopup.index].join(':'), api, sessionId: query.sessionId, revision, row: callPopup, money, text, names, onClose: () => setCallPopup(null) }) : null,
         toolbar,
         overview ? el('div', { className: 'cm-stat-metrics' }, ...[
-          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : money(cost) + (parts.some(row => row.unpriced) ? ' + ?' : ''), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
+          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : displayFee(cost, parts.some(row => row.unpriced), money, text), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
           [detail.rows.some(row => !visible(row)) ? text('全部调用次数', 'All calls') : text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(), (detail.agents?.length ?? 0) > 1 ? text('包含子代理', 'Includes subagents') : text('本会话', 'This conversation')],
           [text('Token 用量', 'Token usage'), formatTokens(parts.reduce((n, row) => n + (row.bucket === 'reasoning' ? 0 : row.tokens), 0)), text('输入、缓存与输出', 'Input, cache and output')],
           [text('缓存命中率', 'Cache hit rate'), pct(parts.find(row => row.bucket === 'cacheRead')?.tokens ?? 0, parts.filter(row => ['input', 'cacheRead', 'cacheWrite'].includes(row.bucket)).reduce((n, row) => n + row.tokens, 0)), text('输入 Token 中的缓存读取', 'Cache reads among input tokens')],
@@ -1419,7 +1448,7 @@ window.__ModuleLoader__.load({
             modelRows.length > 1 ? costCard(text('模型费用分布', 'Cost by model'), modelRows) : null,
             detail.kinds.length > 1 ? costCard(text('各环节费用占比', 'Cost by activity'), detail.kinds.map((row, i) => ({ key: row.kind, label: kinds[row.kind] ?? row.kind,
               value: amount(row, basis), tokens: tokens(row), meta: row.calls + text(' 次调用', ' calls') + ' · ' + formatTokens(tokens(row)) + ' tok', unpriced: row.unpriced,
-              amount: money(amount(row, basis)) + (row.unpriced ? ' + ?' : ''), color: contextColors[i] }))) : null)) : null,
+              amount: displayFee(amount(row, basis), row.unpriced, money, text), color: contextColors[i] }))) : null)) : null,
         // Prioritize totals on the host's single JS thread, but let categories
         // load independently after 500 ms if the billing request is blocked.
         overview && stepsReady && view === 'summary' ? el(StepCosts, { api, sessionId: query.sessionId, revision, money, text, basis, composition: waiting ? null : costCard(text('费用构成', 'Cost composition'), parts.filter(row => (row.tokens > 0 || row.requests > 0) && (row.bucket !== 'reasoning' || row.cost > 0 || row.unpriced)).map(chartPart)) }) : null,
@@ -1438,20 +1467,20 @@ window.__ModuleLoader__.load({
         el('details', { className: 'cm-stat-help' }, el('summary', null, text('单价与 Token 明细', 'Rates and token details')),
         el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' },
           el('thead', null, el('tr', null, ...[text('费用构成', 'Cost component'), 'Tokens', text('费用', 'Cost'), text('费用占比', 'Cost share')].map(v => el('th', { key: v }, v)))),
-          el('tbody', null, parts.map(row => el('tr', { key: row.bucket }, el('td', null, names[row.bucket]), el('td', null, row.requests ? row.requests + text(' 次', ' requests') : row.tokens.toLocaleString()), el('td', null, money(row.cost) + (row.unpriced ? ' + ?' : '')), el('td', null, pct(row.cost, cost))))))),
+          el('tbody', null, parts.map(row => el('tr', { key: row.bucket }, el('td', null, names[row.bucket]), el('td', null, row.requests ? row.requests + text(' 次', ' requests') : row.tokens.toLocaleString()), el('td', null, displayFee(row.cost, row.unpriced, money, text)), el('td', null, pct(row.cost, cost))))))),
         summaryTable(text('按调用类型统计', 'Cost by call type'), detail.kinds, row => kinds[row.kind] ?? row.kind)),
         el('section', { className: 'cm-stat-turns' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('按轮次统计', 'Cost by turn'))),
           detail.turns.map(row => el('div', { key: turnKey(row), className: 'cm-stat-turn' },
             el('button', { type: 'button', className: 'cm-stat-turn-toggle', disabled: row.turn == null, 'aria-expanded': row.turn != null && expandedTurn === turnKey(row),
               onClick: () => setExpandedTurn(n => n === turnKey(row) ? null : turnKey(row)) },
               el('span', null, (row.turn == null ? '' : expandedTurn === turnKey(row) ? '⌄ ' : '› ') + turnLabel(row)),
-              el('span', null, row.calls + text(' 次调用', ' calls') + ' · ' + formatTokens(tokens(row)) + ' tok · ' + money(amount(row, basis)) + (row.unpriced ? ' + ?' : '') + ' · ' + pct(amount(row, basis), cost))),
+              el('span', null, row.calls + text(' 次调用', ' calls') + ' · ' + formatTokens(tokens(row)) + ' tok · ' + displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + pct(amount(row, basis), cost))),
             row.turn != null && expandedTurn === turnKey(row) ? el(TurnInspection, { key: turnKey(row), api, sessionId: row.sessionId || query.sessionId, turn: row.turn, revision, text }) : null))),
         el(Pager, { offset: turnOffset, count: detail.totalTurns, size: 25, onChange: n => { setTurnOffset(n); setExpandedTurn(null) }, text })) : null,
         el('div', { style: { marginTop: 24 } }, el(Chart, { rows: detail.calls.map((call, i) => ({ label: '#' + (offset + i + 1), index: i, value: amount(call, basis) })), money, text,
           label: text('逐次调用费用 · 当前页', 'Cost per call · current page'), onSelect: row => { setSelected(row.index); document.getElementById('cm-stat-call-' + row.index)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } })),
         detail.calls.map((call, i) => el('details', { key: offset + i, id: 'cm-stat-call-' + i, className: 'cm-stat-call', open: selected === i, onToggle: event => { if (event.currentTarget.open) setSelected(i); else setSelected(previous => previous === i ? -1 : previous) } },
-          el('summary', null, '#' + (offset + i + 1) + ' · ' + turnLabel(call) + (call.step == null ? '' : text(' / 步骤 ', ' / step ') + call.step) + ' · ' + (kinds[call.kind] ?? call.kind) + attemptLabel(call, text) + ' · ' + (webSourceName(call, text) ? webSourceName(call, text) + ' · ' : '') + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? money(call.cost) : '?') + (call.longContext ? text(' · 长上下文价', ' · long-context rate') : ''),
+          el('summary', null, '#' + (offset + i + 1) + ' · ' + turnLabel(call) + (call.step == null ? '' : text(' / 步骤 ', ' / step ') + call.step) + ' · ' + (kinds[call.kind] ?? call.kind) + attemptLabel(call, text) + ' · ' + (webSourceName(call, text) ? webSourceName(call, text) + ' · ' : '') + prettyProviderKey(call.provider + ':' + call.model) + ' · ' + (call.plan ? 'Plan ' : 'API ') + (call.priced ? money(call.cost) : text('未定价', 'Unpriced')) + (call.longContext ? text(' · 长上下文价', ' · long-context rate') : ''),
             el('span', { className: 'cm-call-share' }, (call.priced ? pct(amount(call, basis), cost) : '—') + ' · ' + shareLabel)),
           selected === i ? el(CallDetail, { key: (call.sessionId || query.sessionId) + ':' + (call.logSeq ?? i), call, sessionId: query.sessionId, api, revision, money, text, names }) : null)),
         el(Pager, { offset, count: detail.totalCalls, size: 50, onChange: n => { setOffset(n); setSelected(-1) }, text })) : null) : null)
@@ -1650,7 +1679,7 @@ window.__ModuleLoader__.load({
           el('div', { className: 'cm-stat-grid' },
             panel(text('模型费用排行', 'Cost by model'), el(Fragment, null,
               el('ol', { className: 'cm-stat-rank' }, (showModels ? data.models : data.models.slice(0, 8)).map(row => el('li', { key: row.key }, el('button', { type: 'button', onClick: () => { setProvider(row.provider); setModel(row.model); setOffset(0) }, title: row.key },
-                el('div', { className: 'cm-stat-rankline' }, el('span', null, prettyProviderKey(row.provider + ':' + row.model)), el('span', { className: 'cm-stat-number' }, money(amount(row, basis)) + (!row.priced ? ' + ?' : ''))),
+                el('div', { className: 'cm-stat-rankline' }, el('span', null, prettyProviderKey(row.provider + ':' + row.model)), el('span', { className: 'cm-stat-number' }, displayFee(amount(row, basis), !row.priced, money, text))),
                 el('div', { className: 'cm-stat-sub' }, row.provider + ' · ' + row.calls + text(' 次 · ', ' calls · ') + pct(amount(row, basis), amount(top, basis))),
                 el('div', { className: 'cm-stat-track' }, el('span', { style: { width: pct(amount(row, basis), amount(top, basis)) } }))))),
               data.models.length > 8 ? button(showModels ? text('收起', 'Show less') : text('显示全部模型', 'Show all models'), () => setShowModels(v => !v)) : null,
@@ -1742,6 +1771,7 @@ window.__ModuleLoader__.load({
       // The session tab shares the dialog's validated RPC, cache and drill-downs.
       // Keep these bindings scoped to this host, never in a global page registry.
       Page.billing = { api, useRequest, useStatisticsBasis, refreshKeyOf, statisticsMoney, CallPopup, ExportEntry, compressionBillingNotice,
+        Pager, Chart, dailyChartRows, sessionLink, SessionDetail, unknownOnly,
         attemptSummary, feeShare, requestNames, feeKinds, feeColors, feeColorKey, feeMapData, FeeTreemap, FeeOwnershipTree, StepFeeGrid,
         FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts, ContextIntegrationSettings,
         integration: manager ? { manager, getLocale } : null,

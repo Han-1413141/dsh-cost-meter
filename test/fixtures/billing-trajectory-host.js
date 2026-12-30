@@ -14,11 +14,15 @@ export const sessionCostView = (_ledger, ctx, [id]) => ({
 })
 export const readSessionHeaders = ctx => ctx.headers
 export const refreshSessionTitles = (_ids, ctx) => ctx.headers
-export const sessionUsageRecords = (ctx, id) => ctx.calls.filter(call => call.sessionId === id).map(call => {
-  const name = ctx.toolBySeq.get(call.logSeq)
-  return { type: name ? 'tool/call' : 'assistant/message', seq: call.logSeq, data: { name, turn: call.turn, step: call.step }, call }
+export const sessionUsageRecords = (ctx, id) => ctx.calls.filter(call => call.sessionId === id).flatMap(call => {
+  const data = { turn: call.turn, step: call.step }
+  const events = [{ type: 'assistant/message', seq: call.logSeq, data, call }]
+  const names = ctx.toolBySeq.get(call.logSeq)
+  for (const name of [].concat(names || [])) events.push({ type: 'tool/call', seq: call.logSeq,
+    data: { ...data, name, callId: call.logSeq + '-' + name } })
+  return events
 })
-export const replaySessionRecords = records => ({ samples: records.map(record => record.call) })
+export const replaySessionRecords = records => ({ samples: records.filter(record => record.call).map(record => record.call) })
 export const costFromSamples = calls => ({
   calls, rows: calls.flatMap(call => call.rows),
   cost: calls.reduce((sum, call) => sum + call.cost, 0),
