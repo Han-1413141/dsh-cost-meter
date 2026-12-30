@@ -66,6 +66,14 @@ window.__ModuleLoader__.load({
         .cm-footer-stack.summary [data-cm-today=tokens]{order:1;font-size:11px;color:var(--dsw-alias-label-tertiary,#888)}
         .cm-footer-stack.summary .cm-today-values:not(:has([data-cm-today=cost])){justify-content:flex-end}
         body .cm-footer-stack.summary>.cm-bbox{padding:8px 0 2px;border-top:1px solid var(--dsw-alias-border-l1,#ddd)}
+        /* Keep content aligned and keyboard focus visible when hiding borders and dividers. */
+        body .cm-footer-stack.borderless:is(.summary,.simple):not(.rail),
+        body .cm-footer-stack.borderless .cm-icons-panel,
+        body .cm-footer-stack.borderless .cm-icons-panel>.cm-footer-stack>.cm-bbox,
+        body .cm-footer-stack.borderless>:is(.cm-bbox,.cm-simple-summary){border-color:transparent}
+        .cm-footer-stack.text-only:not(.rail,.summary,.simple)>.cm-bbox{padding-inline:10px}
+        .cm-footer-stack.text-only.summary:not(.rail)>.cm-bbox{padding-inline:0}
+        .cm-footer-stack .cm-mm-title.cm-mm-row>.cm-mm-text{flex:0 1 auto;margin-inline-start:auto;max-width:65%;white-space:normal;overflow-wrap:anywhere;text-align:end}
         .cm-footer-stack [data-cm-display=today]>.cm-num{min-width:0;flex-shrink:1}
         .cm-footer-stack:not(.cm-inline-ready) [data-cm-display=today]>.cm-num .cm-today-values{line-height:17px;align-items:baseline}
         /* Keep tokens near the label so the centre of the row remains a drag target in Display. */

@@ -1394,7 +1394,7 @@
       // 侧边栏「今日费用/余额」与设置页看板依赖 getState 快照渲染,没有推送通道:
       // 默认 60s 轮询,启用模型卡片时按其 10–60s 设置(页面隐藏时跳过) + visibilitychange 重新可见时立即刷新,避免冻结在加载时刻(#3)。
       const pollTimer = setInterval(() => {
-        const state = store.getSnapshot().state, cfg = state?.config.sidebarModels
+        const { state, status } = store.getSnapshot(), cfg = state?.config.sidebarModels
         const retryAt = state?.codingPlans?.opendesign?.retryAt
         if (!document.hidden && !savingConfig && retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
           retriedOpenDesignAt = retryAt
@@ -1408,7 +1408,10 @@
           }).catch(() => {})
         }
         // 热安装首屏可早于 Host RPC 注册；失败后按 2/4/8/.../60 秒恢复，只重试读取。
-        const seconds = !state ? retrySeconds : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
+        // ModelGo 首次读取在后台完成，短暂轮询快照，复用宿主在途请求。
+        const seconds = !state ? retrySeconds
+          : status === 'ready' && modelGoIds.some(id => state.codingPlans?.[id]?.status === 'loading') ? 2
+          : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
         if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
       }, 1000)
       ctx.effect(() => () => { active = false; clearInterval(pollTimer) }, 'cost-meter: poll timer')

@@ -123,7 +123,7 @@ export async function checkDisplayPreview(page, output) {
               await page.locator('.cm-preview-workspace').screenshot({ path: join(output, 'inspector-geometry-failure.png') })
             }
             assert.ok(geometry.side && geometry.top < 4 && !geometry.overflow, `${theme}/${width}/${name}/${key} stays in two bounded columns: ${JSON.stringify(geometry)}`)
-            assert.ok(geometry.sharedHeight < 180, 'sidebar-wide switches and layout trigger stay compact')
+            assert.ok(geometry.sharedHeight < 180, `${theme}/${width}/${name}/${key} sidebar-wide switches and layout trigger stay compact: ${geometry.sharedHeight}px`)
             assert.ok(geometry.switchHeight <= 40 && geometry.height - geometry.layoutHeight < controlsHeight, `${theme}/${width}/${name}/${key} controls stay compact with the layout picker expanded: ${JSON.stringify(geometry)}`)
           }
         }

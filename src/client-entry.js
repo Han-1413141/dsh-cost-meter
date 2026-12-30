@@ -1,7 +1,7 @@
 // Wait for the restored conversation before fetching or evaluating the billing UI.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter',
-  factory: require => {
+  factory: (require, defineStyles) => {
     const visibleSessionId = list => list.byId?.[list.current]?.retainedBy?.mainView > 0 ? list.current
       : Object.values(list.byId ?? {}).find(row => row?.retainedBy?.mainView > 0)?.id ?? list.current
     const inject = ['remote']
@@ -89,12 +89,28 @@ window.__ModuleLoader__.load({
       const label = locale => locale === 'zh' ? '费用' : locale === 'en' ? 'Billing' : translate()('sectionLabel')
       function BillingView({ sessionId, useCost, api }) {
         const { state, error, status } = useCost(snapshot => snapshot)
-        const el = require('react').createElement
+        const { createElement: el, useLayoutEffect, useRef } = require('react')
+        const view = useRef(null)
+        // Only mark the nearest host, even when a conversation is embedded in another.
+        // Keep the input mounted so switching back preserves the draft and its docks.
+        useLayoutEffect(() => {
+          const scroll = view.current?.closest('[data-conversation-scroll]')
+          if (!scroll) return
+          const content = scroll.closest('[data-conversation-content]')
+          scroll.setAttribute('data-cm-billing', '')
+          content?.setAttribute('data-cm-billing', '')
+          return () => {
+            scroll.removeAttribute('data-cm-billing')
+            content?.removeAttribute('data-cm-billing')
+          }
+        }, [sessionId])
         if (!sessionId) return null
-        if (!state) return status === 'error' || error
-          ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
-          : el('p', { role: 'status' }, translate()('historySessionsLoading'))
-        return el(Page, { key: sessionId, load, state, api, sessionId, ledgerFailed: status === 'error' })
+        const body = state ? el(Page, { key: sessionId, load, state, api, sessionId, ledgerFailed: status === 'error' })
+          : status === 'error' || error
+            ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
+            : el('p', { role: 'status' }, translate()('historySessionsLoading'))
+        return el('div', { ref: view, style: { display: 'contents' } },
+          !sheet?.managed && el('style', null, billingStyles), body)
       }
       // The tab owner snapshots labels. A plugin-only language change must
       // refresh that projection too, without accumulating pending injections.
@@ -106,6 +122,18 @@ window.__ModuleLoader__.load({
         }, BillingView))
       }
     }
+
+    // A pending interaction takes over the seat. In that case DSH still needs
+    // its measured inset. Otherwise ignore the last measurement immediately.
+    const billingScroll = '[data-conversation-scroll][data-cm-billing]:not(:has(> [data-composer-seat] :is([data-approval-key],[data-plan-review-key],[data-question-key])))'
+    const billingStyles = `
+      ${billingScroll} > [data-composer-seat],
+      [data-conversation-content][data-cm-billing] > [data-width-handle] { display: none }
+      ${billingScroll} .cm-stat.cm-bill {
+        height: var(--dsh-conversation-viewport-height, 100%);
+        max-height: var(--dsh-conversation-viewport-height, 100dvh);
+      }`
+    const sheet = defineStyles?.(() => billingStyles)
 
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
