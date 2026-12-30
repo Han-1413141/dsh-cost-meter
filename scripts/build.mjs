@@ -319,7 +319,11 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     const styles = await transform(readFileSync(resolve(projectRoot, 'src/codex/alerts.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace("'RESET_ALERT_STYLES'", () => javascriptLiteral(styles.code))
   }
-  if (chunk === 'pricing') source = source.replace('/* PEAK_PANEL_SOURCE */', readFileSync(resolve(projectRoot, 'src/pricing/peak-panel.js'), 'utf8'))
+  if (chunk === 'pricing') {
+    source = source.replace('/* PEAK_PANEL_SOURCE */', readFileSync(resolve(projectRoot, 'src/pricing/peak-panel.js'), 'utf8'))
+    const logo = readFileSync(resolve(projectRoot, 'src/pricing/cheso.png')).toString('base64')
+    source = source.replace('/* CHESO_OVERVIEW_LOGO */ null', () => javascriptLiteral('data:image/png;base64,' + logo))
+  }
   if (chunk === 'plan-accounts') {
     const logo = readFileSync(resolve(projectRoot, 'src/plan-settings/modelgo.svg')).toString('base64')
     source = source.replace('/* MODELGO_LOGO_SOURCE */ null', () => javascriptLiteral('data:image/svg+xml;base64,' + logo))
