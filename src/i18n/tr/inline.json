@@ -1577,5 +1577,21 @@
   "自 ": "Başlangıç ",
   "调用 ": "Çağrı ",
   "项目用量暂不可用，当前显示本机 DSH。": "Proje kullanımı şu anda alınamıyor. Yerel DSH verileri gösteriliyor.",
-  "项目范围": "Proje kapsamı"
+  "项目范围": "Proje kapsamı",
+  "综合单价": "Ortalama birim fiyat",
+  "API 分摊": "API maliyet payı",
+  "按今日已记费用和全部 Token 折算，含按次费用。": "Bugün kaydedilen maliyetler, işlem başına ücretler dahil, toplam Token sayısına bölünür.",
+  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Yalnızca API maliyeti, paket kapsamındaki kullanım dahil tüm Token birimlerine dağıtılır.",
+  "复制今日摘要": "Bugünün özetini kopyala",
+  "已复制": "Kopyalandı",
+  "请选中摘要手动复制。": "Lütfen özeti seçip elle kopyalayın.",
+  "积分换算": "Kredi dönüştürme",
+  "已用积分": "Kullanılan kredi",
+  "换算基准": "Dönüşüm ölçütü",
+  "每积分等值": "Kredi başına değer",
+  "试算积分": "Hesaplanacak kredi",
+  "试算金额": "Tahmini tutar",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Aynı pakete ve döneme ait kredi miktarını ve Plan karşılığı tutarı kullanın. Sonuç tahminidir. Ücret alınmaz.",
+  "请输入大于 0 的数。": "0’dan büyük bir sayı girin.",
+  "手动输入": "Elle giriş"
 }

@@ -109,7 +109,7 @@ window.__ModuleLoader__.load({
         const calendar = calendarSource === 'deepseek' ? text('DeepSeek 峰谷时段', 'DeepSeek calendar') : text('渠道峰谷时段', 'Channel calendar')
         const phaseTitle = phase ? [calendar + ': ' + t(phaseLabelKeys(phase).chip), windowView?.countdown
           ? countdownText(phase, now, t) : text('距切换超过 8 小时', 'Switch in more than 8 hours')].join(' · ') : ''
-        const claude = claudeShare(state.today, config, displayCostOf)
+        const claude = config.sidebarTodayMetric === 'tokens' ? null : claudeShare(state.today, config, displayCostOf)
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
         const current = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000))
         const allowance = host => {

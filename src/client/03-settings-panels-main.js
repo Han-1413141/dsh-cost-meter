@@ -3,10 +3,16 @@
 
     function ledgerMoney(row, config) {
       if (row.attempts?.unknown && !row.calls && !row.cost) return '—'
-      const usd = displayCostOf(row, config)
+      return preciseMoney(displayCostOf(row, config), config)
+    }
+
+    function preciseMoney(usd, config) {
       const shown = formatMoneyUsd(usd, config)
       // A tiny charge must not look free just because the configured precision is low.
-      return usd > 0 && shown === formatMoneyUsd(0, config) ? formatMoneyUsd(usd, { ...config, decimals: 10 }) : shown
+      const zero = formatMoneyUsd(0, config)
+      if (!(usd > 0) || shown !== zero) return shown
+      const precise = formatMoneyUsd(usd, { ...config, decimals: 10 })
+      return precise === zero ? (config.symbol || '$') + (usd * (config.exchangeRate || 1)).toExponential(2) : precise
     }
 
     // These are parts of the displayed amount, never additional charges.
@@ -344,7 +350,7 @@
           const sep = key.indexOf(':')
           const provider = (sep > 0 ? key.slice(0, sep) : 'deepseek').toLowerCase()
           const model = sep > 0 ? key.slice(sep + 1) : key
-          const tokens = b.input + b.output + b.cacheRead + b.cacheWrite + b.reasoning
+          const tokens = billedInput(b) + b.output
           const hitDen = b.cacheRead + b.input
           return {
             label: state.modelLabels?.[key] ?? (key === 'deepseek:legacy' ? t('modelStatsLegacy')
@@ -435,7 +441,7 @@
               el('div', { className: 'cm-mstats-barbg' },
                 el('div', { className: 'cm-mstats-seg in', style: { width: pct(maxTokens > 0 ? r.input / maxTokens : 0) } }),
                 el('div', { className: 'cm-mstats-seg cache', style: { width: pct(maxTokens > 0 ? (r.cacheRead + r.cacheWrite) / maxTokens : 0) } }),
-                el('div', { className: 'cm-mstats-seg out', style: { width: pct(maxTokens > 0 ? (r.output + r.reasoning) / maxTokens : 0) } })),
+                el('div', { className: 'cm-mstats-seg out', style: { width: pct(maxTokens > 0 ? r.output / maxTokens : 0) } })),
               el('span', { className: 'cm-mstats-val' }, formatTokens(r.tokens)))),
             // 3) 缓存命中率(绿条;无缓存流量的模型显示—;疑似未上报(issue #65
             // 中转链路)显示「未上报?」并附说明——此时金额按全未命中价计,为上界)。
@@ -1072,7 +1078,7 @@
             if (key === 'today' && config.hideTodayCost === true) return null
             const day = state[key]
             return el(Card, { key, title: t(label), value: ledgerMoney(day, config),
-              breakdown: key === 'total' ? attemptCosts(day, config) : null,
+              breakdown: key === 'total' ? attemptCosts(day, config) : key === 'today' ? el(TodayRate, { day, config }) : null,
               sub: key === 'total' ? t('cardTotalSub', { calls: day.calls }) : t('callsTokens', {
                 calls: day.calls, input: formatTokens(day.input), cache: formatTokens(day.cacheRead + day.cacheWrite), output: formatTokens(day.output),
               }) })
@@ -1426,7 +1432,7 @@
       const loadPage = name => {
         if (!pages[name]) {
           const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
-            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
+            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, todayRate, planProviderIdOfLocal, makeT, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task
         }

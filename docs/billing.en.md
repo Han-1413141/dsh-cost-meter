@@ -14,6 +14,14 @@ Choose Automatic, Plan or API at channel or model level; model overrides take pr
 
 See [statistics and call scope](billing-statistics.md#english), [Search / Fetch charges](web-request-fees.md#english) and [Billion Context billing](billion-context-billing.md).
 
+### Today's blended rate and credit conversion
+
+The top row of **Billing** covers the host's local day across DSH conversations. The charts below cover the selected conversation. Copying the daily summary leaves out account details, balances and conversation titles. The overview and sidebar share the same rate. The tokens-only sidebar hides amounts.
+
+The rate is the recorded amount, including per-request charges, divided by total tokens and multiplied by one million. Count input, cache reads, cache writes and output once. Reasoning is already included in output. With Plan totals off, **API share** spreads API costs across all tokens, including Plan usage. Enabling Plan totals adds the API equivalent of subscription usage. When there is Plan usage, the checkbox in the daily summary lets you preview this total without changing the sidebar or global settings. Neither view includes subscription fees. A dash means no tokens, no positive cost or a known gap in the receipts. A zero-cost model with tokens may be free or unpriced, so the rate is withheld. The ledger may not identify unpriced calls mixed into the same model. If a refresh fails, the original date remains visible and copying and daily or monthly references are suspended.
+
+Open **Credit conversion** and enter credits used for the same plan and period as the reference amount. Choose a provider and plan for today, this month or Plan calls visible in the conversation. Enter a manual amount for a separate account or billing window. For example, 1,600 credits with an API equivalent of $64 gives $0.04 per credit. Convert 1,000 credits to $40 or reverse the calculation. The estimate depends on your usage mix. Reopen the dialog to load an updated reference. Calculations never redeem credits or change the ledger.
+
 ### Installing during a turn
 
 Turn cost estimates the entire turn from this session’s log, including calls recorded before installation. Today uses the host’s local calendar day. If live charges already exist for the same session during the first import, the plugin checks the models, call counts, token categories and amounts against the log. It backs up the ledger before adding verified earlier usage. An upgrade also checks existing sessions from the first automatic import day once.

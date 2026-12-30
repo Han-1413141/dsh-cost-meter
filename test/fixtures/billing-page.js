@@ -211,9 +211,17 @@ external.async = async path => {
   return loaded.get(path)
 }
 
-const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: false, hideOfficialBalance: true,
+const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: true, hideOfficialBalance: true,
+  sidebarStyle: 'summary', sidebarTodayMetric: 'both', peakEnabled: false,
   position: 'dock', prices: {}, codingPlans: {}, contextCostsPromptSeen: true, includeSubagentCost: true }
-let state = { config, meta: { dayKey: '2026-12-29', locale: 'zh' }, today: { ...empty }, total: { ...empty } }
+// A full local ledger day is independent of the conversation selected below.
+const day = { ...empty, date: '2026-12-29', calls: 714, cost: 21.36 / rate, apiCost: 21.36 / rate,
+  input: 15000000, cacheRead: 101000000, cacheWrite: 4000000, output: 8000000, reasoning: 1100000 }
+const month = { ...day, cost: day.cost + 96 / rate, byProviderModel: {
+  'qwen:coder': { ...empty, cost: 64 / rate, input: 80000000 },
+  'tokenplus:assistant': { ...empty, cost: 32 / rate, output: 10000000 },
+}, input: 95000000, output: 18000000 }
+let state = { config, meta: { dayKey: day.date, locale: 'zh' }, today: day, month, total: month }
 const requests = [], trajectoryRequests = []
 function patchState(patch) {
   state = { ...state, config: { ...state.config, ...patch } }
@@ -291,6 +299,17 @@ async function start() {
     patchState(patch)
     store.set({ ...previous, state: { ...previous.state, config: { ...previous.state.config, ...patch } } })
   }
+  // Use the same injected store as BillingView, without a second usage feed.
+  const sidebar = createRoot(id('side-root'))
+  id('side-preview').ontoggle = event => {
+    const slot = slots.get('sidebar.footer.action/cost-meter')
+    sidebar.render(event.newState === 'open' && slot ? React.createElement(slot.component, {
+      ...slot.options.inject(), useCost, wide: true, useMediaQuery: () => false,
+    }) : null)
+  }
+  cleanup.push(() => { id('side-preview').ontoggle = null; sidebar.unmount() })
+  id('side-style').onchange = ({ target }) => configure({ sidebarStyle: target.value === 'simple' ? 'standard' : target.value, sidebarSimple: target.value === 'simple' })
+  id('side-metric').onchange = ({ target }) => configure({ sidebarTodayMetric: target.value })
   id('scenario').onchange = event => show(event.target.value)
   id('theme').onclick = () => {
     const dark = document.documentElement.dataset.theme !== 'dark'
@@ -302,7 +321,18 @@ async function start() {
     id('locale').textContent = english ? '中' : 'EN'
     configure({ locale: english ? 'en' : 'zh' })
   }
-  window.fixture = { show, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  const ledger = (today = day) => {
+    state = { ...state, today, meta: { ...state.meta, dayKey: today.date } }
+    store.set({ ...store.getSnapshot(), state })
+  }
+  id('plan-day').onclick = event => {
+    const enable = event.currentTarget.getAttribute('aria-pressed') !== 'true'
+    event.currentTarget.setAttribute('aria-pressed', String(enable))
+    const plan = { ...empty, calls: 55, cost: 12.8 / rate, output: 4000000 }
+    ledger(enable ? { ...day, calls: day.calls + plan.calls, cost: day.cost + plan.cost, output: day.output + plan.output,
+      byProviderModel: { 'tokenplus:assistant': plan } } : day)
+  }
+  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
   if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
 }
 start()

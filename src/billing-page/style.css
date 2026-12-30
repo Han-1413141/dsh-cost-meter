@@ -64,6 +64,74 @@
   .cm-bill .cm-bill-header h2 { min-height: 29px; }
   .cm-bill .cm-bill-tools { flex-basis: 100%; margin-inline-start: 0; }
 }
+/* The day belongs to the whole DSH ledger. Keep it distinct from the
+   conversation's scope switch and the six metrics immediately below. */
+.cm-bill-today, .cm-bill-day, .cm-bill-totals, .cm-bill-totals > span, .cm-bill-day-actions,
+.cm-bill .cm-bill-calc, .cm-bill-copy, .cm-credit-rate { display: flex; align-items: center; gap: 6px; }
+.cm-bill-today {
+  gap: 6px clamp(10px, 1.6cqw, 26px);
+  padding: 7px 10px 7px 14px;
+  color: var(--sub);
+  border-radius: var(--dsw-radius-md, 9px);
+  background: var(--soft);
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.cm-bill-day { color: var(--ink); font-weight: 560; }
+.cm-bill-day svg { color: var(--blue); }
+.cm-bill-day time { color: var(--sub); font-weight: 400; font-size: var(--label); margin-inline-start: 2px; }
+.cm-bill-totals { flex-wrap: wrap; gap: 4px 0; min-width: 0; }
+.cm-bill-totals > span { align-items: baseline; min-width: 0; flex-wrap: wrap; }
+.cm-bill-totals > span + span::before { content: ''; width: 1px; height: 14px; align-self: center; background: var(--line); margin-inline: clamp(6px, 1cqw, 16px); }
+.cm-bill-totals bdi { direction: ltr; font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.cm-bill-rate bdi { color: var(--blue); }
+.cm-bill-day-actions { margin-inline-start: auto; flex-wrap: wrap; }
+.cm-bill-plan-total { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; }
+.cm-bill-plan-total + .cm-bill-day-actions { margin-inline-start: 0; }
+.cm-bill .cm-bill-plan-total input { margin: 0; width: 14px; height: 14px; accent-color: var(--blue); cursor: pointer; }
+.cm-bill-day[role=alert] { color: var(--dsw-alias-state-error-primary, #c33); flex-wrap: wrap; }
+.cm-bill .cm-bill-calc { height: 29px; font-size: 12px; padding: 4px 9px; border-radius: 7px; color: var(--ink); }
+.cm-bill .cm-bill-copy { background: transparent; color: var(--sub); border: none; border-radius: 6px; padding: 7px; }
+.cm-bill .cm-bill-copy:hover { background: var(--paper); color: var(--blue); }
+.cm-bill-manual-copy { flex-basis: 100%; }
+.cm-bill .cm-bill-manual-copy input { max-width: none; width: 100%; }
+.cm-bill-credits { display: grid; gap: 15px; min-width: 0; }
+.cm-bill-credits label, .cm-credit-estimate > div { display: grid; gap: 6px; align-content: start; min-width: 0; color: var(--sub); }
+.cm-bill .cm-bill-credits :is(input, select) { width: 100%; max-width: none; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 7px; font: inherit; min-height: 35px; }
+.cm-bill .cm-bill-credits input[readonly] { background: var(--soft); }
+.cm-bill .cm-bill-credits input[aria-invalid=true] { border-color: var(--dsw-alias-state-error-primary, #c33); }
+.cm-bill .cm-bill-credits [role=alert] { color: var(--dsw-alias-state-error-primary, #c33); }
+.cm-credit-pair { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cm-credit-rate { padding-bottom: 15px; border-bottom: 1px solid var(--line); justify-content: space-between; }
+.cm-credit-rate bdi, .cm-credit-estimate output { overflow-wrap: anywhere; color: var(--blue); font-weight: 600; font-size: 17px; }
+.cm-credit-estimate { padding: 12px 14px; border-radius: 9px; background: var(--tint); }
+.cm-credit-estimate output { display: flex; align-items: center; min-height: 35px; font-size: 21px; }
+.cm-bill-credits p { font-size: 12px; color: var(--sub); line-height: 1.6; }
+.cm-bill-credits .cm-bill-switch { justify-self: start; flex-wrap: wrap; max-width: 100%; }
+.cm-bill .cm-bill-credits .cm-bill-switch > button { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 380px) {
+  .cm-credit-pair { grid-template-columns: minmax(0,1fr); gap: 9px; }
+  .cm-bill-credits { gap: 11px; }
+}
+@media (max-height: 799px) {
+  .cm-bill-today { padding-block: 2px; }
+}
+@container bill (max-width: 1120px) {
+  .cm-bill-day:not([role=alert]) time { display: none; }
+  .cm-bill-today { font-size: 12px; column-gap: 12px; }
+  .cm-bill-totals bdi { font-size: 14px; }
+}
+@container bill (max-width: 900px) {
+  .cm-bill-today { padding: 7px 10px 10px; }
+  .cm-bill-plan-total { order: 4; margin-inline-start: 0; }
+  .cm-bill-plan-total + .cm-bill-day-actions { margin-inline-start: auto; }
+  .cm-bill-totals { order: 3; flex-basis: 100%; column-gap: 14px; }
+  .cm-bill-totals > span + span::before { display: none; }
+}
+@container bill (max-width: 580px) {
+  .cm-bill-totals { column-gap: 12px; }
+  .cm-bill-rate { flex-basis: 100%; }
+}
 .cm-bill-summary {
   display: grid;
   grid-template-columns: 1.23fr 1fr 1fr 1.2fr 1fr 1fr;
@@ -493,6 +561,16 @@
   .cm-bill-parts { gap: 1px; }
   .cm-bill .cm-bill-head { row-gap: 2px; }
   .cm-bill-records > .cm-bill-head { padding-block: 5px; }
+}
+/* On a short desktop keep the first record visible below the extra day row. */
+@media (max-height: 748px) {
+  @container bill (min-width: 950px) {
+    .cm-bill-shell:has(.cm-bill-today) { --part-height: 188px; --list-height: 148px; --gap: 5px; padding-block: 4px; }
+    .cm-bill-shell:has(.cm-bill-today) .cm-bill-summary { padding-block: 3px; }
+    .cm-bill-shell:has(.cm-bill-today) .cm-bill-records > .cm-bill-head { padding-block: 2px; }
+    .cm-bill-shell:has(.cm-bill-today) .cm-bill-list { grid-auto-rows: minmax(28px,1fr); }
+    .cm-bill-shell:has(.cm-bill-today) .cm-bill-parts .cm-bill-part :is(td, th) { line-height: 1.3; }
+  }
 }
 @container feeBins (max-width: 460px) {
   .cm-bill-bin-short:not(:lang(zh)) { display: inline; }

@@ -1577,5 +1577,21 @@
   "自 ": "Desde ",
   "调用 ": "Llamada ",
   "项目用量暂不可用，当前显示本机 DSH。": "El uso del proyecto no está disponible por ahora. Se muestra el de DSH en este equipo.",
-  "项目范围": "Ámbito del proyecto"
+  "项目范围": "Ámbito del proyecto",
+  "综合单价": "Precio unitario medio",
+  "API 分摊": "Reparto del coste de la API",
+  "按今日已记费用和全部 Token 折算，含按次费用。": "Se divide el coste registrado hoy, incluidos los cargos por llamada, entre el total de Tokens.",
+  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Solo se reparte el coste de la API entre todos los Tokens, incluidos los consumidos con el plan.",
+  "复制今日摘要": "Copiar resumen de hoy",
+  "已复制": "Copiado",
+  "请选中摘要手动复制。": "Selecciona el resumen y cópialo manualmente.",
+  "积分换算": "Conversión de puntos",
+  "已用积分": "Puntos usados",
+  "换算基准": "Base de conversión",
+  "每积分等值": "Valor por punto",
+  "试算积分": "Puntos para el cálculo",
+  "试算金额": "Importe estimado",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Usa los puntos y el valor equivalente del Plan que correspondan al mismo plan y periodo. El resultado es orientativo. No se realizará ningún cargo.",
+  "请输入大于 0 的数。": "Introduce un número mayor que 0.",
+  "手动输入": "Entrada manual"
 }

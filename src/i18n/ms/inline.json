@@ -1577,5 +1577,21 @@
   "自 ": "Sejak ",
   "调用 ": "Panggilan ",
   "项目用量暂不可用，当前显示本机 DSH。": "Penggunaan projek tidak tersedia buat sementara waktu. Data DSH setempat dipaparkan.",
-  "项目范围": "Skop projek"
+  "项目范围": "Skop projek",
+  "综合单价": "Kos purata seunit",
+  "API 分摊": "Agihan kos API",
+  "按今日已记费用和全部 Token 折算，含按次费用。": "Jumlah kos yang direkodkan hari ini, termasuk caj setiap panggilan, dibahagikan dengan jumlah Token.",
+  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Hanya kos API diagihkan kepada semua Token, termasuk yang digunakan dalam pelan.",
+  "复制今日摘要": "Salin ringkasan hari ini",
+  "已复制": "Disalin",
+  "请选中摘要手动复制。": "Pilih ringkasan dan salin secara manual.",
+  "积分换算": "Penukaran kredit",
+  "已用积分": "Kredit digunakan",
+  "换算基准": "Asas penukaran",
+  "每积分等值": "Nilai setiap kredit",
+  "试算积分": "Kredit untuk anggaran",
+  "试算金额": "Anggaran amaun",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Gunakan kredit dan nilai setara Plan bagi pelan dan tempoh yang sama. Hasilnya hanya anggaran. Tiada caj dikenakan.",
+  "请输入大于 0 的数。": "Masukkan nombor yang lebih besar daripada 0.",
+  "手动输入": "Input manual"
 }

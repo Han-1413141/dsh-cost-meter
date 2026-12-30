@@ -1577,5 +1577,21 @@
   "自 ": "Sinds ",
   "调用 ": "Aanroep ",
   "项目用量暂不可用，当前显示本机 DSH。": "Projectverbruik tijdelijk niet beschikbaar. Het lokale DSH-verbruik wordt getoond.",
-  "项目范围": "Projectbereik"
+  "项目范围": "Projectbereik",
+  "综合单价": "Gemiddelde eenheidsprijs",
+  "API 分摊": "Verdeling API-kosten",
+  "按今日已记费用和全部 Token 折算，含按次费用。": "De kosten die vandaag zijn geregistreerd, inclusief kosten per aanroep, gedeeld door het totale aantal Tokens.",
+  "仅将 API 费用分摊到全部 Token，含套餐用量。": "Alleen de API-kosten worden verdeeld over alle Tokens, inclusief die van het abonnement.",
+  "复制今日摘要": "Overzicht van vandaag kopiëren",
+  "已复制": "Gekopieerd",
+  "请选中摘要手动复制。": "Selecteer het overzicht en kopieer het handmatig.",
+  "积分换算": "Punten omrekenen",
+  "已用积分": "Gebruikte punten",
+  "换算基准": "Basis voor omrekening",
+  "每积分等值": "Waarde per punt",
+  "试算积分": "Punten voor schatting",
+  "试算金额": "Geschat bedrag",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Gebruik de punten en de tegenwaarde van Plan voor hetzelfde abonnement en dezelfde periode. Dit is een schatting. Er worden geen kosten in rekening gebracht.",
+  "请输入大于 0 的数。": "Voer een getal groter dan 0 in.",
+  "手动输入": "Handmatige invoer"
 }

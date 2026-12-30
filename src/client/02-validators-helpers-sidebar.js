@@ -35,7 +35,7 @@
           if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue
           const num = x => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0)
           out[key] = {
-            ...parseFrozenMoney(raw),
+            ...parseFrozenMoney(raw), ...parseAttempts(raw.attempts),
             ...mapFields(raw, ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'cost'], num),
             // API 渠道金额(issue #64):缺席 = 旧数据按 cost 全额 API 口径。
             apiCost: raw.apiCost === undefined ? num(raw.cost) : num(raw.apiCost),
@@ -3788,19 +3788,11 @@
       return Component ? el(Component, props) : null
     }
 
-    function sidebarTodayValue(today, config, t) {
-      const mode = config.sidebarTodayMetric ?? 'cost'
-      return el('span', { className: 'cm-today-values', 'data-both': mode === 'both' },
-        mode !== 'tokens' ? el('span', { 'data-cm-today': 'cost' }, formatMoneyUsd(displayCostOf(today, config), config)) : null,
-        mode !== 'cost' ? el('span', { 'data-cm-today': 'tokens' }, formatTokens(['input', 'output', 'cacheRead', 'cacheWrite'].reduce((sum, key) => sum + (Number(today?.[key]) || 0), 0)) + ' ' + t('tokensUnit')) : null)
-    }
-
     function BudgetBoxContent(props) {
       const { state, wide } = props
       const today = state.today
       const config = state.config
       const t = makeT(resolveLocale(config))
-      const todayValue = sidebarTodayValue(today, config, t)
       const budget = config.budget ?? { enabled: false, amount: 100, period: 'month' }
       const { used, amount, pct } = budgetUsage(state, config)
       const level = pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
@@ -3826,16 +3818,19 @@
             wide ? view.body : el('div', { className: 'cm-bbox-rail cm-num' }, view.rail)))
       }
 
+      const { value: todayValue, hint } = todayDisplay(today, config, t)
       const detail = [
-        config.sidebarTodayMetric === 'tokens' ? t('todayTokensTitle') : t('todayCostTitle'),
+        config.sidebarTodayMetric === 'tokens' ? t('todayTokensTitle') : t('todayCostTitle') + hint,
         t('callsTokens', {
           calls: today.calls,
           input: formatTokens(today.input),
           cache: formatTokens(today.cacheRead + today.cacheWrite),
           output: formatTokens(today.output),
         }),
-        t('monthCost', { amount: formatMoneyUsd(displayCostOf(state.month, config), config) }),
-        t('totalCost', { amount: formatMoneyUsd(displayCostOf(state.total, config), config) }),
+        ...(config.sidebarTodayMetric === 'tokens' ? [] : [
+          t('monthCost', { amount: formatMoneyUsd(displayCostOf(state.month, config), config) }),
+          t('totalCost', { amount: formatMoneyUsd(displayCostOf(state.total, config), config) }),
+        ]),
       ].join('; ')
       return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
         el('div', { 'data-cm-display': 'today', className: 'cm-foot' + (wide ? '' : ' cm-foot-rail') },
