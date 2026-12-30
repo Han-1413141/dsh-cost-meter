@@ -29,6 +29,7 @@ for (const status of ['none', 'expired', 'unknown', 'inactive']) {
 assert.throws(() => parseQwenSubscription({ individual: { status: 'active' } }), { code: 'unavailable' })
 const windows = parseQwenSummary(summary, 'en').windows
 assert.equal(windows.quota.percent, 28)
+assert.equal(windows.quota.creditUsed, 7000)
 assert.equal(windows.quota.resetsAt, '')
 assert.equal(windows.credits.text, '7,000 / 25,000 Credits (CLI)')
 assert.match(windows.addon.text, /1.25 Credits/)

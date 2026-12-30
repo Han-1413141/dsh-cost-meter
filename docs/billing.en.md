@@ -24,7 +24,13 @@ On mixed days, choose API, Plan or both in the summary. Copying includes only th
 
 Where the ledger has separate amounts but only a combined token count, the summary uses the larger amount and shows a dash for the separate token count and rate. Select the combined view for total usage. The rate requires tokens, a positive amount and complete pricing in the selected category. A missing price traced to one category affects only that category and the combined rate. The ledger may not identify unpriced calls mixed into the same model. After a failed refresh, the original date remains visible and copying and daily or monthly references are suspended.
 
-Open **Credit conversion** and enter credits used for the same provider, plan and period as the reference. Pick today, this month or Plan calls visible in the conversation. You can also enter a reference amount and optional token count. For example, 320 credits corresponding to $12.80 and 4 million tokens imply that 1,000 credits are worth about $40 and 12.5 million tokens at the same usage mix. You can reverse the calculation. Without a reference token count the monetary estimate is still available. Reopen the dialog to update the reference. Calculations never redeem credits or change the ledger.
+Open **Credit conversion** to see the value per credit, the converted amount and estimated tokens. When a reference supplies credits, the credits-used input disappears. You can change references or switch to manual entry.
+
+- Z.ai Lite and OpenDesign can pair reported credit usage with local usage for the same five-hour or weekly window on a single account. Activity on other devices, hourly boundaries and the refresh interval can affect estimates.
+- When every model has a credit rate, Qwen and SCNet can estimate credits from Plan usage today, this month or in the current conversation. These references are marked as estimates.
+- For a credit count that only covers the account, select it and supply the Plan equivalent for the same period. The token count is optional. If only a percentage, balance or request count is available, the reading is stale or usage is zero, manual conversion remains available.
+
+For example, 320 credits corresponding to $12.80 and 4 million tokens imply that 1,000 credits are worth about $40 and 12.5 million tokens at the same usage mix. You can reverse the calculation. Without a reference token count the monetary estimate is still available. Reopen the dialog to update the reference. Calculations never redeem credits or change the ledger.
 
 ### Installing during a turn
 

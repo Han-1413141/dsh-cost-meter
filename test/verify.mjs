@@ -1026,6 +1026,15 @@ const zaiLite = parseZaiUsage({
   },
 })
 assert.ok(zaiLite !== null, 'GLM Lite CREDIT_LIMIT 形态解析出窗口')
+assert.equal(zaiLite.fiveHour.creditUsed, 267, 'credit count takes precedence over rounded ratios and remaining')
+assert.equal(zaiLite.weekly.creditUsed, 634)
+const creditWindow = row => parseZaiUsage({ data: { limits: [{ type: 'CREDIT_LIMIT', unit: 3, number: 5, ...row }] } }).fiveHour
+assert.equal(creditWindow({ usage: 2000, remaining: 1732 }).creditUsed, 268)
+const unscopedCredit = creditWindow({ unit: undefined, usage: 1000, currentValue: 250 })
+assert.equal(unscopedCredit.creditUsed, 250)
+assert.equal(unscopedCredit.creditPeriodUnknown, true)
+assert.equal(creditWindow({ percentage: 50, usage: 2000 }).creditUsed, undefined)
+assert.equal(creditWindow({ type: 'TOKENS_LIMIT', usage: 2000, currentValue: 12 }).creditUsed, undefined)
 assert.equal(zaiLite.fiveHour.percent, 13, 'GLM Lite 5h 档(unit=3)按 percentage')
 assert.equal(zaiLite.fiveHour.resetsAt, new Date(1787396197660).toISOString(), 'GLM Lite 5h 档重置时间')
 assert.equal(zaiLite.weekly.percent, 6, 'GLM Lite 周档(unit=6)按 percentage')

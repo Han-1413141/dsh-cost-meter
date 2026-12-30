@@ -1593,5 +1593,8 @@
   "手动输入": "Input manual",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Butiran tidak mencukupi untuk mengasingkan penggunaan token API dan Plan.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Dikira daripada kos dan penggunaan token mengikut asas pengebilan yang sama, termasuk caj setiap panggilan.",
-  "Token 用量（可选）": "Penggunaan token (pilihan)"
+  "Token 用量（可选）": "Penggunaan token (pilihan)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Anggaran berdasarkan bacaan kuota dan penggunaan setempat bagi tempoh yang sama. Penggunaan pada peranti lain boleh mempengaruhi hasilnya.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Anggaran berdasarkan kadar potongan kredit model dan penggunaan setempat. Jumlah kredit sebenar mengikut rekod penyedia perkhidmatan.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Kredit akaun telah dimuatkan. Masukkan amaun setara Plan bagi tempoh yang sama."
 }

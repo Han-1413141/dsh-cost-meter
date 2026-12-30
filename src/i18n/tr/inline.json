@@ -1593,5 +1593,8 @@
   "手动输入": "Elle giriş",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Token kullanımını API ve Plan olarak ayırmak için yeterli ayrıntı yok.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Aynı ücretlendirme esasına göre kaydedilen maliyet ve token kullanımından hesaplanır. Çağrı başına ücretler dahildir.",
-  "Token 用量（可选）": "Token kullanımı (isteğe bağlı)"
+  "Token 用量（可选）": "Token kullanımı (isteğe bağlı)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Aynı dönemdeki kota ölçümlerine ve yerel kullanıma göre tahmin edilir. Diğer cihazlardaki kullanım sonucu etkileyebilir.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Modelin kredi kesinti oranına ve yerel kullanıma göre tahmin edilir. Sağlayıcının bildirdiği kredi miktarı esas alınır.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Hesap kredileri alındı. Aynı dönem için Plan karşılığı tutarı girin."
 }

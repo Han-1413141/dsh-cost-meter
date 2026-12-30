@@ -227,15 +227,30 @@ function previewDay(mode) {
   if (mode === 'api') return day
   const plan = { ...empty, calls: 55, cost: 12.8 / rate, output: 4000000 }
   const byProviderModel = { 'tokenplus:assistant': plan }
-  if (mode === 'plan') return { ...plan, date: day.date, byProviderModel }
+  if (mode === 'plan') return { ...plan, date: day.date, byProviderModel: { 'zai:glm-5.2': plan } }
+  if (mode === 'qwen') return { ...plan, date: day.date, byProviderModel: { 'qwen:qwen3.7-plus': plan } }
+  if (mode === 'manual-plan') return { ...plan, date: day.date, byProviderModel }
   // In more-plan the smaller API token count actually costs more.
   const api = mode === 'more-api' ? day : { ...empty, calls: 20, cost: day.cost, apiCost: day.apiCost, input: 2000000 }
   byProviderModel['deepseek-official:flash'] = api
   return { ...api, date: day.date, calls: api.calls + plan.calls, cost: api.cost + plan.cost, output: api.output + plan.output, byProviderModel }
 }
+function previewQuota(mode) {
+  if (mode !== 'plan') return { codingPlans: {}, planStats: null, gatewayQuotas: [] }
+  const now = Date.now(), resetsAt = new Date(now + 3600000).toISOString()
+  const window = { percent: 16, resetsAt }
+  return {
+    codingPlans: { zai: { enabled: true, display: 'both', refreshMinutes: 15, status: 'ok',
+      fetchedAt: now, windows: { fiveHour: { ...window, creditUsed: 320 } } } },
+    planStats: { generatedAt: now, providers: { zai: { windows: { fiveHour: {
+      ...window, matchedCredits: 320, localCost: 12.8 / rate, localTokens: 4000000, method: 'live',
+    } } } } },
+    gatewayQuotas: [],
+  }
+}
 // The first asynchronous state read must already see the requested example.
-const initialDay = location.hash === '#plan' ? 'plan' : 'api'
-let state = { config, meta: { dayKey: day.date, locale: 'zh' }, today: previewDay(initialDay), month, total: month }
+const initialDay = location.hash === '#plan' || (!location.hash && !location.search) ? 'plan' : 'api'
+let state = { config, meta: { dayKey: day.date, locale: 'zh' }, today: previewDay(initialDay), month, total: month, ...previewQuota(initialDay) }
 const requests = [], trajectoryRequests = []
 function patchState(patch) {
   state = { ...state, config: { ...state.config, ...patch } }
@@ -335,12 +350,12 @@ async function start() {
     id('locale').textContent = english ? '中' : 'EN'
     configure({ locale: english ? 'en' : 'zh' })
   }
-  const ledger = (today = day) => {
-    state = { ...state, today, meta: { ...state.meta, dayKey: today.date } }
+  const ledger = (today = day, quota) => {
+    state = { ...state, ...previewQuota('api'), ...quota, today, meta: { ...state.meta, dayKey: today.date } }
     store.set({ ...store.getSnapshot(), state })
   }
   id('plan-day').value = initialDay
-  id('plan-day').onchange = ({ target }) => ledger(previewDay(target.value))
+  id('plan-day').onchange = ({ target }) => ledger(previewDay(target.value), previewQuota(target.value))
   window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
   if (initialDay === 'plan') show('planOnly')
   else if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')

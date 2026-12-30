@@ -1593,5 +1593,8 @@
   "手动输入": "Kézi bevitel",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Nincs elég adat a tokenhasználat API és Plan szerinti bontásához.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "A számítás az azonos elszámolási alaphoz tartozó költségeket és tokenhasználatot veszi figyelembe, a hívásonkénti díjakkal együtt.",
-  "Token 用量（可选）": "Tokenhasználat (opcionális)"
+  "Token 用量（可选）": "Tokenhasználat (opcionális)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "A becslés az azonos időszakban mért keretadatokon és a helyi használaton alapul. Más eszközök használata befolyásolhatja az eredményt.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "A becslés a modell kreditlevonási arányán és a helyi használaton alapul. A szolgáltató által megadott kreditszám az irányadó.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "A fiók kreditjei betöltve. Add meg az ugyanerre az időszakra vonatkozó, Plan szerinti egyenértékű összeget."
 }

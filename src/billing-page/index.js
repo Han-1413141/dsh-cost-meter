@@ -115,63 +115,7 @@ window.__ModuleLoader__.load({
           el('input', { value: summary, readOnly: true, 'aria-label': copyLabel, onFocus: event => event.target.select() })))
     }
 
-    // A gateway can serve distinct plans. Reuse the same model assignments
-    // and routed provider rules as the rest of the client for every source.
-    function planSamples(state, detail, displayCostOf, rateTokens, planProviderIdOfLocal, text, stale) {
-      const { config } = state
-      const samples = []
-      const groupOf = (provider, model) => {
-        const plan = planProviderIdOfLocal(provider, config, model)
-        return plan && plan !== provider ? provider + ' / ' + plan : provider
-      }
-      const add = (groups, group, usd, tokens) => {
-        const sample = groups.get(group) ?? { usd: 0, tokens: 0 }
-        sample.usd += usd
-        sample.tokens = tokens == null || sample.tokens == null ? null : sample.tokens + tokens
-        groups.set(group, sample)
-      }
-      const append = (name, groups) => {
-        for (const [group, sample] of groups) if (sample.usd > 0 && Number.isFinite(sample.usd)) {
-          samples.push({ name: name + ' · ' + group, ...sample })
-        }
-      }
-      const gaps = row => [row.attempts?.unknown ?? 0, row.attempts?.failed?.unpriced ?? 0, row.attempts?.retried?.unpriced ?? 0]
-      const ledger = (record, scope, name) => {
-        if (!record || stale) return
-        const groups = new Map(), missing = gaps(record)
-        const total = { ...config, showTotalWithPlan: true }, api = { ...config, showTotalWithPlan: false }
-        for (const [key, row] of Object.entries(record.byProviderModel ?? {})) {
-          const split = key.indexOf(':')
-          if (split < 1 || config.modelStatistics?.[key]?.[scope] === false) continue
-          const failures = gaps(row)
-          failures.forEach((n, i) => { missing[i] -= n })
-          // Some successful unpriced calls have no attempt marker. Avoid
-          // offering a partial equivalent for the same provider and plan.
-          const uncertain = failures.some(Boolean) || (!row.cost && (row.input || row.cacheRead || row.cacheWrite || row.output))
-          if (!uncertain && !(row.cost > row.apiCost)) continue
-          const group = groupOf(key.slice(0, split), key.slice(split + 1))
-          const plan = displayCostOf(row, total) - displayCostOf(row, api)
-          // A mixed model still has a known Plan equivalent. Its combined
-          // token count cannot be used for a plan-only extrapolation.
-          const tokens = rateTokens(row)
-          add(groups, group, !uncertain && plan > 0 ? plan : NaN, row.apiCost === 0 && tokens > 0 ? tokens : null)
-        }
-        // An unattributed gap could belong to any plan in this period.
-        if (!missing.some(n => n > 0)) append(name, groups)
-      }
-      if (!config.hideTodayCost) ledger(state.today, 'today', text('今日', 'Today'))
-      ledger(state.month, 'summary', text('本月', 'This month'))
-      if (detail && !detail.attempts?.unknown && !detail.recorded.attempts?.unknown) {
-        const groups = new Map()
-        for (const row of detail.rows) if (row.plan) {
-          const group = groupOf(row.provider, row.model)
-          add(groups, group, row.priced ? row.cost : NaN,
-            ['input', 'cacheRead', 'cacheWrite', 'output'].includes(row.bucket) ? row.tokens : 0)
-        }
-        append(text('本会话', 'This conversation'), groups)
-      }
-      return samples
-    }
+    /* PLAN_CREDIT_SOURCES */
 
     function positiveNumber(value) {
       const n = Number(value)
@@ -190,8 +134,8 @@ window.__ModuleLoader__.load({
       const scale = Number.isFinite(config.exchangeRate) && config.exchangeRate > 0 ? config.exchangeRate : 1
       const credits = text('积分', 'Credits'), amount = text('金额', 'Amount')
       const forward = direction === 'credits'
-      const value = sample ? sample.usd * scale : positiveNumber(manual)
-      const used = positiveNumber(spent), quantity = positiveNumber(target)
+      const value = sample?.usd ? sample.usd * scale : positiveNumber(manual)
+      const used = sample?.credits ?? positiveNumber(spent), quantity = positiveNumber(target)
       const perCredit = value && used ? value / used : null
       const result = perCredit && quantity ? forward ? quantity * perCredit : quantity / perCredit : null
       const valid = n => n > 0 && Number.isFinite(n)
@@ -212,15 +156,24 @@ window.__ModuleLoader__.load({
       }
       const basis = text('换算基准', 'Reference')
       const plan = text('Plan 等值', 'Plan equivalent') + ' (' + currency + ')'
+      const auto = !!sample?.credits
+      const badge = sample?.estimated ? text(' Credits（估算）', ' Credits (est.)').trim() : text('自动', 'Auto')
       return el('div', { className: 'cm-bill-credits' },
-        el('label', null, basis,
-          el('select', { value: source, onChange: event => { selectSource(event.target.value); setSpent(''); setManualTokens('') } },
+        el('label', null,
+          el('span', { className: 'cm-credit-reference' }, basis,
+            auto && el('span', { className: 'cm-credit-auto' }, badge)),
+          el('select', { value: source, onChange: event => {
+            selectSource(event.target.value); setManual(''); setSpent(''); setManualTokens('')
+          } },
             ...samples.map((row, index) => el('option', { key: index, value: index }, row.name)),
             el('option', { value: samples.length }, text('手动输入', 'Enter manually')))),
-        el('div', { className: 'cm-credit-pair' },
-          sample ? el('label', null, plan, el('input', { dir: 'ltr', readOnly: true, value: money(sample.usd), title: money(sample.usd, true) }))
-            : field(plan, manual, setManual, '0.00'),
-          field(text('已用积分', 'Credits used'), spent, setSpent, '0')),
+        auto ? sample.usd
+          ? el('div', { className: 'cm-credit-reference' }, plan, el('bdi', { title: money(sample.usd, true) }, money(sample.usd)))
+          : field(plan + ' · ' + text('手动输入', 'Enter manually'), manual, setManual, '0.00')
+          : el('div', { className: 'cm-credit-pair' },
+            sample ? el('label', null, plan, el('input', { dir: 'ltr', readOnly: true, value: money(sample.usd), title: money(sample.usd, true) }))
+              : field(plan, manual, setManual, '0.00'),
+            field(text('已用积分', 'Credits used'), spent, setSpent, '0')),
         sample?.tokens ? el('div', { className: 'cm-credit-reference' }, text('Token 用量', 'Token usage'),
           el('bdi', { title: tokens.toLocaleString() }, usageText(tokens)))
           : field(text('Token 用量（可选）', 'Token usage (optional)'), manualTokens, setManualTokens, '1000000', tokenNumber),
@@ -234,8 +187,14 @@ window.__ModuleLoader__.load({
             el('output', { dir: 'ltr' }, forward ? currencyText(result) : countText(result)),
             el('bdi', { className: 'cm-credit-tokens', title: hasEstimate ? tokenEstimate.toLocaleString() : undefined },
               hasEstimate ? '≈ ' + usageText(tokenEstimate) : '— Token'))),
-        el('p', null, text('请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。',
-          'Use credits and Plan equivalent from the same plan and period. This estimate does not incur a charge.')))
+        el('p', null, !auto ? text('请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。',
+          'Use credits and Plan equivalent from the same plan and period. This estimate does not incur a charge.')
+          : sample.estimated ? text('按模型抵扣率和本地用量估算，实际积分以服务商为准。',
+            'Estimated from local usage and model credit rates. Your provider determines the actual credits.')
+          : sample.usd ? text('按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。',
+            'Based on quota and local usage for the same period. Usage on other devices can affect this estimate.')
+          : text('已读取账户积分，请填写同一时段的 Plan 等值金额。',
+            'Account credits loaded. Enter the Plan equivalent for the same period.')))
     }
 
     function otherLedgerCost(detail, basis, money, text) {
@@ -843,7 +802,8 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-plan cm-bill-details' }, content ?? text('暂无可用记录', 'No records available')))
     }
 
-    async function mount(ctx, store, resolveLocale, { loadStatistics, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal, makeT }) {
+    async function mount(ctx, store, resolveLocale, helpers) {
+      const { loadStatistics, todayRate, formatRateTokens, makeT } = helpers
       const kit = (await loadStatistics()).billing
       const { api, useRequest, refreshKeyOf, statisticsMoney, ExportEntry, compressionBillingNotice,
         attemptSummary, feeShare, requestNames, styles, SubagentCostSwitch } = kit
@@ -944,7 +904,7 @@ window.__ModuleLoader__.load({
           if (suggested && !popup) preference.detect(suggested)
         }, [suggested, popup, preference.detect])
         const calculator = action({ className: 'cm-stat-btn cm-bill-calc', 'aria-haspopup': 'dialog',
-          onClick: () => open({ type: 'credits', samples: planSamples(state, referenceDetail, displayCostOf, rateTokens, planProviderIdOfLocal, text, ledgerFailed) }) },
+          onClick: () => open({ type: 'credits', samples: planSamples(state, referenceDetail, helpers, text, makeT(locale), ledgerFailed) }) },
           icon('calculator', 15), title)
         const reference = text('上下文费用参考', 'Context cost reference')
         const different = detail && history && (detail.totalCalls !== history.totalCalls || changed(detail.cost, history.cost))

@@ -472,7 +472,7 @@
               if (w === null || typeof w !== 'object' || Array.isArray(w)) continue
               windows[wk] = {
                 ...mapFields(w, ['percent', 'localTokens', 'localCost', 'sampleCount'], num0),
-                ...mapFields(w, ['sampleAt', 'per1Tokens', 'per1Cost', 'fullTokens', 'fullCost'], numOrNull),
+                ...mapFields(w, ['matchedCredits', 'sampleAt', 'per1Tokens', 'per1Cost', 'fullTokens', 'fullCost'], numOrNull),
                 resetsAt: typeof w.resetsAt === 'string' ? w.resetsAt : '',
                 method: w.method === 'sample' || w.method === 'live' ? w.method : 'none',
                 confidence: w.confidence === 'high' || w.confidence === 'low' ? w.confidence : null,

@@ -1593,5 +1593,8 @@
   "手动输入": "Ruční zadání",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Chybí údaje pro rozdělení spotřeby tokenů mezi API a Plan.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Výpočet vychází z nákladů a spotřeby tokenů podle stejných pravidel účtování. Zahrnuje i poplatky za jednotlivá volání.",
-  "Token 用量（可选）": "Spotřeba tokenů (volitelné)"
+  "Token 用量（可选）": "Spotřeba tokenů (volitelné)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Odhad vychází ze stavu kvóty a místní spotřeby za stejné období. Může ho ovlivnit používání na jiných zařízeních.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Odhad vychází ze sazby čerpání kreditů pro daný model a místní spotřeby. Rozhoduje počet kreditů podle poskytovatele.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Kredity účtu načteny. Zadejte ekvivalentní částku pro Plan za stejné období."
 }

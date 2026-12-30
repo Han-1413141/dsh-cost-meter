@@ -39,6 +39,7 @@ const quota = { workspaceId: 'ws-1', workspaceMemberId: 'member-1', eligible: tr
 ] }
 const wallet = { billingScopeVersion: 2, workspaceId: 'ws-1', workspaceMemberId: 'member-1', balanceUsd: '0.00' }
 assert.equal(parseOpenDesignUsage(quota, 'ws-1').fiveHour.percent, 33.333)
+assert.equal(parseOpenDesignUsage(quota, 'ws-1').fiveHour.creditUsed, undefined, 'do not round huge credit counts')
 assert.equal(parseOpenDesignUsage(quota, 'ws-1').weekly.percent, 0)
 // Reproduce the 2026-10-21 report: 91% remaining resets tonight; 94% resets next week.
 // Window identity comes from durationSeconds, never response order or time until reset.
@@ -47,8 +48,8 @@ const screenshotQuota = { ...quota, windows: [
   { policyId: 'long-window', durationSeconds: 604800, usedCredits: '6', limitCredits: '100', remainingCredits: '94', resetsAt: '2026-10-27T20:02:08+08:00' },
 ] }
 const screenshotWindows = {
-  fiveHour: { percent: 9, resetsAt: '2026-10-21T13:02:08.000Z' },
-  weekly: { percent: 6, resetsAt: '2026-10-27T12:02:08.000Z' },
+  fiveHour: { percent: 9, creditUsed: 9, resetsAt: '2026-10-21T13:02:08.000Z' },
+  weekly: { percent: 6, creditUsed: 6, resetsAt: '2026-10-27T12:02:08.000Z' },
 }
 for (const windows of [screenshotQuota.windows, [...screenshotQuota.windows].reverse()]) {
   assert.deepEqual(parseOpenDesignUsage({ ...screenshotQuota, windows }, 'ws-1'), screenshotWindows)

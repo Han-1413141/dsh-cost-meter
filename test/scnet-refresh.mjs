@@ -115,6 +115,7 @@ try {
   assert.equal(real.ok, true)
   assert.equal(text(real.state), '24,338.72 / 60,000 Credits (dsh-scnet-plan)')
   assert.equal(real.state.codingPlans.scnet.windows.monthly.percent, 40.6)
+  assert.equal(real.state.codingPlans.scnet.windows.monthly.creditUsed, 24338.72)
   assert.equal(text(await api.getLocalState()), text(real.state))
   assert.match(real.state.codingPlans.scnet.accountQuotas[0].windows.credits.text, /^6,171 /)
   assert.deepEqual(real.state.total, split.total)

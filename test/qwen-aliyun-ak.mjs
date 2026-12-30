@@ -20,6 +20,7 @@ const usage = { per5HourPercentage: 0, per1WeekPercentage: '0.00123', per1MonthP
 const wrap = data => ({ successResponse: true, data: { success: true, DataV2: { data: { data } } } })
 const parsed = parseQwenAccessKeyUsage(wrap(usage))
 assert.equal(parsed.windows.monthly.percent, 23)
+assert.equal(parsed.windows.monthly.creditUsed, 2300)
 assert.equal(parsed.windows.monthly.resetsAt, new Date(resetTime).toISOString())
 assert.equal(parsed.windows.weekly.percent, 0.123)
 assert.equal(parsed.windows.fiveHour.percent, 0)

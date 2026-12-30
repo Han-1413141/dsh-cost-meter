@@ -9,7 +9,7 @@ import { __testProjection } from '../lib/index.js'
 import { createUsageDeduper } from '../lib/usage-dedup.js'
 import { totalUsageTokens } from '../lib/usage-totals.js'
 import { Ledger, sanitizeConfig, splitLedgerApiCost } from '../lib/store.js'
-import { buildPlanStats, quotaWindowStart, recordSamples, HOUR_BUCKET_RETENTION_MS, pruneHourBuckets } from '../lib/plan-billing.js'
+import { appendHourBucket, buildPlanStats, quotaWindowStart, recordSamples, HOUR_BUCKET_RETENTION_MS, pruneHourBuckets } from '../lib/plan-billing.js'
 import { clampPct, parseCodexUsage } from '../lib/gateway-quota-adapters.js'
 import { readTextBounded, readJsonBounded } from '../lib/net.js'
 
@@ -77,6 +77,34 @@ try {
   const stats = buildPlanStats({ days, hourBuckets: {}, samples: {}, codingPlans: { minimax: { status: 'ok', windows: { weekly: win } } }, config: planConfig, nowMs: now })
   assert.equal(stats.providers.minimax.windows.weekly.localTokens, 1000)
   assert.equal(stats.providers.minimax.windows.weekly.fullTokens, 10000)
+  const creditStats = (row, extra, hourBuckets = {}) => buildPlanStats({
+    days: { '2026-10-17': { byProviderModel: { 'zai:fixture': { input: 1000, cost: 10, apiCost: 0, ...row } } } },
+    hourBuckets, samples: {}, config: sanitizeConfig({ planBilling: { providers: { zai: 'plan' } } }), nowMs: now,
+    codingPlans: { zai: { status: 'ok', windows: { weekly: { ...win, creditUsed: 250, ...extra } } } },
+  }).providers.zai.windows.weekly
+  assert.equal(creditStats().matchedCredits, 250)
+  for (const row of [{ apiCost: 8 }, { apiCost: 10 }, { attempts: { unknown: 1 } }, { cost: 0 }]) {
+    assert.equal(creditStats(row).matchedCredits, undefined, 'mixed or unpriced ledger rows must not calibrate credits')
+  }
+  let mixedHour = appendHourBucket({}, 'zai', now - 3600000, 100, 0)
+  mixedHour = appendHourBucket(mixedHour, 'zai', now - 3600000, 200, 2)
+  mixedHour = appendHourBucket(mixedHour, 'zai', now - HOUR_BUCKET_RETENTION_MS - 3600000, 1, 1)
+  const retained = pruneHourBuckets(mixedHour, now)
+  assert.equal(Object.values(retained.zai)[0].unpriced, 1)
+  const hourly = buildPlanStats({ days: {}, hourBuckets: retained, samples: {}, config: {}, nowMs: now,
+    codingPlans: { zai: { status: 'ok', windows: { weekly: { ...win, creditUsed: 250 } } } } })
+  assert.equal(hourly.providers.zai.windows.weekly.localTokens, 300)
+  assert.equal(hourly.providers.zai.windows.weekly.matchedCredits, undefined)
+  const past = appendHourBucket({}, 'zai', new Date(2026, 9, 17, 8).getTime(), 100, 0)
+  assert.equal(creditStats({}, {}, past).matchedCredits, undefined, 'the hourly gap also invalidates a full day')
+  const usageLedger = new Ledger(sanitizeConfig({ planBilling: { providers: { zai: 'plan' } } }), {}, join(dir, 'credit-gaps.json'))
+  usageLedger.account({ input: 100 }, 'missing-credit-rate-fixture', 'credit', Date.now(), 'zai')
+  usageLedger.close()
+  const restored = Ledger.load(usageLedger.path)
+  assert.equal(Object.values(restored.planHourBuckets.zai)[0].unpriced, 1, 'a missing price survives a restart')
+  restored.close()
+  assert.equal(creditStats({}, { creditPeriodUnknown: true }).matchedCredits, undefined)
+  assert.equal(creditStats({}, { resetsAt: new Date(now + 8 * 86400000).toISOString() }).matchedCredits, undefined)
   assert.equal(quotaWindowStart('fiveHour', now, { rolling: true, resetsAt: reset }), now - 5 * 3600000)
   const march = new Date(2026, 2, 31, 8).getTime()
   assert.equal(new Date(quotaWindowStart('monthly', new Date(2026, 2, 15).getTime(), { resetsAt: new Date(march).toISOString() })).getMonth(), 1)

@@ -1593,5 +1593,8 @@
   "手动输入": "Entrada manual",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Faltan datos para desglosar el uso de tokens entre API y Plan.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Se calcula a partir del coste y el uso de tokens con el mismo criterio de facturación. Incluye los cargos por llamada.",
-  "Token 用量（可选）": "Uso de tokens (opcional)"
+  "Token 用量（可选）": "Uso de tokens (opcional)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Estimación según las lecturas de cuota y el uso local del mismo periodo. El uso en otros dispositivos puede afectar al resultado.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Estimación según la tasa de consumo de puntos del modelo y el uso local. El recuento válido es el del proveedor.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Se han cargado los puntos de la cuenta. Introduce el importe equivalente de Plan para el mismo periodo."
 }

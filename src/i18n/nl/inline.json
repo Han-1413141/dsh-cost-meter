@@ -1593,5 +1593,8 @@
   "手动输入": "Handmatige invoer",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Er zijn te weinig gegevens om het tokenverbruik uit te splitsen naar API en Plan.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Berekend aan de hand van de kosten en het tokenverbruik op dezelfde factureringsgrondslag, inclusief kosten per aanroep.",
-  "Token 用量（可选）": "Tokenverbruik (optioneel)"
+  "Token 用量（可选）": "Tokenverbruik (optioneel)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Schatting op basis van quotametingen en lokaal gebruik in dezelfde periode. Gebruik op andere apparaten kan de uitkomst beïnvloeden.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Schatting op basis van het puntentarief van het model en lokaal gebruik. De puntentelling van de aanbieder is leidend.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Accountpunten opgehaald. Vul het overeenkomstige Plan-bedrag voor dezelfde periode in."
 }

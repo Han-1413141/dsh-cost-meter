@@ -87,6 +87,39 @@ export async function checkTokenRate(page, output) {
   }
   await close()
   await $('#plan-day').selectOption('plan')
+  await open.click()
+  const automatic = dialog.locator('.cm-credit-auto')
+  assert.equal(await automatic.innerText(), '自动')
+  assert.match(await source.locator('option:checked').innerText(), /5h/)
+  assert.equal(await inputs.count(), 1, 'a matched credit reading leaves only the conversion target')
+  assert.doesNotMatch(await dialog.innerText(), /已用积分/)
+  assert.equal(await result.innerText(), '¥40.0000')
+  assert.equal(await converted.innerText(), '≈ 1250 万 Token')
+  await dialog.screenshot({ path: join(output, 'credits-auto.png') })
+  await page.setViewportSize({ width: 360, height: 760 })
+  await shape(dialog)
+  await shape($('.cm-bill-credits'))
+  await dialog.screenshot({ path: join(output, 'credits-auto-mobile.png') })
+  await page.setViewportSize({ width: 1440, height: 1060 })
+  await dialog.getByRole('button', { name: '金额 → 积分' }).press('Enter')
+  await inputs.first().fill('10')
+  assert.equal(await result.innerText(), '250 积分')
+  assert.equal(await converted.innerText(), '≈ 312.5 万 Token')
+  await $('#plan-day').evaluate(el => { el.value = 'api'; el.dispatchEvent(new Event('change')) })
+  assert.equal(await result.innerText(), '250 积分', 'the quota is frozen while the dialog is open')
+  await close()
+  await $('#plan-day').selectOption('qwen')
+  await open.click()
+  assert.match(await automatic.innerText(), /估算/)
+  assert.equal(await inputs.count(), 1)
+  assert.equal(await result.innerText(), '¥53.3333', 'four million output tokens at 60 credits per million')
+  assert.equal(await converted.innerText(), '≈ 1666.67 万 Token')
+  await dialog.screenshot({ path: join(output, 'credits-estimate.png') })
+  await source.selectOption({ label: '手动输入' })
+  assert.equal(await automatic.count(), 0)
+  assert.equal(await inputs.nth(1).inputValue(), '')
+  await close()
+  await $('#plan-day').selectOption('manual-plan')
   assert.deepEqual(await values(), ['¥12.8', '400 万', '¥3.2'])
   assert.match(await daily.innerText(), /Plan 等值/)
   assert.equal(await dayBasis.count(), 0)
@@ -131,6 +164,85 @@ export async function checkTokenRate(page, output) {
   await sessionBasis.locator('option:checked').filter({ hasText: /自动.*API/ }).waitFor({ state: 'attached' })
   await dayBasis.selectOption('')
   await $('#plan-day').selectOption('api')
+  const qday = { date: '2026-12-30', cost: 1, apiCost: 0, calls: 1, input: 1e6 }
+  const quotaSample = async (id, window, account = {}, extra = {}) => page.evaluate(({ id, window, account, extra, qday }) => {
+    const now = Date.now()
+    const win = { percent: 25, resetsAt: new Date(now + 3600000).toISOString(), ...window }
+    fixture.ledger(qday, { codingPlans: { [id]: { enabled: true, display: 'both', refreshMinutes: 15, status: 'ok',
+      fetchedAt: now, windows: { weekly: win }, ...account } },
+      planStats: { generatedAt: now, providers: { [id]: { windows: { weekly: {
+        ...win, matchedCredits: win.creditUsed, localCost: 2, localTokens: 2000000, method: 'live', ...extra,
+      } } } } } })
+  }, { id, window, account, extra, qday })
+  await quotaSample('opendesign', { creditUsed: 500 })
+  await open.click()
+  assert.equal(await result.innerText(), '¥28.0000')
+  assert.equal(await converted.innerText(), '≈ 400 万 Token')
+  await close()
+  for (const [win, acct] of [[{}, {}], [{ creditUsed: 0 }, {}], [{ creditUsed: 500 }, { status: 'error' }],
+    [{ creditUsed: 500 }, { fetchedAt: 1 }], [{ creditUsed: 500, resetsAt: '2001-01-01' }, {}]]) {
+    await quotaSample('zai', win, acct)
+    await open.click()
+    assert.equal(await automatic.count(), 0, 'ignore zero, percentage-only, stale and failed readings')
+    await close()
+  }
+  for (const [id, account, extra] of [['zai', { accountQuotas: [{ status: 'off' }] }, {}],
+    ['opendesign', {}, { resetsAt: '' }], ['zai', {}, { matchedCredits: null }], ['qwen', {}, {}]]) {
+    await quotaSample(id, { creditUsed: 100 }, account, extra)
+    await open.click()
+    assert.equal(await automatic.innerText(), '自动')
+    assert.equal(await result.innerText(), '—', 'no account balance is paired with unrelated usage')
+    assert.equal(await inputs.count(), 3)
+    await inputs.first().fill('1.2')
+    assert.equal(await result.innerText(), '¥12.0000')
+    await close()
+  }
+  await configure({ queryAccounts: { 'codingPlans.zai': { selected: 'default', accounts: [{ id: 'hidden-02', label: 'Secondary' }] } } })
+  await quotaSample('zai', { creditUsed: 100 })
+  await open.click()
+  assert.equal(await result.innerText(), '—', 'a hidden secondary account prevents automatic pairing')
+  await close()
+  await configure({ queryAccounts: {} })
+  const gateway = { id: 'pool', enabled: true, type: 'magpie', label: 'Test pool', display: 'both', refreshMinutes: 15 }
+  await configure({ gatewayQuotas: { sources: [gateway] } })
+  await page.evaluate(({ gateway, qday }) => fixture.ledger(qday, { gatewayQuotas: [{
+    ...gateway, status: 'ok', fetchedAt: Date.now(), accounts: [
+      { id: 'a', provider: 'workbuddy', status: 'ok', credits: { unit: 'credits', used: 300, remaining: 240 } },
+      { id: 'b', provider: 'other', status: 'ok', credits: { unit: 'USD', used: 300 } },
+      { id: 'c', provider: 'codex', status: 'ok', credits: { unit: 'credits', remaining: 300 } },
+      { id: 'merged:foo', provider: 'merged-foo', status: 'ok', credits: { unit: 'credits', used: 300 } },
+      { id: 'd', provider: 'expired-pool', status: 'ok', credits: { unit: 'credits', used: 250, fetchedAt: '2001-06-03' } },
+      { id: 'e', provider: 'expired-window', status: 'ok', credits: { unit: 'credits', used: 100 },
+        windows: [{ id: 'expired', scope: 'credits', creditUsed: 100, resetsAt: '2001-06-03' }] },
+    ],
+  }] }), { gateway, qday })
+  await open.click()
+  assert.match(await source.locator('option:checked').innerText(), /workbuddy/)
+  assert.doesNotMatch(await source.innerText(), /other|codex|expired|merged-foo/)
+  await inputs.first().fill('12')
+  assert.equal(await result.innerText(), '¥40.0000')
+  await close()
+  for (const mode of [{ hiddenWindows: ['extra-credits'] }, { countDisplay: 'totalRemaining' }]) {
+    await configure({ gatewayQuotas: { sources: [{ ...gateway, ...mode }] } })
+    await open.click()
+    assert.doesNotMatch(await source.innerText(), /workbuddy/, 'do not infer consumption from a projected total')
+    await close()
+  }
+  await configure({ codingPlans: { qwen: { rates: { 'local-model': { input: 120, cachedInput: 2, output: 7 } } } } })
+  const cachedQwen = { ...qday, input: 0, cacheRead: 1000000 }
+  await ledger({ ...cachedQwen, byProviderModel: { 'qwen:local-model': cachedQwen } })
+  await open.click()
+  assert.equal(await result.innerText(), '¥3500.0000', 'custom per-model cache rates are respected')
+  await close()
+  await ledger({ ...qday, byProviderModel: { 'qwen:local-model': qday, 'qwen:no-price': qday } })
+  await open.click()
+  assert.equal(await automatic.count(), 0, 'an unknown rate disables the whole group')
+  await close()
+  await ledger({ ...qday, byProviderModel: { 'scnet:DeepSeek-V4-Flash': qday } })
+  await open.click()
+  assert.match(await automatic.innerText(), /估算/)
+  assert.equal(await result.innerText(), '¥5.8333')
+  await close()
   const unpricedPlan = { date: '2026-12-30', input: 4000000, cost: 0, apiCost: 0, calls: 2,
     byProviderModel: { 'relay:free': { input: 4000000, cost: 0, apiCost: 0 } } }
   await configure({ planBilling: { models: { 'relay:free': 'plan' } } })

@@ -1593,5 +1593,8 @@
   "手动输入": "Nhập thủ công",
   "明细不足，无法拆分 API 和 Plan 的 Token。": "Không đủ dữ liệu để tách lượng token dùng cho API và Plan.",
   "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Tính từ chi phí và lượng token sử dụng theo cùng một cơ sở tính phí, bao gồm cả phí theo lượt gọi.",
-  "Token 用量（可选）": "Mức sử dụng token (tùy chọn)"
+  "Token 用量（可选）": "Mức sử dụng token (tùy chọn)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Ước tính dựa trên số liệu hạn mức và mức sử dụng trên thiết bị này trong cùng kỳ. Việc sử dụng trên thiết bị khác có thể ảnh hưởng đến kết quả.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Ước tính dựa trên tỷ lệ trừ điểm của mô hình và mức sử dụng trên thiết bị này. Số điểm thực tế tính theo nhà cung cấp.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Đã tải số điểm của tài khoản. Nhập số tiền tương đương theo Plan trong cùng kỳ."
 }

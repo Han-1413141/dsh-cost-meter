@@ -102,7 +102,8 @@
 .cm-bill .cm-bill-credits [role=alert] { color: var(--dsw-alias-state-error-primary, #c33); }
 .cm-credit-pair { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cm-credit-reference { display: flex; justify-content: space-between; gap: 8px; color: var(--sub); }
-.cm-credit-reference bdi { color: var(--ink); font-weight: 500; }
+.cm-credit-reference bdi { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.cm-credit-auto { color: var(--blue); background: var(--tint); padding: 1px 7px; border-radius: 5px; font-weight: 500; }
 .cm-credit-tokens { font-size: 13px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .cm-credit-rate { padding-bottom: 15px; border-bottom: 1px solid var(--line); justify-content: space-between; }
 .cm-credit-rate bdi, .cm-credit-estimate output { overflow-wrap: anywhere; color: var(--blue); font-weight: 600; font-size: 17px; }
