@@ -106,6 +106,10 @@ window.testPlugins = async () => {
             && value === 'quota-fixture-only'
           return { ok: window.boundQuotaKey }
         }
+        if (target === 'codingPlans.modelgo-cn') {
+          window.savedChina = value === 'mgpat_test_china'
+          return { ok: window.savedChina, state }
+        }
         if (window.pauseSave) await new Promise(resolve => { window.finishSave = resolve })
         window.sharedConfigured = target === 'codingPlans.siliconflow@default'
         return { ok: true, state }
@@ -540,6 +544,25 @@ try {
   assert.deepEqual(second.request.headers, {})
   assert.equal(second.extract.remaining, 'data.left')
   assert.equal(await page.evaluate(() => window.calls.length), modelCount)
+  const chinaCard = page.locator('[data-quota-plan=modelgo-cn]')
+  const chinaSwitch = chinaCard.getByRole('switch', { name: '额度查询 · ModelGo 中国站' })
+  assert.equal(await chinaSwitch.isChecked(), false)
+  assert.equal(await chinaCard.locator('.cm-mg-offer, .cm-mg-sponsor, [data-connect-model]').count(), 0)
+  await chinaSwitch.press('Space')
+  await chinaCard.locator('.cm-mg-credentials').waitFor()
+  assert.equal(await chinaSwitch.isChecked(), true)
+  assert.equal(await sponsorSwitch.isChecked(), false)
+  assert.equal(await chinaCard.locator('a').getAttribute('href'), 'https://console.modelgo.com/')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await chinaCard.getByRole('button', { name: '编辑凭据' }).click()
+  const accessToken = chinaCard.locator('input[type=password]')
+  assert.equal(await accessToken.getAttribute('name'), 'cm-credential-codingPlans.modelgo-cn')
+  assert.equal(await chinaCard.evaluate(card => card.scrollWidth > card.clientWidth + 1), false)
+  await accessToken.fill('mgpat_test_china')
+  await accessToken.press('Enter')
+  await page.waitForFunction(() => window.savedChina)
+  await chinaSwitch.press('Space')
+  assert.equal(await chinaSwitch.isChecked(), false)
   assert.deepEqual(errors, [])
   assert.deepEqual(external, [])
   console.log('[ok] quota model panel: credentials, ModelGo, discovery, retry, account changes and narrow layouts')

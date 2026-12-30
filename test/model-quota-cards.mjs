@@ -322,6 +322,7 @@ const cards = () => withClass(quota.tree, 'cm-quota-list')[0].children.flat()
 const keys = () => cards().map(n => n.props.key)
 const otherPlanKeys = e.ui.CODING_PLAN_ROWS.filter(r => r.id !== 'modelgo').map(r => 'plan-' + r.id)
 assert.deepEqual(keys(), ['plan-modelgo', 'gw-gw-0', 'gw-gw-1', 'go', ...otherPlanKeys, 'cb-0', 'cb-1'])
+assert.equal(keys().filter(key => key.startsWith('plan-')).at(-1), 'plan-modelgo-cn')
 const sponsor = e.mount(e.ui.PlanQuotaCard, cards()[0].props)
 assert.match(textOf(sponsor.tree.props.heading), /ModelGo.*Sponsored/)
 const offerNode = sponsor.tree.props.statusNode.children[0]
@@ -377,7 +378,7 @@ assert.equal(writes, 0, '显示和排序不写配置')
   assert.deepEqual(changes, [['tenantId', 'tnt_team']])
   editor.dispose()
 }
-const hiddenKeys = ['plan-modelgo', 'gw-gw-0', 'go', 'plan-ollama-cloud', 'cb-1']
+const hiddenKeys = ['plan-modelgo', 'plan-modelgo-cn', 'gw-gw-0', 'go', 'plan-ollama-cloud', 'cb-1']
 const visibleConfig = draft
 for (const key of hiddenKeys) {
   cards().find(node => node.props.key === key).props.onHide()
@@ -391,6 +392,8 @@ quota.render(quotaProps())
 const hiddenGroup = () => nodes(quota.tree).find(n => n.type === 'details' && n.props.className === 'cm-quota-hidden')
 assert.ok(hiddenGroup() && !hiddenGroup().props.open, 'hidden quotas start collapsed after reopening settings')
 assert.equal(nodes(hiddenGroup()).filter(n => n.type === 'button').length, hiddenKeys.length)
+assert.match(textOf(hiddenGroup()), /ModelGo Global/)
+assert.match(textOf(hiddenGroup()), /ModelGo China/)
 for (const key of hiddenKeys) {
   const row = nodes(hiddenGroup()).find(n => n.props.key === key)
   nodes(row).find(n => n.type === 'button').props.onClick()

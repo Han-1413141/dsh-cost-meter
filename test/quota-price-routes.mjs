@@ -58,15 +58,16 @@ test('explicit custom bindings survive save and reload for fixed and manual bala
 test('wallets route by service domain before labels and preserve real provider IDs', () => {
   const ctx = host([
     ['team', 'Custom', 'https://api.modelgo.ai/v1?private=hidden'],
+    ['team-cn', 'ModelGo', 'https://api.modelgo.com/v1'],
     ['llm-modelgo', 'ModelGo', 'https://api.modelgo.ai.example/v1'],
     ['unrelated', 'ModelGo', 'https://notmodelgo.ai/v1'],
     ['openai-codex', 'ChatGPT', 'https://api.modelgo.ai/v1'],
     ['other', 'Other', 'https://openrouter.ai/api/v1', true],
     ['llm-siliconflow', 'SiliconFlow'], ['tp', 'TokenPlus'],
   ])
-  const codingPlans = Object.fromEntries(['modelgo', 'openrouter', 'siliconflow', 'tokenplus', 'kimi'].map(id => [id, { enabled: true }]))
+  const codingPlans = Object.fromEntries(['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus', 'kimi'].map(id => [id, { enabled: true }]))
   assert.deepEqual(quotaPriceRoutes(ctx, { codingPlans }), {
-    routes: { 'plan:modelgo': ['team'], 'plan:openrouter': ['other'], 'plan:siliconflow': ['llm-siliconflow'], 'plan:tokenplus': ['tp'] },
+    routes: { 'plan:modelgo': ['team'], 'plan:modelgo-cn': ['team-cn'], 'plan:openrouter': ['other'], 'plan:siliconflow': ['llm-siliconflow'], 'plan:tokenplus': ['tp'] },
     selection: { provider: 'team', model: 'openai/gpt:latest' },
   })
   assert.deepEqual(ctx.calls, ['shared', 'other'])

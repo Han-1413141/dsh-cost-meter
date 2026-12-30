@@ -13,6 +13,10 @@ import { stateSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
 
 const endpoint = 'https://modelgo-web-api.modelgo.ai/api/openapi/v1/user/balance'
+const cnEndpoint = 'https://modelgo-web-api.modelgo.com/api/openapi/v1/user/balance'
+const cnId = 'modelgo-cn'
+const cnTarget = 'codingPlans.modelgo-cn'
+const cnRef = 'MODELGO_CN_ACCESS_TOKEN'
 const target = 'codingPlans.modelgo'
 const token = 'mgpat_PRIVATE_test'
 const team = { tenant_id: 'tnt_team', balance: '15.230000', reserved: '3', currency: 'CNY', trace: 'PRIVATE' }
@@ -28,8 +32,19 @@ assert.equal(secretRefOf(target), 'MODELGO_ACCESS_TOKEN')
 assert.equal(planProviderIdOf('modelgo'), null)
 assert.equal(enabledPlanSetOf({ codingPlans: { modelgo: { enabled: true } } }).has('modelgo'), false)
 assert.equal(billingClassOf('modelgo', 'gpt-test', config.planBilling, new Set(['modelgo'])), 'api')
+assert.deepEqual(config.codingPlans[cnId], config.codingPlans.modelgo)
+assert.deepEqual(CODING_PLAN_ENDPOINTS[cnId], [cnEndpoint])
+assert.ok(manifest.dshhub.permissions.network.includes(new URL(cnEndpoint).origin))
+assert.deepEqual(CODING_PLAN_PROVIDERS[cnId].credentialEnvs, [cnRef])
+assert.equal(secretRefOf(cnTarget), cnRef)
+assert.equal(planProviderIdOf(cnId), null)
+assert.equal(enabledPlanSetOf({ codingPlans: { [cnId]: { enabled: true } } }).has(cnId), false)
+assert.equal(billingClassOf(cnId, 'gpt-test', config.planBilling, new Set([cnId])), 'api')
+const cnPatch = entry => ({ codingPlans: { [cnId]: entry } })
 const patch = modelgo => ({ codingPlans: { modelgo } })
-for (const tenantId of [123, 'tnt_a\r\nsecret', 'x/y', token, 'x'.repeat(129)]) {
+for (const tenantId of [123, 'tnt_a\r\nsecret', 'x/y', 'mgk_PRIVATE', token, 'x'.repeat(129)]) {
+  assert.ok(applyConfigPatch(config, cnPatch({ tenantId })).errors.length)
+  assert.equal(sanitizeConfig(cnPatch({ enabled: true, tenantId })).codingPlans[cnId].enabled, false)
   assert.ok(applyConfigPatch(config, patch({ tenantId })).errors.length)
   assert.equal(sanitizeConfig(patch({ enabled: true, tenantId })).codingPlans.modelgo.enabled, false)
 }
@@ -45,6 +60,12 @@ for (const cfg of [applyConfigPatch(config, raw).config, sanitizeConfig(raw), st
   assert.ok(!JSON.stringify(cfg.codingPlans.modelgo).includes('PRIVATE'))
 }
 
+const cnRaw = cnPatch(raw.codingPlans.modelgo)
+for (const cfg of [applyConfigPatch(config, cnRaw).config, sanitizeConfig(cnRaw), stripSecrets(cnRaw)]) {
+  assert.equal(cfg.codingPlans[cnId].tenantId, 'tnt_team')
+  assert.ok(!JSON.stringify(cfg.codingPlans[cnId]).includes('PRIVATE'))
+}
+
 const originalFetch = globalThis.fetch
 try {
   const calls = []
@@ -54,7 +75,7 @@ try {
     return Response.json(data)
   }
   const urlOfBalance = new URL('https://example.invalid/balance')
-  for (const ref of ['MODELGO_ACCESS_TOKEN', 'modelgo_access_token']) {
+  for (const ref of ['MODELGO_ACCESS_TOKEN', 'modelgo_access_token', cnRef, cnRef.toLowerCase()]) {
     const entry = { enabled: true, allowedHosts: [urlOfBalance.host],
       request: { url: urlOfBalance.href, headers: { Authorization: 'Bearer {{' + ref + '}}' } } }
     await assert.rejects(queryCustomBalance({}, { customBalance: entry }), /reserved for ModelGo/)
@@ -105,12 +126,21 @@ try {
     globalThis.fetch = async () => new Response('PRIVATE', { status, headers: { location: 'https://untrusted.invalid/', 'retry-after': '20' } })
     await assert.rejects(query(), e => e.message === message && (status !== 429 || e.retryAfterUntil > Date.now()))
   }
+  const beforeRedirect = calls.length
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init })
+    return new Response(null, { status: 302, headers: { location: endpoint } })
+  }
+  await assert.rejects(queryCodingPlan(cnId, token, 'en', (_, code) => code, { baseUrl: endpoint }), /modelGoUnavailable/)
+  assert.equal(calls.length, beforeRedirect + 1)
+  assert.equal(calls.at(-1).url, cnEndpoint)
+  assert.equal(calls.at(-1).init.redirect, 'manual')
   globalThis.fetch = async () => { throw Error(token) }
   await assert.rejects(query(), /modelGoUnavailable/)
 } finally { globalThis.fetch = originalFetch }
 
 const root = mkdtempSync(join(tmpdir(), 'cm-modelgo-'))
-const names = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MODELGO_API_KEY', 'MODELGO_ACCESS_TOKEN']
+const names = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'MODELGO_API_KEY', 'MODELGO_ACCESS_TOKEN', cnRef]
 const saved = Object.fromEntries(names.map(name => [name, process.env[name]]))
 const disposers = []
 try {
@@ -130,6 +160,9 @@ try {
   }
   globalThis.fetch = async (url, init) => {
     calls.push({ url, init })
+    if (url === cnEndpoint && !init.headers['x-tenant-id']) {
+      return Response.json({ items: [team, { ...personal, currency: 'CNY', available: '22.517' }] })
+    }
     return Response.json(init.headers['x-tenant-id'] ? team : { items: [personal, team] })
   }
   apply({ get: name => name === 'credentials' ? credentials : undefined,
@@ -187,6 +220,47 @@ try {
   assert.equal(switched.codingPlans.modelgo.tenantId, '')
   assert.equal(switched.codingPlans.modelgo.windows.balance.text, 'USD 0.000000000001')
   assert.equal(calls.at(-1).init.headers['x-tenant-id'], undefined)
+  // The existing international credential must never be tried on the China site.
+  const beforeChina = calls.length
+  assert.equal((await meter.setCredential(cnTarget, 'mgk_PRIVATE')).ok, false)
+  await meter.updateConfig(cnPatch({ enabled: true }))
+  assert.equal((await meter.refreshCodingPlan(cnId)).ok, false)
+  assert.equal(calls.length, beforeChina)
+  process.env[cnRef] = 'mgpat_PRIVATE_cn_env'
+  const fromEnv = await meter.refreshCodingPlan(cnId)
+  assert.equal(fromEnv.ok, true)
+  assert.equal(fromEnv.state.codingPlans[cnId].windows.balance.text, 'CNY 22.517')
+  assert.equal(calls.at(-1).init.headers.authorization, 'Bearer mgpat_PRIVATE_cn_env')
+  const cnSaved = await meter.setCredential(cnTarget, 'mgpat_PRIVATE_cn')
+  assert.equal(cnSaved.ok, true)
+  assert.equal(cnSaved.state.codingPlans[cnId].keyConfigured, true)
+  assert.equal(secrets.get(cnRef), 'mgpat_PRIVATE_cn')
+  assert.equal(calls.at(-1).init.headers.authorization, 'Bearer mgpat_PRIVATE_cn')
+  await meter.updateConfig(cnPatch({ tenantId: team.tenant_id }))
+  const both = await meter.getState()
+  for (const snapshot of [stateSchema.parse(both), codec.parse(JSON.parse(JSON.stringify(both)))]) {
+    assert.equal(snapshot.config.codingPlans[cnId].tenantId, team.tenant_id)
+    assert.equal(snapshot.codingPlans[cnId].tenantId, team.tenant_id)
+    assert.equal(snapshot.codingPlans[cnId].windows.balance.text, 'CNY 15.23')
+    assert.equal(snapshot.codingPlans.modelgo.tenantId, '')
+    assert.equal(snapshot.codingPlans.modelgo.windows.balance.text, 'USD 0.000000000001')
+  }
+  assert.ok(!JSON.stringify(both).includes('PRIVATE'))
+  assert.equal(calls.at(-1).init.headers['x-tenant-id'], team.tenant_id)
+  secrets.set(cnRef, 'mgpat_PRIVATE_cn_rotation')
+  listeners['credentials/reference-updated'](cnRef)
+  const beforeRotation = calls.length
+  await Promise.all([meter.getState(), meter.getState()])
+  assert.equal(calls.length, beforeRotation + 1)
+  assert.equal(calls.at(-1).init.headers.authorization, 'Bearer mgpat_PRIVATE_cn_rotation')
+  assert.ok(calls.slice(beforeChina).every(call => call.url === cnEndpoint))
+  delete process.env[cnRef]
+  assert.equal((await meter.clearCredential(cnTarget)).ok, true)
+  assert.equal(secrets.has(cnRef), false)
+  assert.equal(secrets.get('MODELGO_ACCESS_TOKEN'), 'mgpat_PRIVATE_rotation')
+  assert.equal((await meter.refreshCodingPlan(cnId)).ok, false)
+  assert.equal(calls.length, beforeRotation + 1)
+  await meter.updateConfig(cnPatch({ enabled: false }))
   let failures = 0
   globalThis.fetch = async () => { failures++; return new Response('PRIVATE', { status: 500 }) }
   const failed = await meter.refreshCodingPlan('modelgo')
@@ -213,6 +287,7 @@ try {
   const disk = readFileSync(file, 'utf8')
   assert.ok(!disk.includes('PRIVATE'))
   assert.equal(JSON.parse(disk).config.codingPlans.modelgo.tenantId, '')
+  assert.equal(JSON.parse(disk).config.codingPlans[cnId].tenantId, team.tenant_id)
 } finally {
   for (const dispose of disposers.reverse()) await dispose()
   globalThis.fetch = originalFetch
@@ -220,4 +295,4 @@ try {
   assert.equal(dirname(resolve(root)), resolve(tmpdir()))
   rmSync(root, { recursive: true, force: true })
 }
-console.log('[ok] ModelGo balance: PAT, tenant selection, amounts, host state, cache, cancellation and redaction')
+console.log('[ok] ModelGo global + China balances: isolated PATs, tenant selection, amounts, host state, cache, cancellation and redaction')

@@ -281,11 +281,15 @@ try {
     await page.waitForFunction(() => window.current().quotaStrip.planAmounts === true)
     assert.match(await page.locator('.cm-preview-strip').innerText(), /¥1\.00(?!\d)/)
     await page.evaluate(async () => {
-      await window.configure({ codingPlans: { modelgo: { enabled: true, display: 'both', showInComposer: true } },
+      await window.configure({ codingPlans: {
+        modelgo: { enabled: true, display: 'both', showInComposer: true },
+        'modelgo-cn': { enabled: true, display: 'both', showInComposer: true },
+      },
         exchangeRate: 7.2, exchangeRateAuto: false, sidebarStyle: 'standard', hideOfficialBalance: true })
       window.setFixtureState({ codingPlans: {
         workbuddy: { status: 'ok', windows: { balance: { text: '1,011' } } },
         modelgo: { status: 'ok', windows: { balance: { text: 'USD 1.441375044575', resetsAt: '' } } },
+        'modelgo-cn': { status: 'ok', windows: { balance: { text: 'CNY 18.5627', resetsAt: '' } } },
       } })
       window.remount()
       const strip = document.createElement('div'); strip.id = 'actual-strip'
@@ -294,6 +298,9 @@ try {
     const actual = page.locator('#actual-sidebar [data-cm-plan=modelgo]')
     const amount = actual.locator('.cm-mm-text')
     assert.equal(await amount.innerText(), '¥10.38')
+    const chinaBalance = page.locator('#actual-sidebar [data-cm-plan=modelgo-cn] .cm-mm-text')
+    assert.equal(await chinaBalance.innerText(), '¥18.56')
+    await page.locator('#actual-strip').getByText('¥18.56', { exact: true }).waitFor()
     await page.locator('#actual-sidebar').evaluate(el => { el.style.cssText = 'position:relative;width:260px;font-size:14px;line-height:1.6' })
     await actual.screenshot({ path: join(output, 'plan-balance-auto.png') })
     await page.getByRole('tab', { name: '显示', exact: true }).click()
@@ -317,6 +324,7 @@ try {
     await page.locator('#actual-sidebar [data-cm-plan=modelgo]').getByText('¥10.3779', { exact: true }).waitFor()
     await page.locator('.cm-preview-scene [data-cm-plan=modelgo]').getByText('¥10.3779', { exact: true }).waitFor()
     await page.locator('#actual-strip').getByText('¥10.3779', { exact: true }).waitFor()
+    assert.equal(await chinaBalance.innerText(), '¥18.5627')
     assert.match(await actual.getAttribute('data-test-tooltip'), /余额 ¥10\.3779/)
     assert.equal(await amount.evaluate(el => el.scrollWidth <= el.clientWidth), true)
     assert.equal(await page.evaluate(() => window.planRefreshes ?? 0), 0)
