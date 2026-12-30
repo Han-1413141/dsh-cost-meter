@@ -4,6 +4,7 @@ import React from 'react'
 import * as ReactDOM from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { getSessionTrajectory } from '../../lib/trajectory.js'
+import { billingTrend } from '../../lib/billing-trend.js'
 
 const id = value => document.getElementById(value)
 const result = value => ({ ok: true, value })
@@ -26,6 +27,13 @@ const actors = [
   { id: 'tests', title: '测试验证', parentSession: 'agents', indices: [24, 26, 28, 30, 32, 35] },
 ]
 const actorByIndex = new Map(actors.flatMap(actor => (actor.indices ?? []).map(i => [i, actor.id])))
+// Some tasks have their own descendants. An ownership ranking must not
+// charge those descendants again in their parent task's row.
+const roster = Array.from({ length: 18 }, (_, i) => ({
+  id: i ? 'worker-' + i : 'roster',
+  title: !i ? '主会话' : i === 1 ? '依赖核对' : i === 2 ? 'Task: 核对全部模块的依赖与调用情况，检查多层任务的费用明细' : '项目任务 ' + i,
+  parentSession: !i ? '' : i === 2 || i === 3 ? 'worker-1' : 'roster',
+}))
 const toolSequence = {
   agents: ['read_file', 'rg', 'spawn_agent', 'read_file', 'rg', 'apply_patch', 'read_file', 'exec_command',
     'apply_patch', 'exec_command', 'wait_agent', 'spawn_agent', 'read_file', 'rg', 'apply_patch', 'exec_command',
@@ -34,10 +42,19 @@ const toolSequence = {
   deps: ['rg', 'read_file', 'exec_command', ''],
   tests: ['read_file', 'exec_command', 'rg', 'exec_command', 'exec_command', ''],
 }
-function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total') {
-  const size = ({ empty: 0, long: 123, dense: 148, single: 1, lostMember: 1, onlyChild: 1, missing: 5, unknown: 0, quote: 1, free: 3, team: 2, extra: 2, sharedName: 2, reasoning: 1, ledgerOnly: 1, noRates: 4, largeQuote: 60 })[name] ?? levels.length
+function allCalls(name) {
+  const sample = summaries.find(row => row.id === name)
+  if (sample) return summaryCalls(sample)
+  if (name === 'rounding') {
+    return allCalls('roster').slice(0, 5).map((call, i) => {
+      const cost = (i ? 9.985 : 60.06) / rate
+      const rows = [{ ...call.rows[0], tokens: 1e6, cost, rate: cost }]
+      return { ...call, sessionId: i ? call.sessionId : name, cost, apiCost: cost, rows }
+    })
+  }
+  const size = ({ scale: 2259, empty: 0, long: 123, dense: 148, single: 1, lostMember: 1, onlyChild: 1, missing: 5, unknown: 0, quote: 1, free: 3, team: 2, extra: 2, sharedName: 2, reasoning: 1, ledgerOnly: 1, noRates: 4, largeQuote: 60 })[name] ?? levels.length
   const localIndex = new Map()
-  const calls = Array.from({ length: size }, (_, i) => {
+  return Array.from({ length: size }, (_, i) => {
     const k = i % levels.length
     const level = levels[k]
     const which = [5, 15, 21, 22, 29, 34].includes(k) ? 2 : [4, 9, 18, 20, 27, 31, 37].includes(k) ? 3
@@ -71,21 +88,26 @@ function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total') {
     if (name === 'quote' || name === 'largeQuote') for (const row of rows) {
       row.priced = false; row.cost = 0; row.rate = 0
     }
-    const sessionId = name === 'agents' ? actorByIndex.get(i) ?? name : name === 'onlyChild' || (name === 'team' && i === 1) ? 'member' : name
+    const sessionId = name === 'roster' && i > 0 && i <= 34 ? roster[(i - 1) % 17 + 1].id
+      : name === 'agents' ? actorByIndex.get(i) ?? name : name === 'onlyChild' || (name === 'team' && i === 1) ? 'member' : name
     const callIndex = name === 'agents' ? localIndex.get(sessionId) ?? 0 : i
     localIndex.set(sessionId, callIndex + 1)
     // Four main-session steps each make two calls. This exercises step
     // drill-down without changing actor costs or fabricating extra calls.
-    const index = sessionId === 'agents' ? callIndex - [3, 8, 14, 17].filter(n => n <= callIndex).length : callIndex
+    const index = name === 'scale' ? i - Math.min(13, Math.floor(i / 2)) : sessionId === 'agents' ? callIndex - [3, 8, 14, 17].filter(n => n <= callIndex).length : callIndex
     const width = name === 'long' ? 3 : 4
     return { sessionId, kind: name === 'extra' && i === 1 ? 'search' : name === 'kinds' && i === 0 ? 'compaction' : 'model',
       turn: name === 'team' && i === 1 ? null : Math.floor(index / width) + 1, logSeq: 100 + i, step: index % width + 1,
       atMs: new Date(2026, 11, 29, name === 'mix' ? 23 : 14, name === 'mix' ? 48 : 8, i * 34 + 11).getTime(),
       model, provider, plan, priced,
       longContext: false, cost, apiCost: plan ? 0 : cost, rows,
+      ...(name === 'scale' && i % 5 === 0 ? { retry: true } : {}),
       ...(name === 'missing' ? { failed: i === 0, retry: i === 1 } : {}) }
-  }).filter(call => name !== 'agents' || state.config.includeSubagentCost || call.sessionId === name)
-    .filter(call => basis === 'total' || call.plan === (basis === 'plan'))
+  }).filter(call => !['agents', 'roster'].includes(name) || state.config.includeSubagentCost || call.sessionId === name)
+}
+
+function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total', filter = {}) {
+  const calls = allCalls(name).filter(call => matches(call, filter) && (basis === 'total' || call.plan === (basis === 'plan')))
   const rows = calls.flatMap(row => row.rows)
   const totals = { ...empty, calls: calls.length, cost: sum(calls, 'cost'), apiCost: sum(calls, 'apiCost') }
   for (const row of rows) if (row.bucket in empty) totals[row.bucket] += row.tokens
@@ -113,7 +135,7 @@ function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total') {
       apiCost: sum(rest, 'apiCost'), cost: sum(rest, 'cost'), unpriced: rest.some(row => row.unpriced) })
   }
   // Ledger rows cover both components, even when the view selects only one.
-  const full = basis === 'total' ? null : makeDetail(name)
+  const full = basis === 'total' ? null : makeDetail(name, 0, 0, 'total', filter)
   const recorded = full?.recorded ?? { ...totals }
   if (name === 'ledgerOnly') recorded.attempts = { unknown: 1 }
   if (name === 'missing') recorded.attempts = { unknown: 2 }
@@ -127,32 +149,79 @@ function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total') {
     }
   }
   const agents = full?.agents ?? grouped('agent').map(row => ({ ...row,
-    title: name === 'agents' ? actors.find(actor => actor.id === row.id).title : row.id,
+    title: name === 'agents' ? actors.find(actor => actor.id === row.id).title
+      : name === 'roster' ? roster.find(actor => actor.id === row.id).title : row.id,
   }))
   if (!full && name === 'lostMember') agents.push({ ...empty, id: 'missing-agent', title: '日志归档', calls: 1, cost: 1, apiCost: 1 })
   return { found: calls.length > 0 || name === 'unknown', rows, totalCalls: calls.length, cost: totals.cost, apiCost: totals.apiCost, recorded,
-    calls: calls.slice(offset, offset + 50), offset, kinds: grouped('kind'),
+    calls: calls.slice(offset, offset + 50), offset, kinds: grouped('kind'), trend: billingTrend(calls), generatedAt: 1,
     turns: turns.slice(turnOffset, turnOffset + 25), totalTurns: turns.length, turnOffset, callShares,
     agents,
     stepShares: { cost: [], calls: [] }, ...(['missing', 'unknown'].includes(name) ? { attempts } : {}) }
 }
 
-function allCalls(sessionId, detail = makeDetail(sessionId)) {
-  const calls = [...detail.calls]
-  while (calls.length < detail.totalCalls) calls.push(...makeDetail(sessionId, calls.length).calls)
-  return calls
+// Deterministic multi-day ledger for the two aggregate views. It contains no
+// real ledger or conversation contents. Opening a row uses its own calls.
+const examples = ['整理项目依赖', '前端交互回归', '数据清洗与检查', '单元测试补充', '分析调用链路', '核对模型配置', '生成周报']
+const summaries = Array.from({ length: 41 }, (_, i) => ({
+  id: 'demo-' + i, title: examples[i % examples.length] + (i < examples.length ? '' : ' · ' + (i + 1)),
+  date: new Date(Date.UTC(2026, 11, 30 - (i < 7 ? 0 : i - 6))).toISOString().slice(0, 10),
+  size: 18 + (i * 97 + 53) % 192,
+}))
+const demoCalls = new Map()
+function summaryCalls(row) {
+  if (!demoCalls.has(row.id)) {
+    const mix = allCalls('mix')
+    demoCalls.set(row.id, Array.from({ length: row.size }, (_, i) => ({
+      ...mix[i % mix.length], sessionId: row.id, turn: Math.floor(i / 4) + 1, step: i % 4 + 1,
+      logSeq: 100 + i, atMs: Date.parse(row.date + 'T10:00:00') + i * 30000,
+    })))
+  }
+  return demoCalls.get(row.id)
+}
+const matches = (call, q) => (!q.model || call.model === q.model) && (!q.provider || call.provider === q.provider)
+function sampleStatistics(q) {
+  const totals = { ...empty }, models = new Map(), sessions = [], days = new Map()
+  const from = q.from || summaries.at(-1).date
+  for (const sample of summaries) {
+    if (sample.date < from || sample.date > q.to) continue
+    const session = { ...empty, ...sample }
+    if (!days.has(sample.date)) days.set(sample.date, { ...empty, date: sample.date })
+    for (const call of summaryCalls(sample)) {
+      if (!matches(call, q)) continue
+      const key = call.provider + ':' + call.model
+      if (!models.has(key)) models.set(key, { ...empty, key, model: call.model, provider: call.provider, priced: true })
+      for (const row of [session, models.get(key), totals, days.get(sample.date)]) {
+        row.cost += call.cost
+        row.apiCost += call.apiCost
+        row.calls++
+        for (const part of call.rows) row[part.bucket] += part.tokens
+      }
+    }
+    if (session.calls) sessions.push(session)
+  }
+  const value = r => q.basis === 'total' ? r.cost : q.basis === 'plan' ? Math.max(0, r.cost - r.apiCost) : r.apiCost
+  const sort = (a, b) => value(b) - value(a) || b.calls - a.calls
+  const previousDays = q.includePreviousWeek ? sampleStatistics({ ...q, includePreviousWeek: false,
+    from: new Date(Date.parse(from) - 7 * 86400000).toISOString().slice(0, 10),
+    to: new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10) }).days : undefined
+  return { from, to: q.to, retainedFrom: summaries.at(-1).date, retainedTo: summaries[0].date,
+    previousDays,
+    sessions: sessions.sort(sort).slice(q.offset, q.offset + 25), sessionCount: sessions.length, offset: q.offset,
+    models: [...models.values()].sort(sort), totals, days: [...days.values()].reverse(), providers: [], modelOptions: [], unassignedCost: 0, unmodeledCost: 0 }
 }
 
 function sampleTrajectory(query) {
   const { sessionId } = query
   const detail = makeDetail(sessionId)
-  const calls = allCalls(sessionId, detail)
-  const headers = sessionId === 'agents' ? actors : detail.agents.map(({ id, title }) => ({ id, title, parentSession: id === sessionId ? '' : sessionId }))
+  const calls = allCalls(sessionId)
+  const headers = sessionId === 'agents' ? actors : sessionId === 'roster' ? roster :
+    detail.agents.map(({ id, title }) => ({ id, title, parentSession: id === sessionId ? '' : sessionId }))
   const toolBySeq = new Map()
   for (const call of calls) {
     const sequence = sessionId === 'agents' ? toolSequence[call.sessionId] : ['read_file', 'rg', 'exec_command', '']
     const index = sessionId === 'agents' ? (call.turn - 1) * 4 + call.step - 1 : call.step - 1
-    toolBySeq.set(call.logSeq, sequence[index])
+    toolBySeq.set(call.logSeq, sessionId === 'scale' ? [['pwsh', 'run_code', 'write'], ['read', 'edit'], ['run_code', 'grep'], ['job_output']][index] : sequence[index])
   }
   return getSessionTrajectory({}, { calls, headers, toolBySeq }, query)
 }
@@ -173,8 +242,9 @@ let job = 0
 function exportSample(q) {
   if (q.cancel) { downloads.delete(q.id); return result({}) }
   if (q.format) {
-    const detail = makeDetail(q.sessionId)
-    const calls = allCalls(q.sessionId, detail)
+    const detail = q.sessionId ? makeDetail(q.sessionId) : { recorded: sampleStatistics({ ...q, offset: 0 }).totals }
+    const calls = q.sessionId ? allCalls(q.sessionId) : summaries.filter(s => (!q.from || s.date >= q.from) && (!q.to || s.date <= q.to))
+      .flatMap(summaryCalls).filter(c => matches(c, q))
     const json = q.format === 'json'
     const csv = q.format === 'csv-summary'
       ? 'sample,calls,API_CNY,Plan_equivalent_CNY\n' + [q.sessionId, detail.recorded.calls, detail.recorded.apiCost * rate, (detail.recorded.cost - detail.recorded.apiCost) * rate].join(',')
@@ -213,7 +283,7 @@ external.async = async path => {
 
 const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: false, hideOfficialBalance: true,
   position: 'dock', prices: {}, codingPlans: {}, contextCostsPromptSeen: true, includeSubagentCost: true }
-let state = { config, meta: { dayKey: '2026-12-29', locale: 'zh' }, today: { ...empty }, total: { ...empty } }
+let state = { config, meta: { dayKey: '2026-12-30', locale: 'zh' }, today: { ...empty }, total: { ...empty } }
 const requests = [], trajectoryRequests = []
 function patchState(patch) {
   state = { ...state, config: { ...state.config, ...patch } }
@@ -224,11 +294,20 @@ const services = {
   'remote.costMeter': {
     getLocalState: async () => result(state), getState: async () => result(state),
     updateConfig: async patch => result(patchState(patch)),
+    getBillingStatistics: async q => {
+      requests.push(q)
+      if (window.offline) throw Error('示例连接中断')
+      return result(sampleStatistics(q))
+    },
     getSessionBilling: async q => {
       requests.push(q)
       await new Promise(resolve => setTimeout(resolve, 65))
       if (window.offline) throw Error('示例连接中断')
-      return result(makeDetail(q.sessionId, q.offset, q.turnOffset, q.basisOnly ? q.basis : 'total'))
+      const detail = makeDetail(q.sessionId, q.offset, q.turnOffset, q.basisOnly ? q.basis : 'total', q)
+      if (!window.legacyBilling && (q.includeTrend || q.knownTrend)) detail.snapshotId = 'demo-v1'
+      if (window.legacyBilling || !q.includeTrend || q.knownTrend === detail.snapshotId) delete detail.trend
+      if (q.knownTrend) detail.generatedAt++
+      return result(detail)
     },
     getSessionTrajectory: async q => {
       trajectoryRequests.push(q)
@@ -239,7 +318,8 @@ const services = {
     getContextIntegration: async () => result({ version: '', compatible: false, reason: 'missing' }),
     getCallInspection: async q => {
       requests.push('inspection')
-      const scenario = actors.some(actor => actor.id === q.sessionId) ? 'agents' : q.sessionId === 'member' ? 'team' : q.sessionId
+      const scenario = actors.some(actor => actor.id === q.sessionId) ? 'agents' : roster.some(actor => actor.id === q.sessionId) ? 'roster'
+        : q.sessionId === 'member' ? 'team' : q.sessionId
       const call = allCalls(scenario).find(row => row.sessionId === q.sessionId && row.logSeq === q.seq && row.atMs === q.atMs)
       return result({ found: !!call, kind: call?.kind ?? '', input: '示例 · 核对本次调用的用量。', injected: '', skills: '', precedingTools: '',
         output: call ? '示例 · ' + call.model + ' 共使用 ' + usageTokens(call).toLocaleString() + ' tokens。' : '',
