@@ -122,6 +122,7 @@ try {
   const snapshot = await meter.getState()
   for (const decoded of [stateSchema.parse(snapshot), codec.parse(JSON.parse(JSON.stringify(snapshot)))]) {
     assert.equal(decoded.codingPlans.tokenplus.windows.tokenPlusCash.text, 'CNY 3.00')
+    assert.deepEqual(decoded.codingPlans.tokenplus.windows.tokenPlusCash.amounts, [3])
     assert.ok(!JSON.stringify(decoded).includes('test-session-only'))
   }
   credentials.set = credentials.unset = async () => { throw Error('write failure ' + portalCookie) }

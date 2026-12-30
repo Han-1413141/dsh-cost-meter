@@ -186,6 +186,8 @@
         codexCompatHistoryAppliedAt: num0(v.codexCompatHistoryAppliedAt),
         sidebarStyle: oneOf(v.sidebarStyle, ['standard', 'compact', 'summary', 'icons', 'entry'], 'standard'),
         planQuotaStyle: v.planQuotaStyle === 'gauge' ? 'gauge' : 'bars',
+        planBalanceCurrency: v.planBalanceCurrency ?? 'auto',
+        planBalanceDecimals: v.planBalanceDecimals ?? 2,
         ...mapFields(v, ['sidebarSimplePromptSeen', 'sidebarSummaryPromptSeen', 'peakProgressPromptSeen', 'chesoDismissed'].filter(key => Object.hasOwn(v, key)), value => value === true),
         billionContextNoticeEnabled: v.billionContextNoticeEnabled !== false,
         billionContextEnabled: v.billionContextEnabled !== false,
@@ -295,7 +297,8 @@
           officialChannelOnly: v.balance?.officialChannelOnly === true,
           quickHide: v.balance?.quickHide === true,
           budgetCap: typeof v.balance?.budgetCap === 'number' && Number.isFinite(v.balance.budgetCap) && v.balance.budgetCap > 0 ? v.balance.budgetCap : null,
-          currency: v.balance?.currency ?? 'native',
+          currency: v.balance?.currency ?? 'auto',
+          decimals: v.balance?.decimals ?? 2,
           ...(Object.hasOwn(v.balance ?? {}, 'clickHintSeen') ? { clickHintSeen: v.balance?.clickHintSeen === true } : {}),
         },
         goQuota: {
@@ -439,6 +442,7 @@
         ...readingFlags(v, v.remaining),
         maxBudget: numOrNull(v.maxBudget),
         spend: numOrNull(v.spend),
+        cashRemaining: numOrNull(v.cashRemaining), couponBalance: numOrNull(v.couponBalance),
         // 条目索引(v1.7.0,issue #79):多配置形态下逐条刷新按钮的定位依据。
         index: typeof v.index === 'number' && Number.isFinite(v.index) && v.index >= 0 ? Math.floor(v.index) : null,
       }
@@ -455,7 +459,7 @@
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
       const n = x => numOrNull(x)
-      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(x.unlimited === true ? { unlimited: true } : {}), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
+      const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), unit: s0(x.unit), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(x.unlimited === true ? { unlimited: true } : {}), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
       return { magpieWindows: v.magpieWindows, magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
@@ -2024,29 +2028,6 @@
       return !code || code === config?.currency ? fallback : BALANCE_CURRENCY_SYMBOLS[code] ?? code + ' '
     }
 
-    /**
-     * 余额展示:native(原币种)/ display(显示币种)/ 指定目录代码,按当前参考汇率换算。
-     * 'native' 和未知选择没有汇率条目,与缺汇率一样保留源币种——否则会再现
-     * 「¥53 渲染成 $53」的符号错位。
-     */
-    function balanceShown(value, config, source) {
-      const choice = config?.balance?.currency
-      const target = (choice === 'display' ? config?.currency : choice) ?? source
-      const rates = config?.fxRates
-      return target !== source && rates?.[source] > 0 && rates?.[target] > 0
-        ? [value / rates[source] * rates[target], target]
-        : [value, source]
-    }
-
-    function formatBalanceMoney(value, config, currency) {
-      const source = typeof currency === 'string' ? currency.toUpperCase() : ''
-      const [amount, code] = balanceShown(value, config, source)
-      return formatMoneyValue(amount, {
-        symbol: balanceSymbolOf(config, code),
-        decimals: Math.max(2, Math.min(10, Math.floor(Number(config?.decimals) || 2))),
-      })
-    }
-
     function resolveBalanceCap(config, custom) {
       const manual = Number(config?.balance?.budgetCap)
       if (Number.isFinite(manual) && manual > 0) return manual
@@ -2324,20 +2305,19 @@
 
     function formatCustomBalanceMoney(amount, config, custom, entryCfg) {
       const unit = customBalanceUnitOf(config, custom, entryCfg)
-      const value = Number(amount)
+      const value = amount
       if (!Number.isFinite(value)) return '—'
       const decimals = Math.max(2, Math.min(6, Math.floor(Number(config?.decimals) || 4)))
       // 仅显示层换算:快照、预算单位和进度比例始终保留源币种。积分没有汇率。
       if (unit === 'CREDITS') return fixedAmount(value, decimals) + ' Credits'
-      // 旧单条开关(仅 USD):全局「余额显示币种」为原币种时沿用旧折算与配置精度。
+      // 旧单条开关（仅 USD）优先于自动或原币种。固定目标币种时由全局选择决定。
       const rate = config?.currency === 'USD' ? 1 : Number(config?.exchangeRate)
-      const legacy = (entryCfg ?? config?.customBalance)?.convertToDisplayCurrency === true && unit === 'USD' && (config?.balance?.currency ?? 'native') === 'native'
+      const legacy = (entryCfg ?? config?.customBalance)?.convertToDisplayCurrency === true && unit === 'USD' && ['auto', 'native'].includes(config?.balance?.currency ?? 'auto')
       if (legacy && rate > 0 && Number.isFinite(rate)) {
-        const converted = value * rate
-        return Number.isFinite(converted) ? formatMoneyValue(converted, config) : '—'
+        if (!Number.isFinite(value * rate)) return '—'
+        return (config?.symbol || '$') + planAmountText(value, balanceDigits(config, config?.balance?.decimals), false, 1, rate)
       }
-      const [shown, code] = balanceShown(value, config, unit)
-      return Number.isFinite(shown) ? formatMoneyValue(shown, { symbol: balanceSymbolOf(config, code), decimals }) : '—'
+      return formatBalanceMoney(value, config, unit)
     }
 
     // 多配置形态(v1.7.0,issue #79):以下四个渲染助手按「单条快照 + 单条配置」
@@ -2345,7 +2325,7 @@
     function customBalanceDetailText(custom, config, t, state, entryCfg = null) {
       const remaining = formatCustomBalanceMoney(custom.remaining, config, custom, entryCfg)
       if ((entryCfg ?? config?.customBalance)?.adapter === 'aliyun' && custom.message) {
-        return t('customBalanceRemaining', { amount: remaining }) + ' · ' + custom.message
+        return t('customBalanceRemaining', { amount: remaining }) + ' · ' + balanceMessage(custom, config, entryCfg ?? config?.customBalance)
       }
       if (entryCfg?.adapter === 'openai-credits') {
         const format = amount => formatCustomBalanceMoney(amount, config, custom, entryCfg)
@@ -2489,9 +2469,6 @@
       const corner = config.corner ?? { enabled: false, goRolling: true, goWeekly: true, goMonthly: true, budget: true }
       const goQuota = state.goQuota
       const goOk = config?.goQuota?.enabled === true && goQuota?.status === 'ok'
-      const pctOf = win => (win !== null && typeof win?.percent === 'number')
-        ? Math.round(Math.max(0, Math.min(100, win.percent)))
-        : null
       const chips = []
       if (config.sidebarModels?.dock) {
         const rows = sidebarModelRows(state, config.sidebarModels.period, t)
@@ -2499,7 +2476,7 @@
       }
       const pushGo = (on, win, shortKey, labelKey) => {
         if (!corner.enabled || !on || !goOk) return
-        const pct = pctOf(win)
+        const pct = planWindowUsedPct(win)
         if (pct === null) return
         const resets = typeof win.resetsAt === 'string' && win.resetsAt.length > 0
           ? t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() })
@@ -2841,7 +2818,7 @@
       const detail = config.budget?.detail !== false
       return {
         level: pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: barView.label === null ? '—' : Math.round(barView.label) + '%',
+        rail: barView.label === null ? '—' : barView.label + '%',
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, t('budget')),
@@ -2880,7 +2857,7 @@
       const bar = simpleBarByDirection(pct, direction)
       return {
         level: pct >= 100 || keys.some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: bar.label === null ? '—' : Math.round(bar.label) + '%',
+        rail: bar.label === null ? '—' : bar.label + '%',
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')),
@@ -2910,7 +2887,7 @@
     /** MiniMax Token Plan 窗口的已用百分比(与其它厂商同口径:windows.percent 即已用)。 */
     function planWindowUsedPct(win) {
       if (win === null || typeof win !== 'object' || win.unlimited || typeof win.percent !== 'number') return null
-      return Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0)))
+      return Math.max(0, Math.min(100, Number(win.percent) || 0))
     }
 
     function miniMaxWindowsOf(windows) {
@@ -3298,7 +3275,9 @@
         const key = name.replace(/^core_/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
         return /^(fivehour|five|5h|rolling|session)$/.test(key) ? 0 : /^(daily|day|1d)$/.test(key) ? 1 : /^(weekly|week|7d|sevenday)$/.test(key) ? 2 : /^(monthly|month|30d)$/.test(key) ? 3 : 4
       }
-      return Object.entries(windows ?? {}).filter(([name]) => provider !== 'volcengine' || [0, 2, 3].includes(rank(name))).sort((a, b) => rank(a[0]) - rank(b[0]))
+      return Object.entries(windows ?? {}).filter(([name]) => provider !== 'volcengine' || [0, 2, 3].includes(rank(name)))
+        .sort((a, b) => rank(a[0]) - rank(b[0]))
+        .map(([name, win]) => [name, planBalanceWindow(provider, name, win, config)])
     }
 
     // Claude 的 5 小时 / 7 天窗口长度固定,可由重置时间反推窗口起点,按当前速度线性外推。
@@ -3341,18 +3320,16 @@
       const windows = live?.windows !== null && typeof live?.windows === 'object' ? live.windows : {}
       const entries = codingPlanWindowEntries(windows, id, state.config)
       if (live?.status !== 'ok' || entries.length === 0) return codingPlanPlaceholder(id, title, live, t, wide, refresh)
-      const pctOf = win => win !== null && typeof win === 'object' && typeof win.percent === 'number'
-        ? Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0))) : null
       // 条形方向(issue #67):Plan 卡默认已用方向,剩余方向时填充与标签显示剩余%。
       const planDirection = barDirectionOf(state.config, 'plan')
       const gauge = wide !== false && state.config.planQuotaStyle === 'gauge' && !state.config.sidebarTextOnly
       // 余额放在标题行右端,正文只保留额度窗口;
       // 窗口文本只装数值,标题行自己补「余额:」标签。textWindowOf 只产非空文本,真值检查即可。
-      const titleValue = (id === 'workbuddy' || id === 'opendesign' || id === 'trae') && windows.balance?.text
-        ? t('codingPlanWindowBalance') + ': ' + windows.balance.text : null
+      const titleBalance = ['workbuddy', 'opendesign', 'trae'].includes(id) && entries.find(([name]) => name === 'balance')?.[1]?.text
+      const titleValue = titleBalance ? t('codingPlanWindowBalance') + ': ' + titleBalance : null
       const locale = resolveLocale(state.config)
       const rows = (titleValue ? entries.filter(([name]) => name !== 'balance') : entries).map(([name, win]) => {
-        const pct = pctOf(win)
+        const pct = planWindowUsedPct(win)
         if (pct === null) {
           return el('div', { key: name, className: 'cm-mm-row wide' },
             el('span', { className: 'cm-mm-text' }, codingPlanWindowText(id, name, win, t)))
@@ -3369,7 +3346,7 @@
             lines.forecast && el('div', { className: 'cm-mm-sub warn' }, lines.forecast)))
       })
       const detailParts = entries.map(([name, win]) => {
-        const pct = pctOf(win)
+        const pct = planWindowUsedPct(win)
         const reset = miniMaxResetText(win, t)
         const value = pct === null ? (typeof win?.text === 'string' ? win.text : '—')
           : quotaValueText(simpleBarByDirection(pct, planDirection).label, planDirection, t)
@@ -3379,7 +3356,7 @@
       if (live.message) detailParts.push(live.message)
       detailParts.push(...clickRefreshTipLines(t, refresh))
       const detail = [title, ...detailParts].join('\n')
-      const pcts = entries.map(([, win]) => pctOf(win)).filter(p => p !== null)
+      const pcts = entries.map(([, win]) => planWindowUsedPct(win)).filter(p => p !== null)
       const level = codingPlanQuotaLevel(Math.max(0, ...pcts), id)
       const railText = pcts.length > 0
         ? pcts.slice(0, 2).map(p => simpleBarByDirection(p, planDirection).label + '%').join(' ')
@@ -3412,17 +3389,6 @@
     // (ok/partial/stale;error/loading/off 留在设置页展示)才出卡;行渲染复用 MiniMax
     // 卡(已用口径,≥80 warn / ≥100 over);多账号时行标签加 Provider 前缀,行数上限 4
     // 防撑爆;仅有 credits 无窗口的账号(如 WorkBuddy)退化为文本行。
-    function gatewayWindowReading(win, direction, t, display) {
-      if (display === 'percent' && Number.isFinite(win.percent)) return null
-      if (display === 'remaining' || display === 'used') direction = display
-      if (win.creditRemaining == null) return win.reading
-      const remaining = direction === 'remaining' || win.creditUsed == null
-      const amount = remaining ? win.creditRemaining : win.creditUsed
-      const pair = amount.toLocaleString(undefined, { maximumFractionDigits: 2 })
-        + (win.creditLimit == null ? '' : ' / ' + win.creditLimit.toLocaleString(undefined, { maximumFractionDigits: 2 }))
-      return t(remaining ? 'customBalanceRemaining' : 'quotaCreditsUsed', { amount: pair })
-    }
-
     function gatewaySelection({ snapshot, source, focusProvider }, manualId) {
       const selectedId = manualId ?? readGatewayAccountLS(source.id)
       const selectedIdx = snapshot.accounts.findIndex(a => a.id === selectedId)
@@ -3457,15 +3423,16 @@
         if (grouped) rows.push({ name: account.label || account.id, heading: true })
         for (const win of account.windows) {
           if (rows.length >= maxRows) break
-          const name = prefix(account) + (labelOf(win.label) || codingPlanWindowLabel(win.id, t))
-          const reading = gatewayWindowReading(win, direction, t, source.countDisplay)
+          const name = prefix(account) + (labelOf(gatewayWindowLabel(win, t)) || codingPlanWindowLabel(win.id, t))
+          const reading = gatewayWindowReading(win, direction, t, source.countDisplay, state.config)
           rows.push(reading ? { name, text: labelOf(reading) } : { win, name, view: miniMaxRow(name, win, direction, t) })
         }
-        if (account.windows.length === 0 && account.credits != null) {
-          const c = account.credits
+        const c = gatewayCredits(account, source, state.config, t)
+        if (c && (account.windows.length === 0 || c.money)) {
           const creditText = c.used == null && c.limit == null
-            ? (c.remaining != null ? (c.unit === 'USD' ? '$' + c.remaining : String(c.remaining)) : (account.plan || '—'))
+            ? (c.remaining != null ? String(c.remaining) : (account.plan || '—'))
             : (c.used ?? '—') + ' / ' + (c.limit ?? '—')
+          if (rows.length >= maxRows && c.money) rows.pop()
           rows.push({ win: null, name: prefix(account) + (labelOf(c.unit) || t('credits')), text: creditText })
         }
       }
@@ -3642,7 +3609,7 @@
           const mainKey = goMainWindow(config)
           const win = mainKey === 'rolling' ? goQuota.rolling : mainKey === 'weekly' ? goQuota.weekly : goQuota.monthly
           if (win !== null && typeof win === 'object' && typeof win.percent === 'number') {
-            const pct = Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0)))
+            const pct = planWindowUsedPct(win)
             const level = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
             const resets = typeof win.resetsAt === 'string' && win.resetsAt.length > 0
               ? ' · ' + t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() }) : ''
@@ -3652,7 +3619,7 @@
               label: 'Go ' + (goQuota.accountLabel ? goQuota.accountLabel + ' ' : '') + t(mainKey === 'rolling' ? 'goShortRolling' : mainKey === 'weekly' ? 'goShortWeekly' : 'goShortMonthly'),
               level,
               tip: goQuotaDetail(goQuota, config, t),
-              segs: [{ name: 'main', pct: Math.round(simpleBarByDirection(pct, barDirectionOf(config, 'go')).width) }],
+              segs: [{ name: 'main', pct: simpleBarByDirection(pct, barDirectionOf(config, 'go')).width }],
             })
           }
         }
@@ -3678,10 +3645,11 @@
             const label = codingPlanWindowLabel(name, t)
             const reset = typeof win?.resetsAt === 'string' && win.resetsAt.length > 0
               ? ' · ' + t('goResetAt', { time: new Date(win.resetsAt).toLocaleString() }) : ''
-            const pct = win !== null && typeof win === 'object' && typeof win.percent === 'number'
-              ? Math.max(0, Math.min(100, Math.round(Number(win.percent) || 0))) : null
+            const pct = planWindowUsedPct(win)
+            const direction = barDirectionOf(config, 'plan')
+            const shownPct = simpleBarByDirection(pct, direction).label
             detailParts.push(label + ' '
-              + (pct === null ? (typeof win?.text === 'string' ? win.text : '—') : pct + '%') + reset)
+              + (pct === null ? (typeof win?.text === 'string' ? win.text : '—') : quotaValueText(shownPct, direction, t)) + reset)
             if (pct === null) {
               // 文本窗口(余额等无百分比的量):以文本段展示,不占进度条名额。
               if (strip.planAmounts !== false || rowDef.id === 'qwen' && config.qwenQuotaUnit === 'credits') segs.push({ name, pct: null, text: codingPlanWindowText(rowDef.id, name, win, t) })
@@ -3689,7 +3657,7 @@
             }
             if (shown >= (rowDef.id === 'factory' ? 3 : 2)) continue
             shown += 1
-            segs.push({ name, pct: Math.round(simpleBarByDirection(pct, barDirectionOf(config, 'plan')).width) })
+            segs.push({ name, pct: shownPct })
             worst = Math.max(worst, pct >= 100 ? 2 : pct >= 80 ? 1 : 0)
           }
           if (live.fetchedAt > 0) detailParts.push(t('goQuotaFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }))
@@ -3710,7 +3678,7 @@
       const codex = codexQuotaCache
       if (strip.enabled === true && config.codexQuotaEnabled === true && config.codexQuotaStrip !== false && codex.source === (config.codexQuotaSource ?? 'auto') && codex.status === 'ok') {
         const segs = ['five', 'weekly'].filter(key => codex.windows[key]).map(key => ({
-          name: key === 'five' ? '5h' : key, pct: 100 - planWindowUsedPct(codex.windows[key]),
+          name: key === 'five' ? '5h' : key, pct: simpleBarByDirection(planWindowUsedPct(codex.windows[key]), 'remaining').width,
         }))
         const worst = Math.min(...segs.map(s => s.pct))
         const en = uiMode(resolveLocale(config)), forecast = codexTools?.forecastInfo?.(config, en)

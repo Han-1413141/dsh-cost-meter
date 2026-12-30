@@ -230,29 +230,19 @@ if (cssResult.warnings.length) throw new Error('client CSS contains build warnin
 // Store repeated native-theme and component prefixes once; restore before injection.
 // This is lossless text packing: the actual stylesheet and cascade do not change.
 const compactCss = cssResult.code.trim()
-// Select repeated declarations, selectors and theme tokens by their actual UTF-8 savings.
-// Decode once at load time; the stylesheet is byte-for-byte identical to esbuild's output.
-const cssCounts = new Map()
-for (const pattern of [/[a-z-]+:[^;{}]+;?/g, /\.cm-[a-z-]+/g, /var\(--[a-z0-9-]+(?:,[^()]*)?\)/g, /[a-z-]+:/g, /\d+px (?:solid|dashed) /g]) {
-  for (const [phrase] of compactCss.matchAll(pattern)) {
-    if (phrase.length > 4 && !phrase.includes('~')) cssCounts.set(phrase, (cssCounts.get(phrase) ?? 0) + 1)
-  }
+// Neighbouring sorted windows share prefixes wherever CSS text repeats, even
+// across declaration boundaries. Bound the window to keep the search linear
+// in storage and skip prefixes ending or starting inside a surrogate pair.
+const windows = Array.from({ length: compactCss.length }, (_, i) => compactCss.slice(i, i + 64)).sort()
+const cssCandidates = new Set()
+for (let i = 1; i < windows.length; i++) {
+  const prev = windows[i - 1], next = windows[i]
+  let length = 0
+  while (length < prev.length && prev[length] === next[length]) length++
+  if (length < 4) continue
+  const phrase = next.slice(0, length)
+  if (!/[~\uD800-\uDFFF]/u.test(phrase)) cssCandidates.add(phrase)
 }
-for (const phrase of ['var(--dsw-alias-', '.cm-', 'background:', 'align-items:', 'border-radius:', 'font-size:', 'display:', 'padding:', 'justify-content:', 'margin:', 'gap:', 'font-weight:', 'line-height:', 'border:', 'min-width:', 'max-width:']) {
-  cssCounts.set(phrase, compactCss.split(phrase).length - 1)
-}
-// Include recurring declaration values and selector suffixes independently of their property or component.
-for (const pattern of [/(?<=:)[^;{}]+(?=[;{}])/g, /:(?:hover|focus-visible|first-child|last-child)|\[data-[\w-]+/g, /var\(--(?:dsw-alias-[a-z]+-|cm-)/g]) {
-  for (const [phrase] of compactCss.matchAll(pattern)) {
-    if (phrase.length > 4 && !phrase.includes('~')) cssCounts.set(phrase, compactCss.split(phrase).length - 1)
-  }
-}
-// Component suffixes recur after the shared .cm- prefix has been packed.
-for (const [part] of compactCss.matchAll(/[a-z][a-z-]{3,}/g)) {
-  if (!cssCounts.has(part)) cssCounts.set(part, compactCss.split(part).length - 1)
-}
-const cssCandidates = [...cssCounts].filter(([, count]) => count >= 2).sort((a, b) =>
-  (Buffer.byteLength(b[0]) - 2) * (b[1] - 1) - (Buffer.byteLength(a[0]) - 2) * (a[1] - 1) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
 const cssPhrases = [], cssTokenBase = 0x0180, cssTokenCount = 384
 // Prefer unused one-byte markers for the first phrases; preserve the exact CSS on decode.
 const cssAsciiMarkers = ['`', '|', '$', '&', '?', '@'].filter(value => !compactCss.includes(value)).join('')
@@ -260,19 +250,19 @@ const cssTokenRange = `[${cssAsciiMarkers}${String.fromCharCode(cssTokenBase)}-$
 const cssTokenIndex = token => token.charCodeAt(0) >= cssTokenBase ? token.charCodeAt(0) - cssTokenBase : cssAsciiMarkers.indexOf(token)
 assert.ok(!new RegExp(cssTokenRange).test(compactCss), 'CSS packing markers must be unused')
 let packedCss = compactCss
-// Greedy by measured saving: each round re-counts every candidate in the already
-// packed text (earlier tokens change later counts) and takes the largest positive
-// net gain. Ties keep the deterministic candidate order above.
-while (cssPhrases.length < cssTokenCount) {
-  let best = null, bestGain = 0
-  for (const [phrase] of cssCandidates) {
-    const count = packedCss.split(phrase).length - 1, bytes = Buffer.byteLength(phrase)
-    const gain = count * (bytes - 2) - bytes - 1
-    if (gain > bestGain) { best = phrase; bestGain = gain }
-  }
-  if (best === null) break
-  packedCss = packedCss.replaceAll(best, () => cssAsciiMarkers[cssPhrases.length] ?? String.fromCharCode(cssTokenBase + cssPhrases.length))
-  cssPhrases.push(best)
+// Rank once by potential savings, then recount in the remaining text. Only
+// store a phrase when it pays for its own table entry and separator.
+const ranked = [...cssCandidates].map(phrase => {
+  const bytes = Buffer.byteLength(phrase)
+  const count = compactCss.split(phrase).length - 1
+  return { phrase, bytes, gain: count * (bytes - 2) - bytes - 1 }
+}).filter(item => item.gain > 0).sort((a, b) => b.gain - a.gain)
+for (const { phrase, bytes } of ranked) {
+  if (cssPhrases.length >= cssTokenCount) break
+  const parts = packedCss.split(phrase)
+  if ((parts.length - 1) * (bytes - 2) <= bytes + 1) continue
+  packedCss = parts.join(cssAsciiMarkers[cssPhrases.length] ?? String.fromCharCode(cssTokenBase + cssPhrases.length))
+  cssPhrases.push(phrase)
 }
 assert.equal(packedCss.replace(new RegExp(cssTokenRange, 'g'), token => cssPhrases[cssTokenIndex(token)]), compactCss)
 src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(cssPhrases.join('~'))}.split("~");const css=${javascriptLiteral(packedCss)}.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)])`)

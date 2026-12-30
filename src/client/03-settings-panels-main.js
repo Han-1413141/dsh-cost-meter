@@ -651,7 +651,7 @@
         el('span', { className: 'cm-go-label' }, label),
         el('div', { className: 'cm-go-bar' },
           el('div', { className: 'cm-go-fill', style: { width: barView.width + '%' } })),
-        el('span', { className: 'cm-go-num' }, barView.label === null ? '—' : t('goQuotaPercent', { percent: String(Math.round(barView.label)) })),
+        el('span', { className: 'cm-go-num' }, barView.label === null ? '—' : t('goQuotaPercent', { percent: String(barView.label) })),
         resets)
     }
     function CustomBalanceEntryPanel(props) {
@@ -741,7 +741,7 @@
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
     let planSettingsPage
     function loadPlanSettings() {
-      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, collapseHeader, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
+      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, collapseHeader, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {
@@ -781,7 +781,7 @@
       const snapshot = props.useCost?.(s => s)
       return el(BillingStatistics, { state: snapshot?.state, snapshot, api: props.api, load: props.api.loadSettingsOverview,
         helpers: { makeT, Card, TodayCard, ledgerMoney, attemptCosts, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, formatBalanceMoney,
-          formatCustomBalanceMoney, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
+          formatCustomBalanceMoney, balanceMessage, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
     // 只提示这次新增的额度。两个设置入口共用标记，存储不可用时在本次加载内去重。
@@ -1062,7 +1062,7 @@
         el(BillingStatistics, { state, api, load: api.loadCommunity, locale, quiet: true }),
         // 操作结果提示(价格同步/历史导入/清除):全局展示,不随触发按钮所在标签页。
         cmMsg(message),
-        tab === 'commandcode' && el(BillingStatistics, { state, api, load: api.loadCommandCode }),
+        tab === 'commandcode' && el(BillingStatistics, { state, api, load: api.loadCommandCode, codingPlanWindowEntries }),
         tab === 'statistics' ? el(BillingStatistics, { state, api, autoExport: activeTab === 'export' }) : null,
         // ── 概览:汇总卡片、今日会话、预算、官方余额 ──
         tab === 'overview' ? el(Fragment, { key: 'overview' },
@@ -1172,7 +1172,7 @@
         // 显示设置：独立加载的交互预览，共用草稿与自动保存。
         el(BillingStatistics, { state: { ...state, displayPreviewCodex: codexQuotaCache.source === (state.config.codexQuotaSource ?? 'auto') ? codexQuotaSnapshot() : { status: 'idle', windows: {} } }, api, load: api.loadDisplay, draft, setDraft, t, locale,
           numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE, formatMoneyUsd,
-          planOptions: CODING_PLAN_ROWS.map(row => [row.id, t(row.labelKey)]),
+          planOptions: CODING_PLAN_ROWS.map(row => [row.id, t(row.labelKey)]), codingPlanWindowEntries,
           onNavigate: (page, plan) => { setQuotaTarget(plan); setTab(page) },
           renderSidebar: (preview, data = state, examples = true) => renderSidebarFooter({ ...data, config: preview }, true, undefined, true, undefined, examples),
           renderCorner: data => el(CornerChips, { useCost: () => ({ state: data }) }),
@@ -1588,7 +1588,7 @@
         const state = props.useCost(s => s.state)
         if (props.provider?.provider && props.provider.provider !== 'commandcode') return null
         return el('details', { onToggle: e => setOpen(e.currentTarget.open) }, el('summary', null, 'CommandCode'),
-          open && state && el(BillingStatistics, { state, api, load: api.loadCommandCode }))
+          open && state && el(BillingStatistics, { state, api, load: api.loadCommandCode, codingPlanWindowEntries }))
       }
       slots.inject('plugins.bundle.config', () => slots.register({
         name: 'plugins.bundle.config', key: 'dsh-cost-meter', inject: injected,

@@ -131,7 +131,7 @@ window.__ModuleLoader__.load({
       customEntries.forEach((entry, index) => {
         if (!entry.enabled || entry.display === 'off') return
         const live = state.customBalances?.find(item => item.index === index) ?? (index === 0 && !state.customBalances?.length ? state.customBalance : null)
-        cards.push(section('custom-' + index, (locale !== 'zh' ? entry.labelEn || entry.label : entry.label) || t('customBalanceTitle'), status(live,
+        cards.push(section('custom-' + index, (locale !== 'zh' ? entry.labelEn || entry.label : entry.label) || t('customBalanceTitle'), status(live && entry.adapter === 'aliyun' ? { ...live, message: h.balanceMessage(live, config, entry) } : live,
           el('div', { className: 'cm-card-value cm-num' }, live?.remaining == null ? '—' : h.formatCustomBalanceMoney(live.remaining, config, live, entry)))))
       })
       const labelOf = value => h.quotaLabel(value, t, config.translateGatewayQuotaLabels, config.activeLocale)
@@ -139,15 +139,20 @@ window.__ModuleLoader__.load({
         if (!source.enabled || source.display === 'off') continue
         const live = state.gatewayQuotas?.find(item => item.id === source.id)
         const creditRow = (value, key) => value ? el('p', { key, className: 'cm-note cm-num' },
-          (labelOf(value.label) || labelOf(value.unit) || t('credits')) + ' · ' + text('剩余 ', 'Remaining ') + (value.remaining ?? '—') + ' / ' + (value.limit ?? '—')) : null
+          (labelOf(value.label) || labelOf(value.unit) || t('credits')) + ' · ' + text('剩余 ', 'Remaining ') + (value.remaining ?? '—') + (value.limit == null ? '' : ' / ' + value.limit)) : null
+        const gatewayWindow = (win, j) => {
+          const reading = h.gatewayWindowReading(win, 'remaining', t, source.countDisplay, config)
+          return [win.id || j, { ...win, label: labelOf(h.gatewayWindowLabel(win, t)), ...(reading ? { text: labelOf(reading), percent: undefined } : {}) }]
+        }
         cards.push(section('gateway-' + source.id, source.label || source.id, status(live,
-          live?.accounts?.length ? live.accounts.map((account, i) => el('div', { key: account.id || i },
+          live?.accounts?.length ? live.accounts.map((account, i) => {
+            const credits = h.gatewayCredits(account, source, config, t)
+            return el('div', { key: account.id || i },
             el('h4', { className: 'cm-h' }, account.label || account.provider),
             account.message ? note(account.message) : null,
-            windows(Object.fromEntries((account.windows ?? []).map((win, j) => [win.id || j, {
-              ...win, label: labelOf(win.label), ...(win.reading ? { text: labelOf(win.reading), percent: undefined } : {}),
-            }]))),
-            creditRow(account.credits), (account.credits?.packages ?? []).map((pkg, j) => creditRow(pkg, pkg.id || j)))) : note(t('gatewaySourceNoAccounts')))))
+            account.windows?.length || !credits ? windows(Object.fromEntries((account.windows ?? []).map(gatewayWindow))) : null,
+            creditRow(credits), (credits?.packages ?? []).map((pkg, j) => creditRow(pkg, pkg.id || j)))
+          }) : note(t('gatewaySourceNoAccounts')))))
       }
       return el('div', { className: 'cm-section', 'data-settings-overview': true },
         note(text('费用和额度随当前数据更新。调整配置请前往「插件 → 费用计量」。', 'Costs and quotas update with the current data. Configure them in Plugins → Cost meter.')),

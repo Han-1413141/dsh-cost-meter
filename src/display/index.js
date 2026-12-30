@@ -148,7 +148,14 @@ window.__ModuleLoader__.load({
       registry.sessionList = { on: config.sessionListCosts === true, patch: { sessionListCosts: config.sessionListCosts !== true } }
       registry.localSavings = { on: config.localSavings?.enabled === true, patch: { localSavings: { ...config.localSavings, enabled: config.localSavings?.enabled !== true } } }
       const strip = config.quotaStrip ?? {}
-      const planAmount = examples ? '$1.0000' : Object.values(previewData.state.codingPlans ?? {}).flatMap(plan => Object.values(plan.windows ?? {})).find(win => win?.percent == null && typeof win?.text === 'string')?.text
+      // 独立挂载的外观面板不一定提供额度助手。仅输入区的金额预览需要读取套餐。
+      let planAmount
+      if (region === 'composer' && strip.planAmounts !== false && typeof props.codingPlanWindowEntries === 'function') {
+        const amountPlans = examples ? { modelgo: { windows: { balance: { text: '$1.0000' } } } } : previewData.state.codingPlans
+        const planWindows = Object.entries(amountPlans ?? {}).flatMap(([id, plan]) => props.codingPlanWindowEntries(plan?.windows, id, config))
+        planAmount = (planWindows.find(([, win]) => win?.monetary)
+          ?? planWindows.find(([, win]) => win?.percent == null && typeof win?.text === 'string'))?.[1].text
+      }
       const codex = previewData.state.displayPreviewCodex
       const codexPercentages = codex?.status === 'ok' ? Object.entries(codex.windows ?? {}).map(([key, win]) => ({ key, pct: Number.isFinite(win?.percent) ? Math.max(0, Math.min(100, 100 - win.percent)) : null })) : []
       const codexStrip = item('strip-codex', text('输入框上方 · Codex 额度', 'Above composer · Codex quota'),
@@ -251,7 +258,7 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-preview cm-region-preview', role: 'tabpanel', id: id + '-panel', 'aria-labelledby': id + region, 'data-region': region },
           el('div', { className: 'cm-preview-workspace' }, el('div', { className: 'cm-preview-scene' }, scene),
             el(DisplayInspector, { props, config, set, selected, selectedPlan, selectPlan, select, labels, registry, text, region, examples, previewData,
-              currencyChoices: currencyChoices(config, text), currencyPatch,
+              currencyChoices: currencyChoices(config, text), balanceCurrencies: currencyChoices(null, text), currencyPatch,
               stylesOpen, setStylesOpen,
               openBalance: () => { setExpanded(false); props.onNavigate('overview', 'balance') },
               openQuota: () => { setExpanded(false); props.onNavigate('quotas', selected === 'codex' || selected === 'strip-codex' ? 'codex' : selectedPlan) } }))))

@@ -176,14 +176,14 @@ for (const locale of ['zh', 'en']) {
   assert.equal(settingRows.length, 2)
   for (const row of settingRows) {
     const text = JSON.stringify(row)
-    assert.ok(text.includes(row.props.key === 'fiveHour' ? '33%' : '0%'), 'settings pairs each window label with its allowance')
+    assert.ok(text.includes(row.props.key === 'fiveHour' ? '33.3%' : '0%'), 'settings pairs each window label with its allowance')
   }
   const sidebar = ui.CodingPlanBox({ id: 'opendesign', state: quotaState, wide: true })
   const sidebarRows = nodes(sidebar).filter(row => ['weekly', 'fiveHour'].includes(row.props.key))
   assert.equal(sidebarRows.length, 2)
-  for (const row of sidebarRows) assert.ok(JSON.stringify(row).includes(row.props.key === 'fiveHour' ? '33%' : '0%'), 'sidebar uses the same corrected mapping')
+  for (const row of sidebarRows) assert.ok(JSON.stringify(row).includes(row.props.key === 'fiveHour' ? '33.3%' : '0%'), 'sidebar uses the same corrected mapping')
   const strip = JSON.stringify(ui.QuotaStrip({ useCost: () => ({ state: quotaState }) }))
-  assert.ok(strip.includes('5h') && strip.includes('33%') && strip.includes('0%'), 'quota strip retains both corrected windows')
+  assert.ok(strip.includes('5h') && strip.includes('33.3%') && strip.includes('0%'), 'quota strip retains both corrected windows')
   for (const direction of ['used', 'remaining']) {
     const displayConfig = { ...enabledWindows, barDirections: { ...enabledWindows.barDirections, plan: direction } }
     const screenshotState = { config: displayConfig, codingPlans: { opendesign: { status: 'ok', fetchedAt: 1, windows: parseOpenDesignUsage(screenshotQuota, 'ws-1') } } }

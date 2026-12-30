@@ -85,7 +85,8 @@ try {
   assert.equal((await query({ tenantId: ' tnt_team ' })).windows.balance.text, 'CNY 15.23')
   assert.equal(calls.at(-1).init.headers['x-tenant-id'], 'tnt_team')
   await assert.rejects(query({ tenantId: 'tnt_other' }), /modelGoUnavailable/)
-  for (const [balance, expected] of [[0, '0.00'], ['-1.025', '-1.025'], ['9876543210987654.32', '9876543210987654.32']]) {
+  for (const [balance, expected] of [[0, '0.00'], ['-1.025', '-1.025'], ['9876543210987654.32', '9876543210987654.32'],
+    [1e-7, '0.0000001'], [-1.23e-12, '-0.00000000000123'], [1.25e21, '1250000000000000000000.00']]) {
     data = { items: [{ ...team, balance }] }
     assert.equal((await query()).windows.balance.text, 'CNY ' + expected)
   }
@@ -94,7 +95,8 @@ try {
     await assert.rejects(query(), /modelGoChooseTenant/)
   }
   for (const invalid of [{ balance_status: 'unavailable', balance: '0' }, { currency: 'PRIVATE' }, { balance: null, total: '2' },
-    { balance: '' }, { balance: '0x10' }, { balance: 'PRIVATE' }, { balance: true }]) {
+    { balance: '' }, { balance: '0x10' }, { balance: 'PRIVATE' }, { balance: true },
+    { balance: '1e-7' }, { balance: 1e-100 }, { balance: 1e100 }]) {
     data = { items: [{ ...team, ...invalid }] }
     await assert.rejects(query(), /modelGoUnavailable/)
   }

@@ -49,6 +49,7 @@ try {
   const decimals = await run()
   assert.equal(decimals.windows.tokenPlusEstimate.text, 'CNY 611.85 / CNY 715.00 · remaining 85.6%')
   assert.equal(decimals.windows.tokenPlusCash.text, 'CNY 536.16')
+  assert.deepEqual(decimals.windows.tokenPlusCash.amounts, [536.1602559644])
   assert.equal(decimals.windows.tokenPlusVouchers.text, 'CNY 75.69')
   assert.equal(decimals.windows.usage.text, 'CNY 103.15 / CNY 715.00')
   pages = []

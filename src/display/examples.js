@@ -31,7 +31,9 @@ function displayPreviewData(state, config, examples, selected, planId = 'minimax
       models: [{ key: (config.localSavings?.providerPrefix ?? 'local') + ':qwen', tokens: 26900000, cost: 190.89 / rate }] },
     balance: { status: 'ok', totalBalance: 68, grantedBalance: 8, toppedUpBalance: 60, currency: config.currency ?? 'CNY', fetchedAt: 0 },
     goQuota: { status: 'ok', rolling: { percent: 24 }, weekly: { percent: 18 }, monthly: { percent: 12 }, fetchedAt: 0 },
-    codingPlans: { [planId]: { status: 'ok', windows: { '5h': { percent: 35 }, weekly: { percent: 62 } }, fetchedAt: 0 } },
+    codingPlans: { [planId]: { status: 'ok', windows: planId === 'modelgo'
+      ? { balance: { text: 'USD 12.345678' } }
+      : { '5h': { percent: 35 }, weekly: { percent: 62 } }, fetchedAt: 0 } },
     customBalances: balances.map((_, index) => ({ ...sampleBalance, index })), customBalance: sampleBalance,
     displayPreviewCodex: { status: 'ok', windows: Object.fromEntries(['five', 'weekly'].filter(key => codexWindows[key]).map(key => [key, {
       percent: key === 'five' ? 35 : 42, resetsAt: new Date(Date.now() + (key === 'five' ? 3 : 7 * 24) * 3600000).toISOString(),

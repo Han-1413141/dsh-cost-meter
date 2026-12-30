@@ -66,6 +66,13 @@ assert.deepEqual(codexWins, {
 const credits = parseSubscriptionsCredits({ hasCredits: true, unlimited: false, balance: '14.25' }, resetMs)
 assert.equal(credits.remaining, 14.25)
 assert.equal(credits.unit, 'USD')
+for (const balance of [0, '0', 0.00000125, ' 1.441375044575 ', '1e-8']) {
+  assert.equal(parseSubscriptionsCredits({ hasCredits: true, balance }).remaining, Number(balance))
+}
+for (const balance of [null, undefined, '', '  ', true, false, [], [1], {}, '0x10', -1, 'NaN', Infinity, '1e900']) {
+  assert.equal(parseSubscriptionsCredits({ hasCredits: true, balance }), undefined)
+}
+assert.equal(parseSubscriptionsCredits({ hasCredits: true, unlimited: true, balance: '1' }).remaining, null)
 
 // 3. Full multi-provider RPC flow: codex + claude + grok->xai + antigravity + copilot->unsupported + privacy + LKG + logout clear
 const secretRawKey = 'SECRET_ACCOUNT_KEY_NEVER_LEAK_991'
