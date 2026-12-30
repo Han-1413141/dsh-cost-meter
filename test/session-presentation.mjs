@@ -103,6 +103,69 @@ const drill = sessionId => readBillingStatistics(off, ctx, { sessionId, from: to
 assert.equal((await drill('b')).totals.cost, 2, 'a background run still contains its nested calls')
 assert.equal((await drill('sub')).totals.cost, 1, 'ordinary subagents keep the global setting')
 
+// One viewport can restore multiple turns at once. Reusing the same agent in
+// later turns must not multiply reads or charge its entire lifetime each time.
+{
+  const reads = new Map(), history = new Map()
+  for (const id of ['parent', 'sub', 'nested']) {
+    history.set(id, Array.from({ length: 120 }, (_, turn) => events.get(id).map(event => ({
+      ...event, seq: event.seq + 4 * turn, time: event.time + 100 * turn, data: { ...event.data, turn },
+    }))).flat())
+  }
+  let lists = 0, dayReads = 0
+  const active = { ...sessions, list: () => { lists++; return sessions.list() }, get: id => ({
+    header: headers.get(id), snapshotEvents: () => {
+      reads.set(id, (reads.get(id) ?? 0) + 1)
+      return history.get(id) ?? events.get(id)
+    },
+  }) }
+  const live = { get: key => key === 'sessions' ? active : undefined }
+  const ledger = { config: off.config, days: new Proxy(off.days, {
+    ownKeys(days) { dayReads++; return Reflect.ownKeys(days) },
+  }) }
+  const read = i => getTurnCost(ledger, live, 'parent', 4 * i + 1, 4 * i + 3, 'CNY')
+  assert.equal((await read(0)).extras, undefined)
+  assert.equal(lists + dayReads, 0, 'disabled summaries need no directory or daily currency conversion')
+  ledger.config = config
+  const batch = await Promise.all(Array.from({ length: 12 }, (_, i) => read(i)))
+  assert.equal(lists, 1)
+  assert.equal(dayReads, 1)
+  for (const id of ['sub', 'nested', 'late']) assert.equal(reads.get(id), 1, id)
+  assert.deepEqual([...reads.keys()].sort(), ['late', 'nested', 'parent', 'sub'], 'no peer or background history reads')
+  for (const result of batch) {
+    assert.equal(result.extras.agents.calls, 2)
+    assert.equal(result.extras.agents.cost, 2 * result.cost)
+  }
+  ledger.historyReset = { at: start + 10 }
+  assert.equal((await read(0)).extras, undefined, 'reset invalidates cached child samples')
+  assert.equal((await read(119)).extras.agents.calls, 2)
+}
+
+// A queued next turn can start in the same millisecond as the previous end.
+// An unreported failed call is not a zero-cost call.
+{
+  const turns = [0, 1].flatMap(turn => events.get('parent').map(row => ({
+    ...row, seq: row.seq + 4 * turn, time: row.time + 9 * turn, data: { ...row.data, turn },
+  })))
+  const child = events.get('sub').map(row => ({ ...row, time: start + 10 }))
+  const streams = new Map([['parent', turns], ['sub', child]])
+  const local = { list: () => [...streams.keys()].map(id => headers.get(id)),
+    get: id => ({ header: headers.get(id), snapshotEvents: () => streams.get(id) }) }
+  const live = { get: key => key === 'sessions' ? local : undefined }
+  const ledger = { config, days: {} }
+  const read = (turn, expanded) => getTurnCost(ledger, live, 'parent', 4 * turn + 1, 4 * turn + 3, 'USD', expanded)
+  for (const expanded of [false, true]) {
+    assert.equal((await read(1, expanded)).extras.agents.calls, 1)
+    assert.equal((await read(0, expanded)).extras?.agents, undefined, 'the shared timestamp belongs only to the next turn')
+  }
+  streams.set('sub', child.map(row => row.seq === 2 ? { ...row, type: 'assistant/attempt', data: { turn: 0, step: 0 } } : row))
+  assert.equal((await read(1, true)).extras.incomplete, true)
+  assert.equal((await read(0, true)).extras.incomplete, false)
+  streams.set('parent', turns.slice(0, 4))
+  streams.set('sub', child)
+  assert.equal((await read(0, false)).extras.agents.calls, 1, 'an unshared end time still belongs to this turn')
+}
+
 const root = mkdtempSync(join(tmpdir(), 'cm-extras-'))
 try {
   const ledger = { days: { [today.date]: today }, config, path: join(root, 'ledger.json') }
@@ -113,10 +176,17 @@ try {
   assert.equal(stats.sessionCount, rows.length)
   const all = conversationRows(ledger.days, [...headers.values()], true, new Map(), config)
   assert.equal(all.reduce((n, r) => n + r.calls, 0), 9)
-  const plain = await getTurnCost(ledger, ctx, 'parent', 1, 3, 'CNY')
+  const plain = await getTurnCost({ ...ledger, config: off.config }, ctx, 'parent', 1, 3, 'CNY')
+  assert.equal(plain.extras, undefined)
+  const summary = await getTurnCost(ledger, ctx, 'parent', 1, 3, 'CNY')
+  assert.equal(summary.extras?.agents?.count, 2, 'visible summary includes only descendants active in this turn')
+  assert.equal(summary.extras.background, undefined)
+  assert.equal(summary.extras.live, undefined)
   const expanded = await getTurnCost(ledger, ctx, 'parent', 1, 3, 'CNY', true)
   const { extras, ...rest } = expanded
   assert.deepEqual(rest, plain)
+  assert.deepEqual(summary.extras.agents, extras.agents)
+  assert.deepEqual((await getTurnCost({ ...ledger, config: off.config }, ctx, 'parent', 1, 3, 'CNY', true)).extras, extras)
   assert.equal(plain.calls.length, 1)
   assert.equal(extras.live, false)
   assert.equal(extras.until, start + 30)
@@ -127,6 +197,7 @@ try {
   assert.equal(extras.background.types.length, 2)
   assert.ok(Math.abs(extras.background.cost - 3 * plain.cost) < 1e-10)
   const client = CLIENT_CONTRIBUTION.descriptors.find(d => d.method === 'getTurnCost').result.create()
+  assert.equal(client.parse(turnCostSchema.parse(summary)).extras.agents.count, 2)
   assert.equal(client.parse(turnCostSchema.parse(expanded)).extras.agents.rows.length, 2)
   const next = await getTurnCost(ledger, ctx, 'next', 1, 3, 'USD', true)
   assert.equal(next.extras.live, true)
@@ -145,6 +216,7 @@ try {
     const disk = { get: key => key === 'sessionQuery' ? query : undefined }
     const replay = await getTurnCost(ledger, disk, 'parent', 1, 3, 'CNY', true)
     assert.deepEqual(replay.extras, extras)
+    assert.deepEqual((await getTurnCost(ledger, disk, 'parent', 1, 3, 'CNY')).extras.agents, extras.agents)
   } finally {
     if (previousHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previousHome

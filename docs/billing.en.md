@@ -36,7 +36,9 @@ For example, 320 credits corresponding to $12.80 and 4 million tokens imply that
 
 ### Installing during a turn
 
-Turn cost estimates the entire turn from this session’s log, including calls recorded before installation. Today uses the host’s local calendar day. If live charges already exist for the same session during the first import, the plugin checks the models, call counts, token categories and amounts against the log. It backs up the ledger before adding verified earlier usage. An upgrade also checks existing sessions from the first automatic import day once.
+Turn cost estimates the entire turn from logged calls, including those recorded before installation. Enable **Include subagents in session cost** to add subagent calls within the turn. Background tasks always appear separately.
+
+Today uses the host’s local calendar day. If live charges already exist for the same session during the first import, the plugin checks the models, call counts, token categories and amounts against the log. It backs up the ledger before adding verified earlier usage. An upgrade also checks existing sessions from the first automatic import day once.
 
 For example, a ¥0.20 call before installation and a ¥0.50 call afterward contribute ¥0.70 to Today when both are verified and started on the same day. A request started before midnight belongs to the previous day. Turn cost can still exceed Today if the turn crosses midnight or if missing logs, ambiguous retries or inconsistent totals prevent verification. After restoring logs, run **Import pre-install history** again.
 
