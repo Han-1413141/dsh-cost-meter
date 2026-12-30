@@ -1,7 +1,7 @@
 // Wait for the restored conversation before fetching or evaluating the billing UI.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter',
-  factory: (require, defineStyles) => {
+  factory: require => {
     const visibleSessionId = list => list.byId?.[list.current]?.retainedBy?.mainView > 0 ? list.current
       : Object.values(list.byId ?? {}).find(row => row?.retainedBy?.mainView > 0)?.id ?? list.current
     const inject = ['remote']
@@ -109,8 +109,10 @@ window.__ModuleLoader__.load({
           : status === 'error' || error
             ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
             : el('p', { role: 'status' }, translate()('historySessionsLoading'))
+        // The seat is a host sibling, outside the plugin's stylesheet scope.
+        // Mount these host layout rules only for the lifetime of this view.
         return el('div', { ref: view, style: { display: 'contents' } },
-          !sheet?.managed && el('style', null, billingStyles), body)
+          el('style', { 'data-cm-billing-layout': '' }, billingStyles), body)
       }
       // The tab owner snapshots labels. A plugin-only language change must
       // refresh that projection too, without accumulating pending injections.
@@ -133,7 +135,6 @@ window.__ModuleLoader__.load({
         height: var(--dsh-conversation-viewport-height, 100%);
         max-height: var(--dsh-conversation-viewport-height, 100dvh);
       }`
-    const sheet = defineStyles?.(() => billingStyles)
 
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')

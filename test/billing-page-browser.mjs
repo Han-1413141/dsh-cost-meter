@@ -192,6 +192,8 @@ async function checkBillingComposer(mode) {
   })
   await ready()
   const seat = $('section > [data-conversation-scroll] > [data-composer-seat]')
+  const layout = $('style[data-cm-billing-layout]')
+  assert.equal(await layout.count(), 1)
   for (const scope of ['session', 'today', 'all']) {
     if (scope !== 'session') await $('.cm-bill-scope button').nth(scope === 'today' ? 1 : 2).press('Enter')
     const bill = $('.cm-bill[data-scope="' + scope + '"]')
@@ -220,6 +222,7 @@ async function checkBillingComposer(mode) {
   }
   await page.evaluate(() => fixture.hideView())
   await $('.cm-bill').waitFor({ state: 'detached' })
+  assert.equal(await layout.count(), 0, 'leave no conversation layout rules after leaving Billing')
   assert.ok(await $('[data-width-handle]').isVisible())
   assert.ok(await seat.isVisible())
   assert.equal(await seat.locator('textarea').inputValue(), 'Draft')
@@ -231,6 +234,7 @@ async function checkBillingComposer(mode) {
   assert.equal(await seat.isVisible(), false)
   await page.evaluate(() => fixture.unmount())
   assert.equal(await $('[data-cm-billing]').count(), 0)
+  assert.equal(await layout.count(), 0)
   assert.ok(await seat.isVisible())
 }
 try {
