@@ -17,6 +17,7 @@
       return v
     }
     const oneOf = (v, list, fallback) => (typeof v === 'string' && list.includes(v) ? v : fallback)
+    const modelGoIds = ['modelgo', 'modelgo-cn']
     function parseBillingClasses(v, model = false) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return {}
       return Object.fromEntries(Object.entries(v).filter(([key, value]) => model ? key.length > 0 && ['plan', 'api'].includes(value) : ['auto', 'plan', 'api'].includes(value)))
@@ -169,7 +170,7 @@
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
         sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
-        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
+        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         includeSubagentCost: v.includeSubagentCost === undefined || v.includeSubagentCost === true,
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
         sidebarTodayMetric: ['tokens', 'both'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'cost',
@@ -252,7 +253,7 @@
                 ...(id === 'workbuddy' ? { accountScope: e.accountScope ?? 'current', accountIds: Array.isArray(e.accountIds) ? e.accountIds : [], ...(typeof e.accountSource === 'string' ? { accountSource: e.accountSource } : {}) } : {}),
                 ...(id === 'trae' ? { editionScope: ['auto', 'cn', 'enterprise', 'ai'].includes(e.editionScope) ? e.editionScope : 'auto' } : {}),
                 ...(id === 'opendesign' ? { workspaceId: typeof e.workspaceId === 'string' ? e.workspaceId : '' } : {}),
-                ...(id === 'modelgo' || id === 'modelgo-cn' ? { tenantId: typeof e.tenantId === 'string' ? e.tenantId : '' } : {}),
+                ...(modelGoIds.includes(id) ? { tenantId: typeof e.tenantId === 'string' ? e.tenantId : '' } : {}),
                 ...(id === 'qwen' ? { quotaSource: ['cli', 'bailian', 'aliyun-ak'].includes(e.quotaSource) ? e.quotaSource : 'local' } : {}),
                 // SCNet / 千问本地计量字段(issue #26/#78):其余厂商无此键,缺省剔除。
                 ...(id === 'scnet' && typeof e.localProvider === 'string' && e.localProvider ? { localProvider: e.localProvider } : {}),
@@ -3006,7 +3007,8 @@
     function codingPlanPlaceholder(id, title, live, t, wide, refresh) {
       const status = refresh.busy || live?.status === 'loading' ? t('refreshing')
         : refresh.err || live?.status === 'error' ? t('queryFailed')
-        : id === 'zai' && live?.status === 'off' && live?.message ? t(live.keyConfigured ? 'queryFailed' : 'zaiPlanKeyMissing')
+        : live?.status === 'off' && live.message && (id === 'zai' || modelGoIds.includes(id))
+          ? t(live.keyConfigured ? 'queryFailed' : id === 'zai' ? 'zaiPlanKeyMissing' : 'credentialNotConfigured')
         : live?.status === 'ok' ? t('gatewayQuotaEmpty') : t('codingPlanNotQueried')
       const detail = [title, status, live?.message === status ? '' : live?.message, ...clickRefreshTipLines(t, refresh)].filter(Boolean).join('\n')
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
@@ -3327,7 +3329,9 @@
       // 余额放在标题行右端,正文只保留额度窗口;
       // 窗口文本只装数值,标题行自己补「余额:」标签。textWindowOf 只产非空文本,真值检查即可。
       const titleBalance = ['workbuddy', 'opendesign', 'trae'].includes(id) && entries.find(([name]) => name === 'balance')?.[1]?.text
-      const titleValue = titleBalance ? t('codingPlanWindowBalance') + ': ' + titleBalance : null
+      const singleBalance = entries.length === 1 && entries[0][0] === 'balance' && entries[0][1]?.text && planWindowUsedPct(entries[0][1]) === null
+      const titleValue = titleBalance ? t('codingPlanWindowBalance') + ': ' + titleBalance
+        : singleBalance ? codingPlanWindowText(id, 'balance', entries[0][1], t) : null
       const locale = resolveLocale(state.config)
       const rows = (titleValue ? entries.filter(([name]) => name !== 'balance') : entries).map(([name, win]) => {
         const pct = planWindowUsedPct(win)
@@ -3371,7 +3375,7 @@
               el('div', { className: titleValue ? 'cm-mm-title cm-mm-row wide' : 'cm-mm-title' },
                 title,
                 titleValue && el('span', { className: 'cm-mm-text' }, titleValue)),
-              el(gauge ? 'div' : Fragment, gauge ? { className: 'cm-plan-gauges' } : null, ...rows))))
+              rows.length ? el(gauge ? 'div' : Fragment, gauge ? { className: 'cm-plan-gauges' } : null, ...rows) : null)))
     }
 
     const readGatewayAccountLS = id => {
@@ -4005,5 +4009,5 @@
         }
         nodes.sort((a, b) => rank(a) - rank(b))
       }
-      return el('div', { ref: api?.observeSidebarDocument, 'data-cm-follow-skin': config.followSkinTransparency ? '' : undefined, ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config: peakConfig }, preview, nodes, fallback: nodes })] : nodes))
+      return el('div', { ref: api?.observeSidebarDocument, 'data-cm-follow-skin': config.followSkinTransparency ? '' : undefined, ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarHideBorders ? ' borderless' : '') + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config: peakConfig }, preview, nodes, fallback: nodes })] : nodes))
     }

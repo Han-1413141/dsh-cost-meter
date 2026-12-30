@@ -62,9 +62,11 @@ assert.equal(nodes(inspect('balance')).some(node => node.children.includes('bala
 control(inspect('balance'), 'balanceBudgetCapLabel').props.onChange(null)
 assert.equal(config.balance.budgetCap, null)
 config.balance.showProgressBar = false
-const sidebarWideOptions = ['today-balance-inline', 'sidebar-text-only', 'sidebar-focus-provider', 'sidebar-magpie-overview']
+const sidebarWideOptions = ['today-balance-inline', 'sidebar-text-only', 'sidebar-hide-borders', 'sidebar-focus-provider', 'sidebar-magpie-overview']
 assert.equal(config.sidebarMagpieOverview, false)
 for (const checked of [true, false]) {
+  control(inspect('plan'), 'Hide sidebar card borders and dividers').props.onChange({ target: { checked } })
+  assert.equal(config.sidebarHideBorders, checked)
   control(inspect('plan'), 'Show all Magpie providers in the entry popover').props.onChange({ target: { checked } })
   assert.equal(config.sidebarMagpieOverview, checked)
 }

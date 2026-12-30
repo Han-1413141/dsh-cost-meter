@@ -156,11 +156,94 @@ const checkViews = async ({ capture = false, english = false } = {}) => {
     if (capture) await panelShot(key + '-card', '.cm-bill-breakdown')
   }
 }
+// DSH keeps the draft and all input docks in one sticky sibling of the view.
+// Keep a stale nonzero measurement until the host would next resize the seat.
+async function checkBillingComposer(mode) {
+  await page.goto(url + '?composer=' + mode + '#' + mode)
+  await page.waitForFunction(() => !!window.fixture)
+  if (mode === 'managed') {
+    await ready()
+    await page.evaluate(() => fixture.hideView())
+    await $('.cm-bill').waitFor({ state: 'detached' })
+  }
+  await page.evaluate(() => {
+    const root = document.getElementById('root')
+    root.style.cssText = 'flex:1 0 auto;min-height:auto'
+    const content = document.createElement('section')
+    content.setAttribute('data-conversation-content', '')
+    content.style.cssText = 'display:flex;flex-direction:column;min-height:0;flex:1'
+    content.innerHTML = `
+      <div data-conversation-scroll style="display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto;--dsh-composer-height:180px">
+        <div data-slot="conversation.view" style="display:contents"></div>
+        <div data-composer-seat style="position:sticky;bottom:0;flex:none;height:180px">
+          <div data-input-stack><div>Tasks</div><div>Budget</div><textarea>Draft</textarea></div>
+        </div>
+      </div>
+      <div data-width-handle style="position:absolute;width:6px;height:100px"></div>`
+    root.replaceWith(content)
+    content.querySelector('[data-slot]').append(root)
+    const scroll = content.querySelector('[data-conversation-scroll]')
+    scroll.style.setProperty('--dsh-conversation-viewport-height', scroll.clientHeight + 'px')
+    const other = document.createElement('aside')
+    other.style.cssText = 'position:fixed;right:0;bottom:0'
+    other.innerHTML = '<div data-conversation-scroll><div data-composer-seat><textarea>Other</textarea></div></div>'
+    document.body.append(other)
+    window.fixture.show()
+  })
+  await ready()
+  const seat = $('section > [data-conversation-scroll] > [data-composer-seat]')
+  const layout = $('style[data-cm-billing-layout]')
+  assert.equal(await layout.count(), 1)
+  for (const scope of ['session', 'today', 'all']) {
+    if (scope !== 'session') await $('.cm-bill-scope button').nth(scope === 'today' ? 1 : 2).press('Enter')
+    const bill = $('.cm-bill[data-scope="' + scope + '"]')
+    await bill.locator('.cm-bill-summary').waitFor()
+    assert.equal(await seat.isVisible(), false, scope + ' retained the chat composer')
+    assert.equal(await $('[data-width-handle]').isVisible(), false)
+    assert.ok(await $('aside [data-composer-seat]').isVisible())
+    assert.ok(await bill.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      return Math.abs(rect.bottom - innerHeight) < 1 && Math.abs(rect.right - innerWidth) < 1 &&
+        node.contains(document.elementFromPoint(innerWidth / 2, innerHeight - 4))
+    }), scope + ' must fill the conversation pane through its bottom edge')
+  }
+  for (const key of ['approval', 'plan-review', 'question']) {
+    await seat.evaluate((node, key) => {
+      node.querySelector('[data-input-stack]').hidden = true
+      const button = node.appendChild(document.createElement('button'))
+      button.setAttribute('data-' + key + '-key', 'pending')
+      button.textContent = key
+    }, key)
+    await seat.locator('button').click({ trial: true })
+    assert.equal(await seat.locator('textarea').isVisible(), false)
+    await seat.locator('button').evaluate(node => node.remove())
+    await seat.locator('[data-input-stack]').evaluate(node => { node.hidden = false })
+    assert.equal(await seat.isVisible(), false)
+  }
+  await page.evaluate(() => fixture.hideView())
+  await $('.cm-bill').waitFor({ state: 'detached' })
+  assert.equal(await layout.count(), 0, 'leave no conversation layout rules after leaving Billing')
+  assert.ok(await $('[data-width-handle]').isVisible())
+  assert.ok(await seat.isVisible())
+  assert.equal(await seat.locator('textarea').inputValue(), 'Draft')
+  await seat.locator('textarea').press('End')
+  await page.keyboard.type('!')
+  assert.equal(await seat.locator('textarea').inputValue(), 'Draft!')
+  await page.evaluate(() => fixture.show())
+  await ready()
+  assert.equal(await seat.isVisible(), false)
+  await page.evaluate(() => fixture.unmount())
+  assert.equal(await $('[data-cm-billing]').count(), 0)
+  assert.equal(await layout.count(), 0)
+  assert.ok(await seat.isVisible())
+}
 try {
   await page.goto(url + '?cold#deferred')
   await page.waitForFunction(() => !!window.fixture)
   assert.ok(await page.evaluate(() => !fixture.loaded.has('./client.billing-page.js') &&
     !fixture.requests.length && !fixture.trajectoryRequests.length))
+  await checkBillingComposer('deferred')
+  await checkBillingComposer('managed')
   await page.goto(url + '?rates')
   await checkTokenRate(page, output)
   await view(1426, 982)

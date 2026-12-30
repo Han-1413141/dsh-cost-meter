@@ -22,7 +22,9 @@ const copy = value => JSON.parse(JSON.stringify(value))
 async function fixture({ initial = false, deferStartup = false, initialSkin = false } = {}) {
   let config = sanitizeConfig({ locale: 'en', followSkinTransparency: initialSkin, hideOfficialBalance: true, goQuota: { enabled: false },
     codingPlans: { opendesign: { enabled: initial, workspaceId: 'workspace-1' } } })
-  const snapshot = () => ({ config: copy(config), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
+  const plans = {}
+  const snapshot = () => ({ config: copy(config), codingPlans: copy(plans), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
+  let now = Date.now(), poll
   let factory, nextRead, pendingRead, nextWrite, reads = 0, writes = 0
   const startupRead = deferStartup ? deferred() : null
   const readState = async () => {
@@ -52,7 +54,8 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   vm.runInNewContext(source, {
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, addEventListener() {}, removeEventListener() {} },
     navigator: { language: 'en' }, document: { querySelector: () => ({}), addEventListener() {}, removeEventListener() {}, hidden: false },
-    setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout, AbortController, console,
+    Date: class extends Date { static now() { return now } },
+    setInterval(fn, ms) { if (ms === 1000) poll = fn; return 1 }, clearInterval() {}, setTimeout, clearTimeout, AbortController, console,
   })
   const registrations = new Map(), disposers = []
   const slots = { entries: () => [], inject: (_name, fn) => fn(), register: (options, component) => {
@@ -69,6 +72,7 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   const { hooks, api } = registrations.get('settings.section:cost-meter').options.inject()
   return {
     api, store: hooks.cost, startupRead, loaded,
+    plans, tick: async () => { now += 1000; poll(); await settle() },
     blockRead: () => { nextRead = deferred(); return nextRead },
     blockWrite: () => { nextWrite = deferred(); return nextWrite },
     update: enabled => api.updateConfig({ codingPlans: { opendesign: { ...config.codingPlans.opendesign, enabled } } }),
@@ -78,6 +82,25 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
     counts: () => ({ reads, writes }), pendingRead: () => pendingRead,
     close: () => { for (const dispose of disposers.reverse()) dispose() },
   }
+}
+
+if (!baseline) for (const id of ['modelgo-cn', 'modelgo']) {
+  const view = await fixture()
+  try {
+    view.plans[id] = { status: 'loading' }
+    await view.api.updateConfig({ codingPlans: { [id]: { enabled: true, display: 'both' } } })
+    const reads = view.counts().reads
+    view.plans[id] = { status: 'ok', windows: { balance: { text: 'CNY 22.517' } } }
+    await view.tick(); await view.tick()
+    assert.equal(view.store.getSnapshot().state.codingPlans[id].windows.balance.text, 'CNY 22.517')
+    assert.equal(view.counts().reads, reads + 1)
+    await view.tick(); await view.tick()
+    assert.equal(view.counts().reads, reads + 1, 'return to normal polling after the initial balance arrives')
+    view.plans[id] = { status: 'off', message: 'Check credentials' }
+    await view.api.reload()
+    await view.tick(); await view.tick()
+    assert.equal(view.counts().reads, reads + 2, 'a missing credential must not accelerate polling')
+  } finally { view.close() }
 }
 
 for (const initial of [false, true]) {

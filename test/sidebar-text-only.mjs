@@ -20,6 +20,8 @@ vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { uiM
 const ui = factory(name => name === 'react' ? React : { Tooltip: 'tooltip' }).test
 const initial = sanitizeConfig({ sidebarStyle: 'compact', peakStyle: 'classic', codingPlans: { commandcode: { enabled: true, display: 'sidebar' } } })
 assert.equal(initial.sidebarTextOnly, false, 'upgrades preserve existing graphical bars')
+assert.equal(initial.sidebarHideBorders, false)
+assert.equal(ui.parseConfig(stateSchema.shape.config.parse({ ...initial, sidebarHideBorders: undefined }), 'config').sidebarHideBorders, false)
 assert.equal(initial.goQuota.textLayout, 'horizontal')
 const legacy = structuredClone(initial)
 delete legacy.goQuota.textLayout
@@ -30,6 +32,8 @@ for (const textLayout of ['row', true, 0, null, {}, []]) {
   assert.equal(sanitizeConfig({ goQuota: { textLayout } }).goQuota.textLayout, 'horizontal')
 }
 for (const invalid of ['true', 1, null, {}, []]) {
+  assert.ok(applyConfigPatch(initial, { sidebarHideBorders: invalid }).errors.length)
+  assert.equal(sanitizeConfig({ sidebarHideBorders: invalid }).sidebarHideBorders, false)
   assert.ok(applyConfigPatch(initial, { sidebarTextOnly: invalid }).errors.length, 'only an explicit boolean changes this preference')
   assert.equal(sanitizeConfig({ sidebarTextOnly: invalid }).sidebarTextOnly, false)
 }
@@ -61,8 +65,9 @@ assert.equal(applyConfigPatch(vertical.config, { sidebarTextOnly: false }).confi
 const home = mkdtempSync(join(tmpdir(), 'cm-text-only-')), previous = process.env.DSH_HOME
 try {
   process.env.DSH_HOME = home
-  const ledger = Ledger.open(); ledger.config = vertical.config; ledger.scheduleWrite(); ledger.close()
+  const ledger = Ledger.open(); ledger.config = applyConfigPatch(vertical.config, { sidebarHideBorders: true }).config; ledger.scheduleWrite(); ledger.close()
   const reopened = Ledger.open()
+  assert.equal(ui.parseConfig(stateSchema.shape.config.parse(reopened.config), 'config').sidebarHideBorders, true)
   assert.equal(reopened.config.sidebarTextOnly, true)
   assert.equal(ui.parseConfig(stateSchema.shape.config.parse(reopened.config), 'config').goQuota.textLayout, 'vertical')
   assert.equal(reopened.config.peakStyle, 'classic')

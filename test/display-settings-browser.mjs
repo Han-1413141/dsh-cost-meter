@@ -9,7 +9,7 @@ import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 import { checkSidebarUpdates } from './sidebar-updates-checks.mjs'
-import { checkSidebarAlignment } from './sidebar-alignment-checks.mjs'
+import { checkSidebarAlignment, checkBalanceLayout } from './sidebar-alignment-checks.mjs'
 import { checkInlineBalance } from './inline-balance-checks.mjs'
 import { checkTodayAndOrder } from './today-sidebar-order-checks.mjs'
 import { checkDisplayPreview } from './display-preview-checks.mjs'
@@ -306,8 +306,20 @@ try {
     await page.getByRole('tab', { name: '显示', exact: true }).click()
     await page.getByRole('tab', { name: '侧栏', exact: true }).click()
     await page.getByLabel('调整组件', { exact: true }).selectOption('plan')
-    await page.getByLabel('套餐', { exact: true }).selectOption('modelgo')
-    await page.getByRole('checkbox', { name: '使用示例数据', exact: true }).uncheck()
+    const plan = page.getByLabel('套餐', { exact: true })
+    const examples = page.getByRole('checkbox', { name: '使用示例数据', exact: true })
+    const cnPreview = page.locator('.cm-preview-scene [data-cm-plan=modelgo-cn]')
+    const beforeSelection = await page.evaluate(() => window.patches.length)
+    await examples.check()
+    await plan.selectOption('modelgo-cn')
+    assert.equal(await cnPreview.locator('.cm-mm-text').innerText(), '¥12.35')
+    assert.equal(await page.locator('.cm-preview-scene [data-cm-plan=modelgo]').count(), 0)
+    await examples.uncheck()
+    assert.equal(await cnPreview.locator('.cm-mm-text').innerText(), '¥18.56')
+    assert.equal(await chinaBalance.innerText(), '¥18.56')
+    assert.equal(await amount.innerText(), '¥10.38')
+    assert.equal(await page.evaluate(() => window.patches.length), beforeSelection)
+    await plan.selectOption('modelgo')
     const currency = page.getByLabel('套餐余额币种', { exact: true })
     const precision = page.getByLabel('套餐余额小数位', { exact: true })
     assert.equal(await precision.inputValue(), '2')
@@ -338,6 +350,7 @@ try {
     assert.equal(await precision.inputValue(), '4')
     assert.equal(await currency.locator('option[value="RMB-custom"]').count(), 0)
     assert.equal(await page.locator('.cm-display-general select:has(option[value="RMB-custom"])').inputValue(), 'RMB-custom')
+    await checkBalanceLayout(page, output)
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
     console.log('[ok] plan amount toggle, ModelGo currency and precision, live preview, autosave and reopening')
   } else if (process.argv.includes('--summary-only')) {

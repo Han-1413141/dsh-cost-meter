@@ -6,6 +6,8 @@ Screenshots use sample data. Select an image for full resolution.
 
 ## Conversations and calls
 
+The **Conversation**, **Today** and **All time** views in **Billing** hide the chat composer so charts and records extend to the bottom of the pane. Return to chat to continue editing your draft. Pending approvals, plan reviews and questions remain available.
+
 Composer, header and turn cost entries have independent switches. Open a conversation’s details to view categories, treemaps, agent ownership or a step heatmap, then inspect each call’s rates, tokens, inputs and tool results.
 
 On hosts with conversation tabs, **Billing** shows usage, categories, input and output costs, call trends, ownership and records together. In **Cost by category**, switch between **Categories**, **Ownership** and **Step heatmap** in place. Select a heatmap cell for step details and press Esc to return. Individual calls still show the provider and model. The tab uses the same treemap as the cost dialog. It shows known costs by activity by default. Select a group header to zoom in, or a colored tile to filter the steps below. In **By agent**, select a member header to see their activities. The expand button opens the full chart. The ownership panel lists each member’s own costs. With four or more active members, it spans the full width and compares the main conversation with the combined member total. Members appear in columns ranked by their own costs. Select a name to see only that member’s steps. The **Ownership** tree in the category card includes descendants. **Include subagents** also updates the composer total and leaves recorded charges unchanged.

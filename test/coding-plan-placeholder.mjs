@@ -156,7 +156,8 @@ for (const { id } of ui.CODING_PLAN_ROWS) for (const wide of [false, true]) {
     else assert.match(text(card), live?.status === 'error' ? /查询失败/
       : live?.status === 'loading' ? /刷新中/
       : live?.status === 'ok' ? /暂无额度数据/
-      : id === 'zai' && live?.message ? /请配置 Coding Plan API Key/ : /未查询额度/)
+      : id === 'zai' && live?.message ? /请配置 Coding Plan API Key/
+      : ['modelgo', 'modelgo-cn'].includes(id) && live?.message ? /未配置/ : /未查询额度/)
   }
   for (const entry of [{ enabled: false }, { display: 'settings' }, { display: 'off' }]) {
     assert.equal(ui.renderSidebarFooter(stateWith(id, unavailable[1], 'zh', entry), wide), null,
@@ -164,6 +165,13 @@ for (const { id } of ui.CODING_PLAN_ROWS) for (const wide of [false, true]) {
   }
   assert.ok(cardOf(expanded(ui.renderSidebarFooter(stateWith(id, unavailable[1], 'zh', { display: 'sidebar' }), wide))),
     'sidebar-only plans retain their placeholder')
+}
+
+for (const id of ['modelgo', 'modelgo-cn']) {
+  const state = stateWith(id, { status: 'off', keyConfigured: true, message: 'Invalid tenant' })
+  const tree = expanded(ui.renderSidebarFooter(state, true))
+  assert.match(text(cardOf(tree)), /查询失败/)
+  assert.match(text(tooltipOf(tree).props.label), /Invalid tenant/)
 }
 
 for (const id of ['minimax', 'zai']) {

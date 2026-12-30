@@ -436,7 +436,9 @@ async function start() {
   }
   id('plan-day').value = initialDay
   id('plan-day').onchange = ({ target }) => ledger(previewDay(target.value), previewQuota(target.value))
-  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail,
+    hideView() { root.render(null) },
+    unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
   if (initialDay === 'plan') show('planOnly')
   else if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
 }

@@ -16,6 +16,10 @@ The new language packs ship with the plugin and load locally on demand. The inte
 
 ## 套餐余额 / Plan balances
 
+侧栏中只有一笔余额的套餐会把供应商名称和金额放在同一行。重新启用 ModelGo CN 或 ModelGo 的余额显示时，首次请求完成前显示「刷新中」。两站独立查询，切换预览不会切换账户。
+
+要去掉侧栏费用卡片四周和行间的细线，请在「设置 → 费用 → 显示 → 侧栏 → 侧栏全局设置」打开「隐藏侧栏卡片边框和分隔线」。默认关闭，进度条和键盘焦点提示不受影响。
+
 在「设置 → 费用 → 显示 → 侧栏」的「调整组件」中选择「套餐进度条」，或点击预览里的 ModelGo 卡片。套餐余额默认保留两位小数。选择「自动」时，简体和繁体中文界面显示人民币，其他语言保留原币种。例如汇率为 7.2 时，USD 1.441375044575 显示为 ¥10.38。选择「原币种」可显示 USD 1.44。
 
 套餐与网关共用这两项设置，在输入区的「套餐进度条」中也能调整。币种可跟随钱包余额、通用显示币种或指定目录中的币种。小数位可选 0 至 10 位或跟随通用货币设置。缺少汇率时保留原币种，积分、用量比例和账本金额不变。
@@ -23,6 +27,10 @@ The new language packs ship with the plugin and load locally on demand. The inte
 In **Settings → Cost → Display → Sidebar**, choose **Plan bars** under **Customize** or click the ModelGo preview. Plan balances default to two decimal places. **Automatic** shows CNY in Simplified and Traditional Chinese and the original currency in other languages. At a rate of 7.2, USD 1.441375044575 appears as ¥10.38 in Chinese. Choose **Native currency** to see USD 1.44.
 
 Plans and gateways share these settings, also available under **Composer → Plan strip**. Choose a currency, follow the wallet or general currency setting, and select 0–10 decimal places or follow the general precision. Missing rates keep the original currency. Credits, percentages and ledger amounts stay unchanged.
+
+Plans with a single balance show the provider and amount on one line. When you re-enable ModelGo CN or ModelGo, the sidebar shows a refresh in progress until the first request completes. Each site has its own balance. Changing the preview leaves your account selection intact.
+
+To remove the outer borders and the lines between sidebar cards, turn on **Hide sidebar card borders and dividers** under **Settings → Cost → Display → Sidebar → Sidebar-wide settings**. This option is off by default. Progress bars and keyboard focus indicators stay visible.
 
 ## 图标 / Icons
 

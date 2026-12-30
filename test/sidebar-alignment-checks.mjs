@@ -1,6 +1,82 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 
+export async function checkBalanceLayout(page, output) {
+  await page.evaluate(async () => {
+    document.documentElement.dataset.theme = 'dark'
+    window.setFixtureState({
+      balance: { status: 'ok', totalBalance: 3.92, currency: 'CNY' },
+      codingPlans: {
+        'modelgo-cn': { status: 'ok', windows: { balance: { text: 'CNY 5.00' } } },
+        modelgo: { status: 'ok', windows: { balance: { text: 'USD 2.50' } } },
+      },
+    })
+    await window.configure({
+      currency: 'CNY', symbol: '¥', planBalanceDecimals: 2, sidebarStyle: 'summary', sidebarSimple: false,
+      hideOfficialBalance: false, balance: { display: 'sidebar', showProgressBar: false },
+      sidebar: false, peakEnabled: false, hideBudget: true, sidebarModels: { enabled: false },
+    })
+    window.remount()
+  })
+  await page.getByRole('tab', { name: '显示', exact: true }).click()
+  await page.getByRole('tab', { name: '侧栏', exact: true }).click()
+  const host = page.locator('#actual-sidebar')
+  await host.evaluate(el => { el.style.cssText = 'position:relative;width:260px;font-size:14px;line-height:1.6' })
+  const card = host.locator('.cm-footer-stack')
+  const toggle = page.getByRole('switch', { name: '隐藏侧栏卡片边框和分隔线' })
+  const geometry = async () => {
+    await host.locator('[data-cm-plan=modelgo-cn] .cm-mm-text').waitFor()
+    const rows = await host.evaluate(node => {
+      const rect = selector => node.querySelector(selector).getBoundingClientRect()
+      const official = rect('[data-cm-display=balance] .cm-bal-amt')
+      return ['modelgo-cn', 'modelgo'].map(id => {
+        const plan = node.querySelector('[data-cm-plan="' + id + '"]')
+        const title = plan.querySelector('.cm-mm-title').getBoundingClientRect()
+        const amount = plan.querySelector('.cm-mm-text').getBoundingClientRect()
+        return { left: title.left - rect('.cm-balance-name').left, right: amount.right - official.right,
+          center: (title.top + title.bottom - amount.top - amount.bottom) / 2, overflow: plan.scrollWidth - plan.clientWidth }
+      })
+    })
+    for (const row of rows) for (const [key, offset] of Object.entries(row)) {
+      assert.ok(Math.abs(offset) <= 1, key + ' misaligned: ' + JSON.stringify(row))
+    }
+  }
+  await geometry()
+  assert.equal(await toggle.isChecked(), false)
+  const frame = node => getComputedStyle(node).borderLeftColor
+  const clear = 'rgba(0, 0, 0, 0)'
+  assert.notEqual(await card.evaluate(frame), clear)
+  assert.notEqual(await host.locator('[data-cm-plan=modelgo-cn]').evaluate(el => getComputedStyle(el).borderTopColor), clear)
+  await toggle.press('Space')
+  await page.waitForFunction(() => window.current().sidebarHideBorders === true)
+  for (const layout of ['summary', 'simple', 'standard', 'compact']) {
+    await page.evaluate(layout => window.configure({
+      sidebarStyle: layout === 'simple' ? 'standard' : layout, sidebarSimple: layout === 'simple',
+    }), layout)
+    for (const text of [true, false]) {
+      await page.evaluate(text => window.configure({ sidebarTextOnly: text }), text)
+      for (const width of [220, 352]) {
+        await host.evaluate((el, width) => { el.style.width = width + 'px' }, width)
+        await geometry()
+      }
+    }
+    const box = ['summary', 'simple'].includes(layout) ? card : host.locator('[data-cm-plan=modelgo-cn]')
+    assert.equal(await box.evaluate(frame), clear, layout + ' outer frame')
+    const lines = await card.locator(':scope > .cm-bbox, :scope > .cm-simple-summary').evaluateAll(nodes =>
+      nodes.map(node => getComputedStyle(node)).filter(style =>
+        ['Top', 'Bottom'].some(side => parseFloat(style['border' + side + 'Width']) && style['border' + side + 'Color'] !== 'rgba(0, 0, 0, 0)') ||
+        style.boxShadow.includes('inset')).length)
+    assert.equal(lines, 0, layout + ' dividers')
+    if (layout === 'summary') await host.screenshot({ path: join(output, 'sidebar-balances-borderless.png') })
+  }
+  await page.reload()
+  await page.getByRole('tab', { name: '显示', exact: true }).click()
+  assert.ok(await toggle.isChecked(), 'hide borders persists on reopening')
+  await toggle.click()
+  await page.waitForFunction(() => !window.current().sidebarHideBorders)
+  assert.notEqual(await host.locator('[data-cm-plan=modelgo-cn]').evaluate(frame), clear)
+}
+
 export async function checkSidebarAlignment(page, output) {
   await page.evaluate(async () => {
     document.documentElement.dataset.theme = 'dark'
