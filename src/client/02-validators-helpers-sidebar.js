@@ -188,7 +188,7 @@
         planQuotaStyle: v.planQuotaStyle === 'gauge' ? 'gauge' : 'bars',
         planBalanceCurrency: v.planBalanceCurrency ?? 'auto',
         planBalanceDecimals: v.planBalanceDecimals ?? 2,
-        ...mapFields(v, ['sidebarSimplePromptSeen', 'sidebarSummaryPromptSeen', 'peakProgressPromptSeen'].filter(key => Object.hasOwn(v, key)), value => value === true),
+        ...mapFields(v, ['sidebarSimplePromptSeen', 'sidebarSummaryPromptSeen', 'peakProgressPromptSeen', 'chesoDismissed'].filter(key => Object.hasOwn(v, key)), value => value === true),
         billionContextNoticeEnabled: v.billionContextNoticeEnabled !== false,
         billionContextEnabled: v.billionContextEnabled !== false,
         billionContextNoticesSeen: Array.isArray(v.billionContextNoticesSeen) ? v.billionContextNoticesSeen.filter(value => typeof value === 'string').slice(-32) : [],

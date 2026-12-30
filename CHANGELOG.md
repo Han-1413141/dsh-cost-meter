@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- 费用概览将于北京时间 2027 年 1 月 4 日至 10 日展示 Cheso AI 赞助信息。关闭后会记住选择，更新插件后仍保持隐藏。额度页不受影响。
+
 ## [1.9.143] - 2026-12-30
 
 - [#785](https://github.com/Han-1413141/dsh-cost-meter/issues/785) 修复 MiniMax 国内站已配置模型凭据却无法刷新 Coding Plan 额度的问题。默认账号可复用 `MINIMAX_CN_API_KEY`，该凭据只用于国内官方地址。详见[更新说明与贡献者](docs/release-notes/v1.9.143.md)。
