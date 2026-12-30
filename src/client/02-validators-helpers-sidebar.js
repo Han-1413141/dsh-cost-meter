@@ -1869,7 +1869,7 @@
           }, busy ? t('credentialSaving') : t('credentialSave')),
           el('button', { className: 'cm-btn small', type: 'button', onClick: cancel, disabled: busy }, t('cancel')), clearButton))
           : el('div', { className: 'cm-buttons' },
-            el('button', { className: 'cm-btn small', type: 'button', onClick: () => setEditing(true), disabled: blocked }, t('credentialEdit')), clearButton),
+            el('button', { className: 'cm-btn small', type: 'button', 'data-cm-credential-edit': true, onClick: () => setEditing(true), disabled: blocked }, t('credentialEdit')), clearButton),
         el('span', { className: 'cm-hint' },
           configured === true
             ? t('credentialConfiguredOf', { source: typeof source === 'string' && source.length > 0 ? source : 'unknown' })

@@ -87,7 +87,11 @@
 
 在面板中保存的密钥由 DSH 凭据库管理。插件优先读取凭据库，其次查找对应的环境变量。部分厂商还支持从本机 CLI 登录态读取凭据。
 
-**ModelGo（项目赞助商）** 的中国站和国际站可分别启用，默认都关闭。在「设置 → 费用 → 额度」的内置来源列表底部找到「ModelGo 中国站」，开启查询并点击「编辑凭据」。用[中国站控制台](https://console.modelgo.com/)「个人设置 → 安全与登录」生成的 [Access Token](https://modelgo.com/docs/public-api/overview)（`mgpat_` 开头），也可在宿主设置 `MODELGO_CN_ACCESS_TOKEN`。原「ModelGo」卡片对应[国际站](https://modelgo.ai/docs/public-api/overview)，继续使用原凭据或 `MODELGO_ACCESS_TOKEN`。
+![搜索 ModelGo 后仅显示中国站和国际站的余额卡](images/quota-search-zh.png)
+
+在顶部按套餐名、服务商或别名搜索，也可以按分类筛选。输入关键词后，图标和下方的额度卡只显示匹配项。清空搜索即可恢复列表。点击图标可把配置卡移到顶部，再点一次即可收起。找不到服务商时，点「＋」添加查询接口或手动记录额度。要切换「翻译供应商额度标签」，请打开「显示 → 通用设置」，开关在「界面语言」下方。
+
+**ModelGo（项目赞助商）** 的中国站和国际站可分别启用，默认都关闭。搜索 `ModelGo` 可同时看到两站。选择右下角有 `CN` 的中国站图标，开启查询并点击「编辑凭据」。用[中国站控制台](https://console.modelgo.com/)「个人设置 → 安全与登录」生成的 [Access Token](https://modelgo.com/docs/public-api/overview)（`mgpat_` 开头），也可在宿主设置 `MODELGO_CN_ACCESS_TOKEN`。原「ModelGo」卡片对应[国际站](https://modelgo.ai/docs/public-api/overview)，继续使用原凭据或 `MODELGO_ACCESS_TOKEN`。
 
 两站各自保存令牌和租户 ID，查询失败时不会把令牌发往另一站。个人访问令牌具有账号管理权限，插件仅用它查询余额。模型 API Key 无法用于此查询。账户有多个租户时，默认显示个人租户的余额。可填写租户 ID 选择企业租户。优惠链接单独打开，折扣不会自动套用到本地计费。
 

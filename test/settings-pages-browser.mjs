@@ -15,7 +15,13 @@ const config = sanitizeConfig({ locale: 'zh', currency: 'CNY', symbol: '¥', exc
   customBalances: [{ enabled: true, label: '示例积分', labelEn: 'Example credits', unit: 'CREDITS', display: 'settings' }],
   gatewayQuotas: { sources: [{ id: 'demo', label: '示例网关', type: 'cliproxyapi', enabled: true, display: 'settings', baseURL: 'http://127.0.0.1:8317' }] } })
 const day = { ...zeroDay('2026-10-23'), calls: 32, input: 200000, output: 30000, cacheRead: 800000, cost: 13, apiCost: 3 }
-const state = { config, today: day, month: { ...day, cost: 28, apiCost: 18 }, total: { ...day, cost: 52, apiCost: 42 }, history: [], budgetUsed: 18,
+// TodayCard chooses the dominant token class. Keep the fixture's API-only
+// assertion deterministic with a complete API / Plan split.
+const today = { ...day, byProviderModel: {
+  'sample:api': { input: 140000, cacheRead: 600000, output: 20000, cost: 3, apiCost: 3 },
+  'sample:plan': { input: 60000, cacheRead: 200000, output: 10000, cost: 10, apiCost: 0 },
+} }
+const state = { config, today, month: { ...day, cost: 28, apiCost: 18 }, total: { ...day, cost: 52, apiCost: 42 }, history: [], budgetUsed: 18,
   planStats: { providers: { minimax: { windows: { fiveHour: {
     percent: 51, localTokens: 8700000, localCost: 240, per1Tokens: 170588, per1Cost: 4.7,
     fullTokens: 17058823, fullCost: 470.59, method: 'sample', sampleAt: Date.parse('2026-11-26T07:30:00Z'),
@@ -48,7 +54,9 @@ const store={getSnapshot:()=>snapshot,subscribe:fn=>{listeners.add(fn);return()=
 const emit=()=>{snapshot={...snapshot,state};listeners.forEach(fn=>fn())};
 function useCost(){return React.useSyncExternalStore(store.subscribe,store.getSnapshot)}
 const api={loadCommunity:async()=>()=>null,updateConfig:async patch=>{window.fixtureWrites++;state={...state,config:{...state.config,...patch}};emit();return state},reload:async()=>{}};
-for(const [key,name]of Object.entries({loadBillingStorage:'billing-storage',loadSettingsOverview:'settings-overview',loadDisplay:'display',loadPricing:'pricing',loadOpenRouter:'openrouter',loadCodex:'codex'}))api[key]=async()=>modules['client.'+name+'.js'].mount({},store,config=>config.locale==='en'?'en':'zh');
+const Display = modules['client.display.js'].mount({effect:()=>{}}, store);
+api.loadDisplay = async () => Display;
+for(const [key,name]of Object.entries({loadBillingStorage:'billing-storage',loadSettingsOverview:'settings-overview',loadPricing:'pricing',loadOpenRouter:'openrouter',loadCodex:'codex'}))api[key]=async()=>modules['client.'+name+'.js'].mount({},store,config=>config.locale==='en'?'en':'zh');
 let storageApplies=0,storageFailure=false;
 api.billingStorage=async options=>{if(storageFailure){storageFailure=false;throw Error('Synthetic storage failure')};if(options.apply)storageApplies++;
 const metric=(files,bytes,eligibleFiles)=>({files,bytes,eligibleFiles,eligibleBytes:bytes,oldestAt:1791504000000,newestAt:1792796400000});
@@ -113,10 +121,21 @@ const openQuotas = async () => {
 };
 const translationSwitch = () => [...document.querySelectorAll('#root label.cm-check')]
   .find(label => label.textContent === '翻译供应商额度标签')?.querySelector('input');
+const openTranslation = async () => {
+  [...document.querySelectorAll('#root .cm-tabs [role=tab]')].find(tab => tab.textContent === '显示').click();
+  await settle();
+  const general = document.querySelector('#root .cm-display-general');
+  check(general, 'general display preferences available');
+  if (!general.open) general.querySelector('summary').click();
+  await settle();
+  check(translationSwitch()?.closest('label')?.previousElementSibling?.textContent.includes('界面语言'), 'translation follows the language selector');
+};
 const gatewayCard = () => [...document.querySelectorAll('#root .cm-quota-card')]
   .find(card => card.querySelector('.cm-quota-name')?.textContent.includes('示例网关'));
-await openQuotas();
+await openTranslation();
 check(translationSwitch()?.checked, 'quota translation is enabled by default');
+await openQuotas();
+check(!translationSwitch(), 'translation switch removed from quota launcher');
 gatewayCard().querySelector('.cm-collapse-h').click();
 await settle();
 check(gatewayCard().textContent.includes('总积分 · 7 days') && gatewayCard().textContent.includes('附加积分')
@@ -126,17 +145,21 @@ check(gatewayCard().textContent.includes('Total credits · 7 days') && gatewayCa
   'English DSH keeps quota labels in English even with Chinese plugin settings');
 state={...state,config:{...state.config,activeLocale:'zh'}};emit();await settle();
 check(gatewayCard().textContent.includes('总积分'), 'settings restore translations when DSH switches back to Chinese');
+await openTranslation();
 const translationWrites = window.fixtureWrites;
 translationSwitch().click();
 await settle();
 check(state.config.translateGatewayQuotaLabels === false && window.fixtureWrites === translationWrites + 1, 'translation choice saves exactly once');
+await openQuotas();
+gatewayCard().querySelector('.cm-collapse-h').click();
+await settle();
 check(gatewayCard().textContent.includes('Total credits · 7 days') && gatewayCard().textContent.includes('Add-on credits'), 'quota settings show the original labels when disabled');
-render('plugin');await settle();await openQuotas();
+render('plugin');await settle();await openTranslation();
 check(translationSwitch()?.checked === false, 'plugin settings use the same saved translation choice');
 render('future');await settle();await settle();
 const panel=()=>document.querySelector('#root [data-settings-overview]');
 check(panel().textContent.includes('Total credits') && panel().textContent.includes('Add-on credits'), 'overview uses the saved opt-out');
-render('settings');await settle();await openQuotas();
+render('settings');await settle();await openTranslation();
 translationSwitch().click();await settle();
 check(state.config.translateGatewayQuotaLabels === true, 'translation can be enabled again');
 render('future');await settle();await settle();const writes=window.fixtureWrites;
