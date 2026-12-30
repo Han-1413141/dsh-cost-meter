@@ -28,7 +28,10 @@ const root=createRoot(document.getElementById('root'));let integrated=false;
 api.loadCommunity=api.loadPricing=async()=>()=>null;api.updateConfig=async patch=>{config=await window.saveConfig({...config,...patch});draft=config;window.saved=config;render();return snapshot()};
 const day={input:0,output:0,calls:0,cost:0,apiCost:0,byProviderModel:{}};
 const snapshot=()=>({config,today:day,month:day,total:day,history:[],codingPlans:{},goQuota:{status:'off'},budgetUsed:0,balance:{status:'ok',totalBalance:10,grantedBalance:0,toppedUpBalance:10,currency:'USD',keyConfigured:true}});
-let currentSnapshot;function render(){currentSnapshot=snapshot();root.render(integrated?h(window.main.accountTest.CostSection,{useCost:()=>({state:currentSnapshot,status:'ready'}),api}):h(Component,{mode:'credential',state:{config},draft,setDraft,target,api,t:key=>labels[key]??key,configured:values.has(target+'@'+selected()),source:'file'}))}
+let currentSnapshot;function render(){currentSnapshot=snapshot();
+const configured=values.has(target+'@'+selected()), domestic=window.domestic && target==='codingPlans.minimax' && selected()==='default';
+if(domestic)currentSnapshot.codingPlans.minimax={miniMaxGenericKey:{keyConfigured:configured,keySource:configured?'file':''}};
+root.render(integrated?h(window.main.accountTest.CostSection,{useCost:()=>({state:currentSnapshot,status:'ready'}),api}):h(Component,{mode:'credential',state:currentSnapshot,draft,setDraft,target,api,t:key=>labels[key]??key,configured:domestic||configured,source:'file'}))}
 window.start=(next,locale)=>{target=next;config={...config,locale};draft=config;window.saved=config;render()};window.integration=()=>{integrated=true;config={...config,locale:'en'};render()};window.saved=config;render();`
 const bundle = (await build({ stdin: { contents: code, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'browser', format: 'iife' })).outputFiles[0].text
 const server = createServer((request, response) => { response.setHeader('content-type', request.url === '/app.js' ? 'text/javascript' : 'text/html;charset=utf-8'); response.end(request.url === '/app.js' ? bundle : '<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/app.js"></script>') })
@@ -112,6 +115,28 @@ try {
     assert.ok(writes.some(([op, key]) => op === 'set' && key === target + '@' + personal))
     if (target.endsWith('.ak')) assert.ok(writes.some(([op, key]) => op === 'clear' && key === 'codingPlans.volcengine.sk@' + personal))
     assert.ok(!writes.some(([op, key]) => op === 'clear' && key === target + '@' + work))
+  }
+  // #785: the host route is read-only. Clearing the generic slot is a
+  // separate action, available only after explicitly opening its editor.
+  for (const [locale, width] of [['zh', 320], ['en', 735]]) {
+    await page.setViewportSize({ width, height: 840 })
+    await page.evaluate(locale => { window.domestic = true; window.start('codingPlans.minimax', locale) }, locale)
+    const editor = page.locator('[data-query-account="codingPlans.minimax"]')
+    const summary = editor.locator('summary')
+    await editor.getByText(locale === 'zh' ? /MINIMAX_CN_API_KEY（只读）/ : /MINIMAX_CN_API_KEY \(read-only\)/).waitFor()
+    assert.match(await summary.innerText(), /MINIMAX_API_KEY/)
+    assert.equal(await editor.getByRole('button', { name: 'Edit credential' }).count(), 0)
+    await summary.press('Enter')
+    const clear = editor.getByRole('button', { name: 'Clear', exact: true })
+    assert.equal(await clear.count(), 0)
+    await editor.getByRole('button', { name: 'Edit credential' }).click()
+    await editor.getByLabel('Credential', { exact: true }).fill('TEST-GENERIC')
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
+    await clear.click()
+    await clear.waitFor({ state: 'detached' })
+    assert.deepEqual(await page.evaluate(() => window.writes.slice(-2)), [['set', 'codingPlans.minimax@default'], ['clear', 'codingPlans.minimax@default']])
+    assert.ok(await editor.evaluate(node => node.scrollWidth <= node.clientWidth + 1))
+    await summary.press('Enter')
   }
   await page.evaluate(() => window.integration())
   const balance = page.locator('[data-query-account="balance"]')

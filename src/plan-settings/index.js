@@ -365,6 +365,15 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const [rename, setRename] = useState(current?.label ?? '')
       useEffect(() => setRename(current?.label ?? ''), [current?.id, current?.label])
       const pending = saved !== group.selected || draft === null || busy
+      // The mainland route belongs to DSH. Keep its status separate from
+      // edits and deletions, which always target the generic default slot.
+      const generic = source === 'codingPlans.minimax' && saved === 'default' && group.selected === 'default'
+        ? state.codingPlans?.minimax?.miniMaxGenericKey : null
+      const editor = el(CredentialField, {
+        ...props, key: target + '@' + group.selected, target: target + '@' + group.selected,
+        disabled: props.disabled || pending, configured: !pending && (generic?.keyConfigured ?? props.configured),
+        source: generic?.keySource ?? props.source,
+      })
       const change = value => setDraft({ ...draft, queryAccounts: { ...groups, [source]: value } })
       const shown = group.displayed ?? group.accounts.map(row => row.id)
       const add = () => {
@@ -430,7 +439,11 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               el('span', { className: 'cm-num', title: row.message || undefined }, row.status === 'ok' ? formatBalanceMoney(row.totalBalance, state.config, row.currency) : text('查询失败', 'Query failed')),
               el('button', { className: 'cm-btn small', type: 'button', disabled: pending || row.id === group.selected, onClick: () => change({ ...group, selected: row.id }) }, row.id === group.selected ? text('当前', 'Current') : text('切换', 'Use'))))) : null,
           error ? el('p', { role: 'alert', className: 'cm-msg err' }, error) : null) : null,
-        el(CredentialField, { ...props, key: target + '@' + group.selected, target: target + '@' + group.selected, disabled: props.disabled || pending, configured: !pending && props.configured }))
+        generic ? el('div', { style: { minWidth: 0, overflowWrap: 'anywhere' } },
+          el('p', { className: 'cm-note' }, text('当前使用 DSH 国内路由凭据 MINIMAX_CN_API_KEY（只读）。', 'Using the DSH mainland route key MINIMAX_CN_API_KEY (read-only).')),
+          el('details', null,
+            el('summary', { style: { cursor: 'pointer' } }, text('管理通用凭据 MINIMAX_API_KEY', 'Manage the generic key MINIMAX_API_KEY')),
+            editor)) : editor)
     }
     function WorkBuddyAccounts({ live, config, setPlan, state }) {
       const text = (zh, en) => uiText(resolveLocale(state.config), zh, en)

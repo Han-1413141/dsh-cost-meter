@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.9.143] - 2026-12-30
+
+- [#785](https://github.com/Han-1413141/dsh-cost-meter/issues/785) 修复 MiniMax 国内站已配置模型凭据却无法刷新 Coding Plan 额度的问题。默认账号可复用 `MINIMAX_CN_API_KEY`，该凭据只用于国内官方地址。详见[更新说明与贡献者](docs/release-notes/v1.9.143.md)。
+
 ## [1.9.142] - 2026-12-30
 
 - [#781](https://github.com/Han-1413141/dsh-cost-meter/issues/781) Codex 额度查询和刷新遇到非 2xx 响应时释放响应体。可选界面模块加载失败或超时时，仍可直接读取 Connect 额度。
