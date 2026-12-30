@@ -13,7 +13,7 @@ process.argv[1] = anchor
 const home = mkdtempSync(join(tmpdir(), 'commandcode-host-'))
 process.env.DSH_HOME = home
 const { Context } = await load('cordis')
-const { LlmRuntime } = await load('dsh-llm')
+const { LlmRuntime, attributionHeaders } = await load('dsh-llm')
 const { installCommandCodeProvider } = await import('../lib/commandcode-provider.js')
 const { validCommandCodeSettings } = await import('../lib/commandcode-settings.js')
 const { commandCodeSlots } = await import('../lib/commandcode-auth.js')
@@ -41,12 +41,18 @@ const refs = commandCodeSlots(ledger.config, ['default', 'second-001'])
 const keys = new Map(refs.map(slot => [slot.ref, 'cc-fixture-' + slot.id]))
 ctx.provide('credentials', { resolve: async ref => ({ value: keys.get(ref) }) })
 const calls = []
-let reject = false, accountRejection, endpoint
+const transports = []
+let reject = false, rejectMessages = false, accountRejection, endpoint
 const frames = rows => new Response(rows.map(row => 'data: ' + JSON.stringify(row) + '\n\n').join(''), { headers: { 'content-type': 'text/event-stream' } })
 async function send(url, init) {
   const headers = new Headers(init.headers)
   assert.equal(init.redirect, 'error')
-  assert.equal(new URL(url).origin, 'https://api.commandcode.ai')
+  const { origin, pathname } = new URL(url)
+  assert.equal(origin, 'https://api.commandcode.ai')
+  transports.push({
+    path: pathname, agent: headers.get('user-agent'),
+    version: headers.get('x-command-code-version'), environment: headers.get('x-cli-environment'),
+  })
   if (url.endsWith('/models')) return Response.json({ object: 'list', data: [
     { id: 'test/model', name: 'Test model', context_length: 64000 },
     { id: 'live/image-model', name: 'New live model', context_length: 200000, supported_endpoints: ['/messages'] },
@@ -62,6 +68,7 @@ async function send(url, init) {
   if (url.endsWith('/provider/v1/messages')) {
     endpoint = url
     assert.equal(headers.get('x-cmd-zdr'), '1')
+    if (rejectMessages) return Response.json({ error: { type: 'permission_error' } }, { status: 403 })
     return frames([{ type: 'message_start', message: { usage: { input_tokens: 2 } } },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
       { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'messages' } },
@@ -187,6 +194,25 @@ try {
   assert(endpoint.endsWith('/provider/v1/messages'))
   assert((await run(request)).some(row => row.type === 'text-delta' && row.text === 'openai'))
   assert(endpoint.endsWith('/provider/v1/chat/completions'))
+
+  // #787: a Messages permission error must reach the same CLI transport as a direct call.
+  rejectMessages = true
+  const beforeFallback = transports.length
+  const fallback = await run({ ...request, model: 'live/image-model' })
+  assert.deepEqual(transports.slice(beforeFallback).map(row => row.path), ['/provider/v1/messages', '/alpha/generate'])
+  assert(fallback.some(row => row.type === 'text-delta' && row.text === 'answer'))
+  assert.equal(fallback.filter(row => row.type === 'usage').length, 1)
+  assert.equal(calls.at(-1).zdr, '1')
+
+  // Check fetch-normalized values: duplicate User-Agent keys would be joined with a comma.
+  const hostAgent = new Headers(attributionHeaders()).get('user-agent')
+  for (const { path, agent, version, environment } of transports) {
+    const cli = path === '/alpha/generate'
+    const versioned = path.startsWith('/alpha/')
+    assert.equal(agent, cli ? 'cli' : hostAgent, path + ' user-agent')
+    assert.equal(version, versioned ? '1.100.3' : null, path + ' x-command-code-version')
+    assert.equal(environment, versioned ? 'production' : null, path + ' x-cli-environment')
+  }
   ledger.config.commandCodeProvider.enabled = false
   await runtime.settingsChanged()
   assert(!llm.listProviders().some(row => row.id === 'commandcode'))
