@@ -1577,5 +1577,22 @@
   "自 ": "Từ ",
   "调用 ": "Lượt gọi ",
   "项目用量暂不可用，当前显示本机 DSH。": "Mức sử dụng của dự án tạm thời không khả dụng. Đang hiển thị dữ liệu DSH trên máy này.",
-  "项目范围": "Phạm vi dự án"
+  "项目范围": "Phạm vi dự án",
+  "综合单价": "Đơn giá bình quân",
+  "估": "Ước tính",
+  "积分换算": "Quy đổi điểm",
+  "已用积分": "Điểm đã dùng",
+  "换算基准": "Cơ sở quy đổi",
+  "每积分等值": "Giá trị mỗi điểm",
+  "试算积分": "Số điểm tính thử",
+  "试算金额": "Số tiền ước tính",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Dùng số điểm và giá trị tương đương của Plan thuộc cùng một gói trong cùng khoảng thời gian. Kết quả chỉ là ước tính. Bạn sẽ không bị trừ tiền.",
+  "请输入大于 0 的数。": "Vui lòng nhập số lớn hơn 0.",
+  "手动输入": "Nhập thủ công",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Không đủ dữ liệu để tách lượng token dùng cho API và Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Tính từ chi phí và lượng token sử dụng theo cùng một cơ sở tính phí, bao gồm cả phí theo lượt gọi.",
+  "Token 用量（可选）": "Mức sử dụng token (tùy chọn)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Ước tính dựa trên số liệu hạn mức và mức sử dụng trên thiết bị này trong cùng kỳ. Việc sử dụng trên thiết bị khác có thể ảnh hưởng đến kết quả.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Ước tính dựa trên tỷ lệ trừ điểm của mô hình và mức sử dụng trên thiết bị này. Số điểm thực tế tính theo nhà cung cấp.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Đã tải số điểm của tài khoản. Nhập số tiền tương đương theo Plan trong cùng kỳ."
 }

@@ -478,7 +478,7 @@
   "sessionRankError": "Error al cargar la clasificación de sesiones",
   "sessionRankLimit": "Número de resultados",
   "cardsTogglePlanTotal": "Incluir el valor del plan en los importes",
-  "cardsTogglePlanTotalHint": "Al activar esta opción, todos los importes incluyen el valor equivalente de las suscripciones. Si se desactiva (opción predeterminada), solo se contabilizan los cargos reales de los canales de API.",
+  "cardsTogglePlanTotalHint": "Incluir el valor equivalente del plan en los totales. Si se desactiva, la tarjeta de hoy elige API o Plan según el uso.",
   "hideSessionCostHeader": "Ocultar acceso al detalle de costes en la barra de título",
   "hideSessionCostDock": "Ocultar acceso al detalle de costes bajo el cuadro de texto",
   "hideTurnCost": "Ocultar el coste del turno tras cada respuesta",

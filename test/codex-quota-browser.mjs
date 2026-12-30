@@ -26,7 +26,8 @@ import * as ReactDOM from ${JSON.stringify(req.resolve('react-dom'))};
 import {createRoot} from ${JSON.stringify(req.resolve('react-dom/client'))};
 window.__ModuleLoader__={load:mod=>window.connectionUI=mod.factory(()=>({}))};
 ${connectionSource}
-// Render the supplied tooltip label for browser assertions; positioning is fixture-only.
+// This fixture pins the read-only tooltip rather than positioning it like DSH.
+// Long credit notices can overlap the trigger and must let pointer events through.
 function TestTooltip({children,label}){const[open,setOpen]=React.useState(false);return React.createElement('span',{style:{display:'contents'},onMouseEnter:()=>setOpen(true),onMouseLeave:()=>setOpen(false),onFocus:()=>setOpen(true),onBlur:()=>setOpen(false)},children,open?React.createElement('span',{role:'tooltip',className:'quota-test-tooltip'},label):null)}
 const costRequire=name=>name==='react'?React:name==='react-dom'?ReactDOM:{Tooltip:TestTooltip};
 costRequire.async=async path=>{
@@ -108,7 +109,7 @@ const server = createServer(async (request, response) => {
   }
   if (request.url !== '/') { response.statusCode = 404; return response.end() }
   response.setHeader('content-type', 'text/html; charset=utf-8')
-  response.end(`<!doctype html><html><head><meta charset="utf-8"><style>${readFileSync('test/fixtures/peak-theme.css', 'utf8')}body{margin:0;padding:24px}#root{width:280px}.quota-test-tooltip{position:fixed;bottom:18px;left:24px;max-width:calc(100vw - 48px);padding:10px 14px;border-radius:10px;background:#45474b;color:#fff;font:14px/1.65 system-ui;z-index:999}</style></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>`)
+  response.end(`<!doctype html><html><head><meta charset="utf-8"><style>${readFileSync('test/fixtures/peak-theme.css', 'utf8')}body{margin:0;padding:24px}#root{width:280px}.quota-test-tooltip{pointer-events:none;position:fixed;bottom:18px;left:24px;max-width:calc(100vw - 48px);padding:10px 14px;border-radius:10px;background:#45474b;color:#fff;font:14px/1.65 system-ui;z-index:999}</style></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>`)
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`

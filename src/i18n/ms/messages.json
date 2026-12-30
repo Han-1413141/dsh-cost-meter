@@ -478,7 +478,7 @@
   "sessionRankError": "Gagal memuatkan kedudukan sesi",
   "sessionRankLimit": "Bilangan rekod untuk dipaparkan",
   "cardsTogglePlanTotal": "Sertakan jumlah pelan dalam amaun",
-  "cardsTogglePlanTotalHint": "Jika diaktifkan, semua amaun termasuk nilai setara langganan pelan. Jika dimatikan (lalai), hanya saluran API berbayar dikira.",
+  "cardsTogglePlanTotalHint": "Sertakan nilai setara Plan dalam jumlah kos. Jika dimatikan, kad hari ini memilih API atau Plan mengikut penggunaan.",
   "hideSessionCostHeader": "Sembunyikan pintasan butiran kos pada bar tajuk",
   "hideSessionCostDock": "Sembunyikan pintasan butiran kos di bawah kotak input",
   "hideTurnCost": "Sembunyikan kos setiap pusingan selepas balasan",

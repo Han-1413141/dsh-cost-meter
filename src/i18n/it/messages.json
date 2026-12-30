@@ -478,7 +478,7 @@
   "sessionRankError": "Impossibile caricare la classifica delle sessioni",
   "sessionRankLimit": "Numero di voci da mostrare",
   "cardsTogglePlanTotal": "Includi il totale dei piani negli importi",
-  "cardsTogglePlanTotalHint": "Se attiva, tutti gli importi includono il costo equivalente degli abbonamenti. Se disattiva (impostazione predefinita), contano solo le spese effettive dei canali API a pagamento.",
+  "cardsTogglePlanTotalHint": "Includi il controvalore del piano nei totali. Se disattivato, il riquadro di oggi sceglie API o Plan in base all’utilizzo.",
   "hideSessionCostHeader": "Nascondi il collegamento ai dettagli dei costi nella barra del titolo",
   "hideSessionCostDock": "Nascondi il collegamento ai dettagli dei costi sotto il campo di testo",
   "hideTurnCost": "Nascondi il costo del turno dopo ogni risposta",

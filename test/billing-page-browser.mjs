@@ -5,6 +5,7 @@ import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { chromium } from 'playwright-core'
+import { checkTokenRate } from './token-rate-browser-checks.mjs'
 import { billingTrajectoryPlugin } from './fixtures/billing-trajectory-plugin.mjs'
 
 const output = resolve(process.env.CM_BILL_PREVIEW ?? '.tmp-billing-page')
@@ -14,7 +15,7 @@ const ui = resolve(process.env.DSH_TEST_UI_MODULES ?? process.env.DSH_TEST_NODE_
 const fixture = await build({ entryPoints: ['test/fixtures/billing-page.js'], nodePaths: [ui], plugins: [billingTrajectoryPlugin],
   bundle: true, write: false, platform: 'browser', format: 'iife', minify: true, charset: 'utf8',
   define: { 'process.env.NODE_ENV': '"production"' } })
-const files = ['client', 'client.ui', 'client.statistics', 'client.billing-page']
+const files = ['client', 'client.ui', 'client.statistics', 'client.billing-page', 'client.sidebar-order']
 const js = ['window.registrations=new Map();window.__ModuleLoader__={load:m=>window.registrations.set("./"+(m.chunk||"client.js"),m)}',
   ...files.map(name => read('lib/' + name + '.js')), fixture.outputFiles[0].text].join(';\n')
 const html = read('test/fixtures/billing-page.html').replace('<!-- BUILT_CLIENT -->', () => '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</script>')
@@ -160,8 +161,15 @@ try {
   await page.waitForFunction(() => !!window.fixture)
   assert.ok(await page.evaluate(() => !fixture.loaded.has('./client.billing-page.js') &&
     !fixture.requests.length && !fixture.trajectoryRequests.length))
+  await page.goto(url + '?rates')
+  await checkTokenRate(page, output)
   await view(1426, 982)
-  await page.goto(url)
+  await page.goto(url + '#plan')
+  await ready()
+  await $('.cm-bill-basis option:checked').filter({ hasText: /自动.*Plan/ }).waitFor({ state: 'attached' })
+  assert.deepEqual(await $('.cm-bill-today bdi').allInnerTexts(), ['¥12.8', '400 万', '¥3.2'])
+  await shot('plan')
+  await page.goto(url + '?api')
   await ready()
   await checkSummary()
   assert.ok(await $('.cm-bill-shell').evaluate(shell => {
@@ -577,8 +585,11 @@ try {
   await view(1280, 960)
   await select('mix')
   const basis = $('.cm-bill-basis')
-  assert.equal(await basis.inputValue(), 'api')
+  assert.equal(await basis.inputValue(), 'auto')
+  assert.match(await basis.locator('option:checked').innerText(), /API/)
   assert.equal(await sum(), '¥4.1760')
+  assert.doesNotMatch(await $('.cm-bill-summary').innerText(), /另有 Plan|¥1.0440/, 'only the dominant class is shown in auto mode')
+  await basis.selectOption('api')
   assert.match(await $('.cm-bill-summary').innerText(), /另有 Plan 等值 ¥1.0440/)
   await waitSteps(32)
   await holdPoll()

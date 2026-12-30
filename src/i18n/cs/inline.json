@@ -1577,5 +1577,22 @@
   "自 ": "Od ",
   "调用 ": "Volání ",
   "项目用量暂不可用，当前显示本机 DSH。": "Využití projektu je dočasně nedostupné. Zobrazují se údaje místního DSH.",
-  "项目范围": "Rozsah projektu"
+  "项目范围": "Rozsah projektu",
+  "综合单价": "Průměrná jednotková cena",
+  "估": "Odh.",
+  "积分换算": "Přepočet kreditů",
+  "已用积分": "Využité kredity",
+  "换算基准": "Základ přepočtu",
+  "每积分等值": "Hodnota jednoho kreditu",
+  "试算积分": "Kredity pro výpočet",
+  "试算金额": "Odhadovaná částka",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Použijte kredity a peněžní ekvivalent tarifu Plan ze stejného tarifu a za stejné období. Výsledek je orientační. Nic vám nebude účtováno.",
+  "请输入大于 0 的数。": "Zadejte číslo větší než 0.",
+  "手动输入": "Ruční zadání",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Chybí údaje pro rozdělení spotřeby tokenů mezi API a Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Výpočet vychází z nákladů a spotřeby tokenů podle stejných pravidel účtování. Zahrnuje i poplatky za jednotlivá volání.",
+  "Token 用量（可选）": "Spotřeba tokenů (volitelné)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Odhad vychází ze stavu kvóty a místní spotřeby za stejné období. Může ho ovlivnit používání na jiných zařízeních.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Odhad vychází ze sazby čerpání kreditů pro daný model a místní spotřeby. Rozhoduje počet kreditů podle poskytovatele.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Kredity účtu načteny. Zadejte ekvivalentní částku pro Plan za stejné období."
 }

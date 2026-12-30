@@ -478,7 +478,7 @@
   "sessionRankError": "세션 순위를 불러오지 못했습니다",
   "sessionRankLimit": "표시 개수",
   "cardsTogglePlanTotal": "금액에 요금제 총액 포함",
-  "cardsTogglePlanTotalHint": "켜면 모든 금액에 구독 요금제 환산액이 포함됩니다. 끄면(기본값) 실제 비용이 청구되는 API 채널만 집계합니다",
+  "cardsTogglePlanTotalHint": "합계에 Plan 환산액을 포함합니다. 끄면 오늘 카드에 사용량에 따라 API 또는 Plan이 표시됩니다.",
   "hideSessionCostHeader": "제목 표시줄의 비용 상세 내역 버튼 숨기기",
   "hideSessionCostDock": "입력창 아래의 비용 상세 내역 버튼 숨기기",
   "hideTurnCost": "각 답변 뒤에 표시되는 해당 턴 비용 숨기기",

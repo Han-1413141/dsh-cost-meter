@@ -1577,5 +1577,22 @@
   "自 ": "Depuis ",
   "调用 ": "Appel ",
   "项目用量暂不可用，当前显示本机 DSH。": "Consommation du projet temporairement indisponible. Affichage des données DSH locales.",
-  "项目范围": "Périmètre du projet"
+  "项目范围": "Périmètre du projet",
+  "综合单价": "Tarif unitaire moyen",
+  "估": "Est.",
+  "积分换算": "Conversion de points",
+  "已用积分": "Points utilisés",
+  "换算基准": "Base de conversion",
+  "每积分等值": "Valeur par point",
+  "试算积分": "Points à convertir",
+  "试算金额": "Montant estimé",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Utilisez les points et le montant équivalent du Plan pour le même forfait et la même période. Il s’agit d’une estimation sans frais.",
+  "请输入大于 0 的数。": "Saisissez un nombre supérieur à 0.",
+  "手动输入": "Saisie manuelle",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Les données ne permettent pas de répartir les tokens entre API et Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Calcul à partir des coûts et de la consommation de tokens selon les mêmes règles de facturation, frais par appel inclus.",
+  "Token 用量（可选）": "Consommation de tokens (facultatif)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Estimation selon les relevés de quota et l’utilisation locale sur la même période. L’utilisation sur d’autres appareils peut influer sur le résultat.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Estimation selon le taux de débit des crédits du modèle et l’utilisation locale. Le décompte du fournisseur fait foi.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Crédits du compte récupérés. Saisissez le montant équivalent pour Plan sur la même période."
 }

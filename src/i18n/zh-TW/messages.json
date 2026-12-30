@@ -478,7 +478,7 @@
   "sessionRankError": "載入對話排名失敗",
   "sessionRankLimit": "顯示筆數",
   "cardsTogglePlanTotal": "金額包含 Plan 等值費用",
-  "cardsTogglePlanTotalHint": "啟用後，所有金額都會顯示含 Plan 訂閱等值費用的總額。關閉時（預設）只計入實際付費的 API 管道。",
+  "cardsTogglePlanTotalHint": "開啟後累計費用包含 Plan 等值。關閉時，今日卡片會依用量自動選擇 API 或 Plan。",
   "hideSessionCostHeader": "隱藏標題列的費用明細入口",
   "hideSessionCostDock": "隱藏輸入框下方的費用明細入口",
   "hideTurnCost": "隱藏每次回覆後顯示的當次費用",

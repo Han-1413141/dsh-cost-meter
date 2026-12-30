@@ -1577,5 +1577,22 @@
   "自 ": "Sejak ",
   "调用 ": "Panggilan ",
   "项目用量暂不可用，当前显示本机 DSH。": "Penggunaan projek tidak tersedia buat sementara waktu. Data DSH setempat dipaparkan.",
-  "项目范围": "Skop projek"
+  "项目范围": "Skop projek",
+  "综合单价": "Kos purata seunit",
+  "估": "Angg.",
+  "积分换算": "Penukaran kredit",
+  "已用积分": "Kredit digunakan",
+  "换算基准": "Asas penukaran",
+  "每积分等值": "Nilai setiap kredit",
+  "试算积分": "Kredit untuk anggaran",
+  "试算金额": "Anggaran amaun",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Gunakan kredit dan nilai setara Plan bagi pelan dan tempoh yang sama. Hasilnya hanya anggaran. Tiada caj dikenakan.",
+  "请输入大于 0 的数。": "Masukkan nombor yang lebih besar daripada 0.",
+  "手动输入": "Input manual",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Butiran tidak mencukupi untuk mengasingkan penggunaan token API dan Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Dikira daripada kos dan penggunaan token mengikut asas pengebilan yang sama, termasuk caj setiap panggilan.",
+  "Token 用量（可选）": "Penggunaan token (pilihan)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Anggaran berdasarkan bacaan kuota dan penggunaan setempat bagi tempoh yang sama. Penggunaan pada peranti lain boleh mempengaruhi hasilnya.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Anggaran berdasarkan kadar potongan kredit model dan penggunaan setempat. Jumlah kredit sebenar mengikut rekod penyedia perkhidmatan.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Kredit akaun telah dimuatkan. Masukkan amaun setara Plan bagi tempoh yang sama."
 }

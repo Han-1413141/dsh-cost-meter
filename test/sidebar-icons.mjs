@@ -307,9 +307,14 @@ for (const currency of ['USD', 'CNY', 'EUR', 'JPY', 'GBP']) {
   // Reuse the same frozen-FX API/Plan semantics for the optional Claude share indicator.
   const amountOf = (bucket, c) => currency === 'CNY' ? bucket[c.showTotalWithPlan ? 'costCny' : 'apiCostCny'] ?? 0
     : currency === 'EUR' ? bucket[c.showTotalWithPlan ? 'costEur' : 'apiCostEur'] ?? 0 : bucket[c.showTotalWithPlan ? 'cost' : 'apiCost'] ?? 0
-  const result = claudeShare(today, { currency }, amountOf)
+  const result = claudeShare(today, { currency, showTotalWithPlan: true }, amountOf, 'api')
   assert.equal(result.percent, currency === 'CNY' ? 30 : currency === 'EUR' ? 25 : 75)
 }
+const planOnly = { cost: 10, apiCost: 0, byProviderModel: { 'route:claude-opus': { cost: 10, apiCost: 0 } } }
+const valueOf = (row, config) => config.showTotalWithPlan ? row.cost : row.apiCost
+assert.deepEqual(claudeShare(planOnly, {}, valueOf, 'plan'), { amount: 10, percent: 100 })
+assert.equal(claudeShare(planOnly, {}, valueOf, 'api'), null)
+assert.equal(claudeShare(planOnly, { modelStatistics: { 'route:claude-opus': { today: false } } }, valueOf, 'plan'), null)
 const style = readFileSync(new URL('../src/sidebar-icons/style.css', import.meta.url), 'utf8')
 assert.doesNotMatch(style, /dbt-|_footArea|_settingsArea|sidebar\.settings|:has\(/, 'no new host/sibling layout selectors')
 assert.doesNotMatch(readFileSync(new URL('../src/sidebar-icons/index.js', import.meta.url), 'utf8'), /['"]\/favicon|document\.head|setInterval|fetch\(/)

@@ -1577,5 +1577,22 @@
   "自 ": "Kezdete: ",
   "调用 ": "Hívás ",
   "项目用量暂不可用，当前显示本机 DSH。": "A projekt használati adatai átmenetileg nem érhetők el. Jelenleg a helyi DSH adatai láthatók.",
-  "项目范围": "Projekt hatóköre"
+  "项目范围": "Projekt hatóköre",
+  "综合单价": "Átlagos egységár",
+  "估": "Becs.",
+  "积分换算": "Kreditek átváltása",
+  "已用积分": "Felhasznált kreditek",
+  "换算基准": "Átváltási alap",
+  "每积分等值": "Kreditenkénti érték",
+  "试算积分": "Átváltandó kreditek",
+  "试算金额": "Becsült összeg",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "A kreditek és a Plan-egyenérték ugyanahhoz a csomaghoz és időszakhoz tartozzanak. Az eredmény csak becslés, díjat nem számítunk fel.",
+  "请输入大于 0 的数。": "Adj meg egy 0-nál nagyobb számot.",
+  "手动输入": "Kézi bevitel",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Nincs elég adat a tokenhasználat API és Plan szerinti bontásához.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "A számítás az azonos elszámolási alaphoz tartozó költségeket és tokenhasználatot veszi figyelembe, a hívásonkénti díjakkal együtt.",
+  "Token 用量（可选）": "Tokenhasználat (opcionális)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "A becslés az azonos időszakban mért keretadatokon és a helyi használaton alapul. Más eszközök használata befolyásolhatja az eredményt.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "A becslés a modell kreditlevonási arányán és a helyi használaton alapul. A szolgáltató által megadott kreditszám az irányadó.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "A fiók kreditjei betöltve. Add meg az ugyanerre az időszakra vonatkozó, Plan szerinti egyenértékű összeget."
 }

@@ -478,7 +478,7 @@
   "sessionRankError": "Nu s-a putut încărca clasamentul sesiunilor",
   "sessionRankLimit": "Număr de rezultate afișate",
   "cardsTogglePlanTotal": "Include echivalentul abonamentelor în total",
-  "cardsTogglePlanTotalHint": "Dacă activezi opțiunea, toate sumele includ echivalentul consumului din abonamente. Implicit, opțiunea este dezactivată și sunt incluse doar canalele API cu plată efectivă.",
+  "cardsTogglePlanTotalHint": "Include echivalentul abonamentului în totaluri. Dacă opțiunea este dezactivată, cardul de azi alege API sau Plan în funcție de utilizare.",
   "hideSessionCostHeader": "Ascunde accesul la detaliile costurilor din bara de titlu",
   "hideSessionCostDock": "Ascunde accesul la detaliile costurilor de sub câmpul de introducere",
   "hideTurnCost": "Ascunde costul rundei după fiecare răspuns",

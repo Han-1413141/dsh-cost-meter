@@ -88,13 +88,13 @@ window.__ModuleLoader__.load({
       const name = 'conversation.view'
       const label = locale => locale === 'zh' ? '费用' : locale === 'en' ? 'Billing' : translate()('sectionLabel')
       function BillingView({ sessionId, useCost, api }) {
-        const { state, error } = useCost(snapshot => snapshot)
+        const { state, error, status } = useCost(snapshot => snapshot)
         const el = require('react').createElement
         if (!sessionId) return null
-        if (!state) return error
-          ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error)
+        if (!state) return status === 'error' || error
+          ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
           : el('p', { role: 'status' }, translate()('historySessionsLoading'))
-        return el(Page, { key: sessionId, load, state, api, sessionId })
+        return el(Page, { key: sessionId, load, state, api, sessionId, ledgerFailed: status === 'error' })
       }
       // The tab owner snapshots labels. A plugin-only language change must
       // refresh that projection too, without accumulating pending injections.

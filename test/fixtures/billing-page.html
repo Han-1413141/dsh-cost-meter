@@ -15,12 +15,17 @@ body{margin:0;font:14px/1.5 var(--ds-font-family-sans);background:var(--dsw-alia
 #demo .demo-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
 #demo button,#demo select{cursor:pointer;font:inherit;background:var(--dsw-alias-bg-layer-2);color:inherit;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:0 9px;height:28px}
 #demo button{display:grid;place-items:center;font-size:12px}
-@media(max-width:930px){#demo small{display:none}}
+@media(max-width:1000px){#demo small{display:none}}
 #demo :is(button,select):hover{background:var(--dsw-alias-interactive-bg-hover)}
 .preview-tabs{display:flex;gap:30px;padding:0 26px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary)}
 .preview-tabs span{padding:7px 0 8px}
 .preview-tabs .current{color:var(--dsw-alias-state-business-primary);border-bottom:2px solid currentColor;margin-bottom:-1px}
 @media(max-width:760px){#demo{padding:8px 10px 0;gap:6px}#demo small,#demo b{display:none}#demo .demo-actions{gap:4px}#demo button{padding-inline:6px}#demo select{max-width:99px;padding-inline:5px;font-size:12px}.preview-tabs{font-size:13px;padding:0 10px;justify-content:space-between;gap:0}}
+#side-preview{box-sizing:border-box;width:min(324px,calc(100vw - 24px));inset:54px 14px auto auto;margin:0;padding:14px;border:1px solid var(--dsw-alias-border-l1);border-radius:13px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);box-shadow:0 12px 40px #0002}
+#side-preview header{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:14px}
+#side-preview select{font:inherit;background:var(--dsw-alias-bg-layer-1);color:inherit;padding:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px}
+#side-preview #side-root{background:var(--dsw-alias-bg-layer-1);border-radius:12px}
+@media(max-width:760px){#demo .demo-actions{margin-inline-start:0;flex-wrap:wrap}#demo{justify-content:space-between}#demo #legacy{display:none}}
 </style>
 <body>
 <div id="demo">
@@ -28,9 +33,19 @@ body{margin:0;font:14px/1.5 var(--ds-font-family-sans);background:var(--dsw-alia
   <button id="legacy" type="button" title="对照原插件弹窗">费用明细</button>
   <div class="demo-actions">
     <small>DSH Cost Meter · 本地预览</small>
+    <select id="plan-day" aria-label="今日用量示例">
+      <option value="api">今日 · API</option>
+      <option value="plan">Plan · 自动积分</option>
+      <option value="qwen">千问 · 积分估算</option>
+      <option value="plain-plan">Plan · 无积分</option>
+      <option value="more-plan">混用 · Plan 更多</option>
+      <option value="more-api">混用 · API 更多</option>
+    </select>
+    <button id="sidebar" type="button" popovertarget="side-preview">侧栏</button>
     <select id="scenario" aria-label="示例数据">
       <option value="agents">示例 · 子代理协作</option>
       <option value="standard">示例 · 多模型</option>
+      <option value="planOnly">示例 · 纯 Plan 会话</option>
       <option value="mix">示例 · API 与 Plan</option>
       <option value="kinds">示例 · 调用类型</option>
       <option value="long">示例 · 长会话</option>
@@ -48,6 +63,13 @@ body{margin:0;font:14px/1.5 var(--ds-font-family-sans);background:var(--dsw-alia
 </div>
 <div class="preview-tabs" aria-hidden="true"><span>对话</span><span>轨迹</span><span>上下文</span><span>编队</span><span>统计</span><span class="current">费用</span><span>···</span></div>
 <main id="root"></main>
+<aside popover id="side-preview">
+  <header>侧栏预览
+    <select id="side-style" aria-label="侧栏样式"><option value="summary">合并卡片</option><option value="standard">标准</option><option value="simple">简洁</option></select>
+    <select id="side-metric" aria-label="今日显示"><option value="both">费用和 Token</option><option value="cost">费用</option><option value="tokens">Token</option></select>
+  </header>
+  <div id="side-root"></div>
+</aside>
 <!-- BUILT_CLIENT -->
 </body>
 </html>

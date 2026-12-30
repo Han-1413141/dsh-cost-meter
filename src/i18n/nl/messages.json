@@ -478,7 +478,7 @@
   "sessionRankError": "Sessieranglijst laden mislukt",
   "sessionRankLimit": "Aantal rijen",
   "cardsTogglePlanTotal": "Tegenwaarde van abonnementen meetellen",
-  "cardsTogglePlanTotalHint": "Schakel dit in om de tegenwaarde van abonnementen in alle bedragen mee te tellen. Standaard tellen alleen de werkelijke kosten van betaalde API-kanalen mee.",
+  "cardsTogglePlanTotalHint": "Tel de tegenwaarde van het abonnement mee in de totalen. Als deze optie uitstaat, kiest de kaart Vandaag op basis van gebruik tussen API en Plan.",
   "hideSessionCostHeader": "Knop voor kostendetails in de titelbalk verbergen",
   "hideSessionCostDock": "Knop voor kostendetails onder het invoerveld verbergen",
   "hideTurnCost": "Kosten per beurt na elk antwoord verbergen",

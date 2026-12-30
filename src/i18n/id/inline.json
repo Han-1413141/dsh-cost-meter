@@ -1577,5 +1577,22 @@
   "自 ": "Sejak ",
   "调用 ": "Panggilan ",
   "项目用量暂不可用，当前显示本机 DSH。": "Penggunaan proyek belum tersedia. Saat ini yang ditampilkan adalah penggunaan DSH di perangkat ini.",
-  "项目范围": "Cakupan proyek"
+  "项目范围": "Cakupan proyek",
+  "综合单价": "Harga satuan rata-rata",
+  "估": "Est.",
+  "积分换算": "Konversi poin",
+  "已用积分": "Poin terpakai",
+  "换算基准": "Dasar konversi",
+  "每积分等值": "Nilai per poin",
+  "试算积分": "Poin yang dikonversi",
+  "试算金额": "Perkiraan jumlah",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Gunakan poin dan nilai setara Plan dari paket dan periode yang sama. Hasilnya hanya perkiraan dan tidak dikenakan biaya.",
+  "请输入大于 0 的数。": "Masukkan angka yang lebih besar dari 0.",
+  "手动输入": "Input manual",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Data tidak cukup untuk memisahkan penggunaan token API dan Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Dihitung dari biaya dan penggunaan token dengan dasar penagihan yang sama, termasuk biaya per permintaan.",
+  "Token 用量（可选）": "Penggunaan token (opsional)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Perkiraan berdasarkan data kuota dan penggunaan lokal pada periode yang sama. Penggunaan di perangkat lain dapat memengaruhi hasil.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Perkiraan berdasarkan tarif pemotongan poin model dan penggunaan lokal. Jumlah poin yang berlaku mengikuti data penyedia.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Poin akun telah dimuat. Masukkan nominal setara Plan untuk periode yang sama."
 }

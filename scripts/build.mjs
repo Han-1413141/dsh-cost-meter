@@ -14,6 +14,7 @@
 
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
+import { SCNET_RATE_BY_CANON } from '../lib/scnet-credit-rates.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { transform, build } from 'esbuild'
@@ -335,6 +336,10 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
   if (chunk === 'sidebar-icons' || chunk === 'billing-page') {
     const logos = sidebarLogoGeometry(JSON.parse(readFileSync(resolve(projectRoot, 'src/sidebar-icons/logos.json'), 'utf8')))
     source = source.replace('/* ICON_LOGOS_SOURCE */ {}', () => javascriptLiteral(logos))
+    if (chunk === 'billing-page') {
+      source = source.replace('/* PLAN_CREDIT_SOURCES */', () => readFileSync(resolve(projectRoot, 'src/billing-page/credit-sources.js'), 'utf8'))
+        .replace('/* SCNET_RATES */ {}', () => javascriptLiteral(SCNET_RATE_BY_CANON))
+    }
     if (chunk === 'sidebar-icons') source = source.replace('/* ICON_HELPERS_SOURCE */', readFileSync(resolve(projectRoot, 'src/sidebar-icons/presentation.js'), 'utf8').replace(/^export /gm, ''))
     const styles = await transform(readFileSync(resolve(projectRoot, 'src', chunk, 'style.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace(chunk === 'billing-page' ? "'BILLING_STYLE_SOURCE'" : "'SIDEBAR_ICONS_STYLE_SOURCE'", () => javascriptLiteral(styles.code))

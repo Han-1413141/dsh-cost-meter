@@ -478,7 +478,7 @@
   "sessionRankError": "Không tải được bảng xếp hạng phiên",
   "sessionRankLimit": "Số dòng hiển thị",
   "cardsTogglePlanTotal": "Tính cả giá trị Plan vào tổng tiền",
-  "cardsTogglePlanTotalHint": "Khi bật, mọi số tiền đều bao gồm giá trị tương đương của gói Plan. Khi tắt (mặc định), chỉ tính các kênh API trả phí thực tế.",
+  "cardsTogglePlanTotalHint": "Tính cả giá trị quy đổi của gói vào tổng chi phí. Khi tắt, thẻ hôm nay sẽ chọn API hoặc Plan theo mức sử dụng.",
   "hideSessionCostHeader": "Ẩn nút xem chi tiết chi phí trên thanh tiêu đề",
   "hideSessionCostDock": "Ẩn nút xem chi tiết chi phí bên dưới ô nhập",
   "hideTurnCost": "Ẩn chi phí từng lượt sau mỗi phản hồi",

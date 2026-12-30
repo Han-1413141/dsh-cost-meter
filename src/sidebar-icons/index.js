@@ -77,7 +77,7 @@ window.__ModuleLoader__.load({
 
     function mount(helpers) {
       const { makeT, resolveLocale, peakViewWithSource, usePeakClock, phaseLabelKeys, countdownText, codexQuotaSnapshot,
-        displayCostOf, formatMoneyUsd, formatBalanceMoney, balancePrivacy, isBalanceHidden, sidebarTodayValue, CODING_PLAN_ROWS } = helpers
+        displayCostOf, formatMoneyUsd, formatBalanceMoney, balancePrivacy, isBalanceHidden, todayDisplay, CODING_PLAN_ROWS } = helpers
       return function SidebarIcons({ state, nodes, preview = false }) {
         const config = state.config, locale = resolveLocale(config), t = makeT(locale)
         const text = (zh, en) => uiText(locale, zh, en)
@@ -109,7 +109,8 @@ window.__ModuleLoader__.load({
         const calendar = calendarSource === 'deepseek' ? text('DeepSeek 峰谷时段', 'DeepSeek calendar') : text('渠道峰谷时段', 'Channel calendar')
         const phaseTitle = phase ? [calendar + ': ' + t(phaseLabelKeys(phase).chip), windowView?.countdown
           ? countdownText(phase, now, t) : text('距切换超过 8 小时', 'Switch in more than 8 hours')].join(' · ') : ''
-        const claude = claudeShare(state.today, config, displayCostOf)
+        const today = todayEntry && todayDisplay(state.today, config, t)
+        const claude = !today || config.sidebarTodayMetric === 'tokens' ? null : claudeShare(state.today, config, displayCostOf, today.basis)
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
         const current = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000))
         const allowance = host => {
@@ -161,7 +162,7 @@ window.__ModuleLoader__.load({
             'aria-label': label, title: label, 'aria-expanded': expanded, 'aria-controls': instance + '-detail',
             onClick: preview ? undefined : () => setOpen(expanded ? null : key) },
             el(Glyph, { kind: kind === 'today' && claude ? 'claude' : kind, logo, mark: iconMark(kind, id, title), percent: config.sidebarTextOnly ? null : percent, tone: peakMember ? tone : null }),
-            kind === 'today' ? el('span', { className: 'cm-icons-amount' }, sidebarTodayValue(state.today, config, t)) : null,
+            kind === 'today' ? el('span', { className: 'cm-icons-amount' }, today.value) : null,
             balanceAmount ? el('span', { className: 'cm-icons-amount' }, balanceAmount) : null)
         }
         return el(Fragment, null, !sheet?.managed && el('style', null, css),

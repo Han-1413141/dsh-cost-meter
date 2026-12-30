@@ -70,8 +70,14 @@ try {
   const ctx = { get: key => key === 'sessions' ? { get: () => ({ header: { createdAt: at }, snapshotEvents: () => records }) } : undefined }
   const detailLedger = { ...ledger, path: join(root, 'ledger.json') }
   const q = { ...query, sessionId: 'parent', from: localDayKey(at), to: localDayKey(at) }
+  const noLogs = { get: () => ({ get: () => ({ snapshotEvents: () => [] }) }) }
+  const planLedger = await getSessionBilling(detailLedger, noLogs, { ...query, sessionId: 'child', basisOnly: true })
+  assert.equal(planLedger.totalCalls, 0)
+  assert.equal(planLedger.recorded.cost, 5)
+  assert.equal(planLedger.preferredBasis, 'plan', 'fall back to the recorded basis when no calls can be replayed')
   const detail = sessionBillingSchema.parse(await getSessionBilling(detailLedger, ctx, q))
   assert.equal(detail.totalCalls, 62)
+  assert.equal(detail.preferredBasis, 'api')
   assert.equal(detail.calls.length, 50)
   assert.equal(detail.rows.find(r => r.bucket === 'input').tokens, 6200)
   assert.ok(Math.abs(detail.rows.reduce((n, r) => n + r.cost, 0) - detail.cost) < 1e-12)
@@ -171,6 +177,7 @@ try {
   const apiPage = await readBasis({ basis: 'api' })
   const planPage = await readBasis({ basis: 'plan' })
   const lastPlanPage = await readBasis({ basis: 'plan', offset: 50 })
+  for (const page of [apiPage, planPage, lastPlanPage]) assert.equal(page.preferredBasis, 'plan', 'use all matching tokens before filtering and paging')
   assert.ok(apiPage.totalCalls && planPage.totalCalls > 50)
   assert.equal(apiPage.totalCalls + planPage.totalCalls, mixed.totalCalls)
   for (const [basis, page] of [['api', apiPage], ['plan', planPage]]) {

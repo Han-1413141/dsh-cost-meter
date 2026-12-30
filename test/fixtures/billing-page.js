@@ -62,7 +62,7 @@ function allCalls(name) {
     const [defaultProvider, defaultModel, ...rates] = models[which]
     const provider = name === 'sharedName' ? (i ? 'blue' : 'jade') : defaultProvider
     const model = name === 'sharedName' ? 'shared-model' : defaultModel
-    const plan = planMode(name) && (which === 3 || i === 1)
+    const plan = name === 'planOnly' || planMode(name) && (which === 3 || i === 1)
     const priced = name !== 'onlyChild' && name !== 'noRates' && (name !== 'missing' || i !== 2)
     const target = level * .0145
     const share = .12 + (k * 17 % 10) * .014
@@ -98,7 +98,7 @@ function allCalls(name) {
     const width = name === 'long' ? 3 : 4
     return { sessionId, kind: name === 'extra' && i === 1 ? 'search' : name === 'kinds' && i === 0 ? 'compaction' : 'model',
       turn: name === 'team' && i === 1 ? null : Math.floor(index / width) + 1, logSeq: 100 + i, step: index % width + 1,
-      atMs: new Date(2026, 11, 29, name === 'mix' ? 23 : 14, name === 'mix' ? 48 : 8, i * 34 + 11).getTime(),
+      atMs: new Date(2026, 11, name === 'planOnly' ? 28 : 29, name === 'mix' ? 23 : 14, name === 'mix' ? 48 : 8, i * 34 + 11).getTime(),
       model, provider, plan, priced,
       longContext: false, cost, apiCost: plan ? 0 : cost, rows,
       ...(name === 'scale' && i % 5 === 0 ? { retry: true } : {}),
@@ -137,6 +137,8 @@ function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total', filter = 
   // Ledger rows cover both components, even when the view selects only one.
   const full = basis === 'total' ? null : makeDetail(name, 0, 0, 'total', filter)
   const recorded = full?.recorded ?? { ...totals }
+  const preferredBasis = full?.preferredBasis ?? (calls.reduce((n, row) =>
+    n + (row.plan ? 1 : -1) * usageTokens(row), 0) > 0 ? 'plan' : 'api')
   if (name === 'ledgerOnly') recorded.attempts = { unknown: 1 }
   if (name === 'missing') recorded.attempts = { unknown: 2 }
   if (!full && ['missing', 'empty', 'lostMember'].includes(name)) { recorded.cost += 1; recorded.apiCost += 1; recorded.calls++ }
@@ -153,7 +155,7 @@ function makeDetail(name, offset = 0, turnOffset = 0, basis = 'total', filter = 
       : name === 'roster' ? roster.find(actor => actor.id === row.id).title : row.id,
   }))
   if (!full && name === 'lostMember') agents.push({ ...empty, id: 'missing-agent', title: '日志归档', calls: 1, cost: 1, apiCost: 1 })
-  return { found: calls.length > 0 || name === 'unknown', rows, totalCalls: calls.length, cost: totals.cost, apiCost: totals.apiCost, recorded,
+  return { found: calls.length > 0 || name === 'unknown', preferredBasis, rows, totalCalls: calls.length, cost: totals.cost, apiCost: totals.apiCost, recorded,
     calls: calls.slice(offset, offset + 50), offset, kinds: grouped('kind'), trend: billingTrend(calls), generatedAt: 1,
     turns: turns.slice(turnOffset, turnOffset + 25), totalTurns: turns.length, turnOffset, callShares,
     agents,
@@ -281,9 +283,44 @@ external.async = async path => {
   return loaded.get(path)
 }
 
-const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: false, hideOfficialBalance: true,
+const config = { locale: 'zh', currency: 'CNY', symbol: '¥', exchangeRate: rate, decimals: 4, sidebar: true, hideOfficialBalance: true,
+  sidebarStyle: 'summary', sidebarTodayMetric: 'both', peakEnabled: false,
   position: 'dock', prices: {}, codingPlans: {}, contextCostsPromptSeen: true, includeSubagentCost: true }
-let state = { config, meta: { dayKey: '2026-12-30', locale: 'zh' }, today: { ...empty }, total: { ...empty } }
+// A full local ledger day is independent of the conversation selected below.
+const day = { ...empty, date: '2026-12-30', calls: 714, cost: 21.36 / rate, apiCost: 21.36 / rate,
+  input: 15000000, cacheRead: 101000000, cacheWrite: 4000000, output: 8000000, reasoning: 1100000 }
+const month = { ...day, cost: day.cost + 96 / rate, byProviderModel: {
+  'qwen:coder': { ...empty, cost: 64 / rate, input: 80000000 },
+  'tokenplus:assistant': { ...empty, cost: 32 / rate, output: 10000000 },
+}, input: 95000000, output: 18000000 }
+function previewDay(mode) {
+  if (mode === 'api') return day
+  const plan = { ...empty, calls: 55, cost: 12.8 / rate, output: 4000000 }
+  const byProviderModel = { 'qwen-token-plan-individual-cn:qwen3.7-plus': plan }
+  if (mode === 'plan') return { ...plan, date: day.date, byProviderModel: { 'zai:glm-5.2': plan } }
+  if (mode === 'qwen') return { ...plan, date: day.date, byProviderModel }
+  if (mode === 'plain-plan') return { ...plan, date: day.date, byProviderModel: { 'tokenplus:assistant': plan } }
+  // In more-plan the smaller API token count actually costs more.
+  const api = mode === 'more-api' ? day : { ...empty, calls: 20, cost: day.cost, apiCost: day.apiCost, input: 2000000 }
+  byProviderModel['deepseek-official:flash'] = api
+  return { ...api, date: day.date, calls: api.calls + plan.calls, cost: api.cost + plan.cost, output: api.output + plan.output, byProviderModel }
+}
+function previewQuota(mode) {
+  if (mode !== 'plan') return { codingPlans: {}, planStats: null, gatewayQuotas: [] }
+  const now = Date.now(), resetsAt = new Date(now + 3600000).toISOString()
+  const window = { percent: 16, resetsAt }
+  return {
+    codingPlans: { zai: { enabled: true, display: 'both', refreshMinutes: 15, status: 'ok',
+      fetchedAt: now, windows: { fiveHour: { ...window, creditUsed: 320 } } } },
+    planStats: { generatedAt: now, providers: { zai: { windows: { fiveHour: {
+      ...window, matchedCredits: 320, localCost: 12.8 / rate, localTokens: 4000000, method: 'live',
+    } } } } },
+    gatewayQuotas: [],
+  }
+}
+// The first asynchronous state read must already see the requested example.
+const initialDay = location.hash === '#plan' || (!location.hash && !location.search) ? 'plan' : 'api'
+let state = { config, meta: { dayKey: day.date, locale: 'zh' }, today: previewDay(initialDay), month, total: month, ...previewQuota(initialDay) }
 const requests = [], trajectoryRequests = []
 function patchState(patch) {
   state = { ...state, config: { ...state.config, ...patch } }
@@ -371,6 +408,17 @@ async function start() {
     patchState(patch)
     store.set({ ...previous, state: { ...previous.state, config: { ...previous.state.config, ...patch } } })
   }
+  // Use the same injected store as BillingView, without a second usage feed.
+  const sidebar = createRoot(id('side-root'))
+  id('side-preview').ontoggle = event => {
+    const slot = slots.get('sidebar.footer.action/cost-meter')
+    sidebar.render(event.newState === 'open' && slot ? React.createElement(slot.component, {
+      ...slot.options.inject(), useCost, wide: true, useMediaQuery: () => false,
+    }) : null)
+  }
+  cleanup.push(() => { id('side-preview').ontoggle = null; sidebar.unmount() })
+  id('side-style').onchange = ({ target }) => configure({ sidebarStyle: target.value === 'simple' ? 'standard' : target.value, sidebarSimple: target.value === 'simple' })
+  id('side-metric').onchange = ({ target }) => configure({ sidebarTodayMetric: target.value })
   id('scenario').onchange = event => show(event.target.value)
   id('theme').onclick = () => {
     const dark = document.documentElement.dataset.theme !== 'dark'
@@ -382,7 +430,14 @@ async function start() {
     id('locale').textContent = english ? '中' : 'EN'
     configure({ locale: english ? 'en' : 'zh' })
   }
-  window.fixture = { show, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
-  if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
+  const ledger = (today = day, quota) => {
+    state = { ...state, ...previewQuota('api'), ...quota, today, meta: { ...state.meta, dayKey: today.date } }
+    store.set({ ...store.getSnapshot(), state })
+  }
+  id('plan-day').value = initialDay
+  id('plan-day').onchange = ({ target }) => ledger(previewDay(target.value), previewQuota(target.value))
+  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  if (initialDay === 'plan') show('planOnly')
+  else if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
 }
 start()

@@ -1577,5 +1577,22 @@
   "自 ": "Seit ",
   "调用 ": "Aufruf ",
   "项目用量暂不可用，当前显示本机 DSH。": "Projektverbrauch derzeit nicht verfügbar. Angezeigt wird die lokale DSH-Instanz.",
-  "项目范围": "Projektumfang"
+  "项目范围": "Projektumfang",
+  "综合单价": "Mittlerer Einzelpreis",
+  "估": "Gesch.",
+  "积分换算": "Credits umrechnen",
+  "已用积分": "Verbrauchte Credits",
+  "换算基准": "Berechnungsgrundlage",
+  "每积分等值": "Gegenwert pro Credit",
+  "试算积分": "Credits für die Berechnung",
+  "试算金额": "Geschätzter Betrag",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Verwenden Sie Credits und Plan-Gegenwert aus demselben Tarif und Zeitraum. Das Ergebnis ist eine Schätzung. Es fallen keine Gebühren an.",
+  "请输入大于 0 的数。": "Geben Sie eine Zahl größer als 0 ein.",
+  "手动输入": "Manuelle Eingabe",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Für die Aufteilung des Token-Verbrauchs auf API und Plan fehlen Detaildaten.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Berechnet aus Kosten und Token-Verbrauch auf derselben Abrechnungsgrundlage, einschließlich der Gebühren pro Aufruf.",
+  "Token 用量（可选）": "Token-Verbrauch (optional)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Schätzung anhand der Kontingentwerte und der lokalen Nutzung im selben Zeitraum. Die Nutzung auf anderen Geräten kann das Ergebnis beeinflussen.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Schätzung anhand des Credit-Verbrauchssatzes des Modells und der lokalen Nutzung. Maßgeblich sind die Credit-Angaben des Anbieters.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Credits des Kontos abgerufen. Gib den entsprechenden Plan-Betrag für denselben Zeitraum ein."
 }

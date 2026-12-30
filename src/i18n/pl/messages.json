@@ -478,7 +478,7 @@
   "sessionRankError": "Nie udało się wczytać rankingu sesji",
   "sessionRankLimit": "Liczba wyświetlanych pozycji",
   "cardsTogglePlanTotal": "Uwzględnij wartość planu w kwotach",
-  "cardsTogglePlanTotalHint": "Po włączeniu wszystkie kwoty obejmują równowartość subskrypcji planu. Po wyłączeniu (domyślnie) uwzględniane są tylko rzeczywiste opłaty za korzystanie z API.",
+  "cardsTogglePlanTotalHint": "Uwzględnij równowartość planu w sumach. Po wyłączeniu tej opcji karta Dzisiaj wybiera API lub Plan na podstawie zużycia.",
   "hideSessionCostHeader": "Ukryj skrót do szczegółów kosztów na pasku tytułu",
   "hideSessionCostDock": "Ukryj skrót do szczegółów kosztów pod polem wpisywania",
   "hideTurnCost": "Ukryj koszt danej tury po każdej odpowiedzi",

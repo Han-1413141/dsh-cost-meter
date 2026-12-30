@@ -1577,5 +1577,22 @@
   "自 ": "De la ",
   "调用 ": "Apel ",
   "项目用量暂不可用，当前显示本机 DSH。": "Consumul proiectului este momentan indisponibil. Se afișează datele DSH de pe acest dispozitiv.",
-  "项目范围": "Proiecte incluse"
+  "项目范围": "Proiecte incluse",
+  "综合单价": "Cost unitar mediu",
+  "估": "Est.",
+  "积分换算": "Conversie puncte",
+  "已用积分": "Puncte utilizate",
+  "换算基准": "Baza de calcul",
+  "每积分等值": "Valoare per punct",
+  "试算积分": "Puncte pentru simulare",
+  "试算金额": "Sumă estimată",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Folosește punctele și suma din „Echivalent Plan” pentru același abonament și aceeași perioadă. Rezultatul este estimativ. Nu se percepe nicio taxă.",
+  "请输入大于 0 的数。": "Introdu un număr mai mare decât 0.",
+  "手动输入": "Introducere manuală",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Nu sunt suficiente detalii pentru a separa consumul de tokenuri între API și Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Calculul folosește costurile și consumul de tokenuri pe aceeași bază de facturare și include taxele per apel.",
+  "Token 用量（可选）": "Consum de tokenuri (opțional)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Estimare pe baza valorilor cotei și a utilizării locale din aceeași perioadă. Utilizarea pe alte dispozitive poate influența rezultatul.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Estimare pe baza tarifului în credite al modelului și a utilizării locale. Contează numărul de credite raportat de furnizor.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Creditele contului au fost încărcate. Introdu suma echivalentă pentru Plan din aceeași perioadă."
 }

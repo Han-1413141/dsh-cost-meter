@@ -1577,5 +1577,22 @@
   "自 ": "Sedan ",
   "调用 ": "Anrop ",
   "项目用量暂不可用，当前显示本机 DSH。": "Projektets användningsdata är tillfälligt otillgängliga. Lokala DSH-data visas.",
-  "项目范围": "Projektomfattning"
+  "项目范围": "Projektomfattning",
+  "综合单价": "Genomsnittligt enhetspris",
+  "估": "Uppsk.",
+  "积分换算": "Poängomräkning",
+  "已用积分": "Använda poäng",
+  "换算基准": "Omräkningsgrund",
+  "每积分等值": "Värde per poäng",
+  "试算积分": "Poäng för beräkning",
+  "试算金额": "Beräknat belopp",
+  "请使用同一套餐、同一时段的积分和 Plan 等值金额。结果仅供估算，不会扣费。": "Använd poäng och motsvarande värde för Plan från samma abonnemang och period. Beloppet är en uppskattning. Inget debiteras.",
+  "请输入大于 0 的数。": "Ange ett tal större än 0.",
+  "手动输入": "Manuell inmatning",
+  "明细不足，无法拆分 API 和 Plan 的 Token。": "Det saknas uppgifter för att dela upp tokenanvändningen mellan API och Plan.",
+  "按同一计费口径的费用和 Token 用量折算，含按次费用。": "Beräkningen utgår från kostnad och tokenanvändning med samma debiteringsgrund och inkluderar avgifter per anrop.",
+  "Token 用量（可选）": "Tokenanvändning (valfritt)",
+  "按同一时段的额度读数和本地用量估算，其他设备的用量可能影响结果。": "Uppskattning utifrån kvotavläsningar och lokal användning under samma period. Användning på andra enheter kan påverka resultatet.",
+  "按模型抵扣率和本地用量估算，实际积分以服务商为准。": "Uppskattning utifrån modellens poängtaxa och lokal användning. Leverantörens poängberäkning gäller.",
+  "已读取账户积分，请填写同一时段的 Plan 等值金额。": "Kontots poäng har hämtats. Ange motsvarande belopp för Plan för samma period."
 }

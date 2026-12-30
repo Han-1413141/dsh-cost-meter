@@ -66,7 +66,12 @@ window.__ModuleLoader__.load({
       days: array(object({ ...bucketSpec, date: string })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
       sessions: array(sessionRow), providers: array(string), modelOptions: array(string),
       sessionCount: number, offset: number, unassignedCost: number, unmodeledCost: number })
-    const parseDetailBase = object({ attempts, refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), found: boolean, cost: number, apiCost: number, rows: array(costRow), calls: array(callRow), totalCalls: number, offset: number, recorded: buckets, agents: v => array(object({ ...bucketSpec, id: string, title: string }))(v ?? []),
+    const parseDetailBase = object({ attempts,
+      preferredBasis: value => {
+        if (value === undefined || value === 'api' || value === 'plan') return value
+        throw new Error('Invalid session billing basis')
+      },
+      refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), found: boolean, cost: number, apiCost: number, rows: array(costRow), calls: array(callRow), totalCalls: number, offset: number, recorded: buckets, agents: v => array(object({ ...bucketSpec, id: string, title: string }))(v ?? []),
       callShares: v => array(object({ index: number, cost: number, apiCost: number, tokens: number, calls: number, other: boolean, unpriced: boolean, call: v => v == null ? null : callRow(v) }))(v ?? []),
       kinds: array(object({ ...bucketSpec, kind: string, unpriced: boolean })), turns: array(object({ ...bucketSpec, sessionId, turn: nullableNumber, unpriced: boolean })), totalTurns: number, turnOffset: number,
       stepShares: object(Object.fromEntries(['cost', 'calls'].map(key => [key, array(object({ ...bucketSpec, sessionId, turn: nullableNumber, step: nullableNumber, other: boolean, unpriced: boolean }))]))) })
@@ -1510,12 +1515,12 @@ window.__ModuleLoader__.load({
         href ? el('a', { href, target: '_blank', rel: 'noopener noreferrer', style: { marginInlineStart: 8 } }, text('查看代理统计', 'Open proxy statistics')) : null)
     }
 
-    function useStatisticsBasis(config, api, text) {
-      const initial = () => ['api', 'plan', 'total'].includes(config.statisticsBasis) ? config.statisticsBasis : config.showTotalWithPlan ? 'total' : 'api'
+    function useStatisticsBasis(config, api, text, allowAuto = false) {
+      const initial = () => ['api', 'plan', 'total'].includes(config.statisticsBasis) ? config.statisticsBasis : allowAuto ? 'auto' : config.showTotalWithPlan ? 'total' : 'api'
       const [basis, setBasis] = useState(initial), [saving, setSaving] = useState(false), [error, setError] = useState('')
-      useEffect(() => { if (!saving) setBasis(initial()) }, [config.statisticsBasis, config.showTotalWithPlan, saving])
+      useEffect(() => { if (!saving) setBasis(initial()) }, [config.statisticsBasis, config.showTotalWithPlan, allowAuto, saving])
       const choose = async value => {
-        if (saving || !['api', 'plan', 'total'].includes(value)) return
+        if (saving || !(['api', 'plan', 'total'].includes(value) || allowAuto && value === 'auto')) return
         setBasis(value); setSaving(true); setError('')
         try { await api.saveStatisticsBasis(value) }
         catch { setError(text('计费口径保存失败，请重试。', 'Could not save the cost basis. Try again.')) }
