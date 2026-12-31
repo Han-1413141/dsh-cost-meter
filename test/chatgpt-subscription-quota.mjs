@@ -43,7 +43,7 @@ for (const path of ['../src/codex/index.js', '../lib/client.codex.js']) {
   assert.equal(calls[1].options.headers['content-type'], 'application/json')
   assert.equal(calls[1].options.body, '{}', 'refresh carries no identity or credential')
   value = status([win(83.34, 10080, 1e30)])
-  assert.deepEqual(plain(await page.readChatgptQuota()), { weekly: { percent: 83.3, resetsAt: '' } }, 'weekly-only quota never invents a 5h window or reset')
+  assert.deepEqual(plain(await page.readChatgptQuota()), { weekly: { percent: 83.34, resetsAt: '' } }, 'weekly-only quota preserves hundredths without inventing a 5h window or reset')
   value = status([null, win(null, 300), win(NaN, 300), win(-1, 300), win(101, 300), win('40', 300), win(40, 60)])
   assert.deepEqual(plain(await page.readChatgptQuota()), {}, 'invalid and unsupported windows are omitted')
   value = { ok: true, value: { authenticated: true, quota: quota([win(17, 10080)], 'stale') } }
