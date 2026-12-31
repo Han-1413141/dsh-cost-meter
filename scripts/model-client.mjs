@@ -38,6 +38,7 @@ export function quotaSectionSource() {
   const shared = QUOTA_MODEL_CATALOG.filter(item => item.shared).map(item => item.id)
   return read('src/plan-settings/quota-section.js')
     .replace('/* QUOTA_FINDER */', () => read('src/plan-settings/quota-finder.js'))
+    .replace('/* QUOTA_SETUP */', () => read('src/plan-settings/quota-setup.js'))
     .replace('/* FINDER_LOGOS */ {}', () => javascriptLiteral(sidebarLogoGeometry(JSON.parse(read('src/sidebar-icons/logos.json')))))
     .replace('/* MODEL_BY_SOURCE */ {}', () => javascriptLiteral(entries))
     .replace('/* MODEL_SHARED */ []', () => javascriptLiteral(shared))

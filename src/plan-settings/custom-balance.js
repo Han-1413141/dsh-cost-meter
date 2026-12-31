@@ -70,8 +70,6 @@
         if (!variable || writing.current) {
           if (saved.enabled && entries[index].enabled) {
             onClose()
-            // Reuse the host's in-flight first query instead of making a second request.
-            setTimeout(() => { void api.reload?.() }, 0)
           }
           return
         }
@@ -99,14 +97,17 @@
         field(text('额度查询地址', 'Quota endpoint'), input({ name: 'endpoint', type: 'url', value: address, placeholder: 'https://api.example.com/v1/balance',
           onChange: event => { setAddress(event.target.value); setError(''); if (password.current) password.current.value = '' } })),
         el('div', { className: 'cm-provider-fields' },
-          field(text('服务商名称', 'Provider name'), input({ name: 'providerName', maxLength: 80, placeholder: endpoint?.hostname || text('默认使用域名', 'Defaults to host name') })),
-          field(text('额度单位', 'Unit'), select({ name: 'unit' }, [['USD', 'USD ($)'], ['CNY', 'CNY (¥)'], ['EUR', 'EUR (€)'], ['CREDITS', text('积分', 'Credits')]])),
-          field(text('认证方式', 'Authentication'), select({ value: auth, onChange: event => { setAuth(event.target.value); setError('') } },
+          field(text('认证方式', 'Authentication'), select({ name: 'auth', value: auth, onChange: event => { setAuth(event.target.value); setError('') } },
             [['bearer', 'API Key · Bearer'], ['apiKey', 'X-API-Key'], ['none', text('无需密钥', 'No key')]]))),
         auth !== 'none' && field(text('查询密钥', 'Quota key'), input({ key: auth, ref: password, type: 'password', autoComplete: 'new-password',
           disabled: submitting && !retry || !endpoint, placeholder: endpoint ? text('仅发送至 ', 'Send only to ') + endpoint.host : text('请先填写查询地址', 'Enter the endpoint first'),
           onPaste: event => { if (/[\r\n]/.test(event.clipboardData.getData('text').trim())) { event.preventDefault(); event.currentTarget.value = ''; setError(text('请仅粘贴密钥。', 'Paste only the key.')) } } })),
-        field(text('剩余额度字段（可选）', 'Remaining quota field (optional)'), input({ name: 'balancePath', maxLength: 180, placeholder: text('自动识别，也可填写 data.balance 等路径', 'Auto-detect, or enter a path such as data.balance') })),
+        el('details', null,
+          el('summary', null, text('服务商名称、额度单位和余额字段（选填）', 'Optional provider name, unit and balance field')),
+          el('div', { className: 'cm-provider-fields' },
+            field(text('服务商名称', 'Provider name'), input({ name: 'providerName', maxLength: 80, placeholder: endpoint?.hostname || text('默认使用域名', 'Defaults to host name') })),
+            field(text('额度单位', 'Unit'), select({ name: 'unit' }, [['USD', 'USD ($)'], ['CNY', 'CNY (¥)'], ['EUR', 'EUR (€)'], ['CREDITS', text('积分', 'Credits')]])),
+            field(text('剩余额度字段（可选）', 'Remaining quota field (optional)'), input({ name: 'balancePath', maxLength: 180, placeholder: text('自动识别，也可填写 data.balance 等路径', 'Auto-detect, or enter a path such as data.balance') })))),
         error && el('div', { role: 'alert', className: 'cm-msg err' }, error),
         el('div', { className: 'cm-quota-actions' },
           el('button', { type: 'button', className: 'cm-btn small', onClick: onClose }, text('关闭', 'Close')),
@@ -179,6 +180,7 @@
       const snapshots = Array.isArray(state.customBalances) ? state.customBalances : []
       const custom = snapshots.find(s => s.index === index) ?? null
       const enabled = entry.enabled === true
+      const enableOnRecord = manual && !enabled && !entry.quotaReading
       const toggleOpen = () => { setOpen(v => !v) }
       const guided = !!props.onCloseGuide
       const visible = open || guided
@@ -297,56 +299,122 @@
             setField('channels', text.split(/[\s,，]+/).filter(Boolean))
           } }),
         el('datalist', { id: providerList }, ...(state.modelDirectory?.providers ?? []).map(id => el('option', { key: id, value: id }))))
+      // 凭据输入(v1.7.6,issue #86):请求头里每个 {{VAR}} 占位符一行 write-only 输入,
+      // 与 goQuota/codingPlans 的 CredentialField 同款(值走 setCredential,永不回显);
+      // 头里还没有占位符时给一行提示,引导改用占位符而非明文。
+      const credentials = el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+        el('label', null, openAi ? 'OpenAI Admin API Key' : tokenrhythm ? t('tokenRhythmCredentialsTitle') : t('customBalanceCredentialsTitle')),
+        placeholderVars.length > 0
+          ? el(Fragment, null,
+            tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
+            !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, uiText(en, '每行按用途填写;密钥只写入 DSH 凭据库,不回显,也不存进账本:', 'Fill each row by its purpose; keys go to the DSH credential store only — never echoed back or saved in the ledger:')),
+            placeholderVars.map(varName => {
+              const labelKey = tokenrhythm ? varLabelKeys[varName] : varKindKey(varName)
+              return el('div', { key: 'cb-var-' + varName, className: 'cm-cred-row' },
+                el('div', { className: 'cm-cred-head' },
+                  el('span', { className: 'cm-cred-name' }, t(labelKey || 'customBalanceCredentialsTitle')),
+                  el('code', { className: 'cm-cred-var' }, varName)),
+                el(CredentialField, {
+                  target: 'customVar:' + varName,
+                  configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
+                  source: state.customVarStatus?.[varName]?.source ?? '',
+                  t, api, hideHint: true,
+                  placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? (varPlaceholders[varName] ?? '{{' + varName + '}}') : '{{' + varName + '}}',
+                }))
+            }))
+          : el('span', { className: 'cm-hint' }, t('customBalanceNoPlaceholders')))
+      const endpointField = !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+        el('label', { htmlFor: 'cm-balance-url-' + index }, t('customBalanceUrl')),
+        el('input', {
+          className: 'cm-input',
+          id: 'cm-balance-url-' + index,
+          'data-fireworks-endpoint': fireworks || undefined,
+          value: entry.request?.url ?? '',
+          placeholder: fireworks ? 'https://…' : '/plugins/dsh-workbuddy-connect/status',
+          onChange: event => setRequest('url', event.target.value),
+        }), !fireworks && el('span', { className: 'cm-hint' }, t('customBalanceUrlHint')))
+      // 凭据白名单(v1.7.6,issue #86):携带密钥(占位符或明文)的请求只放行列表内
+      // 主机;逗号分隔文本 ↔ 字符串数组,同 headers 的草稿即时解析策略。
+      const allowedHostsField = !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+        el('label', { htmlFor: 'cm-balance-hosts-' + index }, t('customBalanceAllowedHosts')),
+        el('input', {
+          className: 'cm-input',
+          id: 'cm-balance-hosts-' + index,
+          value: allowedHostsText,
+          placeholder: 'api.example.com, relay.example.org',
+          onChange: event => applyAllowedHostsText(event.target.value),
+        }),
+        el('span', { className: 'cm-hint' }, fireworks
+          ? uiText(en, '仅填写你信任的余额接口主机名，非默认端口也要填写。留空无法查询。', 'Enter the trusted endpoint host, including any non-default port. Required for queries.')
+          : uiText(en, '请求头带密钥时仅放行列表内主机,留空则放行并警告,防导入他人配置外带密钥。', 'When headers carry credentials only listed hosts are allowed; leave empty to allow with a warning. Protects keys when importing someone else\'s config.')))
+      const remainingField = !fixedAdapter && (entry.extract?.remaining?.op === 'auto-balance' || typeof entry.extract?.remaining === 'string')
+        && el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
+          uiText(en, '剩余额度字段', 'Remaining quota field'),
+          el('input', { className: 'cm-input', placeholder: uiText(en, '自动识别，也可填写 data.balance 等路径', 'Auto-detect or enter data.balance'),
+            value: typeof entry.extract.remaining === 'string' ? entry.extract.remaining : '',
+            onChange: e => applyJsonText('extract', JSON.stringify({ ...entry.extract, remaining: e.target.value || { op: 'auto-balance' } }, null, 2)) }))
+      const displayFields = el(Fragment, null,
+        !tokenrhythm && !openAi && el('label', { className: 'cm-check' },
+          el('input', { type: 'checkbox', checked: entry.convertToDisplayCurrency === true,
+            disabled: customBalanceUnitOf(config, custom, entry) !== 'USD',
+            onChange: event => setField('convertToDisplayCurrency', event.target.checked) }),
+          t('customBalanceConvert')),
+        !tokenrhythm && !openAi && el('p', { className: 'cm-note' }, t('customBalanceConvertNote')),
+        el('div', { className: 'cm-grid' },
+          !openAi && [['label', 'customBalanceLabelZh'], ['labelEn', 'customBalanceLabelEn']].map(([field, label]) => el('div', { key: field, className: 'cm-field' },
+            el('label', null, t(label)),
+            el('input', {
+              className: 'cm-input',
+              value: entry[field] ?? '',
+              onChange: event => setField(field, event.target.value),
+            }))),
+          channelsField,
+          !openAi && el('label', { className: 'cm-field' }, el('span', null, uiText(resolveLocale(config), '跳转链接（可选）', 'Dashboard link (optional)')),
+            el('input', { className: 'cm-input', type: 'url', 'aria-label': uiText(resolveLocale(config), '跳转链接', 'Dashboard link'), value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
+          !fixedAdapter && el('div', { className: 'cm-field' },
+            el('label', null, t('customBalanceUnitLabel')),
+            el('select', {
+              className: 'cm-input',
+              value: ['CNY', 'EUR', 'CREDITS'].includes(entry.unit) ? entry.unit : 'USD',
+              onChange: event => setField('unit', event.target.value),
+            },
+              el('option', { value: 'USD' }, 'USD ($)'),
+              el('option', { value: 'CNY' }, 'CNY (¥)'),
+              el('option', { value: 'EUR' }, 'EUR (€)'),
+              el('option', { value: 'CREDITS' }, 'CREDITS'))),
+          el('div', { className: 'cm-field' },
+            el('label', null, t('customBalanceDisplayLabel')),
+            el('select', {
+              className: 'cm-input',
+              value: entry.display ?? 'both',
+              onChange: event => setField('display', event.target.value),
+            },
+              ...displayOptions(t))),
+          el('div', { className: 'cm-field' },
+            el('label', null, t('customBalanceRefreshInterval')),
+            numInput({ value: entry.refreshMinutes ?? 15 }, v => setField('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v))))))))
       const configFields = el(Fragment, null,
           el('p', { className: 'cm-note' }, openAi ? (uiText(en, '用赠送金额减去本周期的组织 API 费用估算剩余额度。起止日期从官方额度页面填写，到期当日 00:00 UTC 归零。', 'Estimated remaining credits equal the grant amount less organization API costs. Enter the dates from Credit grants. The estimate expires at 00:00 UTC on the expiration date.')) : t(tokenrhythm ? 'tokenRhythmBalanceNote' : aliyun ? 'aliyunBalanceNote' : 'customBalanceConfigNote')),
           fireworks && el('p', { className: 'cm-note' }, uiText(resolveLocale(config), 'Fireworks 公开接口提供账单用量。查询剩余余额请填写可信的 HTTPS 余额接口、对应主机名和余额字段，也可前往账单控制台查看。', 'Fireworks documents usage costs. For remaining credit, enter your trusted HTTPS balance endpoint, its hostname and the JSON field containing the balance. You can also check your account in the billing console.'),
             ' ', el('a', { href: 'https://app.fireworks.ai/account/billing', target: '_blank', rel: 'noopener noreferrer' }, 'Fireworks.ai ↗')),
-          !tokenrhythm && !openAi && el('label', { className: 'cm-check' },
-            el('input', { type: 'checkbox', checked: entry.convertToDisplayCurrency === true,
-              disabled: customBalanceUnitOf(config, custom, entry) !== 'USD',
-              onChange: event => setField('convertToDisplayCurrency', event.target.checked) }),
-            t('customBalanceConvert')),
-          !tokenrhythm && !openAi && el('p', { className: 'cm-note' }, t('customBalanceConvertNote')),
-          el('div', { className: 'cm-grid' },
-            openAi ? el(Fragment, null,
+          (fixedAdapter || fireworks) && el('div', { className: 'cm-grid' },
+            openAi && el(Fragment, null,
               el('label', { className: 'cm-field' }, t('openAiCreditAmount'),
                 el('input', { className: 'cm-input', type: 'number', min: 0, step: '0.01', value: entry.grantAmount || '', onChange: event => setField('grantAmount', event.target.valueAsNumber || 0) })),
               ...[['grantStart', 'openAiCreditStart'], ['grantExpiry', 'openAiCreditExpiry']].map(([field, label]) => el('label', { className: 'cm-field', key: field }, t(label),
                 el('input', { className: 'cm-input', type: 'date', value: entry[field] ?? '', onChange: event => setField(field, event.target.value) }))),
-              el('a', { href: entry.dashboardUrl, target: '_blank', rel: 'noopener noreferrer' }, t('openAiCreditBilling'))) :
-            [['label', 'customBalanceLabelZh'], ['labelEn', 'customBalanceLabelEn']].map(([field, label]) => el('div', { key: field, className: 'cm-field' },
-              el('label', null, t(label)),
-              el('input', {
-                className: 'cm-input',
-                value: entry[field] ?? '',
-                onChange: event => setField(field, event.target.value),
-              }))),
-            channelsField,
-            !openAi && el('label', { className: 'cm-field' }, el('span', null, uiText(resolveLocale(config), '跳转链接（可选）', 'Dashboard link (optional)')),
-              el('input', { className: 'cm-input', type: 'url', 'aria-label': uiText(resolveLocale(config), '跳转链接', 'Dashboard link'), value: entry.dashboardUrl ?? '', placeholder: 'https://example.com/account', onChange: event => setField('dashboardUrl', event.target.value) })),
-            !fixedAdapter && el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceUnitLabel')),
-              el('select', {
-                className: 'cm-input',
-                value: ['CNY', 'EUR', 'CREDITS'].includes(entry.unit) ? entry.unit : 'USD',
-                onChange: event => setField('unit', event.target.value),
-              },
-                el('option', { value: 'USD' }, 'USD ($)'),
-                el('option', { value: 'CNY' }, 'CNY (¥)'),
-                el('option', { value: 'EUR' }, 'EUR (€)'),
-                el('option', { value: 'CREDITS' }, 'CREDITS'))),
+              el('a', { href: entry.dashboardUrl, target: '_blank', rel: 'noopener noreferrer' }, t('openAiCreditBilling'))),
+            fireworks && endpointField,
+            fireworks && allowedHostsField,
+            fireworks && remainingField,
+            credentials),
+          guided && (fixedAdapter || fireworks)
+            ? el('details', null,
+              el('summary', null, uiText(en, '显示、渠道与刷新设置', 'Display, providers and refresh settings')),
+              displayFields)
+            : displayFields,
+          !fixedAdapter && el('div', { className: 'cm-grid' },
             el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceDisplayLabel')),
-              el('select', {
-                className: 'cm-input',
-                value: entry.display ?? 'both',
-                onChange: event => setField('display', event.target.value),
-              },
-                ...displayOptions(t))),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('customBalanceRefreshInterval')),
-              numInput({ value: entry.refreshMinutes ?? 15 }, v => setField('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v)))))),
-            !fixedAdapter && el('div', { className: 'cm-field' },
               el('label', null, t('customBalanceMethod')),
               el('select', {
                 className: 'cm-input',
@@ -355,51 +423,11 @@
               },
                 el('option', { value: 'GET' }, 'GET'),
                 el('option', { value: 'POST' }, 'POST'))),
-            !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, t('customBalanceUrl')),
-              el('input', {
-                className: 'cm-input',
-                value: entry.request?.url ?? '',
-                placeholder: fireworks ? 'https://…' : '/plugins/dsh-workbuddy-connect/status',
-                onChange: event => setRequest('url', event.target.value),
-              }), el('span', { className: 'cm-hint' }, t('customBalanceUrlHint'))),
+            !fireworks && endpointField,
             jsonField('headers', 'customBalanceHeaders', 5, 'customBalanceHeadersVarNote'),
             !['GET', 'HEAD'].includes((entry.request?.method ?? 'GET').toUpperCase()) && jsonField('body', 'customBalanceBody', 5, 'customBalanceBodyNote'),
-            // 凭据输入(v1.7.6,issue #86):请求头里每个 {{VAR}} 占位符一行 write-only 输入,
-            // 与 goQuota/codingPlans 的 CredentialField 同款(值走 setCredential,永不回显);
-            // 头里还没有占位符时给一行提示,引导改用占位符而非明文。
-            el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, openAi ? 'OpenAI Admin API Key' : tokenrhythm ? t('tokenRhythmCredentialsTitle') : t('customBalanceCredentialsTitle')),
-              placeholderVars.length > 0
-                ? el(Fragment, null,
-                  tokenrhythm && el('span', { className: 'cm-hint' }, t('tokenRhythmCredentialsHint')),
-                  !tokenrhythm && !fixedAdapter && el('span', { className: 'cm-hint' }, uiText(en, '每行按用途填写;密钥只写入 DSH 凭据库,不回显,也不存进账本:', 'Fill each row by its purpose; keys go to the DSH credential store only — never echoed back or saved in the ledger:')),
-                  placeholderVars.map(varName => {
-                    const labelKey = tokenrhythm ? varLabelKeys[varName] : varKindKey(varName)
-                    return el('div', { key: 'cb-var-' + varName, className: 'cm-cred-row' },
-                      el('div', { className: 'cm-cred-head' },
-                        el('span', { className: 'cm-cred-name' }, t(labelKey || 'customBalanceCredentialsTitle')),
-                        el('code', { className: 'cm-cred-var' }, varName)),
-                      el(CredentialField, {
-                        target: 'customVar:' + varName,
-                        configured: (state.customVarStatus?.[varName]?.configured ?? false) === true,
-                        source: state.customVarStatus?.[varName]?.source ?? '',
-                        t, api, hideHint: true,
-                        placeholder: openAi ? 'sk-admin-…' : tokenrhythm ? (varPlaceholders[varName] ?? '{{' + varName + '}}') : '{{' + varName + '}}',
-                      }))
-                  }))
-                : el('span', { className: 'cm-hint' }, t('customBalanceNoPlaceholders'))),
-            // 凭据白名单(v1.7.6,issue #86):携带密钥(占位符或明文)的请求只放行列表内
-            // 主机;逗号分隔文本 ↔ 字符串数组,同 headers 的草稿即时解析策略。
-            !fixedAdapter && el('div', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-              el('label', null, t('customBalanceAllowedHosts')),
-              el('input', {
-                className: 'cm-input',
-                value: allowedHostsText,
-                placeholder: 'api.example.com, relay.example.org',
-                onChange: event => applyAllowedHostsText(event.target.value),
-              }),
-              el('span', { className: 'cm-hint' }, uiText(en, '请求头带密钥时仅放行列表内主机,留空则放行并警告,防导入他人配置外带密钥。', 'When headers carry credentials only listed hosts are allowed; leave empty to allow with a warning. Protects keys when importing someone else\'s config.'))),
+            !fireworks && credentials,
+            !fireworks && allowedHostsField,
             // 声明式自动重登(v1.9.100):凭据失效(401/403)时按此描述登录一次、换到新会话后
             // 重放余额请求,并写回 applyVar 指向的凭据。地址必须与余额接口同主机且为 HTTPS,
             // 请求体里的 {{VAR}} 是账号密码占位符(值走凭据库,永不回显)。
@@ -450,12 +478,7 @@
             !fixedAdapter && !fireworks && el('label', { className: 'cm-check', style: { gridColumn: '1 / -1' } },
               el('input', { type: 'checkbox', checked: entry.allowInsecureHttp === true, onChange: event => setField('allowInsecureHttp', event.target.checked) }),
               t('customBalanceHttp')),
-            !fixedAdapter && (entry.extract?.remaining?.op === 'auto-balance' || typeof entry.extract?.remaining === 'string')
-              && el('label', { className: 'cm-field', style: { gridColumn: '1 / -1' } },
-                uiText(en, '剩余额度字段', 'Remaining quota field'),
-                el('input', { className: 'cm-input', placeholder: uiText(en, '自动识别，也可填写 data.balance 等路径', 'Auto-detect or enter data.balance'),
-                  value: typeof entry.extract.remaining === 'string' ? entry.extract.remaining : '',
-                  onChange: e => applyJsonText('extract', JSON.stringify({ ...entry.extract, remaining: e.target.value || { op: 'auto-balance' } }, null, 2)) })),
+            !fireworks && remainingField,
             jsonField('extract', 'customBalanceExtract', 8)))
       return el(QuotaCard, {
         onCloseGuide: props.onCloseGuide, searchProps: props.searchProps, priceAction: props.priceAction, modelSetup: props.modelSetup,
@@ -465,11 +488,14 @@
         enabled, saved: JSON.stringify(entry) === JSON.stringify(config.customBalances?.[index]) ? config.customBalances[index] : null, busy, open, statusNode: el(Fragment, null, preview, custom?.status === 'ok' && custom.fetchedAt > 0 && el('span', { className: 'cm-hint' }, t('gatewaySourceFetchedAt', { time: new Date(custom.fetchedAt).toLocaleString() }))), configNode: manual ? el('div', { className: 'cm-field' },
           el('p', { className: 'cm-note' }, uiText(en, '按该账号账单或控制台填写，显示时间取自此次记录。', 'Use the values from this account’s billing page. The displayed time is when you recorded them.')),
           el('label', null, uiText(en, '套餐及账号名称', 'Plan and account name'), el('input', { className: 'cm-input', value: entry.label, onChange: e => onPatch({ label: e.target.value, labelEn: e.target.value }) })),
-          channelsField,
           el('label', null, uiText(en, '单位', 'Unit'), el('select', { value: entry.unit, onChange: e => setField('unit', e.target.value) }, ...['CREDITS', 'USD', 'CNY', 'EUR'].map(unit => el('option', { key: unit, value: unit }, unit)))),
           ...[[uiText(en, '剩余额度', 'Remaining'), remaining, setRemaining], [uiText(en, '总额度（可选）', 'Total (optional)'), limit, setLimit]].map(([label, v, change]) => el('label', { key: label }, label, el('input', { className: 'cm-input', type: 'number', min: 0, step: 'any', value: v, onChange: e => change(e.target.value) }))),
           el('button', { type: 'button', className: 'cm-btn small', disabled: remaining === '' || Number(remaining) < 0 || limit !== '' && (Number(limit) <= 0 || Number(limit) < Number(remaining)),
-            onClick: () => onPatch({ quotaReading: { remaining: Number(remaining), total: limit === '' ? null : Number(limit), observedAt: Date.now() } }) }, uiText(en, '记录额度', 'Record quota'))) : configFields, errorMsg: msg,
+            onClick: () => onPatch({
+              ...(enableOnRecord ? { enabled: true } : {}),
+              quotaReading: { remaining: Number(remaining), total: limit === '' ? null : Number(limit), observedAt: Date.now() },
+            }) }, enableOnRecord ? uiText(en, '记录并启用', 'Record and enable') : uiText(en, '记录额度', 'Record quota')),
+          channelsField) : configFields, errorMsg: msg,
         onToggle: value => setField('enabled', value),
         onRefresh: doRefresh,
         onRemove: canRemove ? onRemove : null,

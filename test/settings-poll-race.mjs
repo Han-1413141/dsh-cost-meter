@@ -174,6 +174,37 @@ if (!baseline) for (const id of ['modelgo-cn', 'modelgo']) {
   } finally { view.close() }
 }
 
+{
+  const view = await fixture()
+  try {
+    const gate = view.blockRead(), polling = view.api.reload()
+    await settle()
+    const before = view.counts().reads
+    await view.update(true)
+    await view.api.reload({ quota: true })
+    await view.api.reload({ quota: true })
+    assert.equal(view.counts().reads, before)
+    gate.resolve(); await polling; await settle()
+    assert.equal(view.counts().reads, before + 1, 'first quota readings coalesce behind a stale poll')
+    assert.equal(view.enabled(), true)
+  } finally { view.close() }
+}
+if (!baseline) for (const fail of [false, true]) {
+  const view = await fixture()
+  try {
+    await view.update(true)
+    const gate = view.blockRead(), first = view.api.reload({ quota: true })
+    await settle()
+    await view.setWorkspace('workspace-2')
+    const before = view.counts().reads
+    if (fail) gate.reject(new Error('obsolete quota check'))
+    else gate.resolve()
+    await first; await settle()
+    assert.equal(view.counts().reads, before + 1, 'repeat a superseded first quota check once, even on failure')
+    assert.equal(view.store.getSnapshot().status, 'ready')
+    assert.equal(view.workspace(), 'workspace-2')
+  } finally { view.close() }
+}
 for (const initial of [false, true]) {
   const view = await fixture({ initial })
   try {

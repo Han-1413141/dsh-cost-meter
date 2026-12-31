@@ -429,6 +429,8 @@ try {
   assert.equal(await card.locator('[data-quota-model-panel=siliconflow]').count(), 1)
   assert.equal(await password.inputValue(), '')
   assert.equal(await page.evaluate(() => window.main.audit.billingClassOfLocal('kimi-coding-cm-0123456789abcdef', 'k3', {})), 'plan')
+  assert.deepEqual(await page.evaluate(() => ['openai-codex', 'openai'].map(provider =>
+    window.main.audit.billingClassOfLocal(provider, 'gpt-5.4', { planBilling: { autoProviders: [] } }))), ['plan', 'api'])
   // Keep the next button at its current screen position when an earlier
   // card collapses. Exercise a scrolled viewport, not just the top of the page.
   await page.setViewportSize({ width: 860, height: 480 })
@@ -545,6 +547,7 @@ try {
   await addQuota.click()
   await endpoint.fill('https://second.example/credits')
   await form.getByLabel('认证方式').selectOption('none')
+  await form.locator('details > summary').click()
   await form.locator('[name=balancePath]').fill('data.left')
   await submit.click()
   await page.waitForFunction(() => window.quotaCards?.[1]?.enabled === true)

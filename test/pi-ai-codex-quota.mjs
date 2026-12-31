@@ -28,12 +28,16 @@ const quota = createPiAiCodexQuota({ get: () => ({ readRecord: async key => {
 const a = quota.read(), b = quota.read()
 assert.equal(a, b, 'concurrent positions share a query')
 const first = await a
+assert.equal(quota.verified(), true)
 assert.equal(first.status, 'ok'); assert.deepEqual(piAiCodexQuotaSchema.parse(first), first, 'Pro weekly-only survives the strict RPC schema')
 assert.equal(calls, 1); assert.equal(reads, 1)
+quota.invalidate()
+assert.equal(quota.verified(), false, 'a stored login change immediately revokes verification')
 grant = { ...grant, payload: { ...grant.payload, access: secret + '_ROTATED' } }
 assert.equal((await quota.read()).status, 'ok', 'a host token rotation is seen without restart')
 for (mode of ['401', 'broken', 'large']) {
   const result = await quota.read(); assert.equal(result.status, 'error'); assert.ok(!JSON.stringify(result).includes(secret))
+  assert.equal(quota.verified(), false, 'a failed check revokes the model shortcut')
 }
 const before = calls
 grant.payload.expires = 1
@@ -50,6 +54,20 @@ assert.equal((await createPiAiCodexQuota({ get() {} }).read()).status, 'off', 'o
 // Hold a real event-loop handle because AbortSignal.timeout intentionally does not.
 const keepAlive = setInterval(() => {}, 1000)
 try {
+  let deliver, count = 0
+  const switching = createPiAiCodexQuota({ get: () => ({ readRecord: async () => ({ kind: 'grant', payload: { type: 'oauth', access: secret } }) }) },
+    { fetchImpl: () => ++count === 1 ? new Promise(resolve => { deliver = resolve }) : Response.json({}, { status: 401 }) })
+  const old = switching.read()
+  await new Promise(r => setTimeout(r, 0))
+  switching.invalidate()
+  const next = switching.read()
+  assert.notEqual(old, next, 'a new login never joins the old pending check')
+  assert.equal((await old).status, 'error')
+  assert.equal((await next).status, 'error')
+  deliver(Response.json(payload))
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(switching.verified(), false, 'a late response cannot verify the new login')
+  switching.dispose()
   let release, lateFetches = 0
   const stalled = createPiAiCodexQuota({ get: () => ({ readRecord: () => new Promise(r => { release = r }) }) },
     { timeoutMs: 25, fetchImpl: async () => { lateFetches++; return Response.json(payload) } })

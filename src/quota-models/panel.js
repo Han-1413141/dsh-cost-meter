@@ -27,7 +27,7 @@
       return source === 'codingPlans.volcengine-agent' ? 'codingPlans.volcengine' : source
     }
 
-    function ModelPanel({ state, draft, initialId, savedAccount, inline, en, api, onClose, request }) {
+    function ModelPanel({ state, draft, initialId, savedAccount, inline, quick, en, api, onClose, request }) {
       const text = (zh, english) => uiText(en, zh, english)
       const config = draft ?? state.config
       const enabled = ({ source }) => {
@@ -48,6 +48,15 @@
       const pending = (config.queryAccounts?.[source]?.selected ?? 'default') !== accountId
       const label = account?.accounts?.find(row => row.id === accountId)?.label
         ?? (accountId === 'default' ? text('默认账号', 'Default account') : accountId)
+      // Only the local profile, credential metadata and built-in catalog
+      // are needed here. No remote discovery or settings writes on navigation.
+      if (quick && initialId === 'openai-codex') return el(ModelAccountForm, {
+        key: initialId, preset: { id: initialId, name: 'Codex', models: [] }, accountId: 'default',
+        en, text, api, request, quick: true, nativeCodex: true,
+      })
+      if (quick) return !pending && origin && (origin.shared || catalog.length === 1) && el(ModelAccountForm, {
+        key: origin.id + '/' + accountId, preset: origin, accountId, en, text, api, request, quick: true, label,
+      })
       const protocol = { openai: 'OpenAI Chat Completions', anthropic: 'Anthropic Messages', responses: 'OpenAI Responses', gemini: 'Gemini API' }
       const format = preset.id === 'opencode-go' ? text('OpenCode Go · 自动', 'OpenCode Go · Auto') : protocol[preset.protocol]
       return el('section', { className: 'cm-budget cm-model-panel', 'data-quota-model-panel': preset.id },
@@ -62,7 +71,7 @@
             loadStored: picked || !!initialId && (savedAccount == null || savedAccount === accountId) }))
     }
 
-    function ModelAccountForm({ preset, accountId, en, text, api, request, standalone, inline, loadStored }) {
+    function ModelAccountForm({ preset, accountId, en, text, api, request, standalone, inline, loadStored, quick, label, nativeCodex }) {
       const password = useRef(null)
       const active = useRef(null)
       const [busy, setBusy] = useState('status')
@@ -103,7 +112,8 @@
         exists: text('凭据已存在，请重新检查后使用已有密钥。', 'A key already exists. Check again to use it.'),
         stale: text('账号或配置已更新，请重新检查。', 'Account or settings changed. Check again.'),
         unavailable: text('当前 DSH 服务不可用，请检查版本和连接。', 'DSH service unavailable. Check your version and connection.'),
-        unsupported: text('当前版本的 DSH 不支持所选 Go 模型。请点击「获取可用模型」或更新 DSH。', 'This Go model is unavailable in your version of DSH. Fetch models or update DSH.'),
+        unsupported: nativeCodex ? text('DSH 的 Codex 模型目录已更新，请重新检查。', 'The DSH Codex catalog changed. Check again.')
+          : text('当前版本的 DSH 不支持所选 Go 模型。请点击「获取可用模型」或更新 DSH。', 'This Go model is unavailable in your version of DSH. Fetch models or update DSH.'),
         conflict: text('DSH 中已有同名线路，请在模型设置中检查地址和协议。', 'A DSH provider conflicts with this one. Check its endpoint and protocol in Models.'),
         'store-error': text('凭据库操作失败，请重试。', 'Could not access the credential store. Try again.'),
         'settings-error': text('模型设置未保存，请重试接入。', 'Model settings were not saved. Retry the connection.'),
@@ -205,12 +215,16 @@
         const { status, stored, credential, configured: ready, installed: ids, added } = result
         const saved = stored || status === 'saved' || status === 'connected'
         const cleared = status === 'cleared'
+        if (nativeCodex && action === 'status') {
+          setSelected((result.models ?? []).filter(id => !ids?.includes(id)).slice(0, 1))
+        }
         if (saved && password.current) password.current.value = ''
         if (cleared) clearDiscovery()
         if (info || status === 'ready' || (ready && credential === 'model')) {
           setInfo({
             blocked: action === 'status' ? status !== 'ready' : info?.blocked || status === 'conflict',
             provider: result.provider ?? info?.provider,
+            catalog: result.models ?? info?.catalog,
             configured: saved || (ready ?? (!cleared && configured)),
             credential: credential ?? (cleared ? 'none' : info?.credential),
             installed: ids ?? (status === 'connected' ? [...new Set([...installed, ...models])] : [...installed]),
@@ -250,10 +264,33 @@
         return el('div', { className: 'cm-msg err', role: 'alert' },
           stored && text('密钥已保存，无需重填。', 'Key saved. No need to enter it again. '),
           errors[status] ?? errors.transport,
-          (!info || info.blocked || ['transport', 'stale', 'exists', 'missing', 'store-error'].includes(status)) &&
+          (!info || info.blocked || ['transport', 'stale', 'exists', 'missing', 'store-error', 'unsupported'].includes(status)) &&
             button(text('重新检查', 'Check again'), () => run('status'), false, 'small', 'status'))
       }
 
+      const separateRoute = info?.provider?.endsWith('-quick') && note(text('同名线路已保留，本次使用独立线路 ', 'Keeping the original provider. Using a separate route · '), info.provider)
+      if (quick) {
+        const allowed = preset.shared ? ['quota', 'env'] : ['model', 'official', 'env']
+        if (!info?.configured || info.blocked || !nativeCodex && !allowed.includes(info.credential))
+          return (nativeCodex || notice?.action === 'connect') && message()
+        const remaining = (info.catalog ?? preset.models).filter(id => !installed.has(id))
+        if (!remaining.length) return message() || el('small', null, nativeCodex
+          ? text('DSH 内置的 Codex 模型已全部接入。', 'All built-in Codex models are connected.')
+          : text('本线路的预设模型均已接入。', 'All presets on this route have been added.'))
+        return el('div', { className: 'cm-qf-connect', 'data-qf-model': preset.id },
+          separateRoute,
+          el('div', { className: 'cm-qf-fields' },
+            el('label', null, nativeCodex ? text('可选 · 使用当前 Codex 订阅登录', 'Optional · Use your current Codex subscription')
+              : el('span', null, preset.shared ? text('复用额度密钥', 'Quota key') : text('使用已存模型密钥', 'Saved model key'),
+                ' · ', preset.name, ' · ', label),
+              el('select', { className: 'cm-input', disabled: !!busy, value: models[0] ?? '',
+                onChange: event => { setSelected([event.target.value]); setNotice(null) } },
+                !models.length && el('option', { value: '', disabled: true }, text('选择未接入的模型', 'Choose another model')),
+                ...remaining.map(id => el('option', { key: id, value: id }, id)))),
+            button(text('接入所选模型', 'Add selected model'), () => run('connect'), !models.length, 'cm-qf-primary', 'connect')),
+          preset.id === 'anthropic' && note(en ? preset.noteEn : preset.note),
+          message())
+      }
       if (!info) return message()
       const removal = configured && info.credential === 'model' && el('div', { className: 'cm-buttons' },
         confirmClear ? el(Fragment, null,
@@ -283,14 +320,12 @@
               inline && preset.shared && !configured && text(' · 与额度共用', ' · Shared with quota')),
             !configured && preset.keyUrl && el('a', { href: preset.keyUrl, target: '_blank', rel: 'noopener noreferrer' }, text('获取密钥 ↗', 'Get a key ↗'))),
           presetNote && note(presetNote),
-          info.provider?.endsWith('-quick') && note(text('同名线路已保留，本次使用独立线路 ', 'Keeping the original provider. Using a separate route · '), info.provider),
+          separateRoute,
           configured ? note(accountHint) : el(Fragment, null,
             modelGo && !presetNote?.includes('mgpat_') && note(el('strong', null, text('请使用 ModelGo 调用密钥。不能填写查询余额的 mgpat_ 个人令牌。', 'Use a ModelGo inference key. Never enter a personal mgpat_ token.'))),
-            !inline && note(preset.shared
-              ? text('模型和额度查询共用此密钥。保存不会自动开启查询。', 'Models and quota checks share this key. Saving does not enable quota checks.')
-              : text('密钥仅用于模型调用，额度查询凭据保持不变。', 'This key is for models only. Quota credentials stay unchanged.')),
-            !inline && note(preset.id === 'opencode-go' ? text('填好密钥后自动读取 Go 模型列表。', 'Entering a key loads the Go model list.')
-              : text('填好密钥后自动向 ' + preset.name + ' 获取模型列表。点击保存或按回车后才会存入 DSH。', 'Entering a key fetches models from ' + preset.name + '. Save or press Enter to store it in DSH.')),
+            note(!inline && preset.shared && text('与额度共用，查询需另行开启。', 'Shared with quota. Enable checks separately. '),
+              preset.id === 'opencode-go' ? text('输入后自动获取 Go 模型列表，确认后保存。', 'Entering a key loads the Go model list. Confirm to save.')
+                : text('输入后向 ' + preset.name + ' 查询模型，确认后保存密钥。', 'Typing a key fetches models from ' + preset.name + '. Confirm to save the key.')),
             el('form', { className: 'cm-model-key', autoComplete: 'off', onSubmit: e => { e.preventDefault(); void run('connect') } },
               el('input', { ref: password, type: 'password', name: 'cm-model-key-' + preset.id, className: 'cm-input', autoComplete: 'new-password', spellCheck: false,
                 'data-lpignore': 'true', 'data-1p-ignore': 'true', 'data-bwignore': 'true',

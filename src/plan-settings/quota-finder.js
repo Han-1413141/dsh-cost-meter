@@ -40,7 +40,7 @@
       add('minimax', 'MiniMax M Plan', 'minimax', '#eb416f',
         'M Plan 和 Token Plan 共用入口', 'M Plan and Token Plan API keys', 'minimax token plan 海螺 稀宇')
       add('volcengine', text('火山方舟 Coding Plan', 'Volcano Ark Coding Plan'), 'volcengine', '#2274e8',
-        '在此填写两种套餐共用的 AK/SK', 'Enter shared AK/SK here', '火山引擎 火山方舟 豆包 doubao ark volcano huoshan')
+        '两个套餐共用 AK/SK，分别查额度', 'Shared keys, separate quotas', '火山引擎 火山方舟 豆包 doubao ark volcano huoshan')
       add('volcengine-agent', text('火山方舟 Agent Plan', 'Volcano Ark Agent Plan'), 'volcengine', '#2274e8',
         '共用密钥，单独查 Agent 额度', 'Shared keys, separate Agent quota', '火山引擎 火山方舟 豆包 doubao ark volcano huoshan')
       add('go', 'OpenCode Go', 'opencode', '#5144c6',
@@ -70,9 +70,9 @@
       add('workbuddy', 'WorkBuddy', 'workbuddy', '#167cdb', '从已连接账号读取积分', 'Credits from a connected account', 'xdpool 腾讯', 'balance')
       add('trae', 'Trae', 'T', '#098361', '通过 dsh-connect-trae 查积分', 'Credits via dsh-connect-trae', '字节', 'balance')
       add('tokenplus', 'TokenPlus', 'T+', '#246ad8', '使用官网 Cookie 估算余额', 'Estimate funds with a site cookie', '', 'balance')
-      add('codex', 'ChatGPT · Codex', 'openai', '#13816f', '在「显示」选择订阅额度来源', 'Choose a source under Display', 'openai chatgpt plus pro codex 订阅')
+      add('codex', 'ChatGPT · Codex', 'openai', '#13816f', '自动识别登录账号，或指定订阅来源', 'Detect a signed-in account or select a subscription source', 'openai chatgpt plus pro codex 订阅')
       add('deepseek', text('DeepSeek 官方余额', 'DeepSeek balance'), 'deepseek', '#376cff',
-        '在「概览」管理平台余额', 'Managed from Overview', '深度求索 深求 deepseek', 'balance')
+        '使用登录账号或平台密钥查余额', 'Check your balance with a signed-in account or platform key', '深度求索 深求 deepseek', 'balance')
       add('aliyun', text('阿里云账户余额', 'Alibaba Cloud balance'), 'qwen', '#ee741e',
         '中国站可用金，需 RAM 密钥', 'China site funds with RAM keys', '千问 百炼 阿里云 阿里云余额 百炼余额 通义 qwen aliyun alibaba', 'balance')
       add('tokenrhythm', 'Token Rhythm', 'tokenrhythm', '#458166', '用 Cookie 或账号查余额', 'Balance by cookie or sign-in', '', 'balance')
@@ -82,11 +82,11 @@
       add('fireworks', 'Fireworks.ai', 'FW', '#7954ca', '需自备可信余额接口和密钥', 'Requires a balance URL and key', '', 'balance')
       add('cliproxyapi', 'CLIProxyAPI', 'gateway', '#4566d2', '连接管理端查看多账号额度', 'Read accounts via management API', 'cpa', 'gateway')
       add('antigravity-manager', 'Antigravity-Manager', 'AM', '#5162d8', '读取本地管理器的账号配额', 'Local manager accounts', '反重力', 'gateway')
-      add('magpie', 'Magpie', 'MP', '#0b8389', '填写网关地址查看配额', 'Set the Magpie endpoint', '喜鹊', 'gateway')
+      add('magpie', 'Magpie', 'MP', '#0b8389', '复用已连接的线路或填写网关地址', 'Use a connected line or enter the gateway URL', '喜鹊', 'gateway')
       add('agy-link', 'Antigravity', 'AG', '#2976e8', '通过 agy-link 读取额度', 'Read quota via agy-link', '反重力 google gemini', 'gateway')
       add('antigravity-acp', 'Antigravity ACP', 'AC', '#385aa2', '使用已连接的 ACP 账号', 'Use the connected ACP account', '反重力 google gemini', 'gateway')
       add('subscriptions', 'dsh-plugin-subscriptions', 'S', '#00957c', '汇总订阅插件中的账号额度', 'Accounts from Subscriptions', '订阅插件 codex claude xai', 'gateway')
-      add('supergrok', 'SuperGrok', 'SG', '#344666', '添加后在卡片内授权', 'Authorize on the new card', 'xai grok', 'gateway')
+      add('supergrok', 'SuperGrok', 'SG', '#344666', '在卡片内登录，取代聚合来源的 xAI 额度', 'Sign in on the card. Replaces aggregated xAI quota', 'xai grok', 'gateway')
       add('manual-quota', text('手动记录', 'Record manually'), 'manual', '#99722a', '没有查询接口也能记录余量', 'Enter remaining quota yourself', '自定义', 'custom')
       add('endpoint', text('自定义接口', 'Custom endpoint'), 'gateway', '#326cec', '用 HTTPS 接口自动查余额', 'Query an HTTPS balance API', '自定义服务商 url', 'custom')
       return list
@@ -199,6 +199,8 @@
       const card = guide.parentElement.querySelectorAll(':scope > .cm-quota-card')[Number(guide.dataset.qfTarget)]
       const expand = card?.querySelector('.cm-collapse-h')
       if (expand?.getAttribute('aria-expanded') === 'false') expand.click()
+      const details = card?.querySelector('.cm-qf-advanced')
+      if (details) details.open = true
       requestAnimationFrame(() => {
         if (!card?.isConnected) return
         const target = card.querySelector(selector) ?? expand
@@ -207,25 +209,25 @@
       })
     }
 
+    // Match normalizeMiniMaxBaseUrl. Never display raw URLs with paths or credentials.
+    function miniMaxDestination(value = '') {
+      if (typeof value !== 'string' || value.length > 2048) return null
+      const address = value.trim()
+      if (!address) return ''
+      if (!/^https:\/\/[^/?#]+\/?$/i.test(address) || /[\s\\@?#]/.test(address)) return null
+      try { return new URL(address).origin } catch { return null }
+    }
+
     function FinderGuide(props) {
-      const { row, state, text, choose, draft, base, editItem, openDisplay, openBalance, addFromFinder, saveError } = props
+      const { row, state, text, choose, draft, base, editItem, addFromFinder, saveError } = props
       const { id, item } = row
       const action = (title, run, disabled = false) => el('button', { type: 'button', className: 'cm-qf-primary', disabled, onClick: run }, title, finderIcon('right', 15))
       const paragraph = message => el('p', { className: 'cm-qf-copy' }, message)
       const heading = el('div', { className: 'cm-qf-heading' }, finderMark(row), el('div', null,
         el('strong', null, row.title), paragraph(row.note)))
-      if (id === 'deepseek' || id === 'codex') {
-        const balance = id === 'deepseek', hidden = balance && base.hideOfficialBalance
-        const toOverview = balance && !hidden && openBalance
-        return el(Fragment, null, heading, paragraph(balance
-          ? hidden ? text('先在「显示 → 官方余额」恢复显示，再到概览配置查询。', 'Restore the official balance under Display, then open Overview.')
-            : text('在「概览」的官方余额卡配置平台凭据并刷新。在「显示 → 官方余额」选择显示位置。', 'Set a platform key and refresh in Overview. Choose a location under Display → Official balance.')
-          : text('打开「显示」，在侧栏或输入区的「Codex 额度」选择订阅来源。OpenAI API 赠送额度单独添加。',
-            'In Display, choose a Codex quota source for the sidebar or input area. API credits are separate.')),
-          el('div', { className: 'cm-qf-groups' },
-            toOverview && action(text('打开概览', 'Open Overview'), toOverview),
-            action(text('打开显示设置', 'Open Display'), () => openDisplay(id))))
-      }
+      if (id === 'deepseek' || id === 'codex') return el(Fragment, null,
+        heading, el(FinderOfficial, props),
+        saveError && paragraph(text('设置未保存，请检查页面提示。', 'Settings were not saved. Check the page for errors.')))
       if (!item) {
         const gateway = row.group === 'gateway'
         const auto = ['agy-link', 'antigravity-acp', 'subscriptions', 'supergrok'].includes(id)
@@ -234,13 +236,16 @@
           ? text('已用满 4 个网关名额，请先移除不使用的网关。', 'All 4 gateway slots are in use. Remove an unused gateway first.')
           : text('已用满 8 个自定义名额，请先移除不使用的配置。', 'All 8 custom slots are in use. Remove an unused source first.')))
         if (id === 'endpoint') return el(Fragment, null, heading, paragraph(
-          text('填写余额查询地址，密钥单独填。保存后自动查询，返回的余额可显示在侧栏和设置页。', 'Enter the balance URL and key separately. Saving starts checks for the sidebar and settings.')))
+          text('密钥请单独填写，保存后自动查询。', 'Enter the key separately. Saving starts checks.')))
+        if (id === 'magpie') return el(Fragment, null, heading,
+          paragraph(text('直接使用 Magpie 连接器的第一条已配置线路及其凭据，也可另填地址。', 'Use the first configured Magpie line and its credentials, or enter a different URL.')),
+          el('div', { className: 'cm-qf-groups' },
+            action(text('使用已有线路并启用', 'Enable with existing line'), () => addFromFinder(id, true, true), !draft),
+            el('button', { type: 'button', className: 'cm-qf-link', onClick: () => addFromFinder(id, true), disabled: !draft },
+              text('手动配置', 'Configure manually'))))
         return el(Fragment, null, heading,
-          paragraph(id === 'manual-quota'
-            ? text('填套餐名称和剩余额度，点「记录额度」后启用。手动记录需要自行更新。', 'Enter the name and remaining quota, record it and enable the card. Update it manually.')
-            : auto ? text('添加后会启用此来源并尝试读取已连接的账号。', 'Adding enables this source and checks connected accounts.')
-            : text('先添加配置卡，按卡片说明填好查询信息，再启用查询。', 'Add the card, enter its connection details, then enable checks.')),
-          action(auto ? text('添加并启用', 'Add and enable') : text('添加配置卡', 'Add card'), () => addFromFinder(id, gateway), !draft))
+          action(auto ? text('添加并启用', 'Add and enable') : id === 'manual-quota' ? text('添加手动记录', 'Add manual entry')
+            : text('添加配置卡', 'Add card'), () => addFromFinder(id, gateway), !draft))
       }
       if (item.config?.settingsHidden) return el(Fragment, null, heading, paragraph(
         text('这张卡已从设置页隐藏。恢复后可继续配置，原来的查询开关保持不变。', 'This card is hidden. Restore it to edit it without changing its query switch.')),
@@ -250,31 +255,40 @@
         : state.customBalances?.find(s => s.index === item.index)
       const manual = id === 'manual-quota'
       const querySetup = id === 'qwen' ? ['[data-qf-source]', text('选择额度来源', 'Choose source')]
-        : id === 'opendesign' ? ['[data-cm-action=opendesign-login]', text('前往设备授权', 'Device sign-in')]
+        : id === 'opendesign' ? item.enabled && ['[data-cm-action=opendesign-login]', text('前往设备授权', 'Device sign-in')]
+        : id === 'fireworks' ? ['[data-fireworks-endpoint]', text('填写接口', 'Enter endpoint')]
+        : id === 'openai-credits' ? ['.cm-collapse-body input[type=number]', text('填写赠金', 'Enter grant')]
         : manual ? ['.cm-collapse-body input[type=number]', text('填写余量', 'Enter amounts')]
         : (item.kind === 'go' || item.kind === 'plan') && !['volcengine-agent', 'workbuddy', 'trae', 'scnet'].includes(id)
-          ? ['[data-cm-credential-edit], input[type=password]', text('定位凭据栏', 'Find credentials')] : null
+          ? ['[data-cm-credential-edit], input[type=password]', text('管理凭据', 'Manage credentials')] : null
       const saved = item.kind === 'go' ? state.config.goQuota : item.kind === 'plan' ? state.config.codingPlans?.[id]
         : item.kind === 'gateway' ? state.config.gatewayQuotas?.sources?.find(s => s.id === item.config.id) : state.config.customBalances?.[item.index]
       const pending = JSON.stringify(saved) !== JSON.stringify(item.config)
+      const destination = id === 'minimax' && miniMaxDestination(item.config?.baseUrl)
+      const destinationBlocked = id === 'minimax' && (destination === null || destination !== miniMaxDestination(saved?.baseUrl))
       const autoSidebar = item.kind === 'plan' && item.config?.sidebarAfterSuccess === undefined
         && (item.config?.display ?? 'settings') === 'settings'
+      const hidden = item.config?.display === 'off' && item.config?.showInComposer !== true
       const status = saveError ? text('设置未保存，请检查下方提示。', 'Settings were not saved. Check the form below.')
-        : item.config?.display === 'off' && item.config?.showInComposer !== true
-          ? text('当前不显示额度。请至少选择一个位置。', 'No quota is shown. Choose at least one location.')
-        : pending ? text('正在保存，保存完成后再刷新。', 'Saving. Refresh after the changes are saved.')
-        : manual && !item.config.quotaReading ? text('填写余量并点击「记录额度」，然后启用。', 'Enter and record remaining quota, then enable the card.')
-        : !item.enabled ? manual ? text('已记录，打开卡片上的「启用额度」。', 'Recorded. Enable the card.')
-          : autoSidebar ? text('开启查询，保存后刷新。首次成功后也会显示在侧栏。', 'Enable checks and refresh after saving. The first success also adds the sidebar.')
-          : text('打开「额度查询」，保存后刷新。', 'Enable checks on the card. Once saved, refresh it.')
-        : live?.status === 'error' ? text('查询失败。按卡片报错检查凭据或来源后重试。', 'Check the error on the card, correct the source or credentials, then retry.')
+        : hidden ? text('当前不显示额度。请至少选择一个位置。', 'No quota is shown. Choose at least one location.')
+        : pending ? text('正在保存…', 'Saving…')
+        : manual && !item.config.quotaReading ? text('填好余量，点「记录并启用」。', 'Enter the amount, then record and enable.')
+        : !item.enabled ? autoSidebar ? text('首次查询成功后也会显示在侧栏。', 'The first successful check also adds the sidebar.') : ''
+        : live?.status === 'error' ? text('查询失败', 'Check failed')
         : manual ? text('按最近一次手动记录显示。', 'Uses your last manual reading.')
-        : live?.status === 'ok' ? text('上次查询成功，读数见原卡。', 'Last check succeeded. See the reading on the card.')
+        : live?.status === 'ok' ? text('上次查询成功', 'Last check succeeded')
         : live?.status === 'loading' ? text('正在查询…', 'Checking…')
-        : text('查询已开启。检查下方凭据或登录状态，保存后刷新。', 'Checks enabled. Verify the credentials or login, then refresh.')
+        : ''
       const sharedKeys = id === 'volcengine' || id === 'volcengine-agent'
-      const instructions = sharedKeys ? text('两份订阅分别计数，AK/SK 只需填在 Coding Plan 卡。', 'Separate limits. Enter AK/SK only on the Coding Plan card.')
-        : id === 'qwen' ? text('默认本地估算，可用 CLI 或阿里云 AccessKey 查账号额度。', 'Defaults to a local estimate. Select CLI or AccessKey for account usage.')
+      const owner = item.kind === 'go' ? 'goQuota' : 'codingPlans.' + (sharedKeys ? 'volcengine' : id)
+      const setupKey = JSON.stringify([row.key, id, item.index, base.queryAccounts?.[owner]?.selected ?? 'default',
+        item.config?.quotaSource, item.config?.baseURL, item.config?.baseUrl, item.config?.request?.url,
+        item.config?.workspaceId, item.config?.tenantId])
+      const instructions = id === 'minimax' ? destination === null
+        ? text('请填写可信的 HTTPS 域名，或留空使用官方站点。', 'Enter a trusted HTTPS origin or leave it blank for official sites.')
+        : text('密钥仅发往 ', 'Key sent only to ') + (destination || text('MiniMax 官方站点', 'official MiniMax sites'))
+        : sharedKeys ? text('两份订阅共用 AK/SK，分别启用和计量。', 'Shared AK/SK. Enable and track each plan separately.')
+        : id === 'qwen' ? text('本地估算仅限本机。查账号用量请选择 CLI 或 AccessKey。', 'Local estimates cover this device. For account usage, select CLI or AccessKey.')
         : id === 'kimi' ? text('订阅密钥查套餐，开放平台密钥查余额。', 'Use a Kimi Code subscription key for plan limits. A platform key shows the API balance.')
         : id === 'anthropic' ? text('登录 Claude Code，用 OAuth 查订阅额度。', 'Sign in to Claude Code and use OAuth to check Pro or Max usage.')
         : id === 'zai' ? text('使用智谱或 Z.ai 的 Coding Plan 专属密钥。', 'Use a Coding Plan key from BigModel or Z.ai. An existing key can be reused.')
@@ -282,14 +296,18 @@
       return el(Fragment, null,
         el('div', { className: 'cm-qf-shared' },
           el('div', { className: 'cm-qf-heading' }, finderMark(row), el('strong', null, finderCaption(row, text))),
-          paragraph(instructions),
+          (!item.enabled || sharedKeys || id === 'qwen' || id === 'minimax') && !['modelgo', 'modelgo-cn'].includes(id) && paragraph(instructions),
+          id === 'go' && el('small', null, text('开启 Extra Usage 后，超额用量可能扣除 Console 余额。', 'Extra Usage can charge your Console balance beyond your limit.')),
           querySetup && el('button', { type: 'button', onClick: event => jumpToSetup(event, querySetup[0]) },
             querySetup[1], finderIcon('down', 14)),
           sharedKeys && el('button', { type: 'button', onClick: () => choose(id === 'volcengine' ? 'plan-volcengine-agent' : 'plan-volcengine') },
-            id === 'volcengine' ? text('查看 Agent Plan', 'View Agent Plan') : text('填写共用密钥', 'Set shared keys'), finderIcon('right', 13))),
+            id === 'volcengine' ? text('查看 Agent Plan', 'View Agent Plan') : text('查看 Coding Plan', 'View Coding Plan'), finderIcon('right', 13))),
+        el(FinderConnect, { ...props, key: setupKey, live, saved, hidden, destinationBlocked }),
+        item.enabled && saved?.enabled && !hidden && item.kind !== 'gateway' && props.offerModel(
+          item.kind === 'go' ? 'goQuota' : item.kind === 'plan' ? 'codingPlans.' + id : 'custom:' + id, live),
         el('div', { className: 'cm-qf-foot' },
           el(FinderPlacement, { item, base, editItem, text, draft, sessionPlan: props.sessionPlan }),
-          el('div', { className: 'cm-qf-status', role: 'status' }, status)))
+          status && el('div', { className: 'cm-qf-status', role: 'status' }, status)))
     }
 
     // Only the short caption is visible on the launcher. Keep full names, tier

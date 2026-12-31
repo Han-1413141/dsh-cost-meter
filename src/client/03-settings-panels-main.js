@@ -688,11 +688,13 @@
             : goQuota.status === 'off' && goQuota.message
               ? el('p', { className: 'cm-note' }, goQuota.message)
               : null
+      const settings = el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection })
       return el(QuotaCard, {
         modelSetup: props.modelSetup, onCloseGuide: props.onCloseGuide, searchProps: props.searchProps,
         display: (draft ?? config).goQuota?.display, onSidebar: value => setGoQuota('display', value),
         onHide: props.onHide, name: t('goQuotaTitle'), enabled, saved: config.goQuota, busy, open, statusNode: el(Fragment, null, goQuota.accountLabel && el('strong', null, goQuota.accountLabel), body, props.accountRows), errorMsg: msg,
-        configNode: el(GoQuotaSettings, { config, goQuota, draft, setDraft, t, api, connection: props.connection }), onToggleOpen: () => setOpen(v => !v),
+        configNode: props.Editor ? el(props.Editor, { compact: !!props.onCloseGuide, en: props.en }, settings) : settings,
+        onToggleOpen: () => setOpen(v => !v),
         onToggle: value => setGoQuota('enabled', value),
         onRefresh: doRefresh,
         t,
@@ -1170,7 +1172,7 @@
           : null)
         : null,
         // ── 额度:订阅 / OpenCode Go / 网关 / 自定义余额统一成一串卡片 ──
-        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
+        tab === 'quotas' ? el(QuotasSection, { key: 'quotas', state, api, t, draft, setDraft, BalancePanel, useCodexQuota, refreshCodex: fetchCodexQuota, openDisplay: () => setTab('display'), targetPlan: quotaTarget,
           openBalance: () => { setQuotaTarget('balance'); setTab('overview') },
           modelPage: BillingStatistics, saveError: saveState.status === 'error',
           useSessions: props.useSessions, visibleSessionId, billingClassOfLocal, sessionPlanIdOf,
@@ -1407,9 +1409,15 @@
       // for the first quota refresh as well as later polls.
       const readState = previous => typeof previous?.pricesRev === 'string' && previous.config?.prices && typeof costMeter.getStateSince === 'function'
         ? call('getStateSince', [previous.pricesRev]) : call('getState')
-      const reload = async ({ background = false } = {}) => {
+      // Keep the first quota read through an older poll or a queued save.
+      // A normal background tick can still be dropped while busy.
+      let quotaRead = false
+      const reload = async ({ background = false, quota = false } = {}) => {
+        quotaRead ||= quota
         if (!active || reloading || savingConfig) return
         if (background && retrySeconds > 1 && Date.now() - lastPoll < retrySeconds * 1000) return
+        const firstCheck = quotaRead
+        quotaRead = false
         let revision = snapshotRevision
         const current = () => active && revision === snapshotRevision && savingConfig === 0
         reloading = true
@@ -1418,7 +1426,10 @@
         if (prev.state === null) store.set({ ...prev, status: 'loading' })
         try {
           const state = await (prev.state === null ? call('getLocalState') : readState(prev.state))
-          if (!current()) return
+          if (!current()) {
+            quotaRead ||= firstCheck
+            return
+          }
           refreshState(withCarriedPrices(state, prev.state))
           if (prev.state === null) {
             revision = snapshotRevision
@@ -1438,7 +1449,10 @@
           }
           // activeLocale 只属于本客户端快照,持久化配置始终保留 auto。
         } catch (error) {
-          if (!current()) return
+          if (!current()) {
+            quotaRead ||= firstCheck
+            return
+          }
           const message = error?.message ?? String(error)
           const unavailable = /\bHTTP\s+503\b/i.test(message)
           const latest = store.getSnapshot()
@@ -1450,6 +1464,7 @@
           store.set({ status: 'error', error: unavailable ? 'HTTP 503' : message, state: latest.state ?? prev.state })
         } finally {
           reloading = false
+          if (quotaRead) void reload()
         }
       }
       ctx.effect(() => ctx.on('connection/reset', () => { void reload() }), 'cost-meter: reconnect reload')
@@ -1583,6 +1598,7 @@
           try { return await write } finally {
             savingConfig--; snapshotRevision++
             if (needsSnapshot) void readBack()
+            if (quotaRead) void reload()
           }
         },
         fetchPrices: async () => receive(costMeter.fetchPrices()),

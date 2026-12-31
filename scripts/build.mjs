@@ -158,6 +158,14 @@ for (const name of fragments) {
 }
 
 let src = fragments.map(name => readFileSync(resolve(clientDir, name), 'utf8')).join('')
+// Encode each plan row as a pair. Keep the public objects and order intact.
+const planRows = src.match(/const CODING_PLAN_ROWS = (\[[\s\S]*?\n    \])/)
+assert.ok(planRows, 'quota card list not found')
+const rows = runInNewContext(planRows[1], Object.create(null), { timeout: 1000 })
+const pairsSource = javascriptLiteral(Array.from(rows, ({ id, labelKey }) => [id, labelKey]))
+const planList = pairsSource + '.map(([id,labelKey])=>({id,labelKey}))'
+assert.equal(JSON.stringify(runInNewContext(planList, Object.create(null), { timeout: 1000 })), JSON.stringify(rows))
+src = src.replace(planRows[0], () => 'const CODING_PLAN_ROWS = ' + planList)
 src = src.replace('/* QWEN_CREDIT_RATES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/qwen-credit-rates.js'), 'utf8').replace(/^export /gm, ''))
 // Store bilingual dictionary keys once; rebuild the same public dictionaries.
 // This leaves source translations readable and frees space for turn details.
@@ -378,8 +386,16 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))
     const headerFilter = readFileSync(resolve(projectRoot, 'lib/secret-headers.js'), 'utf8').replace('export function', 'function')
     source = source.replace('/* SECRET_HEADER_FILTER */', () => headerFilter)
-    source = source.replace('/* QUOTA_SECTION_SOURCE */', quotaSectionSource)
-    source = source.replace('/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8'))
+    // Compact the two embedded fragments before assembly. Keep names intact
+    // here: the enclosing factory supplies shared React and settings helpers.
+    for (const [slot, fragment] of [
+      ['/* QUOTA_SECTION_SOURCE */', quotaSectionSource()],
+      ['/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8')],
+    ]) {
+      assert.ok(Buffer.byteLength(fragment) <= 262144, slot + ' exceeds DSH STORE bound')
+      const compact = await transform(fragment, { minifyWhitespace: true, target: 'es2022', charset: 'utf8' })
+      source = source.replace(slot, () => compact.code)
+    }
     source = source.replace('/* BALANCE_LOGIN_SITES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/balance-login-sites.js'), 'utf8').replace(/^export /gm, ''))
   }
   if (chunk === 'display') {

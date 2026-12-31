@@ -159,7 +159,7 @@ window.__ModuleLoader__.load({
           }) : note(t('gatewaySourceNoAccounts')))))
       }
       return el('div', { className: 'cm-section', 'data-settings-overview': true },
-        note(text('费用和额度随当前数据更新。调整配置请前往「插件 → 费用计量」。', 'Costs and quotas update with the current data. Configure them in Plugins → Cost meter.')),
+        note(text('在「插件 → 费用计量」中调整设置。', 'Configure in Plugins → Cost meter.')),
         snapshot?.error ? el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: snapshot.error })) : null,
         el('div', { className: 'cm-overview-grid' }, el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
           [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].filter(([key]) => key !== 'today' || config.hideTodayCost !== true).map(([key, label]) => {
@@ -304,7 +304,6 @@ window.__ModuleLoader__.load({
         el('td', { className: 'num' }, formatTokens(session.output)),
         el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config, true))))
       return el('div', { className: 'cm-scroll', tabIndex: 0, role: 'region', 'aria-label': t('history') },
-        el('p', { className: 'cm-hint', style: { padding: '6px 10px 0' } }, t('historyExpandHint')),
         el('table', { className: 'cm-table' },
           el('thead', null, el('tr', null,
             el('th', null, t('colDate')), el('th', { className: 'num' }, t('colCalls')),
@@ -312,7 +311,7 @@ window.__ModuleLoader__.load({
             el('th', { className: 'num' }, t('colCost')))),
           el('tbody', null, rows.flatMap(day => {
             const base = el('tr', { key: day.date, className: 'cm-row-click', onClick: () => toggle(day.date) },
-              el('td', null, el('button', { type: 'button', className: 'cm-use-date', 'aria-expanded': openDate === day.date }, day.date)),
+              el('td', null, el('button', { type: 'button', className: 'cm-use-date', title: t('historyExpandHint'), 'aria-expanded': openDate === day.date }, day.date)),
               el('td', { className: 'num' }, String(day.calls)),
               el('td', { className: 'num' }, formatTokens(day.input)),
               el('td', { className: 'num' }, formatTokens(day.cacheRead + day.cacheWrite)),

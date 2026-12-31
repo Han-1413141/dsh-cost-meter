@@ -4,9 +4,9 @@
 
 ## Add a quota provider
 
-In **Settings → Cost → Quotas**, click **Add quota provider** for a service that has no built-in card. For an existing card, turn on **Check quota**. **Add models** opens [model setup](quota-models.md) separately.
+In **Settings → Cost → Quotas**, search for a provider and click its icon to set up a built-in plan. Choose **Add API** for a custom endpoint. **Add models** opens [model setup](quota-models.en.md) separately.
 
-Enter the provider’s full HTTPS balance endpoint without credentials, query parameters or fragments. Select the unit returned by the provider and choose Bearer, X-API-Key or no key. Check the hostname before entering the quota key. **Add and enable quota checks** creates a card and stores its key separately in the DSH credential store.
+Enter the provider’s full HTTPS balance endpoint without credentials, query parameters or fragments. Choose Bearer, X-API-Key or no key. If the unit differs from USD, change it under the optional fields. Check the hostname before entering the quota key. **Add and enable quota checks** creates a card and stores its key separately in the DSH credential store.
 
 The quick form supports GET endpoints returning JSON. It recognizes fields such as `balance`, `data.balance`, `data.available_balance` and `result.remaining`. Enter an explicit field path if detection fails. For POST requests, multiple headers, sign-in or conversion rules, open the card settings or use **Add entry** at the bottom. The limit is eight custom balances.
 

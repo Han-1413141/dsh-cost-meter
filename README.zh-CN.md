@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.150-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.151-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -105,20 +105,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.150/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.151/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.150
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.151
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.150**：[更新说明](docs/release-notes/v1.9.150.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.151**：[更新说明](docs/release-notes/v1.9.151.md) · [安装排障](docs/install-troubleshooting.md)
 
 费用界面现可选择 [30 种语言](docs/display-settings.md#界面语言--interface-language)。打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。
 
@@ -142,8 +142,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.150
 
 ## 功能总览
 
-- **[添加额度服务商](docs/custom-balance-sources.md)**　在「额度」页，卡片左侧开关控制额度查询。未收录的服务商可从右上角添加，填写余额查询接口和查询密钥，常用余额字段自动识别。
-- **[快捷接入模型](docs/quota-models.md)**　点卡片右侧或页面右上角的「接入模型」，粘贴 API Key 后自动获取模型列表，按回车即可将密钥保存到 DSH 凭据库并接入所选模型。也可手填模型 ID，或单独使用 [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect)。
+- **[添加额度服务商](docs/custom-balance-sources.md)**　在「额度」页搜索套餐，点图标，按提示启用查询或登录。已配置的凭据可直接使用。未收录的服务商可用「添加接口」或「手动记录」。
+- **[快捷接入模型](docs/quota-models.md)**　查到额度后，支持的账号可直接选择模型并点击「接入所选模型」。Codex 支持 DSH 原生 pi-ai 登录。其他线路可点「接入模型」选择站点、填写模型密钥，或单独使用 [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect)。
 - **费用明细**：输入区、标题栏和每轮回复显示费用；展开查看单价、Token、输入内容及工具结果。支持父子代理费用归属。
 - **费用统计**：按日期、渠道和模型筛选，查看趋势、模型排行、缓存命中率与 Token 热图；导出单个或全部会话记录；单独查看本地模型的 API 等值费用。
 - **套餐额度**：支持 Codex / ChatGPT、OpenCode Go、MiniMax、Claude、GLM、Kimi、千问、MiMo、OpenDesign 等；提供 CLIProxyAPI 多账号额度及自定义 HTTP 余额查询。
