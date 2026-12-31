@@ -148,7 +148,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
     `
   return { mount(helpers) {
-    const { formatTokens, collapseHeader, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
+    const { formatTokens, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
     const gatewayVarOf = (source, status) => {
       if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
       if (['magpie', 'antigravity-manager'].includes(source?.type)) return null
@@ -1121,6 +1121,15 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const planStats = state?.planStats
       const providers = planStats !== null && planStats !== undefined && typeof planStats.providers === 'object' ? planStats.providers : {}
       const providerIds = Object.keys(providers).sort()
+      const windowsOf = providerId => {
+        const wins = providers[providerId]?.windows ?? {}
+        return [...PLAN_WINDOW_ORDER.filter(key => wins[key]), ...Object.keys(wins).filter(key => !PLAN_WINDOW_ORDER.includes(key))]
+          .map(key => [key, providerId, wins[key]])
+      }
+      const preview = open ? [] : providerIds.flatMap(windowsOf)
+        .filter(([, , win]) => Number.isFinite(win?.percent))
+        .sort((a, b) => b[2].percent - a[2].percent).slice(0, 3)
+      const used = win => Math.round(win.percent * 10) / 10 + '%'
       const fmtMoney = usd => formatMoneyUsd(Number(usd) || 0, config ?? state?.config)
       const estTextOf = win => {
         if (win.method === 'none' || win.per1Tokens === null) return '—'
@@ -1149,7 +1158,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       const windowRow = ([id, providerId, win]) => el('tr', { key: providerId + ':' + id },
         el('td', null, planWindowLabelOf(id, locale)),
-        el('td', { className: 'num' }, Math.round(win.percent * 10) / 10 + '%'),
+        el('td', { className: 'num' }, used(win)),
         el('td', { className: 'num' }, formatTokens(win.localTokens) + ' tok · ' + fmtMoney(win.localCost)),
         el('td', { className: 'num' }, estTextOf(win)),
         el('td', { className: 'num' }, fullTextOf(win)),
@@ -1163,23 +1172,26 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const aggregated = aggregatePlanIntervals(Object.fromEntries(curveBuckets.map(x => [x.winKey, x.list])), granularity)
       const maxFull = aggregated.reduce((m, b) => Math.max(m, b.fullTokens ?? 0), 0)
       const granBtn = (key, label) => el('button', {
-        key: key,
+        key, type: 'button', 'aria-pressed': granularity === key,
         className: 'cm-mstats-tab' + (granularity === key ? ' active' : ''),
         onClick: () => setGranularity(key),
       }, label)
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('planStatsTitle'))),
+      return el('section', { className: 'cm-budget cm-use-plans' },
+        el(props.UsageHeader, { kind: 'plan', title: t('planStatsTitle'), label: open ? t('planStatsTitle') : 'Token Plan',
+          open, onClick: () => setOpen(!open), t }),
+        preview.length ? el('div', { className: 'cm-use-list' }, preview.map(([id, provider, win]) => {
+          const name = planProviderLabelOf(provider, t) + ' · ' + planWindowLabelOf(id, locale)
+          return el('div', { className: 'cm-use-row', key: provider + ':' + id },
+            el('span', { className: 'cm-use-label', title: name }, name),
+            el('span', { className: 'cm-use-track', 'aria-hidden': true }, el('i', { style: { width: used(win) } })),
+            el('strong', null, uiText(locale, '已用', 'Used'), ' ', used(win)))
+        })) : null,
         open ? el('div', { className: 'cm-collapse-body' },
           providerIds.length === 0
             ? el('p', { className: 'cm-empty' }, t('planStatsEmpty'))
             : el(Fragment, null,
               providerIds.map(providerId => {
-                const wins = providers[providerId]?.windows ?? {}
-                const ordered = [
-                  ...PLAN_WINDOW_ORDER.filter(k => wins[k] !== undefined).map(k => [k, providerId, wins[k]]),
-                  ...Object.keys(wins).filter(k => !PLAN_WINDOW_ORDER.includes(k)).map(k => [k, providerId, wins[k]]),
-                ]
+                const ordered = windowsOf(providerId)
                 return el('div', { key: providerId, className: 'cm-plan-provider' },
                   el('div', { className: 'cm-plan-provider-name' }, planProviderLabelOf(providerId, t),
                     el('span', { className: 'cm-plan-updated' },
@@ -1209,7 +1221,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 granBtn('monthly', t('planStatsMonthly'))),
               aggregated.length === 0
                 ? el('p', { className: 'cm-note' }, t('planStatsCurveEmpty'))
-                : el(Fragment, null,
+                : el('div', { className: 'cm-use-curve', role: 'region', tabIndex: 0, 'aria-label': t('planStatsCurveTitle') },
                   [...aggregated].reverse().map(b => el('div', { className: 'cm-mstats-row', key: b.key },
                     el('span', { className: 'cm-mstats-name' }, b.key),
                     el('div', { className: 'cm-mstats-barbg' },

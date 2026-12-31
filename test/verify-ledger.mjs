@@ -1737,7 +1737,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   // 额度:四类来源(订阅 / Go / 网关 / 自定义余额)统一由 QuotasSection 总装,仍落在同一标签分支。
   between("el(QuotasSection, { key: 'quotas'", branch.quotas, branch.usage, '统一额度区(QuotasSection)在额度标签')
   // 用量:用量统计 + 按模型 + 历史 + 会话排行 + 历史数据操作。
-  between('el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft })', branch.usage, branch.display, '按模型统计在用量标签')
+  between('el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft,', branch.usage, branch.display, '按模型统计在用量标签')
   between('el(HistoryPanel, { state, api })', branch.usage, branch.display, '历史面板在用量标签')
   between('el(SessionRankPanel, { state, api })', branch.usage, branch.display, '会话排行在用量标签')
   between("t('historyDataTitle')", branch.usage, branch.display, '历史数据操作分组在用量标签')

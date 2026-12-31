@@ -137,13 +137,10 @@
         el(CostDetailsDialog, { open, onClose: () => setOpenedId(null), sessionId: props.sessionId, state, error: snapshot?.error, api: props.api }))
     }
 
-    /** 折叠面板标题行:三角箭头 + 标题,aria-expanded 随 open 翻转(配合 .cm-collapse-h / .cm-caret 样式)。 */
-    const collapseHeader = (open, onClick, title) => el('button', { type: 'button', className: 'cm-collapse-h', 'aria-expanded': String(open), onClick }, el('span', { className: 'cm-caret' + (open ? ' open' : '') }), el('h3', { className: 'cm-h' }, title))
-
     // History and cross-day ranking are only used on the usage tab.
     function sessionPanel(props, view) {
       return el(BillingStatistics, { ...props, view, load: props.api.loadSettingsOverview,
-        makeT, displayCostOf, collapseHeader, sessionCell, ledgerMoney, attemptCosts, todayRate, Tooltip })
+        makeT, displayCostOf, sessionCell, sessionLabel, shortSessionId, ledgerMoney, attemptCosts, todayRate, Tooltip })
     }
     const HistoryPanel = props => sessionPanel(props, 'history')
     const SessionRankPanel = props => sessionPanel(props, 'rank')
@@ -171,17 +168,23 @@
             el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config)))))))
     }
 
-    function sessionCell(session, showId, t, config) {
+    const shortSessionId = id => String(id).slice(0, 14) + '…'
+    const sessionTime = at => at ? new Date(at).toLocaleString() : ''
+    function sessionLabel(session, t) {
       const title = session.title?.trim()
-      const time = at => at ? new Date(at).toLocaleString() : ''
-      const label = title && title !== session.id ? title : [t('untitledSession'), time(session.at)].filter(Boolean).join(' · ')
+      const label = title && title !== session.id ? title : [t('untitledSession'), sessionTime(session.at)].filter(Boolean).join(' · ')
+      if (session.runs) return label + ' · ' + session.runs.length + ' ' + t('taskRuns')
+      return (session.agent ? t(session.unclassified ? 'unclassifiedAgent' : 'agentLabel') + ' · ' : '') + label
+    }
+    function sessionCell(session, showId, t, config) {
+      const label = sessionLabel(session, t)
       if (session.runs) return el('td', null,
-        el('details', null, el('summary', { style: { cursor: 'pointer' } }, label + ' · ' + session.runs.length + ' ' + t('taskRuns')),
+        el('details', null, el('summary', { style: { cursor: 'pointer' } }, label),
           session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
-            [time(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
+            [sessionTime(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
       return el('td', { title: label + ' · ' + session.id },
-        el('div', { className: 'cm-sess-title' }, (session.agent ? t(session.unclassified ? 'unclassifiedAgent' : 'agentLabel') + ' · ' : '') + label),
-        showId ? el('div', { className: 'cm-sess-id' }, String(session.id).slice(0, 14) + '…') : null)
+        el('div', { className: 'cm-sess-title' }, label),
+        showId ? el('div', { className: 'cm-sess-id' }, shortSessionId(session.id)) : null)
     }
 
     // ── 预算面板(设置页顶部) ──────────────────────────────────────────────
@@ -312,13 +315,15 @@
     /** 按模型统计面板:今日/近90天两个口径,费用排行、Token 消耗(堆叠)、缓存命中率、性价比。
      *  纯前端聚合:state.today.byProviderModel 与 state.history[].byProviderModel(宿主已逐次计费)。
      *  口径:命中率 = 缓存读/(缓存读+非缓存输入);综合单价 = 费用/总token×1M;性价比 = 总token/费用。 */
-    function modelStatsRows(state, config, t, source) {
+    function modelStatsRows(state, config, t, source, summaryOnly) {
       const fields = ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'cost', 'calls']
       const num = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0
       const addRow = (out, key, b) => {
         if (!b || typeof b !== 'object') return
         const row = out[key] ?? (out[key] = Object.fromEntries([...fields, 'apiCost'].map(k => [k, 0])))
         for (const k of fields) row[k] += num(b[k])
+        // 收起时只展示 Token。仅有费用的旧账仍需按原币种和计费方式显示。
+        if (summaryOnly && (billedInput(row) || row.output)) return
         for (const k of frozenMoneyFields) if (Number.isFinite(b[k])) row[k] = (row[k] ?? 0) + b[k]
         const sep = key.indexOf(':')
         row.apiCost += num(b.apiCost ?? (billingClassOfLocal(sep > 0 ? key.slice(0, sep) : 'deepseek', sep > 0 ? key.slice(sep + 1) : key, config) === 'plan' ? 0 : b.cost))
@@ -358,9 +363,9 @@
           return {
             label: state.modelLabels?.[key] ?? (key === 'deepseek:legacy' ? t('modelStatsLegacy')
               : (provider === 'deepseek' || provider === '' ? model : prettyProvider(provider) + ':' + model)),
-            key, ...b, tokens,
+            key, provider, model, ...b, tokens,
             // 计费方式(issue #64):plan=订阅额度(费用为等值口径),api=按量计费。
-            cls: billingClassOfLocal(provider, model, config),
+            cls: !summaryOnly && billingClassOfLocal(provider, model, config),
             hitRate: hitDen > 0 ? b.cacheRead / hitDen : null,
             // 缓存字段疑似未上报(issue #65 讨论):多轮长上下文却恒零命中,直连
             // DeepSeek 的 prefix cache 几乎不可能(同会话第二轮起大量命中)——大概率
@@ -372,28 +377,35 @@
           }
         }).filter(r => (r.tokens > 0 || r.cost > 0) && config.modelStatistics?.[r.key]?.[source === 'today' ? 'today' : 'summary'] !== false)
       }
-      return aggregate(source).sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
+      const rows = aggregate(source)
+      return summaryOnly ? rows : rows.sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
     }
 
     function ModelStatsPanel(props) {
-      const { state, config, t, initialTab, draft, setDraft } = props
-      const [tab, setTab] = useState(initialTab === 'history' ? 'history' : 'today')
-      // 默认收起,保持设置页简洁;需要时点三角展开。
+      const { state, config, t, initialTab, draft, setDraft, UsageHeader, ModelSummary } = props
+      const [selected, setTab] = useState(initialTab)
       const [open, setOpen] = useState(false)
-      const rows = open ? modelStatsRows(state, config, t, tab) : []
+      // 仅在今日为空且没有手选时段时读取历史。切换明细时才计算完整的费用排行。
+      const [tab, rows] = React.useMemo(() => {
+        const read = period => modelStatsRows(state, config, t, period, !open)
+        if (selected) return [selected, read(selected)]
+        const today = read('today')
+        const history = today.length ? [] : read('history')
+        return history.length ? ['history', history] : ['today', today]
+      }, [state, config, selected, open, t('modelStatsLegacy')])
       const pct = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%'
       const maxCost = rows.reduce((m, r) => Math.max(m, r.cost), 0)
       const maxTokens = rows.reduce((m, r) => Math.max(m, r.tokens), 0)
       const maxPerUsd = rows.reduce((m, r) => Math.max(m, r.perUsd ?? 0), 0)
       const tabBtn = (key, label) => el('button', {
-        className: 'cm-mstats-tab' + (tab === key ? ' active' : ''),
+        type: 'button', className: 'cm-mstats-tab' + (tab === key ? ' active' : ''), 'aria-pressed': tab === key,
         onClick: () => setTab(key),
       }, label)
       // 计费方式标记(issue #64):Plan 行附「Plan 订阅」小标签(费用为等值口径)。
       const classChip = r => r.cls === 'plan'
         ? el('span', { className: 'cm-plan-tag', title: t('billingClassLabel') + ' · ' + (planProviderLabelOf(planProviderIdOfLocal(r.provider, config, r.model), t) || t('billingClassPlan')) }, t('billingClassPlan'))
         : null
-      const classSelect = r => el('select', { className: 'cm-input', title: t('billingClassLabel'),
+      const classSelect = r => el('select', { className: 'cm-input', title: t('billingClassLabel'), 'aria-label': r.label + ' · ' + t('billingClassLabel'),
         value: config.planBilling?.models?.[r.key] === 'plan' && config.planBilling?.modelPlans?.[r.key] ? 'plan:' + config.planBilling.modelPlans[r.key] : config.planBilling?.models?.[r.key] ?? 'auto', disabled: draft === null,
         onChange: event => {
           const models = { ...(draft.planBilling?.models ?? {}) }
@@ -415,19 +427,21 @@
         el('div', { className: 'cm-mstats-barbg' },
           el('div', { className: 'cm-mstats-bar ' + barClass, style: { width: pct(frac) } })),
         el('span', { className: 'cm-mstats-val' }, valueText))
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('modelStatsTitle'))),
+      const title = t('modelStatsTitle'), locale = resolveLocale(config)
+      return el('section', { className: 'cm-budget cm-use-models' },
+        el(UsageHeader, { kind: 'model', title, open, onClick: () => setOpen(!open), t,
+          label: locale.id ? title : uiText(locale, '按模型统计', 'By model') },
+          (open || rows.length || selected) ? el('div', { className: 'cm-mstats-tabs' },
+            tabBtn('today', t('modelStatsToday')), tabBtn('history', t('modelStatsHistory'))) : null),
+        !open && rows.length ? el(ModelSummary, { rows, formatTokens, config, ledgerMoney }) : null,
+        !open && selected && !rows.length ? el('p', { className: 'cm-note' }, t('modelStatsEmpty')) : null,
         open ? el('div', { className: 'cm-collapse-body' },
-        el('div', { className: 'cm-mstats-tabs' },
-          tabBtn('today', t('modelStatsToday')),
-          tabBtn('history', t('modelStatsHistory'))),
         rows.length === 0
           ? el('p', { className: 'cm-note' }, t('modelStatsEmpty'))
           : el(Fragment, null,
             // 1) 费用排行(降序,橙色条;Plan 行附计费方式标记)。
             el('div', { className: 'cm-mstats-h' }, t('modelStatsCostH')),
-            rows.map(r => el(Fragment, { key: 'c:' + r.label },
+            rows.map(r => el(Fragment, { key: 'c:' + r.key },
               barRow(r.label, maxCost > 0 ? r.cost / maxCost : 0, 'cost', formatMoneyUsd(r.cost, config),
                 el(Fragment, null,
                   classChip(r),
@@ -439,7 +453,7 @@
               el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: 'var(--dsw-alias-state-business-primary)' } }), t('modelStatsInput')),
               el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#ff9800' } }), t('modelStatsCache')),
               el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#34a853' } }), t('modelStatsOutput'))),
-            [...rows].sort((a, b) => b.tokens - a.tokens).map(r => el('div', { className: 'cm-mstats-row', key: 't:' + r.label },
+            [...rows].sort((a, b) => b.tokens - a.tokens).map(r => el('div', { className: 'cm-mstats-row', key: 't:' + r.key },
               el('span', { className: 'cm-mstats-name', title: r.label }, r.label),
               el('div', { className: 'cm-mstats-barbg' },
                 el('div', { className: 'cm-mstats-seg in', style: { width: pct(maxTokens > 0 ? r.input / maxTokens : 0) } }),
@@ -449,14 +463,14 @@
             // 3) 缓存命中率(绿条;无缓存流量的模型显示—;疑似未上报(issue #65
             // 中转链路)显示「未上报?」并附说明——此时金额按全未命中价计,为上界)。
             el('div', { className: 'cm-mstats-h' }, t('modelStatsHitH')),
-            [...rows].sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1)).map(r => el(Fragment, { key: 'h:' + r.label },
+            [...rows].sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1)).map(r => el(Fragment, { key: 'h:' + r.key },
               barRow(r.label, r.hitRate ?? 0, 'hit',
                 r.cacheUnreported ? t('modelStatsHitUnreported')
                   : r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(1) + '%',
                 r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null))),
             // 4) 性价比:每美元 token 数(紫条),右侧附综合单价。
             el('div', { className: 'cm-mstats-h' }, t('modelStatsValueH')),
-            [...rows].sort((a, b) => (b.perUsd ?? -1) - (a.perUsd ?? -1)).map(r => el(Fragment, { key: 'v:' + r.label },
+            [...rows].sort((a, b) => (b.perUsd ?? -1) - (a.perUsd ?? -1)).map(r => el(Fragment, { key: 'v:' + r.key },
               barRow(r.label, maxPerUsd > 0 ? (r.perUsd ?? 0) / maxPerUsd : 0, 'value',
                 r.perUsd === null ? '—' : formatTokens(r.perUsd) + ' tok/$' + (r.blended !== null ? ' · ' + t('modelStatsBlended', { price: '$' + r.blended.toFixed(2) }) : '')))),
              el('p', { className: 'cm-mstats-note' }, t('modelStatsNote'))))
@@ -754,7 +768,7 @@
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
     let planSettingsPage
     function loadPlanSettings() {
-      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, collapseHeader, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
+      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {
@@ -807,8 +821,8 @@
       const [draft, setDraft] = useState(() => state && JSON.parse(JSON.stringify(state.config)))
       const [message, setMessage] = useState(null)
       const [confirmFetch, setConfirmFetch] = useState(false)
-      const [confirmReset, setConfirmReset] = useState(false)
-      const [confirmImport, setConfirmImport] = useState(false)
+      const [historyAction, setHistoryAction] = useState(null)
+      const [historyRevision, setHistoryRevision] = useState(0)
       const [busy, setBusy] = useState(false)
       // 只渲染当前价格分区；模型定价为首屏，价格表和同步操作按需挂载。
       const [pricingView, setPricingView] = useState('models')
@@ -821,6 +835,7 @@
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
       const hiddenTab = activeTab === 'codex' && !codexInstalled || activeTab === 'commandcode' && !showCommandCode
       const tab = hiddenTab ? 'overview' : activeTab === 'export' ? 'statistics' : activeTab
+      useEffect(() => { if (tab !== 'usage') setHistoryAction(null) }, [tab])
       useEffect(() => { if (tab !== 'pricing' || pricingView !== 'models') setPriceTarget(null) }, [tab, pricingView])
       useEffect(() => { if (hiddenTab) setTab('overview') }, [hiddenTab])
       const [quotaTarget, setQuotaTarget] = useState(null)
@@ -1001,12 +1016,13 @@
         setBusy(true)
         try {
           await api.resetHistory()
+          setHistoryRevision(n => n + 1)
           setMessage({ kind: 'ok', text: t('historyCleared') })
         } catch (error) {
           setMessage({ kind: 'err', text: t('clearFailed', { message: error?.message ?? String(error) }) })
         } finally {
           setBusy(false)
-          setConfirmReset(false)
+          setHistoryAction(null)
         }
       }
       // 导入安装前历史(issue #27):回放宿主全部会话日志,补账本缺失的日期/会话。
@@ -1016,12 +1032,13 @@
         setMessage(null)
         try {
           const result = await api.importLegacyHistory()
+          if (result.ok) setHistoryRevision(n => n + 1)
           setMessage({ kind: 'ok', text: result.message })
         } catch (error) {
           setMessage({ kind: 'err', text: t('legacyImportFailed', { message: error?.message ?? String(error) }) })
         } finally {
           setBusy(false)
-          setConfirmImport(false)
+          setHistoryAction(null)
         }
       }
       const setField = (field, value) => {
@@ -1136,33 +1153,33 @@
         (!USAGE_POSITION_SWITCHABLE || (config.usage?.position ?? 'cost') === 'cost')
           ? el(UsagePanel, { state, api })
           : null,
-        // 按模型统计(今日/近90天:费用、token、缓存命中率、性价比)
-        el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft }),
-        // Token Plan 用量统计(issue #64):每 1% 额度与满窗估算 + 日/周/月曲线
-        el(PlanStatsPanel, { state, config: draft ?? config, t }),
-        // 历史(三角折叠面板;日期行可再展开会话明细)
-        el(HistoryPanel, { state, api }),
-        // 按会话统计(全部历史,不分日期;issue #22)
-        el(SessionRankPanel, { state, api }),
-        el(BillingStatistics, { state, api, load: api.loadBillingStorage, draft, setDraft, locale,
-          disabled: saveState.status === 'saving' || (draft ?? config).billingStorageRetentionDays !== config.billingStorageRetentionDays }),
-        // 历史数据操作(导入安装前历史/清除全部历史;与用量统计同组)
-        el('div', null,
-          el('h3', { className: 'cm-h' }, t('historyDataTitle')),
-          el('div', { className: 'cm-buttons' },
-            confirmImport
-              ? el(Fragment, null,
-                el('span', { className: 'cm-hint' }, t('confirmImportLegacy')),
-                el('button', { className: 'cm-btn', onClick: doImportLegacy, disabled: busy }, t('apply')),
-                el('button', { className: 'cm-btn', onClick: () => setConfirmImport(false) }, t('cancel')))
-              : el('button', { className: 'cm-btn', onClick: () => setConfirmImport(true), disabled: busy }, t('importLegacy')),
-            confirmReset
-              ? el(Fragment, null,
-                el('span', { className: 'cm-hint' }, t('confirmReset')),
-                el('button', { className: 'cm-btn danger', onClick: doReset, disabled: busy }, t('confirmClear')),
-                el('button', { className: 'cm-btn', onClick: () => setConfirmReset(false) }, t('cancel')))
-              : el('button', { className: 'cm-btn danger', onClick: () => setConfirmReset(true), disabled: busy }, t('clearAllHistory'))),
-          el('p', { className: 'cm-note' }, t('legacyImportNote'))))
+        el(BillingStatistics, { state, api, view: 'panels', load: api.loadSettingsOverview },
+          (UsageHeader, ModelSummary) => el(Fragment, null,
+            el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft, UsageHeader, ModelSummary }),
+            // 导入或清除成功后丢弃旧的日期缓存与排行请求，普通快照刷新不重复拉取。
+            el('div', { className: 'cm-use-pair', key: historyRevision },
+              el(HistoryPanel, { state, api }),
+              el(SessionRankPanel, { state, api })),
+            el(PlanStatsPanel, { state, config: draft ?? config, t, UsageHeader }),
+            el('div', { className: 'cm-use-pair' },
+              el(BillingStatistics, { state, api, load: api.loadBillingStorage, draft, setDraft, locale, t, UsageHeader,
+                disabled: saveState.status === 'saving' || (draft ?? config).billingStorageRetentionDays !== config.billingStorageRetentionDays }),
+              el('details', { className: 'cm-use-data', onToggle: event => {
+                if (!event.currentTarget.open) setHistoryAction(null)
+              } },
+                el(UsageHeader, { kind: 'data', title: t('historyDataTitle') }),
+                el('div', { className: 'cm-buttons' },
+                  // 切换确认时不要复用已聚焦的按钮，避免长按 Enter 连续触发。
+                  historyAction ? el(Fragment, { key: historyAction },
+                    el('span', { className: 'cm-hint' }, t(historyAction === 'reset' ? 'confirmReset' : 'confirmImportLegacy')),
+                    historyAction === 'reset'
+                      ? el('button', { type: 'button', className: 'cm-btn danger', onClick: doReset, disabled: busy }, t('confirmClear'))
+                      : el('button', { type: 'button', className: 'cm-btn', onClick: doImportLegacy, disabled: busy }, t('apply')),
+                    el('button', { type: 'button', autoFocus: true, className: 'cm-btn', onClick: () => setHistoryAction(null) }, t('cancel')))
+                  : el(Fragment, null,
+                    el('button', { type: 'button', className: 'cm-btn', onClick: () => setHistoryAction('import'), disabled: busy }, t('importLegacy')),
+                    el('button', { type: 'button', className: 'cm-btn danger', onClick: () => setHistoryAction('reset'), disabled: busy }, t('clearAllHistory')))),
+                el('p', { className: 'cm-note' }, t('legacyImportNote')))))))
         : null,
         // ── Codex:订阅兼容检出与历史用量并入(契约 E,组件在按需 chunk client.codex.js) ──
         tab === 'codex' ? el(CodexLazy, { key: 'codex', state, api, t, locale, view: 'panel', ready: codexInstalled })
