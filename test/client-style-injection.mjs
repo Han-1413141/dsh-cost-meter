@@ -13,6 +13,44 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync, readdirSync } from 'node:fs'
+import { withClientRegistration } from '../scripts/client-registration.mjs'
+
+// Older renderers mount page-local styles long before requesting metadata.
+// Only the attached styles should still be owned after repeated tab switches.
+{
+  let registration
+  const window = { __ModuleLoader__: { load: value => { registration = value } } }
+  vm.runInNewContext(withClientRegistration(`window.__ModuleLoader__.load({
+    id: 'dsh-cost-meter', chunk: 'client.test.js',
+    factory: (_, defineStyles) => defineStyles(() => 'test-css')
+  })`), { window })
+  const sheet = registration.factory()
+  const removed = [], disabled = []
+  const node = id => ({
+    remove: () => removed.push(id),
+    set media(value) { assert.equal(value, 'not all'); disabled.push(id) },
+  })
+  sheet.track({ ...node('detached'), isConnected: false })
+  sheet.track(node('imperative'))
+  const first = sheet.ref(), second = sheet.ref()
+  first(node('old'))
+  second(node('second'))
+  first(null)
+  for (let i = 0; i < 100; i++) {
+    const detach = sheet.ref()
+    detach(node(i))
+    detach(null)
+  }
+  first(node('current'))
+  const metadata = registration.meta().stylesheets['client.test.css']
+  assert.equal(metadata.text(), 'test-css')
+  second(null)
+  first(null)
+  assert.equal(metadata.text(), 'test-css')
+  assert.deepEqual(removed, ['imperative'])
+  assert.deepEqual(disabled, ['second', 'current'])
+  assert.ok(sheet.managed)
+}
 
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort()

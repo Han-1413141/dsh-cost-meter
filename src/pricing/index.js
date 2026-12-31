@@ -376,28 +376,35 @@ window.__ModuleLoader__.load({
     function PeakScheduleEditor({ value, onChange, locale, defaults = [] }) {
       const en = uiMode(locale), windows = value.peakWindows
       const text = rows => rows.map(w => w.start + '-' + w.end).join(', ')
-      const [input, setInput] = useState(() => text(windows ?? defaults)), [error, setError] = useState('')
-      useEffect(() => setInput(text(windows ?? defaults)), [JSON.stringify(windows), JSON.stringify(defaults)])
+      const [input, setInput] = useState(() => text(windows ?? defaults))
+      const [hoursError, setHoursError] = useState('')
+      const [datesError, setDatesError] = useState('')
+      useEffect(() => {
+        setInput(text(windows ?? defaults))
+        setHoursError('')
+      }, [JSON.stringify(windows), JSON.stringify(defaults)])
+      useEffect(() => setDatesError(''), [JSON.stringify(value.peakHolidays)])
       const write = (key, next) => { const row = { ...value }; if (next === undefined) delete row[key]; else row[key] = next; onChange(row) }
       const saveWindows = () => {
         const parts = input.trim() ? input.split(/[,，]/).map(s => s.trim()) : []
         const rows = parts.map(part => { const hit = part.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/); return hit ? { start: Number(hit[1]), end: Number(hit[2]) } : null })
-        if (rows.length > 24 || rows.some(w => !w || w.start >= 24 || w.end > 24 || w.start === w.end)) { setError(uiText(en, '填写 UTC 小时，例如 1-4, 6-10，跨午夜可填 22-2。', 'Use UTC hours, e.g. 1-4, 6-10 or 22-2.')); return }
-        setError(''); write('peakWindows', rows)
+        if (rows.length > 24 || rows.some(w => !w || w.start >= 24 || w.end > 24 || w.start === w.end)) { setHoursError(uiText(en, '填写 UTC 小时，例如 1-4, 6-10，跨午夜可填 22-2。', 'Use UTC hours, e.g. 1-4, 6-10 or 22-2.')); return }
+        setHoursError(''); write('peakWindows', rows)
       }
       return el('fieldset', { className: 'cm-peak-schedule' }, el('legend', null, uiText(en, '峰谷时段', 'Peak schedule')),
-        el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: windows !== undefined, onChange: e => { setError(''); write('peakWindows', e.target.checked ? structuredClone(defaults) : undefined) } }), uiText(en, '自定义峰时段', 'Override peak hours')),
-        windows !== undefined ? el('label', { className: 'cm-field' }, uiText(en, '峰时段（UTC）', 'Peak hours (UTC)'), el('input', { className: 'cm-input', value: input, onChange: e => setInput(e.target.value), onBlur: saveWindows, onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); saveWindows() } } })) : null,
+        el('label', { className: 'cm-check' }, el('input', { type: 'checkbox', checked: windows !== undefined, onChange: e => { setHoursError(''); write('peakWindows', e.target.checked ? structuredClone(defaults) : undefined) } }), uiText(en, '自定义峰时段', 'Override peak hours')),
+        windows !== undefined ? el('label', { className: 'cm-field' }, uiText(en, '峰时段（UTC）', 'Peak hours (UTC)'), el('input', { className: 'cm-input', value: input, 'aria-invalid': !!hoursError, onChange: e => setInput(e.target.value), onBlur: saveWindows, onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); saveWindows() } } })) : null,
         el('label', { className: 'cm-field' }, uiText(en, '日历规则', 'Calendar'), el('select', { className: 'cm-input', 'aria-label': uiText(en, '日历规则', 'Calendar'), value: value.peakSchedule ?? '', onChange: e => write('peakSchedule', e.target.value || undefined) },
           ...[['', '沿用上级／渠道默认', 'Inherit channel/default'], ['daily', '每天', 'Every day'], ['deepseek', '北京时间工作日', 'Beijing weekdays'], ['utc-weekdays', 'UTC 工作日', 'UTC weekdays'], ['ollama', 'Ollama Cloud', 'Ollama Cloud'], ['volcengine', '火山方舟', 'Volcano Ark']].map(([id, zh, english]) => el('option', { key: id, value: id }, uiText(en, zh, english))))),
         el('label', { className: 'cm-field' }, uiText(en, '节假日', 'Holidays'), el('select', { className: 'cm-input', 'aria-label': uiText(en, '节假日', 'Holidays'), value: value.peakHolidays === null ? 'none' : Array.isArray(value.peakHolidays) ? 'custom' : 'inherit', onChange: e => write('peakHolidays', e.target.value === 'none' ? null : e.target.value === 'custom' ? [] : undefined) },
           el('option', { value: 'inherit' }, uiText(en, '沿用上级／渠道默认', 'Inherit')), el('option', { value: 'none' }, uiText(en, '不使用节假日表', 'No holiday table')), el('option', { value: 'custom' }, uiText(en, '自定义日期', 'Custom dates')))),
-        Array.isArray(value.peakHolidays) ? el('label', { className: 'cm-field' }, uiText(en, '全天谷价日期（北京时间）', 'Off-peak Beijing dates'), el('input', { className: 'cm-input', key: JSON.stringify(value.peakHolidays), defaultValue: value.peakHolidays.join(', '), placeholder: '2026-11-01, 2026-11-02', onBlur: e => {
+        Array.isArray(value.peakHolidays) ? el('label', { className: 'cm-field' }, uiText(en, '全天谷价日期（北京时间）', 'Off-peak Beijing dates'), el('input', { className: 'cm-input', key: JSON.stringify(value.peakHolidays), 'aria-invalid': !!datesError, defaultValue: value.peakHolidays.join(', '), placeholder: '2026-11-01, 2026-11-02', onBlur: e => {
           const dates = e.target.value.split(/[,，\s]+/).filter(Boolean)
-          if (dates.length > 366 || dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day)) { setError(uiText(en, '请填写有效的 YYYY-MM-DD 日期。', 'Use valid YYYY-MM-DD dates.')); return }
-          setError(''); write('peakHolidays', [...new Set(dates)].sort())
+          if (dates.length > 366 || dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day)) { setDatesError(uiText(en, '请填写有效的 YYYY-MM-DD 日期。', 'Use valid YYYY-MM-DD dates.')); return }
+          setDatesError(''); write('peakHolidays', [...new Set(dates)].sort())
         } })) : null,
-        error ? el('p', { className: 'cm-err', role: 'alert' }, error) : null,
+        hoursError ? el('p', { className: 'cm-err', role: 'alert' }, hoursError) : null,
+        datesError ? el('p', { className: 'cm-err', role: 'alert' }, datesError) : null,
         el('p', { className: 'cm-hint' }, uiText(en, '小时采用 UTC，北京时间减 8 小时后填写。包含起点、不含终点，时段留空表示全天谷价。模型设置优先于渠道设置。', 'Hours use UTC; Beijing time is UTC + 8. Windows include the start and exclude the end. Empty hours mean all off-peak. Model settings override channel settings.')))
     }
 
@@ -438,6 +445,10 @@ window.__ModuleLoader__.load({
       const row = tier === 'base' ? value : value[tier], number = rawRate(row, field), path = tier + '.' + field
       const optional = field === 'cacheWrite' || field === 'reasoning', factor = priceEditor.priceFactor(value, path)
       const commit = (number, factor) => {
+        if (number === rawRate(row, field)) {
+          if (factor !== undefined) onChange(withRateFactors(value, tier, [field], factor))
+          return
+        }
         const nextRow = { ...row }
         if (number === null) delete nextRow[field]; else nextRow[field] = number
         if (field === 'cacheMiss') delete nextRow.input
@@ -509,7 +520,8 @@ window.__ModuleLoader__.load({
       const save = () => {
         const next = Number(text)
         if (!text.trim() || !Number.isSafeInteger(next) || next <= 0) { setInvalid(true); return }
-        setInvalid(false); onChange(next)
+        setInvalid(false)
+        if (next !== value) onChange(next)
       }
       const label = uiText(locale, '输入 Token 阈值', 'Input Token threshold')
       return el('label', { className: 'cm-field' }, label, el('input', { className: 'cm-input', type: 'number', min: 1, step: 1,
@@ -556,8 +568,41 @@ window.__ModuleLoader__.load({
     function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
       const en = uiMode(locale)
       const [template, setTemplate] = useState(null)
-      const value = template?.price ?? saved
-      const onChange = price => template ? setTemplate({ ...template, price }) : save(price)
+      // A copied quote has its own draft. Reset input text and validation when
+      // switching quotes, keeping the picker and More billing fields open state.
+      const quoteKey = template?.key ?? ''
+      const saveTemplate = event => {
+        // An invalid edit has not reached template.price. Never save the
+        // preceding valid quote behind the user's visible input.
+        const editor = event.currentTarget.closest('.cm-custom-price')
+        const invalid = editor.querySelector('input:enabled[aria-invalid="true"]')
+        if (invalid) {
+          for (let node = invalid.parentElement; node && node !== editor; node = node.parentElement) {
+            if (node.tagName === 'DETAILS') node.open = true
+          }
+          invalid.focus()
+          return
+        }
+        save(template.price)
+        setTemplate(null)
+      }
+      const raw = template?.price ?? saved
+      const value = raw.rateHistory?.length ? editablePrice(raw, priceEditor.priceAt) : raw
+      const onChange = next => {
+        // Only a manual price edit replaces scheduled rates. Keep the original
+        // timeline when adjusting a multiplier or the peak calendar alone.
+        let price = next
+        if (value !== raw && [...rateFields, 'currency', 'peak', 'offPeak', 'longContext'].every(key =>
+          next[key] === value[key] || JSON.stringify(next[key]) === JSON.stringify(value[key]))) {
+          price = { ...raw, ...priceEditor.priceMultiplierSettings(next) }
+          for (const key of ['billingMode', 'peakWindows', 'peakSchedule', 'peakHolidays']) {
+            if (next[key] === undefined) delete price[key]
+            else price[key] = next[key]
+          }
+        }
+        if (template) setTemplate({ ...template, price })
+        else save(price)
+      }
       const { priceFactor } = priceEditor
       const fields = [['cacheMiss', uiText(en, '输入 · 未命中缓存', 'Input · cache miss')], ['cacheHit', uiText(en, '缓存读取', 'Cached input')], ['output', uiText(en, '输出', 'Output')], ['cacheWrite', uiText(en, '缓存写入', 'Cache write')], ['reasoning', uiText(en, '单独推理费用', 'Separate reasoning')]]
       const field = ([key, title]) => el(RateField, { key, value, field: key, title, label: label + ' · ' + title, locale, currency: value.currency, priceEditor, t, onChange })
@@ -577,14 +622,15 @@ window.__ModuleLoader__.load({
             },
           }),
           template ? el('div', { className: 'cm-buttons' },
-            el('button', { type: 'button', className: 'cm-btn small', onClick: () => { save(template.price); setTemplate(null) } }, uiText(en, '保存复制的价格', 'Save copied price')),
+            el('button', { type: 'button', className: 'cm-btn small', onClick: saveTemplate }, uiText(en, '保存复制的价格', 'Save copied price')),
             el('button', { type: 'button', className: 'cm-btn small', onClick: () => setTemplate(null) }, uiText(en, '取消', 'Cancel'))) : null) : null,
         el('div', { className: 'cm-custom-head' }, el('span', null, uiText(en, '仅用于此渠道的这个模型', 'Only this channel and model')),
           el('label', null, uiText(en, '币种', 'Currency'), el('select', { className: 'cm-input', value: value.currency, onChange: event => onChange({ ...value, currency: event.target.value }) },
             el('option', { value: 'USD' }, uiText(en, 'USD · 美元', 'USD · US dollar')), el('option', { value: 'CNY' }, uiText(en, 'CNY · 人民币', 'CNY · Yuan'))))),
-        el(TierMultiplier, { value, tier: 'base', title: label + (uiText(en, ' · 基础价', ' · Base')), locale, priceEditor, onChange }),
-        el('div', { className: 'cm-custom-grid' }, ...fields.slice(0, 3).map(field)),
-        el(PeakPriceEditor, { value, onChange, locale, t, priceEditor, label, defaults: [{ start: 1, end: 4 }, { start: 6, end: 10 }] }),
+        el(Fragment, { key: quoteKey },
+          el(TierMultiplier, { value, tier: 'base', title: label + (uiText(en, ' · 基础价', ' · Base')), locale, priceEditor, onChange }),
+          el('div', { className: 'cm-custom-grid' }, ...fields.slice(0, 3).map(field)),
+          el(PeakPriceEditor, { value, onChange, locale, t, priceEditor, label, defaults: [{ start: 1, end: 4 }, { start: 6, end: 10 }] })),
         el('div', { className: 'cm-custom-effective', role: 'status' },
           el('div', { className: 'cm-effective-heading' }, el('span', null, uiText(en, '实际单价', 'Effective prices')), el('small', null, uiText(en, '单价 × 倍率 / 百万 Token', 'Price × multiplier / 1M tokens'))),
           ...tiers.map(([tier, title]) => el('div', { key: tier, className: 'cm-effective-tier', 'data-effective-tier': tier }, tiers.length > 1 ? el('span', null, title) : null,
@@ -593,8 +639,9 @@ window.__ModuleLoader__.load({
               return el('div', { key }, el('span', null, title), el('strong', null, formatRate(rate, value.currency, en)))
             }))))),
         el('details', { className: 'cm-custom-more' }, el('summary', null, uiText(en, '更多计费项', 'More billing fields')),
-          el('div', { className: 'cm-custom-grid' }, ...fields.slice(3).map(field)),
-          el(LongContextEditor, { value, label, locale, onChange, t, priceEditor, fields }),
+          el(Fragment, { key: quoteKey },
+            el('div', { className: 'cm-custom-grid' }, ...fields.slice(3).map(field)),
+            el(LongContextEditor, { value, label, locale, onChange, t, priceEditor, fields })),
           el('p', { className: 'cm-hint' }, uiText(en, '推理已包含在输出中时无需另填。缓存写入留空则使用缓存读取价格。', 'Leave reasoning blank when it is included in output. Leave cache write blank to use the cached input rate.'))),
         el('p', { className: 'cm-hint' }, template
           ? (uiText(en, '可继续调整复制的数值，保存后应用到当前模型。', 'Edit the copied values, then save to apply them to this model.'))
@@ -909,10 +956,10 @@ window.__ModuleLoader__.load({
         el('span', { title: t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll') }, t('priceMultiplyHint')))
     }
 
-    function editablePrice(raw, priceAt) {
-      const next = { ...priceAt(raw) }
+    function editablePrice(raw, priceAt, now = Date.now()) {
+      const next = { ...priceAt(raw, now) }
       if (Array.isArray(raw.rateHistory)) {
-        const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
+        const past = raw.rateHistory.filter(period => Date.parse(period.before) <= now)
         if (past.length > 0) next.rateHistory = past
         else delete next.rateHistory
       }

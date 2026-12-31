@@ -95,8 +95,16 @@ const api = {
   loginCustomBalance: offline, loginOpenDesign: offline, superGrokAuth: offline, scnetConsole: offline, getQuotaSourceRecovery: async () => ({}),
 }
 let note = ''
+// Count work at the existing header and editor labels, without wall-clock thresholds.
+const work = { headers: 0, editors: 0 }
 function render() {
-  const props = { state, api, draft: state.config, setDraft, t: makeT(state.config.locale), useSessions: () => selection,
+  const translate = makeT(state.config.locale)
+  const t = (key, vars) => {
+    if (key === 'quotaQuery') work.headers++
+    if (key === 'codingPlanRefreshIntervalLabel' || key === 'gatewaySourceRefreshInterval') work.editors++
+    return translate(key, vars)
+  }
+  const props = { state, api, draft: state.config, setDraft, t, useSessions: () => selection,
     modelPage: BillingStatistics, openPrice: () => navigate('pricing'),
     sessionPlanIdOf, openDisplay: id => navigate(id === 'deepseek' ? 'location' : id === 'codex' ? 'codex' : 'display'), openBalance: () => navigate('balance') }
   const title = view === 'balance' ? (isEn() ? 'Overview' : '概览') : (isEn() ? 'Display' : '显示设置')
@@ -128,7 +136,7 @@ function render() {
           '在 DSH 里启用 Codex 额度，选择「自动检测」或已登录的连接插件。通用显示设置也在这个页面调整。'),
         h('small', null, isEn() ? 'The host display page is outside this preview.' : '此处仅演示跳转路径，完整显示设置请在宿主中查看。')))))
 }
-window.demo = { reset, current: () => state.config, refresh, setDraft,
+window.demo = { reset, work, current: () => state.config, refresh, setDraft,
   exampleBalance: id => planBalanceWindow(id, 'balance', { text: exampleBalance(id) }, state.config).text,
   select: (provider, model) => { selection = provider ? { next: { provider, model } } : {}; render() } }
 reset()

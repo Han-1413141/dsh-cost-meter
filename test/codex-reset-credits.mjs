@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import vm from 'node:vm'
+import { getEventListeners } from 'node:events'
 import { createPiAiCodexQuota, parsePiAiCodexQuota } from '../lib/pi-ai-codex-quota.js'
 import { piAiCodexQuotaSchema } from '../lib/typert.host.js'
 
@@ -31,32 +32,43 @@ reader.dispose()
 assert.equal(requests.length, 6)
 for (const request of requests) assert.deepEqual(request, ['https://chatgpt.com/backend-api/wham/usage', 'GET'])
 
+const createDocument = () => Object.assign(new EventTarget(), {
+  querySelector: () => null, createElement: () => ({ dataset: {} }), head: { appendChild() {} },
+})
+const document = createDocument()
+const intervals = new Set(), cleanups = []
+let mountHooks = false, updates = 0
 const React = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
-  Fragment: 'fragment', useState: init => [typeof init === 'function' ? init() : init, () => {}],
-  useEffect() {}, useRef: current => ({ current }),
+  Fragment: 'fragment', useState: init => [typeof init === 'function' ? init() : init, () => { updates++ }],
+  useEffect(effect) { if (mountHooks) cleanups.push(effect()) }, useRef: current => ({ current }),
 }
 const nodes = v => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === 'object' ? [v, ...nodes(v.children)] : []
 const text = v => Array.isArray(v) ? v.map(text).join('') : v && typeof v === 'object' ? text(v.children) : typeof v === 'string' ? v : ''
 const timers = new Map()
 class Clock extends Date { static now() { return now } }
-function load(source, require) {
+function load(source, require, owner = document) {
   let factory
   vm.runInNewContext(source, {
     window: { __ModuleLoader__: { load: mod => { factory = mod.factory } } },
-    Date: Clock, AbortSignal, navigator: { language: 'zh-CN' },
+    document: owner, Date: Clock, AbortSignal, navigator: { language: 'zh-CN' },
+    setInterval(fn, delay) { assert.equal(delay, 60_000); intervals.add(fn); return fn },
+    clearInterval(fn) { intervals.delete(fn) },
     setTimeout(fn, delay) { timers.set(fn, delay); return fn },
     clearTimeout(fn) { timers.delete(fn) },
   })
   return factory(require)
 }
-const page = load(readFileSync(new URL('../src/codex/index.js', import.meta.url), 'utf8'), () => React)
+// A shared lazy chunk can belong to a different, hidden document.
+const otherDocument = createDocument()
+otherDocument.hidden = true
+const page = load(readFileSync(new URL('../src/codex/index.js', import.meta.url), 'utf8'), () => React, otherDocument)
 const directory = new URL('../src/client/', import.meta.url)
 const source = readdirSync(directory).filter(n => n.endsWith('.js')).sort().map(n => readFileSync(new URL(n, directory), 'utf8')).join('')
 const require = name => name === 'react' ? React : { Tooltip: 'tooltip' }
 require.async = async path => { assert.equal(path, './client.codex.js'); return page }
 const ui = load(source.replace('exports.apply = apply', `exports.test = {
-  codexQuotaCache, resetCodexQuota, fetchCodexQuota, subscribeCodexQuota, CodexPlanBox, descriptors: CONTRIBUTION.descriptors,
+  codexQuotaCache, resetCodexQuota, fetchCodexQuota, subscribeCodexQuota, useCodexQuota, CodexPlanBox, descriptors: CONTRIBUTION.descriptors,
 }; exports.apply = apply`), require).test
 const codec = ui.descriptors.find(d => d.method === 'getPiAiCodexQuota').result.schema
 const known = { availableCount: 2, expiresAt: [E, E + 300] }
@@ -230,6 +242,91 @@ stopCard()
 assert.equal(timers.size, 1)
 stopStrip()
 assert.equal(timers.size, 0)
+// The sidebar, footer, strip and settings share one visible clock. A hidden
+// tab must not refresh, including at quota boundaries and on failed reads.
+const hide = hidden => {
+  document.hidden = hidden
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+const minute = async () => {
+  now += 60_000
+  for (const tick of intervals) tick()
+  await cache.inFlight
+}
+mountHooks = true
+const rpc = { call(base, method, args) { calls.push([base, method, args]); return subscription } }
+ui.resetCodexQuota(rpc)
+hide(true)
+const start = calls.length
+updates = 0
+for (let i = 0; i < 4; i++) ui.useCodexQuota(true, 'subscription')
+assert.equal(getEventListeners(document, 'visibilitychange').length, 1)
+assert.equal(intervals.size, 0)
+assert.equal(cache.inFlight, null)
+assert.equal(updates, 0)
+subscription = reply(undefined, now + 70_000)
+hide(false)
+await cache.inFlight
+assert.equal(calls.length, start + 1)
+assert.equal(calls.at(-1)[2].force, false)
+assert.equal(intervals.size, 1)
+assert.deepEqual([...timers.values()], [70_000])
+updates = 0
+await minute()
+assert.equal(updates, 4, 'visible countdowns update once per surface')
+const [queued] = timers.keys()
+hide(true)
+assert.equal(timers.size + intervals.size, 0)
+updates = 0
+for (let i = 0; i < 10; i++) await minute()
+queued()
+assert.equal(cache.inFlight, null, 'stale boundary callbacks cannot read in the background')
+assert.equal(calls.length, start + 1)
+assert.equal(updates, 0)
+subscription = reply({ availableCount: 1, nextExpiresAt: now + 10_000 })
+hide(false)
+hide(true)
+hide(false)
+await cache.inFlight
+assert.equal(calls.length, start + 2)
+assert.equal(calls.at(-1)[2].force, true, 'a missed reset takes priority over the regular five-minute poll')
+assert.equal(intervals.size, 1)
+hide(true)
+now += 1000
+hide(false)
+await cache.inFlight
+assert.equal(calls.length, start + 2, 'rapid switching with a fresh cache does not read again')
+assert.deepEqual([...timers.values()], [9000])
+hide(true)
+now += 10_000
+subscription = { ok: false }
+hide(false)
+await cache.inFlight
+assert.equal(calls.length, start + 3)
+assert.equal(calls.at(-1)[2].force, true, 'a missed credit expiry bypasses the five-minute cache')
+hide(true)
+updates = 0
+for (let i = 0; i < 10; i++) await minute()
+assert.equal(calls.length, start + 3)
+assert.equal(updates, 0)
+hide(false)
+await cache.inFlight
+assert.equal(calls.length, start + 4)
+assert.equal(calls.at(-1)[2].force, false)
+hide(true)
+subscription = reply()
+await fetchQuota()
+assert.equal(calls.length, start + 5, 'manual refresh still works while hidden')
+assert.equal(calls.at(-1)[2].force, true)
+assert.equal(timers.size + intervals.size, 0)
+hide(false)
+assert.equal(calls.length, start + 5)
+cleanups.pop()()
+assert.equal(intervals.size, 1)
+for (const cleanup of cleanups) cleanup()
+assert.equal(getEventListeners(document, 'visibilitychange').length, 0)
+assert.equal(timers.size + intervals.size, 0)
+
 assert.ok(calls.every(([base, method]) => base === '/api' && method === 'codex-subscription/usage'))
 assert.doesNotMatch(source.slice(source.indexOf('function parseResetCredits'), source.indexOf('function codingPlanWindowLabel')), /ledger/i)
 console.log('[ok] Codex reset credits: read-only sources, codecs, boundaries, HKT, markers and weekly-only cards')

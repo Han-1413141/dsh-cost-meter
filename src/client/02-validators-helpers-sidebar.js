@@ -1229,7 +1229,7 @@
         const dsModels = prices.models ?? {}
         const retryHit = Object.hasOwn(dsModels, override) ? override
           : (mode === 'auto' ? matchModelIdLocal(override, Object.keys(dsModels), override, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false) : null)
-        if (retryHit !== null && dsModels[retryHit]?.unpriced !== true) return { entry: dsModels[retryHit], priced: true, billingMode: 'deepseek-peak', matched: true }
+        if (retryHit !== null && dsModels[retryHit]?.unpriced !== true) return { entry: dsModels[retryHit], priced: true, billingMode: 'deepseek-peak', matched: true, mainTable: true }
       }
       return null
     }
@@ -1263,7 +1263,7 @@
           targetModel = override
         }
         if (targetProvider === 'deepseek' && targetModel === '__default__') {
-          return { entry: prices.default ?? { cacheHit: 0, cacheMiss: 0, output: 0 }, priced: prices.default?.unpriced !== true, billingMode: 'deepseek-peak', matched: false }
+          return { entry: prices.default ?? { cacheHit: 0, cacheMiss: 0, output: 0 }, priced: prices.default?.unpriced !== true, billingMode: 'deepseek-peak', matched: false, mainTable: true }
         }
       }
       // A channel's own price (including a disabled or ambiguous alias) wins over routing.
@@ -1298,7 +1298,7 @@
       if (targetProvider === 'openrouter') {
         const models = prices.providers?.openrouter?.models ?? {}
         const entry = Object.hasOwn(models, targetModel) ? models[targetModel] : null
-        return { entry, priced: entry !== null && entry.unpriced !== true, billingMode: 'flat', matched: entry !== null }
+        return { entry, priced: entry !== null && entry.unpriced !== true, billingMode: priceBillingMode(entry), matched: entry !== null }
       }
       const directDeepSeek = ['deepseek', 'deepseek-official', 'deepseek-account'].includes(targetProvider)
       if (directDeepSeek) {
@@ -1306,7 +1306,7 @@
         const match = priceModelMatch(targetModel, models, 'deepseek', mode, prices)
         if (match) return match.id === null || models[match.id]?.unpriced === true
           ? { entry: null, priced: false, billingMode: 'flat', matched: true }
-          : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true }
+          : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true, mainTable: true }
       }
       if (SCOPED_PRICE_PROVIDERS.has(targetProvider)) return unmatchedClientPrice()
       const deepseekCompatible = mode === 'auto' && !override
@@ -1318,6 +1318,7 @@
         let bestLen = -1
         let ambiguous = false
         let bestMode = 'flat'
+        let mainTable = false
         const catalogs = Object.entries(prices.providers ?? {})
         if (!directDeepSeek) catalogs.unshift(['deepseek', { models: prices.models ?? {} }])
         for (const [prov, table] of catalogs) {
@@ -1335,10 +1336,11 @@
           if (score > bestLen) {
             bestEntry = entry; bestLen = score; ambiguous = h === null || entry == null
             bestMode = prov === 'deepseek' ? 'deepseek-peak' : priceBillingMode(entry)
+            mainTable = models === prices?.models
           } else if (score === bestLen) ambiguous = true
         }
         if (ambiguous) return unmatchedClientPrice()
-        if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true }
+        if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true, mainTable }
       }
       // issue #56 镜像:v1.5.42 及之前设置页下拉框把 DeepSeek 目标存成裸名,被按
       // 「同渠道换名」解析后查无此价。此处对「裸值覆盖 + 非 DeepSeek 渠道解析失败」
@@ -1380,6 +1382,15 @@
       }
     }
 
+    function selectPriceCurrency({ mainTable, ...result }, prices) {
+      if (result.currency) return result
+      if (!result.priced) return { ...result, currency: 'USD' }
+      if (result.entry?.currency === 'CNY') return { ...result, currency: 'CNY' }
+      if (prices?.currency === 'CNY' && result.entry?.cny) {
+        return { ...result, entry: cnyPrice(result.entry), currency: 'CNY' }
+      }
+      return { ...result, currency: mainTable && prices?.currency === 'CNY' ? 'CNY' : 'USD' }
+    }
     function resolveClientPrice(provider, modelId, config) {
       let source = String(provider ?? '').trim().toLowerCase().replace(/^llm-/, '') || 'deepseek'
       const freeOverrides = Object.fromEntries(['our-free-model:*', 'our-free-model-region:*']
@@ -1397,12 +1408,7 @@
       if (!result.currency && !result.priced) {
         result = legacyDeepseekOverride(normalized, config?.priceOverrides?.[normalized + ':' + modelId], config?.prices ?? {}, config?.priceMatch === 'exact' ? 'exact' : 'auto') ?? result
       }
-      if (!result.currency && result.entry?.currency === 'CNY') result.currency = 'CNY'
-      if (!result.currency) {
-        result = result.priced && config?.prices?.currency === 'CNY' && result.entry?.cny
-          ? { ...result, entry: cnyPrice(result.entry), currency: 'CNY' }
-          : { ...result, currency: result.priced && result.billingMode === 'deepseek-peak' && config?.prices?.currency === 'CNY' ? 'CNY' : 'USD' }
-      }
+      result = selectPriceCurrency(result, config?.prices)
       result = withProviderPeakSchedule(result, normalized, config?.prices)
       if (normalized === 'ollama-cloud' && config?.prices?.ollamaPeak !== false && result.entry && result.billingMode === 'deepseek-peak'
         && (config?.prices?.ollamaTaggedPeak === false ? ['deepseek-v4.1-flash', 'deepseek-v4-pro'].includes(String(modelId).trim().toLowerCase()) : matchModelIdLocal(modelId, ['deepseek-v4.1-flash', 'deepseek-v4-pro']) !== null)) result = { ...result, entry: { ...result.entry, peakSchedule: result.entry.peakSchedule ?? 'ollama' } }
@@ -3113,7 +3119,8 @@
     let codexTools
     const loadCodexQuota = async () => codexTools ??= await require.async('./client.codex.js')
     const emptyQuota = { fetchedAt: 0, status: 'idle', windows: {}, resetCredits: undefined, message: '' }
-    const watchCodexQuota = () => codexTools?.watchQuota?.(codexQuotaCache, fetchCodexQuota)
+    const codexDocument = globalThis.document
+    const watchCodexQuota = () => codexTools?.watchQuota?.(codexQuotaCache, fetchCodexQuota, codexDocument)
     function resetCodexQuota(rpc, readPiAi = null, readChatgptSub = null) {
       Object.assign(codexQuotaCache, emptyQuota, { rpc, readPiAi, readChatgptSub, request: null, inFlight: null })
       watchCodexQuota()
@@ -3188,23 +3195,6 @@
 
     function codexMonitor(config, api, snap) {
       return codexTools?.monitor?.(config, api, snap, uiMode(resolveLocale(config)), notifyCodexQuota)
-    }
-
-    function useCodexQuota(enabled, source = 'auto') {
-      const [snap, setSnap] = useState(codexQuotaSnapshot)
-      useEffect(() => {
-        if (!enabled) return
-        let mounted = true
-        const sync = () => {
-          if (mounted) setSnap(codexQuotaSnapshot())
-        }
-        const unsubscribe = subscribeCodexQuota(sync)
-        sync()
-        void fetchCodexQuota(false, true, source)
-        const timer = setInterval(() => { sync(); void fetchCodexQuota(false, true, source) }, 60_000)
-        return () => { mounted = false; clearInterval(timer); unsubscribe() }
-      }, [enabled, source, codexQuotaCache.rpc])
-      return snap.source === source ? snap : { status: 'idle', windows: {}, fetchedAt: 0 }
     }
 
     /** Codex uses the same progress rows as MiniMax, explicitly labelled as remaining. */
@@ -3841,26 +3831,44 @@
       const [target, setTarget] = useState(null)
       useEffect(() => {
         if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
-        let mount, frame = null
+        let foot, mount, frame = null
         const selector = '.bt-leftcol .bt-leftcol-foot'
+        const occupied = () => foot.previousElementSibling?.classList.contains('cm-bot-cost-mount')
         const sync = () => {
           frame = null
-          const foot = document.querySelector(selector)
+          foot = document.querySelector(selector)
           if (foot && mount?.nextSibling === foot) return
           mount?.remove()
           mount = null
-          if (foot && !foot.previousElementSibling?.classList.contains('cm-bot-cost-mount')) {
+          if (foot && !occupied()) {
             mount = document.createElement('div')
             mount.className = 'cm-bot-cost-mount'
             foot.before(mount)
           }
           setTarget(mount)
         }
-        // A desktop resume can restore an entire history in one DOM mutation batch.
-        // Read the footer once in the next frame, without walking each restored subtree.
-        const observer = new MutationObserver(() => {
-          if (frame === null && (!mount || !mount.isConnected || !mount.nextSibling?.matches?.(selector)))
-            frame = window.requestAnimationFrame(sync)
+        // Ignore chat updates outside DS Bot. For bulk history restores, fall
+        // back to one lookup per frame instead of probing every added subtree.
+        const mayAddFooter = records => {
+          const limit = 32
+          if (records.length > limit) return true
+          let count = 0
+          for (const record of records) {
+            count += record.addedNodes.length
+            if (count > limit) return true
+            for (const node of record.addedNodes) {
+              if (node.nodeType === 1 && (node.classList.contains('bt-leftcol-foot') ||
+                (node.firstElementChild && node.querySelector('.bt-leftcol-foot')))) return true
+            }
+          }
+          return false
+        }
+        const observer = new MutationObserver(records => {
+          if (frame !== null) return
+          if (mount?.isConnected && mount.nextSibling?.matches?.(selector)) return
+          if (!mount && foot?.isConnected && occupied()) return
+          if (!foot && !mayAddFooter(records)) return
+          frame = window.requestAnimationFrame(sync)
         })
         const visibility = () => {
           observer.disconnect()

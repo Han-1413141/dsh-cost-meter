@@ -9,6 +9,7 @@ import { collectBillingExport, encodeBillingExport } from '../lib/billing-export
 import { sanitizeConfig } from '../lib/store.js'
 import { inspectCall } from '../lib/call-inspection.js'
 import { modelStatisticsAggregate } from '../lib/model-statistics.js'
+import { replaySessionRecords } from '../lib/backfill.js'
 
 const previous = process.env.DSH_HOME
 const root = mkdtempSync(join(tmpdir(), 'cm-retry-stream-'))
@@ -143,6 +144,34 @@ try {
   const updated = await service.getSessionCost(session.id)
   assert.equal(updated.own.calls, 7)
   assert.equal(updated.own.attempts.retried.calls, 2)
+
+  // Legacy hosts emit per-chunk receipts. Two independent streams may reuse
+  // one step without emitting either assistant/attempt or llm/retry-started.
+  const offset = log.length
+  const streamChunks = async chunks => {
+    for (const { chunk } of await run(chunks)) emit('assistant/chunk', 6, { chunk })
+  }
+  const input = inputTokens => ({ type: 'usage', usage: { inputTokens } })
+  emit('step/start', 6)
+  emit('request/header', 6, { header: { config: route } })
+  await streamChunks([input(9000), input(12000), failure])
+  await streamChunks([input(2000), input(3000), finish])
+  emit('assistant/message', 6, { usage: input(3000).usage, message: { source: route } })
+  emit('step/end', 6)
+  const events = log.slice(offset)
+  const live = (await service.getSessionCost(session.id)).own
+  assert.equal(live.calls - updated.own.calls, 2)
+  assert.equal(live.input - updated.own.input, 15000)
+  const replay = replaySessionRecords([records[0], ...events], state.config, null, true)
+  assert.deepEqual(replay.samples.map(row => row.buckets.input), [12000, 3000])
+  const cost = replay.samples.reduce((sum, row) => sum + row.cost, 0)
+  assert.ok(cost > 0)
+  near(cost, live.cost - updated.own.cost)
+  const projection = __testProjection.makeCostUsageProjection({ config: state.config })
+  const restored = events.reduce((prior, event) => projection.stateSchema.parse(
+    JSON.parse(JSON.stringify(projection.apply(prior, event)))), projection.init(session.header, 0))
+  assert.equal(restored.totals.input, 15000)
+  near(restored.totals.cost, cost)
 } finally {
   for (const dispose of cleanup.reverse()) await dispose()
   if (previous === undefined) delete process.env.DSH_HOME

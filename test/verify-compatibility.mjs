@@ -1329,8 +1329,9 @@ await import('./typert-codecs.mjs')
   // 非法输入不标(缺省安全)。
   assert.equal(C163.cacheUnreportedOf(null), false, '空桶不标')
   // 16-2) 接线哨兵:命中率单元格与费用排行行均接「未上报?」标注 + 双语文案。
-  assert.ok(clientSrc163.includes("r.cacheUnreported ? t('modelStatsHitUnreported')"), '命中率单元格显示「未上报?」')
-  assert.ok((clientSrc163.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 4, '费用行+命中率行均挂 ⚠ tooltip(双语文案定义 + 两处使用 ≥4 处引用)')
+  const modelPanel = readFileSync(new URL('../src/settings-overview/index.js', import.meta.url), 'utf8')
+  assert.ok(modelPanel.includes("r.cacheUnreported ? t('modelStatsHitUnreported')"), '命中率单元格显示「未上报?」')
+  assert.ok((modelPanel.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 2 && (clientSrc163.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 2, '费用行+命中率行均挂 ⚠ tooltip(双语文案定义 + 两处使用 ≥4 处引用)')
   assert.ok(clientSrc163.includes('calls >= 3 && input >= 100_000 && cacheRead === 0'), '判定阈值锁定(3 次 + 100k 输入 + 恒零命中)')
   console.log('[ok] 缓存字段未上报判定与标注(中转链路显式提示)通过')
 }

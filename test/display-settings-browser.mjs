@@ -107,7 +107,14 @@ window.__ModuleLoader__={load:mod=>window.orderUI=mod.factory(()=>React)};
 ${readFileSync('lib/client.sidebar-order.js', 'utf8')}
 const {CostSection,parseConfig,SidebarFooter}=window.mainUI.preview;
 let state=${literal(state)};state.config=parseConfig(window.__savedConfig??state.config,'config');window.patches=[];window.listeners=new Set();window.failSave=false;window.mounts=0;
-const Display=window.displayUI.mount({effect:()=>{}},{getSnapshot:()=>({state}),subscribe:fn=>{window.listeners.add(fn);return()=>window.listeners.delete(fn)}});
+const MountedDisplay=window.displayUI.mount({effect:()=>{}},{getSnapshot:()=>({state}),subscribe:fn=>{window.listeners.add(fn);return()=>window.listeners.delete(fn)}});
+window.previewCalls={footer:0,style:0,corner:0};
+function Display(props){
+  const renderSidebar=React.useCallback((...args)=>{window.previewCalls.footer++;return props.renderSidebar(...args)},[props.renderSidebar]);
+  const renderStyleSample=React.useCallback((...args)=>{window.previewCalls.style++;return props.renderStyleSample(...args)},[props.renderStyleSample]);
+  const renderCorner=React.useCallback((...args)=>{window.previewCalls.corner++;return props.renderCorner(...args)},[props.renderCorner]);
+  return h(MountedDisplay,{...props,renderSidebar,renderStyleSample,renderCorner})
+}
 const publish=()=>{for(const fn of window.listeners)fn({...state});return state};
 window.current=()=>state.config;window.setConfig=patch=>{state={...state,config:parseConfig({...state.config,...patch},'config')};publish()};
 window.changeLocale=locale=>window.setConfig({locale});window.setFixtureState=patch=>{state={...state,...patch};publish()};
@@ -161,7 +168,33 @@ await page.exposeFunction('saveConfig', patch => {
 })
 try {
   await page.goto(url)
-  if (process.argv.includes('--forecast-only')) {
+  if (process.argv.includes('--preview-reuse-only')) {
+    await page.getByRole('tab', { name: '显示', exact: true }).click()
+    const budget = page.locator('.cm-sidebar-target[data-display=budget]:not([data-display-part])').first()
+    await budget.waitFor()
+    const calls = () => page.evaluate(() => window.previewCalls)
+    const initial = await calls()
+    const live = page.locator('.cm-sidebar-live')
+    const width = (await budget.boundingBox()).width
+    await live.evaluate(node => { node.style.width = '220px' })
+    await page.waitForFunction(width => {
+      const target = document.querySelector('.cm-sidebar-target[data-display=budget]:not([data-display-part])')
+      const source = document.querySelector('.cm-sidebar-live [data-cm-display=budget]')
+      const box = target.getBoundingClientRect()
+      return Math.abs(box.width - width) > 5 && Math.abs(box.width - source.getBoundingClientRect().width) < 2
+    }, width)
+    const resized = await calls()
+    console.log('[preview renders]', { initial, resized })
+    assert.deepEqual(initial, { footer: 1, style: 6, corner: 0 })
+    assert.deepEqual(resized, initial, 'resizing hit regions should reuse the mounted footer')
+    await page.getByLabel('调整组件', { exact: true }).selectOption('go')
+    await page.locator('.cm-sidebar-target[data-display-part=go-detail]').first().waitFor()
+    assert.deepEqual(await calls(), { footer: 2, style: 6, corner: 0 }, 'moving between ordinary components retains style samples')
+    await page.getByRole('tab', { name: '输入区', exact: true }).click()
+    await page.locator('[data-display=corner]').waitFor()
+    assert.ok((await calls()).corner > 0)
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--forecast-only')) {
     await page.getByRole('tab', { name: '显示', exact: true }).click()
     const toggle = page.locator('input[data-display-option=codex-forecast]')
     for (const [tab, key, checked] of [['侧栏', 'codex', true], ['输入区', 'strip-codex', false]]) {

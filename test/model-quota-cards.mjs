@@ -14,7 +14,8 @@ expose.push('CostSection', 'MiniMaxPlanCard', 'useProjectionRefresh')
 expose.push('AccountCredentialLauncher', 'miniMaxRow', 'miniMaxResetText', 'GATEWAY_PROVIDER_LABELS', 'displayOptions')
 expose.push('quotaPlacementValue', 'quotaPlacementPatch', 'quotaPlacementOptions')
 expose.push('BalancePanel', 'CredentialField', 'parseBalance', 'miniMaxWindowsOf', 'barDirectionOf', 'quotaWindowRow', 'codingPlanWindowLabel', 'codingPlanWindowEntries', 'numInput', 'resolveLocale', 'formatMoneyUsd')
-const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
+const element = (type, props, ...children) => type?.name === 'QuotaEditor' ? type(props)
+    : ({ type, props: props ?? {}, children })
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
 const textOf = value => Array.isArray(value) ? value.map(textOf).join(' ') : value && typeof value === 'object' ? textOf(value.children) : typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
@@ -27,7 +28,7 @@ function environment(fetchImpl = async () => ({ ok: false })) {
   const storage = new Map(), timers = new Map(), requests = []
   const schedule = (fn, delay, repeat) => { const id = ++nextTimer; timers.set(id, { fn, delay, repeat }); return id }
   const React = {
-    createElement: element, Fragment: 'fragment',
+    createElement: element, Fragment: 'fragment', useMemo: fn => fn(),
     useState(init) {
       const owner = current, index = owner.cursor++
       if (!owner.hooks[index]) owner.hooks[index] = { value: typeof init === 'function' ? init() : init }
@@ -191,6 +192,41 @@ for (const legacy of [
   rows = e.ui.sidebarModelRows({ ...state, today: legacy }, 'today', t)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].cost, 2, '旧数据回退保留已有 API 金额')
+}
+
+// Mix retained converted amounts with legacy rows that only have USD.
+{
+  const config = { ...state.config, currency: 'CNY', exchangeRate: 8, showTotalWithPlan: false }
+  const older = { date: '2026-09-14', byProviderModel: { 'relay:m': bucket(1) } }
+  const newer = { date: today.date, byProviderModel: {
+    'relay:m': { ...bucket(1), costCny: 6 },
+    'plan:m': { ...bucket(2, 0), costCny: 15 },
+  } }
+  const prices = showTotalWithPlan => e.ui.sidebarModelRows({ ...state, config: { ...config, showTotalWithPlan },
+    history: [older, newer] }, 'history', t).map(row => row.cost * config.exchangeRate)
+  assert.deepEqual(plain(prices(false)), [14, 0])
+  assert.deepEqual(plain(prices(true)), [15, 14])
+}
+
+// Real thumbnails clone the outer state and presentation settings, sharing the ledger snapshot.
+{
+  let scans = 0
+  const history = [...state.history]
+  history[Symbol.iterator] = function () { scans++; return Array.prototype.values.call(this) }
+  const preview = (config = {}, data = {}) => ({ wide: true, preview: true, state: { ...state, history, ...data,
+    config: { ...state.config, sidebarModels: { ...state.config.sidebarModels, remember: false, period: 'history' }, ...config } } })
+  const card = e.mount(e.ui.SidebarModelCosts, preview())
+  for (let i = 0; i < 8; i++) e.mount(e.ui.SidebarModelCosts, preview({ sidebarSimple: !!(i % 2) })).dispose()
+  for (let i = 0; i < 4; i++) { card.tree.children[0].props.onClick(); card.render(preview()) }
+  assert.equal(scans, 1, 'Thumbnails and toggles reuse the same 90-day ranking')
+  assert.match(textOf(card.tree), /\$17\.00/)
+  assert.match(textOf(card.render(preview({ showTotalWithPlan: true }))), /\$67\.00/)
+  assert.match(textOf(card.render(preview())), /\$17\.00/)
+  assert.match(textOf(card.render(preview({}, { meta: { dayKey: '2026-09-14' } }))), /\$1006\.00/)
+  assert.match(textOf(card.render(preview())), /\$17\.00/)
+  assert.match(textOf(card.render(preview({ modelStatistics: { 'old:edge': { summary: false } } }))), /\$10\.00/)
+  assert.match(textOf(card.render(preview({}, { history: [] }))), /0 models/)
+  card.dispose()
 }
 
 // 展开、Top-N + Other、比例、Token、币种和时段切换实际事件。

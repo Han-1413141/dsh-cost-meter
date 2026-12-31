@@ -162,6 +162,106 @@ if (process.argv[2] === '--worker') {
     assert.equal(read(resetPath).days[day].calls, 1)
     assert.equal(read(resetPath).days[day].sessions[0].id, 'fresh-call-from-stale-process')
 
+    // A stale host has already advanced its local journal cursor. A peer reset
+    // must preserve both hosts' new calls, including a shared receipt only once.
+    for (const background of [false, true]) {
+      const path = freshPath(), owner = create(path)
+      owner.config.planBilling.providers.go = 'plan'
+      const source = 'f0b16112-9371-4813-b9e9-2eb343c96b0a:' + 'a'.repeat(64)
+      const oldSource = 'f0b16112-9371-4813-b9e9-2eb343c96b0a:' + 'b'.repeat(64)
+      const record = (ledger, id, seq, stream = source) => ledger.account({ input: 30, output: 5 },
+        'deepseek-v4-flash', id, now, 'opencode-go', { source: stream, seq })
+      record(owner, 'old', 1); save(owner)
+      const peer = reopen(path)
+      record(peer, 'before-reset', 1, oldSource)
+      owner.resetHistory(); save(owner)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      call(owner, 'owner-new'); record(owner, 'shared-new', 2); save(owner)
+      record(peer, 'shared-new', 2); record(peer, 'peer-new', 3)
+      if (background) await peer.flushAsync()
+      else peer.flush()
+      assert.equal(peer.pendingWrite, false)
+      const restored = reopen(path)
+      assert.deepEqual(restored.days[day]?.sessions.map(s => s.id).sort(), ['owner-new', 'peer-new', 'shared-new'])
+      assert.equal(restored.days[day].calls, 3)
+      assert.equal(restored.planHourBuckets.go[Math.floor(now / 3600000) * 3600000].tokens, 70)
+      assert.equal(restored.usageCursors[source], 3)
+      assert.equal(record(restored, 'before-reset', 1, oldSource), false)
+      assert.equal(record(restored, 'peer-new', 3), false)
+    }
+
+    // The first worker is still in flight when a second old call arrives.
+    // Its reply adopts the reset. Replaying that discarded call against the
+    // new baseline would make the entire day look like a local deletion.
+    {
+      const path = freshPath(), owner = create(path)
+      call(owner, 'seed'); save(owner)
+      const peer = reopen(path)
+      const source = 'f0b16112-9371-4813-b9e9-2eb343c96b0a:' + 'c'.repeat(64)
+      const record = seq => peer.account({ input: 10, output: 2 }, 'deepseek-v4-flash',
+        'old-' + seq, now, 'deepseek', { source, seq })
+      record(1)
+      const writing = peer.flushAsync()
+      record(2)
+      // The worker cannot receive its payload until this turn yields.
+      owner.resetHistory(); save(owner)
+      await writing
+      assert.deepEqual(peer.days, {})
+      call(owner, 'fresh'); save(owner)
+      await peer.flushAsync()
+      const restored = read(path)
+      assert.deepEqual(restored.days[day]?.sessions.map(s => s.id), ['fresh'])
+      assert.equal(restored.usageCursors[source], 2, 'discarded journal entries remain acknowledged')
+      assert.equal(record(2), false)
+    }
+
+    // Uncontended close remains synchronous for callers that immediately reopen.
+    // On contention the lock owner must get a chance to finish before retry.
+    {
+      const path = freshPath(), ledger = create(path)
+      call(ledger, 'seed')
+      ledger.close()
+      assert.equal(read(path).days[day].calls, 1)
+      for (const disabled of [false, true]) {
+        const peer = reopen(path)
+        peer.backgroundWriteDisabled = disabled
+        for (let i = 0; i < 100; i++) call(peer, 'burst-' + (i % 10))
+        let closing
+        withLedgerLock(path, () => {
+          closing = peer.close()
+          assert.equal(peer.closed, false, 'a busy ledger must not be discarded')
+        })
+        await closing
+        assert.equal(peer.closed, true)
+        assert.equal(peer.pendingWrite, false)
+        assert.equal(read(path).days[day].calls, disabled ? 201 : 101)
+      }
+    }
+
+    // A persistent worker error must not acknowledge a failed close. Once
+    // the helper recovers the caller can retry the same pending transaction.
+    {
+      const path = freshPath(), peer = create(path)
+      const start = peer.startWrite, warn = console.warn
+      call(peer, 'retained')
+      peer.startWrite = (_, receive) => ({
+        promise: Promise.resolve().then(() => receive({ error: { code: 'EWRITEREXIT' } })),
+      })
+      try {
+        console.warn = () => {}
+        await peer.flushAsync()
+        assert.equal(await peer.close(), false)
+        assert.equal(peer.closed, false)
+        assert.equal(peer.pendingAccounts.length, 1)
+      } finally {
+        console.warn = warn
+        peer.startWrite = start
+      }
+      await peer.close()
+      assert.equal(peer.closed, true)
+      assert.equal(read(path).days[day].calls, 1)
+    }
+
     // Malformed disk data must not be overwritten; successful retry commits once.
     const retryPath = freshPath(), retry = create(retryPath)
     call(retry, 'retry')

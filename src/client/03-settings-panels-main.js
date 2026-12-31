@@ -172,25 +172,44 @@
 
     // Project updates, save indicators and tab hints leave the ledger snapshot intact.
     const TodaySessions = React.memo?.(SessionTable, (a, b) => a.state === b.state) ?? SessionTable
-    function SessionTable(props) {
-      const { state } = props
+    const sessionBatchSize = 32
+    // Keep existing rows mounted and reuse their formatting as the list grows.
+    function SessionRows({ state, offset }) {
+      const sessions = state.today.sessions.slice(offset, offset + sessionBatchSize)
       const t = makeT(resolveLocale(state.config))
-      const sessions = state.today.sessions ?? []
-      if (sessions.length === 0) return el('p', { className: 'cm-empty' }, t('noSessionsToday'))
       const showId = state.config?.showSessionId === true
-      return div('cm-scroll',
-        el('table', { className: 'cm-table' },
+      return sessions.map(session => el('tr', { key: session.id },
+        sessionCell(session, showId, t, state.config),
+        el('td', { className: 'num' }, String(session.calls)),
+        el('td', { className: 'num' }, formatTokens(session.input)),
+        el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
+        el('td', { className: 'num' }, formatTokens(session.output)),
+        el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config, true))))
+    }
+    const SessionBatch = React.memo?.(SessionRows) ?? SessionRows
+    function SessionTable({ state }) {
+      const locale = resolveLocale(state.config), t = makeT(locale)
+      const sessions = state.today.sessions ?? []
+      const [limit, setLimit] = useState(sessionBatchSize)
+      if (!sessions.length) return el('p', { className: 'cm-empty' }, t('noSessionsToday'))
+      const count = Math.min(limit, sessions.length)
+      const more = count < sessions.length
+      // A 320px viewport needs only a small fraction of a busy day's sessions.
+      // Scroll ahead by one batch. Keyboard users can also request the next rows.
+      const append = () => setLimit(count + sessionBatchSize)
+      return el('div', { className: 'cm-scroll', tabIndex: 0, role: 'region', 'aria-label': t('todaySessions'),
+        onScroll: more ? ({ currentTarget: box }) => {
+          if (box.scrollTop + box.clientHeight >= box.scrollHeight - 160) append()
+        } : undefined },
+        el('table', { className: 'cm-table', 'aria-rowcount': sessions.length + 1 },
           el('thead', null, el('tr', null,
             el('th', null, t('colSession')), el('th', { className: 'num' }, t('colCalls')),
             el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
             el('th', { className: 'num' }, t('colCost')))),
-          el('tbody', null, sessions.map(session => el('tr', { key: session.id },
-            sessionCell(session, showId, t, state.config),
-            el('td', { className: 'num' }, String(session.calls)),
-            el('td', { className: 'num' }, formatTokens(session.input)),
-            el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
-            el('td', { className: 'num' }, formatTokens(session.output)),
-            el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config, true)))))))
+          el('tbody', null, Array.from({ length: Math.ceil(count / sessionBatchSize) }, (_, i) =>
+            el(SessionBatch, { key: i, state, offset: i * sessionBatchSize })))),
+        more ? el('button', { type: 'button', className: 'cm-btn small', onClick: append },
+          uiText(locale, '显示更多 · 还有 ', 'Show more · ') + (sessions.length - count)) : null)
     }
 
     const shortSessionId = id => String(id).slice(0, 14) + '…'
@@ -346,6 +365,7 @@
      *  口径:命中率 = 缓存读/(缓存读+非缓存输入);综合单价 = 费用/总token×1M;性价比 = 总token/费用。 */
     function modelStatsRows(state, config, t, source, summaryOnly) {
       const fields = ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'cost', 'calls']
+      const suffix = { CNY: 'Cny', EUR: 'Eur' }[config.currency]
       const num = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0
       const addRow = (out, key, b) => {
         if (!b || typeof b !== 'object') return
@@ -353,9 +373,16 @@
         for (const k of fields) row[k] += num(b[k])
         // 收起时只展示 Token。仅有费用的旧账仍需按原币种和计费方式显示。
         if (summaryOnly && (billedInput(row) || row.output)) return
-        for (const k of frozenMoneyFields) if (Number.isFinite(b[k])) row[k] = (row[k] ?? 0) + b[k]
         const sep = key.indexOf(':')
-        row.apiCost += num(b.apiCost ?? (billingClassOfLocal(sep > 0 ? key.slice(0, sep) : 'deepseek', sep > 0 ? key.slice(sep + 1) : key, config) === 'plan' ? 0 : b.cost))
+        const api = num(b.apiCost ?? (billingClassOfLocal(sep > 0 ? key.slice(0, sep) : 'deepseek', sep > 0 ? key.slice(sep + 1) : key, config) === 'plan' ? 0 : b.cost))
+        row.apiCost += api
+        // 逐桶补齐旧账缺失的展示金额，保留同一模型其他日期的实际汇率。
+        if (suffix) {
+          const totalField = 'cost' + suffix, apiField = 'apiCost' + suffix
+          const cost = num(b.cost), total = num(b[totalField]) || cost * config.exchangeRate
+          row[totalField] = (row[totalField] ?? 0) + total
+          row[apiField] = (row[apiField] ?? 0) + (num(b[apiField]) || (api === cost ? total : api * config.exchangeRate))
+        }
       }
       // 旧账本依次回退 byModel、会话内分模型明细、会话模型和未分模型合计。
       const modelMapOf = src => {
@@ -385,13 +412,14 @@
         }
         return Object.entries(out).map(([key, b]) => {
           const sep = key.indexOf(':')
-          const provider = (sep > 0 ? key.slice(0, sep) : 'deepseek').toLowerCase()
+          const provider = sep > 0 ? key.slice(0, sep) : 'deepseek'
+          const labelProvider = provider.toLowerCase()
           const model = sep > 0 ? key.slice(sep + 1) : key
           const tokens = billedInput(b) + b.output
           const hitDen = b.cacheRead + b.input
           return {
             label: state.modelLabels?.[key] ?? (key === 'deepseek:legacy' ? t('modelStatsLegacy')
-              : (provider === 'deepseek' || provider === '' ? model : prettyProvider(provider) + ':' + model)),
+              : (labelProvider === 'deepseek' ? model : prettyProvider(labelProvider) + ':' + model)),
             key, provider, model, ...b, tokens,
             // 计费方式(issue #64):plan=订阅额度(费用为等值口径),api=按量计费。
             cls: !summaryOnly && billingClassOfLocal(provider, model, config),
@@ -406,105 +434,11 @@
           }
         }).filter(r => (r.tokens > 0 || r.cost > 0) && config.modelStatistics?.[r.key]?.[source === 'today' ? 'today' : 'summary'] !== false)
       }
-      const rows = aggregate(source)
-      return summaryOnly ? rows : rows.sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
+      return aggregate(source)
     }
 
-    function ModelStatsPanel(props) {
-      const { state, config, t, initialTab, draft, setDraft, UsageHeader, ModelSummary } = props
-      const [selected, setTab] = useState(initialTab)
-      const [open, setOpen] = useState(false)
-      // 仅在今日为空且没有手选时段时读取历史。切换明细时才计算完整的费用排行。
-      const [tab, rows] = React.useMemo(() => {
-        const read = period => modelStatsRows(state, config, t, period, !open)
-        if (selected) return [selected, read(selected)]
-        const today = read('today')
-        const history = today.length ? [] : read('history')
-        return history.length ? ['history', history] : ['today', today]
-      }, [state, config, selected, open, t('modelStatsLegacy')])
-      const pct = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%'
-      const maxCost = rows.reduce((m, r) => Math.max(m, r.cost), 0)
-      const maxTokens = rows.reduce((m, r) => Math.max(m, r.tokens), 0)
-      const maxPerUsd = rows.reduce((m, r) => Math.max(m, r.perUsd ?? 0), 0)
-      const tabBtn = (key, label) => el('button', {
-        type: 'button', className: 'cm-mstats-tab' + (tab === key ? ' active' : ''), 'aria-pressed': tab === key,
-        onClick: () => setTab(key),
-      }, label)
-      // 计费方式标记(issue #64):Plan 行附「Plan 订阅」小标签(费用为等值口径)。
-      const classChip = r => r.cls === 'plan'
-        ? el('span', { className: 'cm-plan-tag', title: t('billingClassLabel') + ' · ' + (planProviderLabelOf(planProviderIdOfLocal(r.provider, config, r.model), t) || t('billingClassPlan')) }, t('billingClassPlan'))
-        : null
-      const classSelect = r => el('select', { className: 'cm-input', title: t('billingClassLabel'), 'aria-label': r.label + ' · ' + t('billingClassLabel'),
-        value: config.planBilling?.models?.[r.key] === 'plan' && config.planBilling?.modelPlans?.[r.key] ? 'plan:' + config.planBilling.modelPlans[r.key] : config.planBilling?.models?.[r.key] ?? 'auto', disabled: draft === null,
-        onChange: event => {
-          const models = { ...(draft.planBilling?.models ?? {}) }
-          const modelPlans = { ...(draft.planBilling?.modelPlans ?? {}) }
-          const value = event.target.value
-          delete modelPlans[r.key]
-          if (value.startsWith('plan:')) { models[r.key] = 'plan'; modelPlans[r.key] = value.slice(5) }
-          else models[r.key] = value // Send 'auto' explicitly so a merged patch can remove the saved override.
-          setDraft({ ...draft, planBilling: { ...draft.planBilling, models, modelPlans } })
-        } },
-        el('option', { value: 'auto' }, t('billingClassAuto')),
-        el('option', { value: 'plan' }, t('billingClassPlan')),
-        el('option', { value: 'api' }, t('billingClassApi')),
-        PLAN_PROVIDER_IDS_LOCAL.map(id => el('option', { key: id, value: 'plan:' + id }, t('billingClassPlan') + ' · ' + planProviderLabelOf(id, t))))
-      const barRow = (name, frac, barClass, valueText, tagNode) => div('cm-mstats-row',
-        tagNode ? div('cm-mstats-label',
-          el('span', { className: 'cm-mstats-name', title: name }, name), tagNode)
-          : el('span', { className: 'cm-mstats-name', title: name }, name),
-        div('cm-mstats-barbg',
-          el('div', { className: 'cm-mstats-bar ' + barClass, style: { width: pct(frac) } })),
-        el('span', { className: 'cm-mstats-val' }, valueText))
-      const title = t('modelStatsTitle'), locale = resolveLocale(config)
-      return el('section', { className: 'cm-budget cm-use-models' },
-        el(UsageHeader, { kind: 'model', title, open, onClick: () => setOpen(!open), t,
-          label: locale.id ? title : uiText(locale, '按模型统计', 'By model') },
-          (open || rows.length || selected) ? div('cm-mstats-tabs',
-            tabBtn('today', t('modelStatsToday')), tabBtn('history', t('modelStatsHistory'))) : null),
-        !open && rows.length ? el(ModelSummary, { rows, formatTokens, config, ledgerMoney }) : null,
-        !open && selected && !rows.length ? el('p', { className: 'cm-note' }, t('modelStatsEmpty')) : null,
-        open ? div('cm-collapse-body',
-        rows.length === 0
-          ? el('p', { className: 'cm-note' }, t('modelStatsEmpty'))
-          : el(Fragment, null,
-            // 1) 费用排行(降序,橙色条;Plan 行附计费方式标记)。
-            div('cm-mstats-h', t('modelStatsCostH')),
-            rows.map(r => el(Fragment, { key: 'c:' + r.key },
-              barRow(r.label, maxCost > 0 ? r.cost / maxCost : 0, 'cost', formatMoneyUsd(r.cost, config),
-                el(Fragment, null,
-                  classChip(r),
-                  classSelect(r),
-                  r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null)))),
-            // 2) Token 消耗(堆叠:输入/缓存/输出)。
-            div('cm-mstats-h', t('modelStatsTokensH')),
-            div('cm-mstats-legend',
-              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: 'var(--dsw-alias-state-business-primary)' } }), t('modelStatsInput')),
-              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#ff9800' } }), t('modelStatsCache')),
-              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#34a853' } }), t('modelStatsOutput'))),
-            [...rows].sort((a, b) => b.tokens - a.tokens).map(r => el('div', { className: 'cm-mstats-row', key: 't:' + r.key },
-              el('span', { className: 'cm-mstats-name', title: r.label }, r.label),
-              div('cm-mstats-barbg',
-                el('div', { className: 'cm-mstats-seg in', style: { width: pct(maxTokens > 0 ? r.input / maxTokens : 0) } }),
-                el('div', { className: 'cm-mstats-seg cache', style: { width: pct(maxTokens > 0 ? (r.cacheRead + r.cacheWrite) / maxTokens : 0) } }),
-                el('div', { className: 'cm-mstats-seg out', style: { width: pct(maxTokens > 0 ? r.output / maxTokens : 0) } })),
-              el('span', { className: 'cm-mstats-val' }, formatTokens(r.tokens)))),
-            // 3) 缓存命中率(绿条;无缓存流量的模型显示—;疑似未上报(issue #65
-            // 中转链路)显示「未上报?」并附说明——此时金额按全未命中价计,为上界)。
-            div('cm-mstats-h', t('modelStatsHitH')),
-            [...rows].sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1)).map(r => el(Fragment, { key: 'h:' + r.key },
-              barRow(r.label, r.hitRate ?? 0, 'hit',
-                r.cacheUnreported ? t('modelStatsHitUnreported')
-                  : r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(1) + '%',
-                r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null))),
-            // 4) 性价比:每美元 token 数(紫条),右侧附综合单价。
-            div('cm-mstats-h', t('modelStatsValueH')),
-            [...rows].sort((a, b) => (b.perUsd ?? -1) - (a.perUsd ?? -1)).map(r => el(Fragment, { key: 'v:' + r.key },
-              barRow(r.label, maxPerUsd > 0 ? (r.perUsd ?? 0) / maxPerUsd : 0, 'value',
-                r.perUsd === null ? '—' : formatTokens(r.perUsd) + ' tok/$' + (r.blended !== null ? ' · ' + t('modelStatsBlended', { price: '$' + r.blended.toFixed(2) }) : '')))),
-             el('p', { className: 'cm-mstats-note' }, t('modelStatsNote'))))
-        : null)
-    }
+    // Render the rankings in the on-demand Usage chunk. The sidebar only needs modelStatsRows.
+    const modelPanelHelpers = { modelStatsRows, div, formatTokens, formatMoneyUsd, ledgerMoney, displayCostOf, resolveLocale, planProviderLabelOf, planProviderIdOfLocal, PLAN_PROVIDER_IDS_LOCAL }
 
     // ── Token Plan 用量统计(issue #64):每 1% 额度与满窗估算 + 日/周/月曲线 ──
 
@@ -866,6 +800,7 @@
       return config
     }
 
+    const DisplayPanel = React.memo?.(BillingStatistics) ?? BillingStatistics
     function CostSection(props) {
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const api = props.api
@@ -906,7 +841,7 @@
       }, [tab, quotaTarget])
       // 自动保存状态:idle(无改动) | saving | saved | error。
       const [saveState, setSaveState] = useState({ status: 'idle', at: 0, error: null })
-      const savedRef = React.useRef(null)
+      const savedRef = React.useRef(null), synced = useRef(null)
       const saving = React.useRef(false)
       // 本轮草稿的 diff 基点(冻结基线):草稿存在期间不随轮询推进,
       // 保证防抖 diff 始终对照「草稿创建那一刻」的基线,只提交真正改动的键。
@@ -914,8 +849,13 @@
       const saveQueue = React.useRef(Promise.resolve()), saveGeneration = React.useRef(0), flushSave = React.useRef(null)
       useEffect(() => () => { flushSave.current?.() }, [])
 
+      // The store may publish before updateConfig resolves. Reconcile once
+      // the draft is clean so concurrent prices and other plans appear too.
       useEffect(() => {
-        if (state !== null) {
+        // An acknowledgement alone must never replay the old config. Only
+        // revisit a snapshot if it arrived during the pending write.
+        if (state !== null && state !== synced.current) {
+          synced.current = saving.current ? null : state
           const incoming = settingsSnapshot(state.config)
           // Capture the previous snapshot before scheduling an update: React may
           // execute the updater after savedRef advances to the incoming config.
@@ -935,7 +875,7 @@
           })
           savedRef.current = incoming
         }
-      }, [state])
+      }, [state, saveState.status === 'saved'])
 
       // Short debounce plus a single write queue; stale responses cannot mark a newer draft saved.
       useEffect(() => {
@@ -944,7 +884,7 @@
         const edited = settingsSnapshot(draft)
         if (!saving.current && sameSettings(edited, savedRef.current)) {
           flushSave.current = null
-          setSaveState(prev => prev.status === 'saving' ? { status: 'idle', at: 0, error: null } : prev)
+          setSaveState(prev => prev.status === 'saving' || prev.status === 'error' ? { status: 'idle', at: 0, error: null } : prev)
           return
         }
         setSaveState(prev => (prev.status === 'saving' ? prev : { ...prev, status: 'saving' }))
@@ -965,6 +905,9 @@
             }
           }
           if (Object.keys(patch).length === 0) {
+            // Undo can cancel the last local edit after another window
+            // published a new price table. Reconcile that snapshot as well.
+            synced.current = null
             savedRef.current = edited
             setSaveState({ status: 'saved', at: Date.now(), error: null })
             return
@@ -975,8 +918,16 @@
             const go = patch.goQuota
             const layoutOnly = go && go.textLayout !== base.goQuota?.textLayout &&
               Object.keys(go).every(key => key === 'textLayout' || go[key] === base.goQuota?.[key])
+            const outgoing = { ...patch }
+            if (layoutOnly) outgoing.goQuota = { textLayout: go.textLayout }
+            // The host merges providers independently. Keep each edited entry
+            // intact (including an explicitly cleared Qwen rates table).
+            if (patch.codingPlans) {
+              outgoing.codingPlans = Object.fromEntries(Object.entries(patch.codingPlans).filter(([id, plan]) =>
+                JSON.stringify(plan) !== JSON.stringify(base.codingPlans?.[id])))
+            }
             saving.current = true
-            await api.updateConfig(layoutOnly ? { ...patch, goQuota: { textLayout: go.textLayout } } : patch)
+            await api.updateConfig(outgoing)
             savedRef.current = edited
             // 保存成功后把 diff 基点推进到「基线 + 已提交补丁」的新配置,
             // 与服务端实际状态对齐,下一轮 diff 从这里算起。
@@ -986,8 +937,15 @@
             if (generation === saveGeneration.current) setSaveState({ status: 'error', at: 0, error: error?.message ?? String(error) })
           } finally { saving.current = false }
         }) }
-        flushSave.current = enqueue
-        const timer = setTimeout(enqueue, 120)
+        // Unmount only flushes edits still waiting for the debounce, never an
+        // already queued, in-flight or rejected request.
+        const flush = () => {
+          if (flushSave.current !== flush) return
+          flushSave.current = null
+          enqueue()
+        }
+        flushSave.current = flush
+        const timer = setTimeout(flush, 120)
         return () => { clearTimeout(timer) }
       }, [draft, api])
 
@@ -995,9 +953,39 @@
       const locale = resolveLocale({ ...(draft ?? state?.config), activeLocale: costStore?.locale })
       const t = makeT(locale)
 
+      // Badge-only updates must not rebuild all six live thumbnails. The
+      // quota transport updates independently of the ledger snapshot.
+      const display = React.useMemo(() => {
+        if (tab !== 'display' || !state) return null
+        return { state: { ...state, displayPreviewCodex: codexQuotaCache.source === (state.config.codexQuotaSource ?? 'auto') ? codexQuotaSnapshot() : { status: 'idle', windows: {} } }, api, draft, setDraft, t, locale,
+          numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE, formatMoneyUsd,
+          planOptions: CODING_PLAN_ROWS.map(row => [row.id, t(row.labelKey)]), codingPlanWindowEntries,
+          onNavigate: (page, plan) => { setQuotaTarget(plan); setTab(page) },
+          renderSidebar: (preview, data = state, examples = true) => renderSidebarFooter({ ...data, config: preview }, true, undefined, true, undefined, examples),
+          renderCorner: data => el(CornerChips, { useCost: () => ({ state: data }) }),
+          renderStyleSample: (preview, data = state, examples = true) => {
+            if (preview.sidebarStyle === 'entry' && !preview.sidebarSimple) {
+              return el('div', { className: 'cm-footer-stack', style: { alignItems: 'flex-start' } },
+                el('span', { className: 'cm-btn small', style: { display: 'inline-grid', placeItems: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '12px' } }, el(WalletIcon, { size: 18 })))
+            }
+            if (!examples || preview.sidebarStyle === 'icons') return renderSidebarFooter({ ...data, config: preview }, true, undefined, true)
+            const simple = preview.sidebarSimple === true
+            const sampleConfig = { ...preview, peakNotice: false, hideBudget: false, hideTodayCost: false,
+              budget: { ...preview.budget, enabled: true, amount: Number(preview.budget?.amount) > 0 ? preview.budget.amount : 100 } }
+            const sampleState = { ...data, config: sampleConfig }
+            const windows = miniMaxWindowsOf(data.codingPlans?.minimax?.windows ?? {})
+            return el('div', { className: 'cm-footer-stack' + (simple ? ' simple' : preview.sidebarStyle === 'compact' ? ' compact' : '') },
+              el(BudgetBoxContent, { state: sampleState, wide: true, summary: simple }),
+              el(MiniMaxPlanCard, { five: windows.five ?? { percent: 24 }, seven: windows.seven ?? { percent: 18 }, fetchedAt: 0, t, wide: true, direction: barDirectionOf(preview, 'plan') }))
+          } }
+      }, [tab, state, draft, api, locale, codexQuotaCache.source, codexQuotaCache.windows,
+        codexQuotaCache.status, codexQuotaCache.fetchedAt, codexQuotaCache.resetCredits])
+
       // A language change can put the selected tab beyond either edge of
       // the mobile strip. Only scroll the strip, without moving focus.
-      const tabs = useRef(null)
+      const tabs = useRef(null), intent = useRef()
+      const cancelWarm = () => clearTimeout(intent.current)
+      useEffect(() => cancelWarm, [tab, api])
       useEffect(() => {
         const row = tabs.current
         if (!row) return
@@ -1027,14 +1015,10 @@
         setBusy(true)
         setMessage(null)
         try {
+          // fetchPrices already publishes through the store. The shared
+          // snapshot effect preserves edits made while the request was open.
           const result = await api.fetchPrices()
           setMessage({ kind: result.ok ? 'ok' : 'err', text: result.message })
-          // 同步成功后,草稿整体对齐到返回的最新配置,价格表等显示立即刷新。
-          if (result.ok && result.state && typeof result.state.config === 'object') {
-            const incoming = settingsSnapshot(result.state.config)
-            setDraft(copySettings(incoming))
-            savedRef.current = incoming
-          }
         } catch (error) {
           setMessage({ kind: 'err', text: t('syncFailed', { message: error?.message ?? String(error) }) })
         } finally {
@@ -1088,7 +1072,18 @@
         ...(codexInstalled ? [['codex', 'Codex']] : []),
         ['display', t('tabDisplay')],
       ]
-      const warmTab = id => id !== tab && warmPage(({ statistics: api.loadStatistics, codex: api.loadCodex })[id], { state })
+      // Wait for an intentional hover, but start on primary press and
+      // on focus for keyboard navigation. Never mount an invisible editor.
+      const warmTab = (id, hover = false) => {
+        cancelWarm()
+        if (id === tab) return
+        const load = { display: api.loadDisplay, quotas: loadPlanSettings, usage: api.loadSettingsOverview,
+          statistics: api.loadStatistics, codex: api.loadCodex }[id]
+        if (!load) return
+        const start = () => warmPage(load, { state })
+        if (hover) intent.current = setTimeout(start, 75)
+        else start()
+      }
       // 自动保存状态常驻标签栏右侧:在任意标签页改动配置都能看到保存反馈。
       const platformView = project?.selected !== 'local' && project?.validUntil > Date.now()
       const saveBadge = saveState.status === 'saving'
@@ -1103,7 +1098,9 @@
             tabItems.map(([id, label]) => el('button', {
               key: id, type: 'button', role: 'tab', 'aria-selected': String(tab === id),
               className: 'cm-tab' + (tab === id ? ' active' : ''),
-              onMouseEnter: () => warmTab(id),
+              onMouseEnter: () => warmTab(id, true),
+              onMouseLeave: cancelWarm,
+              onPointerDown: event => { if (event.button === 0) warmTab(id) },
               onFocus: () => warmTab(id),
               onClick: () => setTab(id),
             }, label))),
@@ -1186,8 +1183,8 @@
           ? el(UsagePanel, { state, api })
           : null,
         el(BillingStatistics, { state, api, view: 'panels', load: api.loadSettingsOverview },
-          (UsageHeader, ModelSummary) => el(Fragment, null,
-            el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft, UsageHeader, ModelSummary }),
+          (UsageHeader, ModelSummary, ModelStatsPanel) => el(Fragment, null,
+            el(ModelStatsPanel, { state, config: draft ?? config, t, draft, setDraft, UsageHeader, ModelSummary, helpers: modelPanelHelpers }),
             // 导入或清除成功后丢弃旧的日期缓存与排行请求，普通快照刷新不重复拉取。
             el('div', { className: 'cm-use-pair', key: historyRevision },
               el(HistoryPanel, { state, api }),
@@ -1223,27 +1220,7 @@
           ? el(SecretMigrationNotice, { pending: state.secretMigration.pending, t })
           : null,
         // 显示设置：独立加载的交互预览，共用草稿与自动保存。
-        el(BillingStatistics, { state: { ...state, displayPreviewCodex: codexQuotaCache.source === (state.config.codexQuotaSource ?? 'auto') ? codexQuotaSnapshot() : { status: 'idle', windows: {} } }, api, load: api.loadDisplay, draft, setDraft, t, locale,
-          numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE, formatMoneyUsd,
-          planOptions: CODING_PLAN_ROWS.map(row => [row.id, t(row.labelKey)]), codingPlanWindowEntries,
-          onNavigate: (page, plan) => { setQuotaTarget(plan); setTab(page) },
-          renderSidebar: (preview, data = state, examples = true) => renderSidebarFooter({ ...data, config: preview }, true, undefined, true, undefined, examples),
-          renderCorner: data => el(CornerChips, { useCost: () => ({ state: data }) }),
-          renderStyleSample: (preview, data = state, examples = true) => {
-            if (preview.sidebarStyle === 'entry' && !preview.sidebarSimple) {
-              return el('div', { className: 'cm-footer-stack', style: { alignItems: 'flex-start' } },
-                el('span', { className: 'cm-btn small', style: { display: 'inline-grid', placeItems: 'center', width: '36px', height: '36px', padding: 0, borderRadius: '12px' } }, el(WalletIcon, { size: 18 })))
-            }
-            if (!examples || preview.sidebarStyle === 'icons') return renderSidebarFooter({ ...data, config: preview }, true, undefined, true)
-            const simple = preview.sidebarSimple === true
-            const sampleConfig = { ...preview, peakNotice: false, hideBudget: false, hideTodayCost: false,
-              budget: { ...preview.budget, enabled: true, amount: Number(preview.budget?.amount) > 0 ? preview.budget.amount : 100 } }
-            const sampleState = { ...data, config: sampleConfig }
-            const windows = miniMaxWindowsOf(data.codingPlans?.minimax?.windows ?? {})
-            return el('div', { className: 'cm-footer-stack' + (simple ? ' simple' : preview.sidebarStyle === 'compact' ? ' compact' : '') },
-              el(BudgetBoxContent, { state: sampleState, wide: true, summary: simple }),
-              el(MiniMaxPlanCard, { five: windows.five ?? { percent: 24 }, seven: windows.seven ?? { percent: 18 }, fetchedAt: 0, t, wide: true, direction: barDirectionOf(preview, 'plan') }))
-          } }))
+        el(DisplayPanel, { ...display, load: api.loadDisplay }))
         : null,
         // ── 价格:峰谷计价、价格表、模型名匹配、官方价格同步、OpenRouter 公开报价 ──
         tab === 'pricing' ? el('div', { key: 'pricing', className: 'cm-pricing-page' },
@@ -1380,6 +1357,7 @@
       }
       // 宿主 RPC 返回完整 state 的统一落点(ready + 清错误)。
       const refreshState = state => {
+        snapshotRevision++
         retrySeconds = 1
         store.set({ status: 'ready', error: null, state })
         return state
@@ -1388,7 +1366,33 @@
       let reloading = false
       let active = true, retrySeconds = 1
       let retriedOpenDesignAt
-      let configRevision = 0, savingConfig = 0, configWrites = Promise.resolve()
+      let snapshotRevision = 0, savingConfig = 0, configWrites = Promise.resolve()
+      // 两个操作并发时，先完成的快照可能还没有另一个操作的结果。
+      // 合并等待中的本地快照补读，不重发原操作。
+      let needsSnapshot = false, readingSnapshot = false
+      const readBack = async () => {
+        if (!active || !needsSnapshot || savingConfig || readingSnapshot) return
+        needsSnapshot = false
+        readingSnapshot = true
+        const revision = snapshotRevision
+        try {
+          const state = await call('getLocalState')
+          if (active && revision === snapshotRevision) refreshState(state)
+        } catch {
+          // 补读失败保留已有快照，交给正常轮询恢复。
+        } finally {
+          readingSnapshot = false
+          if (needsSnapshot) void readBack()
+        }
+      }
+      const acceptAction = revision => {
+        if (!active) return false
+        if (!savingConfig && revision === snapshotRevision) return true
+        snapshotRevision++
+        needsSnapshot = true
+        void readBack()
+        return false
+      }
       // 宿主在价格表版本未变时省略 config.prices(占轮询载荷 56%):此时沿用上一份,
       // 保证 config.prices 在客户端始终存在(渲染与改价逻辑都按它非空处理)。
       // 版本号相同即价格表逐字节相同,因此沿用上一份与用新下发的那份等价;
@@ -1406,8 +1410,8 @@
       const reload = async ({ background = false } = {}) => {
         if (!active || reloading || savingConfig) return
         if (background && retrySeconds > 1 && Date.now() - lastPoll < retrySeconds * 1000) return
-        const revision = configRevision
-        const current = () => active && revision === configRevision && savingConfig === 0
+        let revision = snapshotRevision
+        const current = () => active && revision === snapshotRevision && savingConfig === 0
         reloading = true
         lastPoll = Date.now()
         const prev = store.getSnapshot()
@@ -1417,12 +1421,16 @@
           if (!current()) return
           refreshState(withCarriedPrices(state, prev.state))
           if (prev.state === null) {
+            revision = snapshotRevision
             if (state.codingPlans?.opendesign?.status === 'loading') {
               // Publish the workspace quota as soon as it finishes, even if
               // another provider is still busy. A completed request stays cached.
               const plan = await call('getOpenDesignState').catch(() => null)
               if (!current()) return
-              if (plan) refreshState(plan)
+              if (plan) {
+                refreshState(plan)
+                revision = snapshotRevision
+              }
             }
             const local = store.getSnapshot().state
             const fresh = await readState(local)
@@ -1452,11 +1460,12 @@
         const retryAt = state?.codingPlans?.opendesign?.retryAt
         if (!document.hidden && !savingConfig && retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
           retriedOpenDesignAt = retryAt
-          const revision = configRevision
+          const revision = snapshotRevision
           void call('getOpenDesignState').then(fresh => {
             const latest = store.getSnapshot()
             const plans = latest.state?.codingPlans
-            if (active && configRevision === revision && plans?.opendesign?.retryAt === retryAt && fresh.codingPlans?.opendesign) {
+            if (plans?.opendesign?.retryAt === retryAt && fresh.codingPlans?.opendesign && acceptAction(revision)) {
+              snapshotRevision++
               store.set({ ...latest, state: { ...latest.state, codingPlans: { ...plans, opendesign: fresh.codingPlans.opendesign } } })
             }
           }).catch(() => {})
@@ -1491,10 +1500,17 @@
       ctx.effect(() => () => { document.removeEventListener('visibilitychange', onVisible) }, 'cost-meter: visibility reload')
 
       const receive = async (promise, errorKey = 'rpcSyncFailed', valueMessage = false) => {
+        const revision = snapshotRevision
         const result = await promise
         if (result?.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
-        if (result.value.state !== undefined) refreshState(result.value.state)
+        if (result.value.state !== undefined && acceptAction(revision)) refreshState(result.value.state)
         return result.value
+      }
+      const stateAction = async method => {
+        const revision = snapshotRevision
+        const state = await call(method)
+        if (acceptAction(revision)) refreshState(state)
+        return state
       }
       const pages = {}
       const loadPage = name => {
@@ -1503,10 +1519,13 @@
           // The conversation billing page always mounts the statistics API.
           const ready = name === 'billing-page' ? Promise.all([chunk, pageTask(api.loadStatistics)]).then(([module]) => module) : chunk
           const task = ready
-            .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal,
-              mountRemote: contribution => mountWithDeadline(ctx, contribution, rpcT()('pageLoadTimeout')),
-              creditMath: () => ({ scnetModelCredits, scnetCanonModelId, qwenCreditRateLookup }), codingPlanWindowLabel, planProviderLabelOf, sessionPlanIdOf, modelRouteBase, explicitBillingClassLocal,
-              makeT, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
+            .then(module => {
+              if (!active || inactive()) throw Error('Plugin unloaded')
+              return module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal,
+                mountRemote: contribution => mountWithDeadline(ctx, contribution, rpcT()('pageLoadTimeout')),
+                creditMath: () => ({ scnetModelCredits, scnetCanonModelId, qwenCreditRateLookup }), codingPlanWindowLabel, planProviderLabelOf, sessionPlanIdOf, modelRouteBase, explicitBillingClassLocal,
+                makeT, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) })
+            })
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })
           pages[name] = task
         }
@@ -1538,7 +1557,8 @@
         updateConfig: async patch => {
           const { activeLocale: _local, ...savedPatch } = patch
           // 使保存前发出的旧查询失效，避免套餐开关或工作区回退。
-          configRevision++; savingConfig++
+          snapshotRevision++; savingConfig++
+          if (readingSnapshot) needsSnapshot = true
           // All mounted entries share this queue; a slow earlier save cannot undo a later one.
           const write = configWrites.catch(() => {}).then(async () => {
             const state = await call('updateConfig', [savedPatch])
@@ -1547,7 +1567,10 @@
             return state
           })
           configWrites = write
-          try { return await write } finally { savingConfig--; configRevision++ }
+          try { return await write } finally {
+            savingConfig--; snapshotRevision++
+            if (needsSnapshot) void readBack()
+          }
         },
         fetchPrices: async () => receive(costMeter.fetchPrices()),
         // 交回自动同步(OpenRouter 手改价):成功即刷新本地快照,失败抛出带原因的错误。
@@ -1556,20 +1579,18 @@
           if (!result.ok) throw new Error(result.message)
           return result
         },
-        resetHistory: async () => {
-          const state = await call('resetHistory')
-          return refreshState(state)
-        },
+        resetHistory: () => stateAction('resetHistory'),
         // Codex 订阅兼容(契约 D/E):并入/忽略 Codex 历史用量,宿主返回完整 state。
-        applyCodexCompatHistory: async () => refreshState(await call('applyCodexCompatHistory')),
-        dismissCodexCompat: async () => refreshState(await call('dismissCodexCompat')),
+        applyCodexCompatHistory: () => stateAction('applyCodexCompatHistory'),
+        dismissCodexCompat: () => stateAction('dismissCodexCompat'),
         // 导入安装前历史(issue #27):返回 { ok, message, state? },成功时刷新本地快照。
         importLegacyHistory: async () => {
+          const revision = snapshotRevision
           const result = await costMeter.importLegacyHistory()
           if (result === null || typeof result !== 'object' || result.ok !== true) {
             throw new Error(result?.error?.message ?? result?.value?.message ?? rpcT()('legacyImportFailed', { message: 'RPC failed' }))
           }
-          if (result.value.state !== undefined) refreshState(result.value.state)
+          if (result.value.state !== undefined && acceptAction(revision)) refreshState(result.value.state)
           return result.value
         },
         // 按需拉取某天会话明细(issue #22),返回当日完整记录。
@@ -1719,7 +1740,7 @@
       }
       // 预览 API 在 activate 顶层注册(不依赖任何插槽挂载):设置页按钮与控制台均经
       // 此入口派发事件;弹窗宿主组件挂载时置 __cmPeakAlertLive,未挂载时给出可诊断提示。
-      window.cmPeakAlertPreview = kind => {
+      const previewAlert = window.cmPeakAlertPreview = kind => {
         if (window.__cmPeakAlertLive !== true) {
           // eslint-disable-next-line no-console
           console.warn('[dsh-cost-meter] 弹窗组件未挂载:需启用峰谷计价并重启 dsh web 后再预览。')
@@ -1727,6 +1748,10 @@
         }
         window.dispatchEvent(new CustomEvent(PEAK_ALERT_PREVIEW_EVENT, { detail: { kind: kind === 'offpeak' ? 'offpeak' : 'peak' } }))
       }
+
+      ctx.effect(() => () => {
+        if (window.cmPeakAlertPreview === previewAlert) delete window.cmPeakAlertPreview
+      }, 'cost-meter: peak preview')
 
       // 设置页「费用/Cost」分节:语言变化时撤销旧注册并重建,让侧边栏标签同步。
       const sectionActive = slotActive()

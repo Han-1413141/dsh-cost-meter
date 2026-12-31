@@ -25,7 +25,8 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   const plans = {}
   const snapshot = () => ({ pricesRev: 'test:1', config: copy(config), codingPlans: copy(plans), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
   let now = Date.now(), poll
-  let factory, nextRead, pendingRead, nextWrite, reads = 0, writes = 0
+  let factory, nextRead, pendingRead, nextWrite, nextRefresh, reads = 0, writes = 0
+  const refreshes = []
   const startupRead = deferStartup ? deferred() : null
   const readState = async () => {
     reads++
@@ -37,6 +38,16 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   const rpc = {
     getLocalState: readState,
     getState: readState,
+    getOpenDesignState: readState,
+    refreshCodingPlan: async id => {
+      refreshes.push(id)
+      const gate = nextRefresh
+      nextRefresh = null
+      if (gate?.beforeSnapshot) await gate.promise
+      const state = snapshot()
+      if (gate && !gate.beforeSnapshot) await gate.promise
+      return { ok: true, value: { ok: true, message: id, state } }
+    },
     getStateSince: async rev => {
       assert.equal(rev, 'test:1')
       if (startupRead && reads === 1) nextRead = startupRead
@@ -72,10 +83,11 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   await settle()
   const { hooks, api } = registrations.get('settings.section:cost-meter').options.inject()
   return {
-    api, store: hooks.cost, startupRead, loaded,
+    api, store: hooks.cost, startupRead, loaded, refreshes,
     plans, tick: async () => { now += 1000; poll(); await settle() },
     blockRead: () => { nextRead = deferred(); return nextRead },
     blockWrite: () => { nextWrite = deferred(); return nextWrite },
+    blockRefresh: (beforeSnapshot = false) => { nextRefresh = { ...deferred(), beforeSnapshot }; return nextRefresh },
     update: enabled => api.updateConfig({ codingPlans: { opendesign: { ...config.codingPlans.opendesign, enabled } } }),
     setWorkspace: workspaceId => api.updateConfig({ codingPlans: { opendesign: { ...config.codingPlans.opendesign, workspaceId } } }),
     enabled: () => hooks.cost.getSnapshot().state.config.codingPlans.opendesign.enabled,
@@ -186,6 +198,90 @@ for (const initial of [false, true]) {
     assert.equal(view.workspace(), 'after-failure', 'one failed queued write does not block the next entry')
   } finally { view.close() }
 }
+if (!baseline) for (const fail of [false, true]) {
+  const view = await fixture({ initial: true })
+  try {
+    view.plans.opendesign = { status: 'ok', fetchedAt: 1 }
+    const gate = view.blockRead(), poll = view.api.reload()
+    await settle()
+    view.plans.opendesign.fetchedAt = 2
+    await view.api.refreshCodingPlan('opendesign')
+    if (fail) gate.reject(new Error('late poll failure'))
+    else gate.resolve()
+    await poll
+    assert.equal(view.store.getSnapshot().status, 'ready')
+    assert.equal(view.store.getSnapshot().state.codingPlans.opendesign.fetchedAt, 2, 'a late poll cannot undo a manual refresh')
+    assert.deepEqual(view.refreshes, ['opendesign'])
+  } finally { view.close() }
+}
+if (!baseline) {
+  const view = await fixture({ initial: true })
+  try {
+    const gate = view.blockRefresh(), refresh = view.api.refreshCodingPlan('opendesign')
+    await view.setWorkspace('workspace-2')
+    gate.resolve()
+    await refresh
+    assert.equal(view.workspace(), 'workspace-2', 'a late manual response cannot restore the old workspace')
+    assert.equal(view.counts().writes, 1)
+    assert.deepEqual(view.refreshes, ['opendesign'])
+  } finally { view.close() }
+}
+if (!baseline) for (const fail of [false, true]) {
+  const view = await fixture({ initial: true })
+  try {
+    const gate = view.blockRefresh(true), slow = view.api.refreshCodingPlan('opendesign')
+    await settle()
+    view.plans.zai = { status: 'ok', fetchedAt: 2 }
+    await view.api.refreshCodingPlan('zai')
+    // The host completed the slow query after the other provider returned.
+    view.plans.opendesign = { status: 'ok', fetchedAt: 3 }
+    const before = view.counts().reads
+    if (fail) view.blockRead().reject(Error('snapshot unavailable'))
+    gate.resolve()
+    assert.equal((await slow).message, 'opendesign')
+    await settle()
+    assert.equal(view.store.getSnapshot().state.codingPlans.zai.fetchedAt, 2)
+    assert.equal(view.counts().reads, before + 1, 'read back once, never retry an action')
+    if (fail) await view.api.reload()
+    assert.equal(view.store.getSnapshot().state.codingPlans.opendesign.fetchedAt, 3)
+    assert.deepEqual(view.refreshes, ['opendesign', 'zai'])
+  } finally { view.close() }
+}
+if (!baseline) {
+  const view = await fixture({ initial: true })
+  try {
+    const write = view.blockWrite(), saving = view.setWorkspace('workspace-2')
+    await settle()
+    const reads = view.counts().reads
+    view.plans.opendesign = { status: 'ok', fetchedAt: 4 }
+    await view.api.refreshCodingPlan('opendesign')
+    assert.equal(view.counts().reads, reads, 'no read-back during a pending save')
+    write.reject(Error('save rejected'))
+    await assert.rejects(saving, /save rejected/)
+    await settle()
+    assert.equal(view.workspace(), 'workspace-1')
+    assert.equal(view.store.getSnapshot().state.codingPlans.opendesign.fetchedAt, 4)
+    assert.deepEqual(view.counts(), { reads: reads + 1, writes: 1 })
+    assert.deepEqual(view.refreshes, ['opendesign'])
+  } finally { view.close() }
+}
+if (!baseline) for (const retryFirst of [false, true]) {
+  const view = await fixture({ initial: true })
+  try {
+    view.plans.opendesign = { status: 'error', retryAt: 1 }
+    await view.api.reload()
+    const gate = view.blockRead()
+    if (retryFirst) await view.tick()
+    const poll = view.api.reload()
+    if (retryFirst) await poll
+    view.plans.opendesign = { status: 'ok', fetchedAt: 5 }
+    if (!retryFirst) await view.tick()
+    gate.resolve()
+    await poll
+    await settle()
+    assert.equal(view.store.getSnapshot().state.codingPlans.opendesign.fetchedAt, 5, 'a poll and an early retry keep the final quota in either order')
+  } finally { view.close() }
+}
 if (!baseline) for (const initialSkin of [false, true]) {
   const view = await fixture({ initialSkin })
   try {
@@ -199,4 +295,4 @@ if (!baseline) for (const initialSkin of [false, true]) {
     assert.equal(loaded[0].store.getSnapshot().state.config.followSkinTransparency, false)
   } finally { view.close() }
 }
-console.log('[ok] settings snapshots: OpenDesign enable/disable, stale success/error, pending/failed saves, startup refresh, polling and persisted skin styles' + (artifact ? ' (bundle)' : ' (source)'))
+console.log('[ok] settings snapshots: OpenDesign enable/disable and retry, stale success/error, pending/failed saves, concurrent refreshes, startup, polling and persisted skin styles' + (artifact ? ' (bundle)' : ' (source)'))

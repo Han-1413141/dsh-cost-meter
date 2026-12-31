@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { usageModelPanel } from './fixtures/usage-model-panel.mjs'
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -19,7 +20,7 @@ const React = {
   Fragment: 'fragment', useEffect() {}, useRef: value => ({ current: value }), useMemo: fn => fn(),
   useState: value => { const i = cursor++; if (!(i in hooks)) hooks[i] = typeof value === 'function' ? value() : value; return [hooks[i], next => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next }] },
 }
-vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { ModelStatsPanel, makeT, parseConfig, billingClassOfLocal, planProviderIdOfLocal, inferPlanProviderIdLocal }; exports.apply = apply'), {
+vm.runInNewContext(source.replace('exports.apply = apply', 'exports.test = { modelPanelHelpers, makeT, parseConfig, billingClassOfLocal, planProviderIdOfLocal, inferPlanProviderIdLocal }; exports.apply = apply'), {
   window: { __ModuleLoader__: { load: module => { factory = module.factory } }, localStorage: { getItem: () => '1' } }, navigator: { language: 'zh-CN' },
 })
 const ui = factory(name => name === 'react' ? React : {}).test
@@ -376,7 +377,8 @@ try {
   const nodes = tree => tree && typeof tree === 'object' ? [tree, ...(tree.children ?? []).flatMap(nodes)] : []
   const t = ui.makeT('zh')
   hooks = ['today', true]
-  const render = () => { cursor = 0; return ui.ModelStatsPanel({ state, config: draft, draft, setDraft: value => { draft = value }, t }) }
+  const ModelStatsPanel = usageModelPanel(React, ui.modelPanelHelpers)
+  const render = () => { cursor = 0; return ModelStatsPanel({ state, config: draft, draft, setDraft: value => { draft = value }, t }) }
   const select = () => nodes(render()).find(node => node.type === 'select' && node.props.title === t('billingClassLabel'))
   assert.equal(select().props.value, 'plan:volcengine')
   assert.ok(nodes(select()).some(node => node.type === 'option' && node.props.value === 'plan:minimax'), 'all plan families can be selected')

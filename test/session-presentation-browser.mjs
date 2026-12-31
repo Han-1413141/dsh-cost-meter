@@ -60,6 +60,11 @@ window.renderRanking = async () => {
   const row = state.today.sessions.at(-1)
   root.render(h('section', {id:'ranking'}, Page.billing.sessionLink(row, choice => { window.choice = choice.id }, (zh,en) => en, String)))
 }
+window.busyDay = (count, prefix) => {
+  const sessions = Array.from({length:count}, (_,i) => ({...state.today, id:'s'+i, title:prefix+i, sessions:undefined}))
+  const snapshot = {...state, today:{...state.today, sessions}}
+  root.render(h(React.Fragment, null, h('style',null,ui.css),h(ui.TodaySessions,{state:snapshot})))
+}
 window.configure = patch => {
   state.config = { ...state.config, ...patch }
   render(['TurnCost'])
@@ -102,6 +107,22 @@ try {
   assert.equal(await page.evaluate(() => window.choice), 'run-249')
   await ranking.locator('summary').click()
   await ranking.locator('button').first().waitFor({ state: 'detached' })
+  await page.evaluate(() => window.busyDay(1000, 'original-'))
+  const scroller = page.locator('#root .cm-scroll')
+  const titles = scroller.locator('tbody .cm-sess-title')
+  await titles.first().waitFor()
+  assert.equal(await titles.count(), 32)
+  assert.equal(await scroller.locator('table').getAttribute('aria-rowcount'), '1001')
+  await scroller.focus()
+  await page.keyboard.press('End')
+  await titles.nth(32).waitFor()
+  assert.equal(await titles.count(), 64)
+  await page.evaluate(() => window.busyDay(87, 'new-'))
+  await page.getByText('new-63', { exact: true }).waitFor()
+  await scroller.locator('button').evaluate(node => node.click())
+  await titles.nth(86).waitFor()
+  assert.deepEqual(await titles.allTextContents(), Array.from({ length: 87 }, (_, i) => 'new-' + i))
+  assert.equal(await scroller.locator('button').count(), 0)
   // A turn only loads on intersection. Keep its viewport independent of
   // the expanded ranking and history fixtures and their font-dependent heights.
   await page.evaluate(() => window.configure({}))

@@ -1,18 +1,29 @@
 // Session ledger reads shared by the composer dock and the session header.
+    function combineSessionAmounts(base, extra, apiCost) {
+      const out = { ...base, apiCost }
+      for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'calls', 'cost']) out[key] = (base?.[key] ?? 0) + (extra?.[key] ?? 0)
+      // A partial frozen amount hides the other contributor. Fall back to
+      // the combined USD amount just as for an incomplete ledger row (#300).
+      for (const suffix of ['Cny', 'Eur']) {
+        const total = 'cost' + suffix, api = 'apiCost' + suffix
+        const missing = row => (row?.cost > 0 && !(row[total] > 0)) || (moneyCostOf(row) > 0 && !(row[api] > 0))
+        if (missing(base) || missing(extra)) { delete out[total]; delete out[api] }
+        else for (const key of [total, api]) if (Number.isFinite(extra?.[key])) out[key] = (base?.[key] ?? 0) + extra[key]
+      }
+      return out
+    }
+
     function mergeSessionUsage(projection, snapshot, include, config) {
       // The ledger owns retained spending; old/inherited projection tokens do not.
       const base = snapshot ? snapshot.own : projection
       if (!include || !snapshot?.subagentCount) return base
-      const extra = snapshot.subagents, out = { ...base }
-      for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'calls', 'cost', ...frozenMoneyFields]) out[key] = (base?.[key] ?? 0) + (extra?.[key] ?? 0)
-      out.apiCost = recordedApiCost(base, config) + moneyCostOf(extra)
+      const extra = snapshot.subagents
+      const out = combineSessionAmounts(base, extra, recordedApiCost(base, config) + moneyCostOf(extra))
       for (const key of ['byModel', 'byProviderModel']) {
         out[key] = { ...base?.[key] }
         for (const [id, row] of Object.entries(extra?.[key] ?? {})) {
-          const combined = { ...out[key][id] }
-          combined.apiCost = moneyCostOf(combined) + moneyCostOf(row)
-          for (const field of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'calls', 'cost', ...frozenMoneyFields]) combined[field] = (combined[field] ?? 0) + (row[field] ?? 0)
-          out[key][id] = combined
+          const previous = out[key][id]
+          out[key][id] = combineSessionAmounts(previous, row, moneyCostOf(previous) + moneyCostOf(row))
         }
       }
       return out
@@ -29,7 +40,8 @@
       const [snapshot, setSnapshot] = useState(null)
       const sessionId = props.sessionId
       const include = config?.includeSubagentCost === true
-      const canRead = !!sessionId && typeof props.api?.getSessionCost === 'function'
+      const visible = props.entryPosition === 'header' || config?.hideSessionCostDock !== true
+      const canRead = visible && !!sessionId && typeof props.api?.getSessionCost === 'function'
       const refreshRef = useRef(null)
       useProjectionRefresh(props, projection)
       // Hosts may return a fresh projection object on every render (#284).

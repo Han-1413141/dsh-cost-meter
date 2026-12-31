@@ -80,6 +80,11 @@
     const sharedModelKeys = /* MODEL_SHARED */ []
     const workBuddyQuotaUrl = 'http://127.0.0.1:8790/api/credits/expiry?package_limit=1'
     /* QUOTA_FINDER */
+    // On finder edits only visibility and the active guide change.
+    const FinderCard = React.memo?.(({ render, item }) => render(item),
+      (a, b) => a.page === b.page && a.selection === b.selection && a.access === b.access
+        && a.guided === b.guided && a.addingQuota === b.addingQuota && a.hidden === b.hidden)
+
     /** 额度区总装:四类来源归一成同一串卡片,已启用的排前面(顺序纯由 enabled 派生,不落盘)。 */
     function QuotasSection(props) {
       const { state, api, t, draft, setDraft } = props
@@ -298,13 +303,17 @@
         key: access.version, api, state, draft, en, initialId: access.id, savedAccount: access.accountId,
         inline: !globalOpen, onClose: closePanel, load: access.id === 'commandcode' ? api.loadCommandCode : api.loadQuotaModels,
       })
+      const editableName = item => item.kind === 'custom' || item.kind === 'gateway'
+      const hiddenBySearch = item => searchOrder
+        ? item !== focused && !searchOrder.has(item.key)
+        : editableName(item) ? null : false
       const cardOf = item => {
         // Hide unmatched editors in place, preserving unsaved fields. A guide
         // may also open a new custom entry or a sibling with shared credentials.
         const shared = { key: item.key, state, api, t, draft, setDraft,
           searchProps: searchOrder && {
-            hidden: item !== focused && !searchOrder.has(item.key),
-            ...(item.kind === 'custom' || item.kind === 'gateway' ? finder.cardEvents(item.key) : {}),
+            hidden: hiddenBySearch(item),
+            ...(editableName(item) ? finder.cardEvents(item.key) : {}),
           },
           onCloseGuide: focused === item ? backToGrid : undefined, onHide: draft ? () => setHidden(item, true) : undefined }
         const source = item.config
@@ -373,7 +382,10 @@
         }
         setFocusKey(key)
       }
-      const cards = visible.map(cardOf)
+      const cards = visible.map(item => FinderCard
+        ? el(FinderCard, { key: item.key, page: props, selection, access, addingQuota, guided: focused === item,
+          hidden: hiddenBySearch(item), render: cardOf, item })
+        : cardOf(item))
       const finishProvider = event => {
         setFinderForm(false)
         if (focusKey !== 'endpoint') return
@@ -411,13 +423,13 @@
         !finder.searching && el('div', { className: 'cm-buttons' },
           el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, uiText(resolveLocale(config), '添加 Magpie 网关', 'Add Magpie gateway')),
+          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, uiText(en, '添加 Magpie 网关', 'Add Magpie gateway')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('agy-link'), disabled: sources.length >= 4 || sources.some(source => source.type === 'agy-link') }, t('agyLinkQuotaAdd')),
           el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('antigravity-acp'), disabled: sources.length >= 4 || sources.some(source => source.type === 'antigravity-acp') }, t('antigravityAcpQuotaAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addGateway('subscriptions'), disabled: sources.length >= 4 || sources.some(source => source.type === 'subscriptions') }, t('subscriptionsQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, uiText(resolveLocale(config), '添加原生 SuperGrok', 'Add native SuperGrok')),
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, uiText(en, '添加原生 SuperGrok', 'Add native SuperGrok')),
           el('button', { className: 'cm-btn small', disabled: entries.length >= 8,
-            onClick: () => addEntry('manual-quota') }, uiText(resolveLocale(config), '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
+            onClick: () => addEntry('manual-quota') }, uiText(en, '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry(), disabled: entries.length >= 8 }, t('customBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('aliyun'), disabled: entries.length >= 8 }, t('aliyunBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('tokenrhythm'), disabled: entries.length >= 8 }, t('tokenRhythmBalanceAdd')),

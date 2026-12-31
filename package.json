@@ -1,6 +1,6 @@
 {
   "name": "dsh-cost-meter",
-  "version": "1.9.149",
+  "version": "1.9.150",
   "description": "DeepSeek Harness 会话费用统计插件。查看会话与每日费用、预算、历史记录、服务商余额和 Coding Plan 额度。支持多厂商模型价格自动匹配、官方价格同步、峰谷计价提醒及 30 种界面语言。Track session and daily costs, budgets, history, balances and Coding Plan quotas. Includes model price matching, price sync, peak and off-peak alerts and 30 interface languages. Учёт расходов в DeepSeek Harness за сеанс и за день, бюджет, история, балансы провайдеров, лимиты Coding Plan, синхронизация официальных цен и уведомления о смене тарифа. Интерфейс на 30 языках.",
   "type": "module",
   "main": "lib/bootstrap.js",
@@ -166,6 +166,7 @@
     "docs/host-price-calculators.md",
     "docs/host-compatibility.md",
     "docs/scnet-official-snapshot.md",
+    "docs/release-notes/v1.9.150.md",
     "docs/release-notes/v1.9.149.md",
     "docs/release-notes/v1.9.148.md",
     "docs/release-notes/v1.9.147.md",

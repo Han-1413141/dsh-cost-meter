@@ -140,8 +140,9 @@ const Card = factory(() => ({ createElement: el, useState: value => [value, () =
 })
 const route = Card({ state: { config: { codingPlans: {} } }, api: {}, t: key => key, draft: null,
   setDraft() {}, planId: 'baidu-coding', labelKey: 'codingPlanBaidu' })
-const tree = route.type(route.props)
-assert.match(JSON.stringify(tree.props.configNode), /Cookie \(console\.bce\.baidu\.com\)/)
-assert.match(JSON.stringify(tree.props.configNode), /BAIDU_QIANFAN_COOKIE/)
-assert.match(JSON.stringify(tree.props.configNode), /tokenPlanPersonal\/resource/)
+const editor = route.type(route.props).props.configNode
+const fields = JSON.stringify(editor.type(editor.props))
+assert.match(fields, /Cookie \(console\.bce\.baidu\.com\)/)
+assert.match(fields, /BAIDU_QIANFAN_COOKIE/)
+assert.match(fields, /tokenPlanPersonal\/resource/)
 console.log('[ok] Baidu Token Plan: official contract, credits/tokens, Cookie isolation, host RPC, wire state and shipped settings')
