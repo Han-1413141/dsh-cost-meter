@@ -1,17 +1,17 @@
 // dsh-cost-meter 客户端源码片段 3/3:非独立模块,按文件名排序由 scripts/build.mjs 拼接构建(见片段 01 头注释)。
     // ── 设置页「费用」 ──────────────────────────────────────────────────────
 
-    function ledgerMoney(row, config) {
+    function ledgerMoney(row, config, detail = false) {
       if (row.attempts?.unknown && !row.calls && !row.cost) return '—'
-      return preciseMoney(displayCostOf(row, config), config)
+      return (detail ? preciseMoney : formatMoneyUsd)(displayCostOf(row, config), config)
     }
 
     function preciseMoney(usd, config) {
-      const shown = formatMoneyUsd(usd, config)
+      const shown = formatMoneyUsd(usd, config, true)
       // A tiny charge must not look free just because the configured precision is low.
-      const zero = formatMoneyUsd(0, config)
+      const zero = formatMoneyUsd(0, config, true)
       if (!(usd > 0) || shown !== zero) return shown
-      const precise = formatMoneyUsd(usd, { ...config, decimals: 10 })
+      const precise = formatMoneyUsd(usd, { ...config, decimals: 10 }, true)
       return precise === zero ? (config.symbol || '$') + (usd * (config.exchangeRate || 1)).toExponential(2) : precise
     }
 
@@ -24,7 +24,7 @@
         const row = attempts[key]
         if (!row?.calls) continue
         const value = displayCostOf(row, config)
-        const shown = row.unpriced && !value ? null : money ? money(value) : ledgerMoney(row, config)
+        const shown = row.unpriced && !value ? null : money ? money(value) : ledgerMoney(row, config, true)
         labels.push(label + ' ' + (shown ?? (uiText(en, '未定价', 'unpriced'))))
         parts.push(el('div', { key }, label + ' ' + row.calls + (uiText(en, ' 次', '')),
           shown ? el('strong', null, ' · ' + shown) : null,
@@ -167,7 +167,7 @@
             el('td', { className: 'num' }, formatTokens(session.input)),
             el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
             el('td', { className: 'num' }, formatTokens(session.output)),
-            el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config)))))))
+            el('td', { className: 'num', title: attemptCosts(session, state.config, null, true) }, ledgerMoney(session, state.config, true)))))))
     }
 
     const shortSessionId = id => String(id).slice(0, 14) + '…'
@@ -183,7 +183,7 @@
       if (session.runs) return el('td', null,
         el('details', null, el('summary', { style: { cursor: 'pointer' } }, label),
           session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
-            [sessionTime(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
+            [sessionTime(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config, true), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
       return el('td', { title: label + ' · ' + session.id },
         div('cm-sess-title', label),
         showId ? div('cm-sess-id', shortSessionId(session.id)) : null)
@@ -215,9 +215,9 @@
       const statusLine = budget.enabled && pct !== null
         ? t('budgetStatus', {
           period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth'),
-          amount: formatMoneyValue(amount, config),
-          used: formatMoneyValue(used, config),
-          pct: pct.toFixed(1),
+          amount: summaryAmount(amount, config),
+          used: summaryAmount(used, config),
+          pct: pct.toFixed(2),
         })
           + (level === 'over' ? t('overLimit') : level === 'warn' ? t('nearLimit') : '')
         : null
@@ -679,7 +679,7 @@
         el('span', { className: 'cm-go-label' }, label),
         div('cm-go-bar',
           el('div', { className: 'cm-go-fill', style: { width: barView.width + '%' } })),
-        el('span', { className: 'cm-go-num' }, barView.label === null ? '—' : t('goQuotaPercent', { percent: String(barView.label) })),
+        el('span', { className: 'cm-go-num' }, barView.label === null ? '—' : t('goQuotaPercent', { percent: barView.label.toFixed(2) })),
         resets)
     }
     function CustomBalanceEntryPanel(props) {
@@ -851,6 +851,7 @@
       // 自动保存状态:idle(无改动) | saving | saved | error。
       const [saveState, setSaveState] = useState({ status: 'idle', at: 0, error: null })
       const savedRef = React.useRef(null)
+      const saving = React.useRef(false)
       // 本轮草稿的 diff 基点(冻结基线):草稿存在期间不随轮询推进,
       // 保证防抖 diff 始终对照「草稿创建那一刻」的基线,只提交真正改动的键。
       const draftBaseRef = React.useRef(null)
@@ -862,11 +863,13 @@
           const json = JSON.stringify(state.config)
           // Capture the previous snapshot before scheduling an update: React may
           // execute the updater after savedRef advances to the incoming config.
-          const saved = savedRef.current
+          // A quick undo can match the old snapshot while its replacement
+          // is still on the wire. Keep the undo dirty until that write settles.
+          const saved = savedRef.current, pending = saving.current
           if (saved === null && draft !== null) draftBaseRef.current = state.config
           else setDraft(prev => {
             const previous = JSON.stringify(prev)
-            const dirty = prev !== null && previous !== saved
+            const dirty = prev !== null && (pending || previous !== saved)
             // Keep a dirty draft's original diff base across polls (B-10).
             if (!dirty) draftBaseRef.current = state.config
             // A dictionary arriving during an acknowledged save only changes
@@ -883,7 +886,11 @@
         const generation = ++saveGeneration.current
         if (draft === null || api === undefined) return
         const json = JSON.stringify(draft)
-        if (json === savedRef.current) { flushSave.current = null; return }
+        if (!saving.current && json === savedRef.current) {
+          flushSave.current = null
+          setSaveState(prev => prev.status === 'saving' ? { status: 'idle', at: 0, error: null } : prev)
+          return
+        }
         setSaveState(prev => (prev.status === 'saving' ? prev : { ...prev, status: 'saving' }))
         const enqueue = () => { saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
           if (generation !== saveGeneration.current) return
@@ -910,6 +917,7 @@
             const go = patch.goQuota
             const layoutOnly = go && go.textLayout !== base.goQuota?.textLayout &&
               Object.keys(go).every(key => key === 'textLayout' || go[key] === base.goQuota?.[key])
+            saving.current = true
             await api.updateConfig(layoutOnly ? { ...patch, goQuota: { textLayout: go.textLayout } } : patch)
             savedRef.current = json
             // 保存成功后把 diff 基点推进到「基线 + 已提交补丁」的新配置,
@@ -918,7 +926,7 @@
             if (generation === saveGeneration.current) setSaveState({ status: 'saved', at: Date.now(), error: null })
           } catch (error) {
             if (generation === saveGeneration.current) setSaveState({ status: 'error', at: 0, error: error?.message ?? String(error) })
-          }
+          } finally { saving.current = false }
         }) }
         flushSave.current = enqueue
         const timer = setTimeout(enqueue, 120)
@@ -1095,7 +1103,7 @@
         }),
         el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
           platformView
-            ? el(BillingStatistics, { state, api, t, load: api.loadPricing, mode: 'project-cards', project, helpers: { Card, fixedAmount } })
+            ? el(BillingStatistics, { state, api, t, load: api.loadPricing, mode: 'project-cards', project, helpers: { Card, summaryAmount } })
             : [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
             if (key === 'today' && config.hideTodayCost === true) return null
             const day = state[key]

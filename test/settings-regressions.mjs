@@ -109,6 +109,9 @@ const roundTrip = config => ui.parseConfig(sanitizeConfig(config), 'config')
   assert.ok(!textOf(tree).includes('$12.345678'), 'amounts in rows and individual calls also follow the setting')
   config = { ...config, decimals: 4 }
   tree = render()
+  assert.ok(textOf(tree.children[0]).includes('$12.35'), 'two decimals stay independent of detail precision')
+  config = { ...config, sessionMoneyPrecision: 'configured' }
+  tree = render()
   assert.ok(textOf(tree.children[0]).includes('$12.3457'))
   assert.equal(reads, 1, 'changing display precision does not recompute the bill')
 }
@@ -541,6 +544,38 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
  for(const fn of [...timers.values()]) fn(); timers.clear(); for(let i=0;i<12;i++) await Promise.resolve()
  assert.equal(writes.length, 2); assert.equal(writes[1].decimals, 5); assert.equal(maximum, 1)
  releases.shift()(); for(let i=0;i<12;i++) await Promise.resolve(); tree = section(); assert.equal(current.config.decimals, 5)
+ timers.clear()
+
+ // A real switch can be turned back to its original value before the first
+ // save returns. The acknowledgement must not restore the intermediate value.
+ const toggle = async (hideTurnCost, flush = true) => {
+   const node = nodes(tree).find(n => n.props.draft && n.props.setDraft)
+   node.props.setDraft({ ...node.props.draft, hideTurnCost })
+   tree = section()
+   if (!flush) return
+   for (const fn of [...timers.values()]) fn()
+   timers.clear()
+   for (let i = 0; i < 8; ++i) await Promise.resolve()
+ }
+ const written = writes.length
+ await toggle(true, false)
+ assert.match(textOf(tree), /保存中/)
+ await toggle(false, false)
+ assert.doesNotMatch(textOf(tree), /保存中/, 'undo during the debounce leaves no stuck saving badge')
+ assert.equal(writes.length, written)
+ await toggle(true)
+ assert.equal(writes.at(-1).hideTurnCost, true)
+ await toggle(false)
+ assert.equal(inFlight, 1)
+ releases.shift()()
+ tree = section() // store publishes the old write before the promise settles
+ for (let i = 0; i < 12; ++i) await Promise.resolve()
+ assert.equal(writes.at(-1).hideTurnCost, false, 'reverting an in-flight switch queues the correction')
+ releases.shift()()
+ for (let i = 0; i < 12; ++i) await Promise.resolve()
+ tree = section()
+ assert.equal(current.config.hideTurnCost, false)
+ assert.equal(nodes(tree).find(n => n.props.draft).props.draft.hideTurnCost, false)
  timers.clear()
 }
 console.log('[ok] #282 channel-price filtering and serialized autosave races')

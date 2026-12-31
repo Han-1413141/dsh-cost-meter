@@ -44,9 +44,9 @@ for (const peakStyle of ['compact', 'classic']) for (const go of [false, true]) 
   assert.equal(summaries.length, sidebarSimple && wide ? Number(!hideTodayCost) + Number(budget) : 0)
   if (sidebarSimple && wide && budget) {
     const summary = summaries.find(n => n.props['data-cm-display'] === 'budget')
-    assert.match(text(summary), /预算\(本月\).*¥8 \/ ¥10/)
+    assert.match(text(summary), /预算\(本月\).*¥8\.00 \/ ¥10\.00/)
     assert.ok(hasClass(summary, 'warn'), '预算摘要按本月已用 80% 预警')
-    assert.ok(nodes(tree).some(n => n.type === 'tooltip' && String(n.props.label).includes('80.0%')))
+    assert.ok(nodes(tree).some(n => n.type === 'tooltip' && String(n.props.label).includes('80.00%')))
   }
   combinations++
 }
@@ -56,7 +56,7 @@ for (const [period, label, used] of [['day', '今日', 1], ['month', '本月', 8
   state.budgetUsed = used / 7.2
   const tree = render(ui.BudgetBoxContent({ state, wide: true, summary: true }))
   assert.ok(text(tree).includes(`预算(${label})`))
-  assert.match(String(tree.props.label), new RegExp(`已用 ¥${used} / ¥10`))
+  assert.match(String(tree.props.label), new RegExp(`已用 ¥${used}\\.00 / ¥10\\.00`))
 }
 for (const sidebarSimple of [false, true]) for (const sidebarStyle of ['standard', 'compact']) for (const wide of [false, true])
 for (const budget of [false, true]) for (const today of [false, true]) for (const peak of [false, true]) for (const detail of [false, true]) {
@@ -175,7 +175,7 @@ assert.equal(stopped, 2, '充值链接不触发外层余额刷新')
     assert.equal(kept.plan, '')
   }
   const apiHeavy = show(usage(amount(1.005, 1_000_000), { [search]: amount(.005), 'plain:m': amount(1, 1_000_000) }, amount(1, 500_000, true)))
-  assert.equal(apiHeavy.cost, '¥1.005')
+  assert.equal(apiHeavy.cost, '¥1.01')
   assert.equal(apiHeavy.tokens, '1.5M tokens')
   assert.equal(apiHeavy.plan, 'Plan 等值 ¥1.00')
   assert.match(apiHeavy.tip, /综合单价 ¥1\.3367\/1M/)

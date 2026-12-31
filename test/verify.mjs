@@ -986,7 +986,7 @@ const zaiMonitor = parseZaiUsage({
   },
 })
 assert.ok(zaiMonitor !== null, 'GLM 监控形态解析出窗口')
-assert.equal(zaiMonitor.fiveHour.percent, 16, 'GLM 监控形态 5h 档按 percentage 取整一位')
+assert.equal(zaiMonitor.fiveHour.percent, 15.96, 'GLM 监控形态 5h 档保留原始 percentage')
 assert.equal(zaiMonitor.fiveHour.resetsAt, new Date(1770648402389).toISOString(), 'GLM 监控形态 5h 档重置时间毫秒归一')
 assert.equal(zaiMonitor.weekly.percent, 44, 'GLM 监控形态周档按 unit=6 分配')
 assert.ok(zaiMonitor.monthly === undefined && zaiMonitor.mcp === undefined, 'GLM 监控形态 TIME_LIMIT(MCP 月度)不计入')
@@ -1286,7 +1286,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.match(result.message, /缺少 SCNet 抵扣率/)
   delete days['2026-08-10'].byProviderModel['scnet:Not-In-Table']
   const complete = scnetTokenPlanWindows(days, { planCredits: 240000, planStart: '2026-08-05' }, nowMs)
-  assert.equal(complete.windows.monthly.percent, Math.min(100, Math.round((expectedUsed / 240000) * 1000) / 10), '费率齐全时显示已用百分比')
+  assert.equal(complete.windows.monthly.percent, Math.min(100, Number((expectedUsed / 240000 * 100).toFixed(6))), '费率齐全时显示已用百分比')
   assert.equal(scnetTokenPlanWindows(days, { planCredits: 0 }, nowMs), null, '非法 planCredits 返回 null')
 }
 
@@ -2160,7 +2160,7 @@ assert.ok(CODING_PLAN_ENDPOINTS.zai.slice(2).some(u => u.includes('/v3/')), 'Z.a
   const parsed = parseKimiCodingUsage(sample)
   assert.equal(parsed.weekly.percent, 25, 'Kimi 订阅本周配额 used/limit → 已用%')
   assert.equal(parsed.weekly.resetsAt, new Date('2026-08-30T16:00:00.000Z').toISOString(), 'Kimi 订阅周窗重置时刻归一')
-  assert.equal(parsed['5h'].percent, 43.2, 'Kimi 订阅滚动窗口按 duration+timeUnit 命名(5h)')
+  assert.equal(parsed['5h'].percent, 43.21, 'Kimi 订阅滚动窗口按 duration+timeUnit 命名(5h)')
   assert.equal(parsed['1w'].percent, 10, 'remaining 兜底反推((limit-remaining)/limit)')
   // 非法/空形态安全。
   assert.equal(parseKimiCodingUsage({ usage: null, limits: [] }), null, 'Kimi 订阅无有效窗口返回 null')

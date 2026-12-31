@@ -168,7 +168,7 @@
         modelStatistics: v.modelStatistics ?? {},
         backgroundTaskRules: typeof v.backgroundTaskRules === 'string' ? v.backgroundTaskRules : '',
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
-        sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
+        sessionMoneyPrecision: v.sessionMoneyPrecision === 'configured' ? 'configured' : 'two',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
         ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         includeSubagentCost: v.includeSubagentCost === undefined || v.includeSubagentCost === true,
@@ -1054,9 +1054,11 @@
     function simpleBarByDirection(pct, direction) {
       if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return { width: 0, label: null }
       const used = Math.max(0, Math.min(100, Number(pct)))
-      const value = direction === 'remaining' ? Math.round((100 - used) * 10) / 10 : Math.round(used * 10) / 10
+      const value = direction === 'remaining' ? 100 - used : used
       return { width: value, label: value }
     }
+    // Round at the final label only. Alert levels and bar widths still use numeric percentages.
+    const quotaPercent = value => value == null ? '—' : value.toFixed(2) + '%'
     /** 已换算币种金额 → 显示字符串(符号 + 可调小数位)。 */
     const fixedAmount = (value, decimals) => value.toFixed(decimals).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')
     function formatMoneyValue(value, config) {
@@ -1069,10 +1071,19 @@
       if (value > 0 && value < Math.pow(10, -decimals)) effective = decimals + 2
       return symbol + fixedAmount(value, effective)
     }
-    function formatMoneyUsd(usd, config) {
+    // Summary amounts use cents. Keep pricing, detailed calls and exports at
+    // their own precision; never round intermediate ledger or FX values.
+    function summaryAmount(value, config) {
+      if (!Number.isFinite(value)) return '—'
+      const symbol = config?.symbol || '$'
+      // Strip drift from adding request buckets in a different order.
+      const text = planAmountText(value.toFixed(10), 2, false)
+      return value > 0 && text === '0.00' ? '<' + symbol + '0.01' : symbol + text
+    }
+    function formatMoneyUsd(usd, config, detail = false) {
       const rate = Number(config?.exchangeRate)
       const value = usd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-      return formatMoneyValue(value, config)
+      return detail ? formatMoneyValue(value, config) : summaryAmount(value, config)
     }
     function formatTokens(n) {
       const v = Math.max(0, Number(n) || 0)
@@ -1959,7 +1970,7 @@
       return Object.entries(usage?.byProviderModel ?? {}).filter(([, row]) => row.input || row.output || row.cacheRead || row.cacheWrite || row.reasoning)
         .map(([id, row]) => prettyProviderKey(id) + ' ' + (config.sessionCostUnit === 'credits'
           ? sessionCreditsText({ byProviderModel: { [id]: row } }, config)
-          : sessionMoney(displayCostOf(row, { ...config, showTotalWithPlan: true }), config))).join('; ')
+          : formatMoneyUsd(displayCostOf(row, { ...config, showTotalWithPlan: true }), config, true))).join('; ')
     }
 
 
@@ -2290,7 +2301,7 @@
         privacy.hidden ? null : el(BalanceBar, { segments, direction: barDirectionOf(config, 'balance') }))
       return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
         el('div', { 'data-cm-display': 'balance', className: 'cm-bbox clickable' + (wide ? '' : ' rail') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
-          wide ? body : el('div', { className: 'cm-bbox-rail cm-num' }, privacy.hidden || !segments.hasCap ? remaining : Math.round(segments.remainingPct) + '%')))
+          wide ? body : el('div', { className: 'cm-bbox-rail cm-num' }, privacy.hidden || !segments.hasCap ? remaining : quotaPercent(segments.remainingPct))))
     }
 
     function resolveCustomBalanceLabel(cfg, locale) {
@@ -2314,9 +2325,8 @@
       const unit = customBalanceUnitOf(config, custom, entryCfg)
       const value = amount
       if (!Number.isFinite(value)) return '—'
-      const decimals = Math.max(2, Math.min(6, Math.floor(Number(config?.decimals) || 4)))
       // 仅显示层换算:快照、预算单位和进度比例始终保留源币种。积分没有汇率。
-      if (unit === 'CREDITS') return fixedAmount(value, decimals) + ' Credits'
+      if (unit === 'CREDITS') return planAmountText(value, 2) + ' Credits'
       // 旧单条开关（仅 USD）优先于自动或原币种。固定目标币种时由全局选择决定。
       const rate = config?.currency === 'USD' ? 1 : Number(config?.exchangeRate)
       const legacy = (entryCfg ?? config?.customBalance)?.convertToDisplayCurrency === true && unit === 'USD' && ['auto', 'native'].includes(config?.balance?.currency ?? 'auto')
@@ -2376,7 +2386,7 @@
       const segments = segmentsForCustomBalance(state, config, custom, entryCfg)
       return {
         level: 'ok',
-        rail: privacy?.hidden || !segments.hasCap ? remaining : Math.round(segments.remainingPct) + '%',
+        rail: privacy?.hidden || !segments.hasCap ? remaining : quotaPercent(segments.remainingPct),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-balance-name' }, el('span', { className: 'cm-bbox-label' }, privacy ? privacy.label(label) : label), rechargeLinkEl(t, entryCfg?.dashboardUrl || '', label)),
@@ -2490,8 +2500,8 @@
           : ''
         chips.push({
           key: shortKey,
-          text: t(shortKey) + ' ' + pct + '%',
-          tip: t(labelKey) + ': ' + pct + '%' + (resets ? ' · ' + resets : ''),
+          text: t(shortKey) + ' ' + quotaPercent(pct),
+          tip: t(labelKey) + ': ' + quotaPercent(pct) + (resets ? ' · ' + resets : ''),
           level: pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
         })
       }
@@ -2515,9 +2525,9 @@
             const level = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
             chips.push({
               key: 'budget',
-              text: t('budgetShort') + ' ' + pct.toFixed(1) + '%',
+              text: t('budgetShort') + ' ' + quotaPercent(pct),
               tip: t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }) + ' · '
-                + t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) }),
+                + t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) }),
               level,
             })
           }
@@ -2825,17 +2835,17 @@
       const detail = config.budget?.detail !== false
       return {
         level: pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: barView.label === null ? '—' : barView.label + '%',
+        rail: quotaPercent(barView.label),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, t('budget')),
-            el('span', { className: 'cm-bbox-pct cm-num' }, barView.label === null ? '—' : barView.label.toFixed(1) + '%')),
+            el('span', { className: 'cm-bbox-pct cm-num' }, quotaPercent(barView.label))),
           el('div', { className: 'cm-bbox-bar' },
             el('div', { className: 'cm-bbox-fill', style: { width: barView.width + '%' } })),
           detail
             ? el(Fragment, null,
               el('div', { className: 'cm-bbox-line cm-num' },
-                t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })))
+                t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })))
             : null),
       }
     }
@@ -2864,7 +2874,7 @@
       const bar = simpleBarByDirection(pct, direction)
       return {
         level: pct >= 100 || keys.some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: bar.label === null ? '—' : bar.label + '%',
+        rail: quotaPercent(bar.label),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')),
@@ -2927,7 +2937,7 @@
     }
 
     function quotaValueText(value, direction, t) {
-      return value === null ? '—' : t(direction === 'remaining' ? 'quotaRemaining' : 'quotaUsed', { pct: value })
+      return value === null ? '—' : t(direction === 'remaining' ? 'quotaRemaining' : 'quotaUsed', { pct: value.toFixed(2) })
     }
 
     // 悬停/聚焦刷新提示；显示常驻倒计时的卡片每分钟更新一次，不请求网络。
@@ -2959,7 +2969,7 @@
       const pct = planWindowUsedPct(win)
       const level = pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
       const barView = simpleBarByDirection(pct, direction)
-      const text = win?.unlimited ? '∞' : explicit ? quotaValueText(barView.label, direction, t) : barView.label === null ? '—' : barView.label + '%'
+      const text = win?.unlimited ? '∞' : explicit ? quotaValueText(barView.label, direction, t) : quotaPercent(barView.label)
       return {
         level,
         pct,
@@ -3053,7 +3063,7 @@
         if (!key || typeof win.remainingPercent !== 'number' || !Number.isFinite(Number(win.remainingPercent))) continue
         const resetSec = Number(win.resetAt ?? win.resetsAt)
         out[key] = {
-          percent: Math.max(0, Math.min(100, Math.round((100 - Number(win.remainingPercent)) * 10) / 10)),
+          percent: Math.max(0, Math.min(100, 100 - win.remainingPercent)),
           resetsAt: Number.isFinite(resetSec) && resetSec > 0 ? new Date(resetSec * 1000).toISOString() : '',
         }
       }
@@ -3349,7 +3359,7 @@
         const row = el('div', { key: name, className: 'cm-mm-row wide' + (level === 'ok' ? '' : ' ' + level) },
           el('span', { className: 'cm-bbox-label' }, codingPlanWindowLabel(name, t)),
           quotaTrack(barView.width, gauge),
-          el('span', { className: 'cm-bbox-pct cm-num' }, barView.label === null ? '—' : barView.label + '%'))
+          el('span', { className: 'cm-bbox-pct cm-num' }, quotaPercent(barView.label)))
         const lines = id === 'anthropic' ? quotaResetLines(name, win, t, locale) : null
         return lines === null ? row : el(gauge ? 'div' : Fragment, { key: name }, row,
           el('div', { className: 'cm-mm-sub' }, lines.reset,
@@ -3369,7 +3379,7 @@
       const pcts = entries.map(([, win]) => planWindowUsedPct(win)).filter(p => p !== null)
       const level = codingPlanQuotaLevel(Math.max(0, ...pcts), id)
       const railText = pcts.length > 0
-        ? pcts.slice(0, 2).map(p => simpleBarByDirection(p, planDirection).label + '%').join(' ')
+        ? pcts.slice(0, 2).map(p => quotaPercent(simpleBarByDirection(p, planDirection).label)).join(' ')
         : codingPlanWindowText(id, entries[0][0], entries[0][1], t)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
         el('div', { ...hoverProps, 'data-cm-display': 'plan', 'data-cm-plan': id, className: 'cm-bbox cm-mm clickable' + (id === 'go' ? goTextClass(state.config) : '') + (level === 'ok' ? '' : ' ' + level) + (wide === false ? ' rail' : '') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
@@ -3496,7 +3506,7 @@
         ? el(Fragment, null, el('div', { className: 'cm-mm-title' }, source.label || source.id), el('div', { className: 'cm-gw-sub' }, routeLabel))
         : el(Fragment, null, titleRow, accSub, ...bodyRows)
       const pcts = rows.filter(r => r.view).map(r => r.view.label).filter(p => p !== null)
-      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(p => p + '%').join(' ') : (rows[0].text ?? '—')
+      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].text ?? '—')
       const rail = el('div', { className: 'cm-bbox-rail cm-num' }, unresolved ? '—' : railText)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, unresolved ? routeLabel : detail), side: 'right', delayMs: 300 },
         el('div', {
@@ -3606,10 +3616,10 @@
               label: t('budgetShort'),
               level,
               tip: t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }) + ' · '
-                + t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })
-                + ' · ' + pct.toFixed(1) + '%',
+                + t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })
+                + ' · ' + quotaPercent(pct),
               // 迷你条与对应图框同方向(issue #67):remaining 时填充剩余%。
-              segs: [{ name: 'main', pct: Math.round(simpleBarByDirection(Math.min(100, pct), barDirectionOf(config, 'budget')).width) }],
+              segs: [{ name: 'main', pct: simpleBarByDirection(Math.min(100, pct), barDirectionOf(config, 'budget')).width }],
             })
           }
         }
@@ -3780,8 +3790,8 @@
         // 预算圆角方形图框(渲染在设置按钮上方、余额行下方)。
         const detail = [
           t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }),
-          t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })
-            + ' · ' + (pct === null ? '—' : pct.toFixed(1) + '%'),
+          t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })
+            + ' · ' + quotaPercent(pct),
           t('monthTotal', {
             month: formatMoneyUsd(displayCostOf(state.month, config), config),
             total: formatMoneyUsd(displayCostOf(state.total, config), config),
@@ -3790,7 +3800,7 @@
         if (props.summary === true) return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
           el('div', { 'data-cm-display': 'budget', className: 'cm-simple-summary' + (level === 'ok' ? '' : ' ' + level), tabIndex: 0 },
             el('span', null, t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') })),
-            el('span', { className: 'cm-num' }, formatMoneyValue(used, config) + ' / ' + formatMoneyValue(amount, config))))
+            el('span', { className: 'cm-num' }, summaryAmount(used, config) + ' / ' + summaryAmount(amount, config))))
         const view = budgetBoxBody(state, config, t)
         return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
           el('div', { 'data-cm-display': 'budget', className: 'cm-bbox' + (level === 'ok' ? '' : ' ' + level) + (wide ? '' : ' rail') },

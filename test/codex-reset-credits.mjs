@@ -169,7 +169,7 @@ const card = (wide = true) => ui.CodexPlanBox({ state: { config }, wide, api: { 
 assert.match(text(card()), /重置券 ×2/)
 assert.doesNotMatch(text(card()), /5h|HKT|private/)
 assert.match(text(card(false).props.label), /券到期 .* HKT ×2/)
-assert.match(text(card().props.label), /剩余 0%/)
+assert.match(text(card().props.label), /剩余 0\.00%/)
 config.sidebarStyle = 'compact'
 function timeline() {
   const props = nodes(card()).find(n => n.props.view === 'timeline').props
@@ -178,7 +178,7 @@ function timeline() {
 }
 const rows = timeline()
 assert.equal(rows.length, 1)
-assert.match(text(rows), /Codex 7d已过 \d+% · 重置券 ×2剩余 0%/)
+assert.match(text(rows), /Codex 7d已过 \d+% · 重置券 ×2剩余 0\.00%/)
 assert.doesNotMatch(text(rows), /5h|HKT|用券截止/)
 assert.match(rows[0].props.className, /over/)
 assert.equal(nodes(rows).filter(n => n.props['data-cm-credit-count']).length, 2)

@@ -14,7 +14,7 @@ const subscription = { individual: { status: 'active', monthlyCredits: { total: 
 const personal = parseQwenSubscription(subscription, 'en').windows
 assert.equal(personal.monthly.percent, 0.00169, 'usedPct is percent, not a ratio; preserve small usage')
 assert.equal(personal.monthly.resetsAt, '2026-11-13T16:00:00.000Z')
-assert.equal(personal.monthlyCredits.text, 'Monthly remaining: 44,999 / 45,000 Credits (est.)')
+assert.equal(personal.monthlyCredits.text, 'Monthly remaining: 44,999.24 / 45,000 Credits (est.)')
 assert.ok(!JSON.stringify(personal).includes('PRIVATE'))
 for (const percent of [0, 28, 100]) {
   const actual = parseQwenSubscription({ individual: { status: 'active', weeklyCredits: { usedPct: percent } } }).windows
@@ -38,7 +38,7 @@ assert.equal(windows.expiry.resetsAt, '', 'subscription EndTime must not become 
 assert.ok(!JSON.stringify(windows).includes('PRIVATE'))
 for (const remaining of [25000, 0, 24999.5]) {
   const actual = parseQwenSummary({ token_plan: { ...plan, remainingCredits: remaining, usedPct: 99 } })
-  assert.equal(actual.windows.quota.percent, Math.round((25000 - remaining) / 25000 * 1000) / 10)
+  assert.equal(actual.windows.quota.percent, Number(((25000 - remaining) / 25000 * 100).toFixed(6)))
 }
 assert.equal(parseQwenSummary({ token_plan: { ...plan, totalCredits: 100, remainingCredits: 99.5 } }).windows.quota.percent, 0.5)
 assert.equal(parseQwenSummary({ token_plan: { ...plan, subscribed: false, status: 'exhaust', remainingCredits: 0 } }).windows.quota.percent, 100, 'explicit exhausted subscription remains visible')
@@ -131,7 +131,7 @@ process.stdout.write(config.raw ?? JSON.stringify(config.payload));
     { tier: 'pro', quotaWindows: [{ windowType: 'monthly', totalCredits: '99999' }] },
     { tier: 'essential', quotaWindows: [{ windowType: 'monthly', totalCredits: '45000' }] },
   ] }] }
-  assert.equal((await getFromSpec(catalog)).windows.monthlyCredits.text, 'Monthly remaining: 44,206 / 45,000 Credits (est.)')
+  assert.equal((await getFromSpec(catalog)).windows.monthlyCredits.text, 'Monthly remaining: 44,205.75 / 45,000 Credits (est.)')
   assert.deepEqual((await getFromSpec({})).windows, { monthly: { percent: 1.765, resetsAt: '' } })
   const budgets = []
   const runJson = async ({ args, timeoutMs }) => {

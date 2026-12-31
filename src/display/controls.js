@@ -114,7 +114,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   ]
   const sessionControls = () => [
     sessionUnit(),
-    choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'configured',
+    choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'two',
       [['configured', text('跟随货币设置', 'Currency setting')], ['two', text('两位', 'Two decimals')]], value => set({ sessionMoneyPrecision: value })),
     choice(t('positionLabel'), config.position === 'off' ? (region === 'conversation' ? 'header' : 'dock') : config.position ?? 'dock', [['dock', t('positionDock')], ['header', t('positionHeader')]], value => set({ position: value })),
     check(t('sessionCostCompact'), config.sessionCostCompact === true, value => set({ sessionCostCompact: value })),

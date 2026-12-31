@@ -1144,7 +1144,7 @@ window.__ModuleLoader__.load({
       const money = (row, field) => {
         const suffix = state.config.currency === 'CNY' ? 'Cny' : state.config.currency === 'EUR' ? 'Eur' : ''
         const native = suffix && row[field + suffix], rate = Number(state.config.exchangeRate)
-        return formatMoneyUsd(typeof native === 'number' && rate > 0 ? native / rate : row[field], state.config)
+        return formatMoneyUsd(typeof native === 'number' && rate > 0 ? native / rate : row[field], state.config, true)
       }
       const allLabel = uiText(en, '全部模型', 'All models')
       const reasons = { dynamicQuote: uiText(en, '保留已入账的动态报价', 'Recorded dynamic quote'), auxiliaryUsage: uiText(en, '标题或重试请求缺少逐次用量，无法确定费用', 'Missing per-call usage for title or retry requests'), usage: uiText(en, '用量不一致', 'Usage differs'), ledgerModelMissing: uiText(en, '账本缺少此模型', 'Model missing from ledger'), logModelMissing: uiText(en, '日志缺少此模型', 'Model missing from logs'), dayModelMissing: uiText(en, '当日汇总缺少此模型', 'Model missing from daily totals'), logMissing: uiText(en, '无可回放日志', 'No replayable logs') }
@@ -1475,7 +1475,7 @@ window.__ModuleLoader__.load({
         el(OverviewSponsor, { label, trigger, saved: state.config.chesoDismissed, api }), picker)
     }
 
-    function ProjectCards({ project, t, formatTokens, resolveLocale, state, helpers: { Card, fixedAmount } }) {
+    function ProjectCards({ project, t, formatTokens, resolveLocale, state, helpers: { Card, summaryAmount } }) {
       const en = uiMode(resolveLocale(state.config))
       const row = project.rows.find(item => item.id === project.selected) || project.rows[0]
       const display = period => {
@@ -1484,9 +1484,8 @@ window.__ModuleLoader__.load({
         return currencies.map(code => {
           const amount = period[code]
           const symbol = code === 'CNY' ? '¥' : '$'
-          const shown = fixedAmount(amount, state.config.decimals ?? 2)
-          return symbol + (amount > 0 && +shown === 0 ? amount < 1e-10 ? '<0.0000000001' : fixedAmount(amount, 10) : shown)
-        }).join(' · ') || '0'
+          return summaryAmount(amount, { symbol })
+        }).join(' · ') || '0.00'
       }
       return [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].map(([key, label]) => {
         if (key === 'today' && state.config.hideTodayCost === true) return null

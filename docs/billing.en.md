@@ -54,6 +54,8 @@ See [custom rates](custom-model-prices.md), [channel schedules](provider-peak-sc
 
 ## Currency, synchronization and history
 
+The sidebar, overview, statistics and billing pages show cost summaries to two decimal places after conversion. A positive total that rounds to zero appears as `<¥0.01` in CNY. Line items, unit rates and exports retain their precision. Totals use the original amounts, so they can differ slightly from the sum of displayed values.
+
 The ledger stores USD costs and the CNY/EUR amounts recorded at call time. Updating today’s exchange rate preserves historical amounts. See [daily exchange rates and historical amounts](exchange-rates.md). A new installation uses the corresponding bundled DeepSeek table when a balance clearly identifies a USD or CNY wallet. The display currency stays unchanged. When the account and active rates differ, open **Cost → Overview → Check billing** to confirm a sync or keep the current rates. See [currency and settlement](billing-currency.md#english).
 
 DeepSeek prices are parsed from official pages; OpenRouter uses its public catalog. Parsing failures retain existing rates. Synchronization is rejected when a currency change would use an incomplete official table. Custom models and channel rules follow the [synchronization rules](official-price-sync-safety.md#english).

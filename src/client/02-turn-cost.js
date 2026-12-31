@@ -40,12 +40,11 @@
         }
       }
       const label = uiText(resolveLocale(config), ' Credits（估算）', ' Credits (est.)')
-      return found ? total.toLocaleString(undefined, { maximumFractionDigits: 6 }) + label : '—'
+      return found ? total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: total > 0 && total < .005 ? 6 : 2 }) + label : '—'
     }
 
     function sessionMoney(usd, config) {
-      if (config?.sessionMoneyPrecision !== 'two') return formatMoneyUsd(usd, config)
-      return (config.symbol || '$') + (usd * (config.exchangeRate || 1)).toFixed(2)
+      return formatMoneyUsd(usd, config, config?.sessionMoneyPrecision === 'configured')
     }
 
     // Each footer owns its action anchor. Shared IDs or a global observer would mix concurrent chat views.
@@ -133,9 +132,9 @@
         const decimals = config.decimals ?? 2
         // Preserve the existing tiny-charge visibility without forcing ordinary
         // amounts to eight decimals. The shared formatter already adds two places.
-        return formatMoneyUsd(n, value > 0 && value < 10 ** -(decimals + 2) ? { ...config, decimals: Math.max(8, decimals) } : config)
+        return formatMoneyUsd(n, value > 0 && value < 10 ** -(decimals + 2) ? { ...config, decimals: Math.max(8, decimals) } : config, true)
       }
-      const unitPrice = n => formatMoneyUsd(n, { ...config, decimals: Math.max(8, config.decimals ?? 2) })
+      const unitPrice = n => formatMoneyUsd(n, { ...config, decimals: Math.max(8, config.decimals ?? 2) }, true)
       const kinds = { model: uiText(en, '模型调用', 'Model call'), compaction: uiText(en, '上下文压缩', 'Context compaction'), search: uiText(en, '原生搜索', 'Native search'), fetch: uiText(en, '网页抓取', 'Web fetch') }
       const rowView = (row, i) => el('div', { key: i, style: { marginBottom: 4, overflowWrap: 'anywhere' } },
         prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (uiText(en, '抓取请求', 'Fetch requests')) : (uiText(en, '搜索请求', 'Search requests')))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (uiText(en, ' 次', ' requests')) : row.tokens.toLocaleString()),
@@ -149,7 +148,7 @@
       // Credits have their own rates, independent of missing currency prices.
       const amount = found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(agents ? { rows: value.rows.concat(agents.rows) } : value, config)
         : !total && (unknownOnly || value?.rows?.some(r => !r.priced) || agents?.rows?.some(r => !r.priced)) ? ' · —'
-        : found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(total, config) : money(total))
+        : found ? ' ≈ ' + (config.sessionMoneyPrecision === 'configured' || total > 0 && total * (config.exchangeRate || 1) < .005 ? money(total) : sessionMoney(total, config))
         : value?.inherited ? (uiText(en, ' · 继承历史', ' · inherited history')) : error ? ' ⚠' : ''
       const label = uiText(en, '本轮费用', 'Turn cost')
       const summary = amount + (unknownOnly && agents ? ' ⚠' : '')

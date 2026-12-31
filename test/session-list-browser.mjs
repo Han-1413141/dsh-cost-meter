@@ -20,7 +20,7 @@ let state=${JSON.stringify(state)},source,root,wide=true;const entries=new Map()
 const services={remote:{$mount:async()=>()=>{}},'remote.costMeter':{
 getLocalState:async()=>({ok:true,value:state}),getState:async()=>({ok:true,value:state}),
 updateConfig:async patch=>{state={...state,config:{...state.config,...patch}};return{ok:true,value:state}},
-getSessionListCosts:async query=>{window.requests.push(query);return{ok:true,value:query.sessionIds.map(id=>({id,found:id!=='missing',input:1000,output:200,cacheRead:500,cacheWrite:0,calls:1,cost:query.period==='today'?1:2,apiCost:query.period==='today'?1:2,costCny:query.period==='today'?7:14,apiCostCny:query.period==='today'?7:14}))}}}};
+getSessionListCosts:async query=>{window.requests.push(query);return{ok:true,value:query.sessionIds.map(id=>({id,found:id!=='missing',input:1000,output:200,cacheRead:500,cacheWrite:0,calls:1,cost:query.period==='today'?1:2,apiCost:query.period==='today'?1:2,costCny:query.period==='today'?7.0034:14,apiCostCny:query.period==='today'?7.0034:14}))}}}};
 const context={remote:services.remote,fiber:{uid:1},get:name=>services[name],on:()=>()=>{},inject:(names,fn)=>{if(names.every(name=>services[name]))fn(context)},effect:fn=>{const cleanup=fn();if(typeof cleanup==='function')cleanups.push(cleanup)}};
 services.slots={entries:()=>[],inject:(slot,fn)=>slot==='sidebar.session.row.trailing'?undefined:fn(),register:(options,component)=>{entries.set(options.name+':'+options.id,{options,component});if(root)render();return()=>entries.delete(options.name+':'+options.id)}};
 await modules['client.js'].apply(context);await new Promise(r=>setTimeout(r,0));
@@ -40,13 +40,16 @@ page.on('pageerror',error=>errors.push(error.message));await page.route('**/*',r
 try{
  await page.goto(origin);await page.waitForFunction(()=>window.ready);assert.equal(await page.evaluate(()=>window.requests.length),0)
  await page.evaluate(()=>configure({sessionListCosts:true}));await page.locator('.cm-session-list-price').first().waitFor()
- await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥14')
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥14.00')
  assert.equal(await page.evaluate(()=>window.requests.length),1,'visible rows share a single RPC')
  assert.equal(await page.locator('.cm-session-list-price').nth(2).innerText(),'—')
  for(const width of [200,280,324]){await page.setViewportSize({width,height:600});await page.mouse.move(0,550);assert.ok(await page.locator('.cm-session-list-price').first().isVisible());assert.equal(await page.locator('.host-row').first().evaluate(n=>n.scrollWidth<=n.clientWidth),true)}
  assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'),/输入 1K.*缓存 500.*输出 200/)
- await page.evaluate(()=>configure({sessionListCostPeriod:'today'}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7')
- await page.evaluate(()=>configure({locale:'en',currency:'USD',symbol:'$',exchangeRate:1}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='$1')
+ await page.evaluate(()=>configure({sessionListCostPeriod:'today'}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7.00')
+ await page.evaluate(()=>configure({sessionMoneyPrecision:'configured',decimals:4,exchangeRate:7.1234}))
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7.0034')
+ assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'), /¥7\.0034/)
+ await page.evaluate(()=>configure({locale:'en',currency:'USD',symbol:'$',exchangeRate:1,sessionMoneyPrecision:'two'}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='$1.00')
  assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'),/Today.*\nInput/)
  mkdirSync('.tmp-session-list-browser',{recursive:true});await page.screenshot({path:'.tmp-session-list-browser/session-list.png'})
  await page.evaluate(()=>configure({sessionListCosts:false}));await page.waitForFunction(()=>!document.querySelector('.cm-session-list-price'));const count=await page.evaluate(()=>window.requests.length)

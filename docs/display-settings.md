@@ -1,5 +1,11 @@
 # 显示设置预览
 
+## 金额与额度 / Amounts and quotas
+
+费用汇总、余额、预算、数值型积分和额度百分比默认保留两位小数。汇总金额大于零但四舍五入后为零时，显示为「<¥0.01」等。会话金额、余额和套餐余额仍可单独设置精度。第三方套餐、网关和自定义余额也采用以上规则。请求次数显示整数，服务商提供的状态说明保留原样。明细和单价可显示更多小数。
+
+Cost summaries, balances, budgets, numeric credits and quota percentages default to two decimal places. A positive total that rounds to zero appears as `<¥0.01` in CNY. Session amounts, wallet balances and plan balances retain their precision options. The same defaults apply to third-party plans, gateways and custom balances. Request counts stay whole and provider status messages are preserved. Details and unit prices can use more digits.
+
 ## 界面语言 / Interface language
 
 打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。例如，选择「Русский」可单独切换费用插件的界面，无需修改 DSH 的语言设置。

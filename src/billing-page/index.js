@@ -62,6 +62,8 @@ window.__ModuleLoader__.load({
       }).filter(row => row.cost || row.missing || (row.key !== 'reasoning' && (row.tokens || row.requests)))
     }
 
+    const creditFormat = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const shownCredits = value => value > 0 && value < .005 ? '<0.01' : creditFormat.format(value)
     function DailySummary({ state, detail, locale, text, helpers, kit, stale, selected, select }) {
       const { config, today: day } = state
       const { todayRate, makeT, formatRateTokens } = helpers
@@ -92,8 +94,8 @@ window.__ModuleLoader__.load({
       const rate = perCredit > 0 && Number.isFinite(perCredit)
         ? money(perCredit).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1') + '/' + text('积分', 'credit') : ''
       const reading = sample && (sample.estimated
-        ? Number(sample.credits.toPrecision(8)) + text(' Credits（估算）', ' Credits (est.)')
-        : text('已用', 'Used') + ' ' + sample.credits + ' ' + unit)
+        ? shownCredits(sample.credits) + text(' Credits（估算）', ' Credits (est.)')
+        : text('已用', 'Used') + ' ' + shownCredits(sample.credits) + ' ' + unit)
       const description = sample && [title, sample.name, reading, rate].filter(Boolean).join(' · ')
       const scope = stale ? t('rpcSyncFailed') : text('今日', 'Today') + ' · DSH'
       const types = { api: text('API 费用', 'API cost'), plan: text('Plan 等值', 'Plan equivalent'),
@@ -153,7 +155,7 @@ window.__ModuleLoader__.load({
       const hasEstimate = valid(tokenEstimate) && tokenEstimate <= Number.MAX_SAFE_INTEGER
       const usageText = n => valid(n) && n <= Number.MAX_SAFE_INTEGER ? (n < 1 ? '<1' : tokenText(Math.round(n))) + ' Token' : '—'
       const currencyText = n => valid(n) && valid(n / scale) ? money(n / scale) : '—'
-      const countText = n => valid(n) ? Number(n.toPrecision(8)).toString() + ' ' + credits : '—'
+      const countText = n => valid(n) ? shownCredits(n) + ' ' + credits : '—'
       const invalid = text('请输入大于 0 的数。', 'Enter a number greater than 0.')
       const field = (label, raw, change, placeholder, parse = positiveNumber) => {
         const bad = raw !== '' && !parse(raw)
@@ -212,7 +214,7 @@ window.__ModuleLoader__.load({
       return (basis === 'plan' ? text('另有 API 费用 ', 'Also recorded API costs ') : text('另有 Plan 等值 ', 'Also recorded Plan equivalent ')) + money(other)
     }
 
-    function Summary({ detail, basis, automatic, text, money, formatTokens, missing, history, ownership, feeShare, enabled, ledgerMembers }) {
+    function Summary({ detail, basis, automatic, text, money, detailMoney, formatTokens, missing, history, ownership, feeShare, enabled, ledgerMembers }) {
       const { inputs, cacheRead, output, tokens } = usage(detail.rows)
       const plan = Math.max(0, detail.cost - detail.apiCost)
       const hasPlan = plan > 0 || detail.rows.some(row => row.plan)
@@ -220,8 +222,8 @@ window.__ModuleLoader__.load({
       const label = hasPlan ? hasApi ? text('API + Plan 等值', 'API + Plan equivalent') : text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
       const other = otherLedgerCost(detail, basis, money, text)
       const { members, memberCost, memberMissing, memberShare } = ownership
-      const metric = (title, value, hint, extra = '') => el('div', { className: 'cm-bill-metric' },
-        el('span', null, title), el('strong', { className: extra, dir: 'ltr', title: String(value) }, value),
+      const metric = (title, value, hint, extra = '', tooltip = String(value)) => el('div', { className: 'cm-bill-metric' },
+        el('span', null, title), el('strong', { className: extra, dir: 'ltr', title: tooltip }, value),
         el('small', { title: hint }, hint))
       const compact = (amount, total) => total ? feeShare(amount, total) : '—'
       const priced = !missing && detail.totalCalls
@@ -229,7 +231,7 @@ window.__ModuleLoader__.load({
         metric(label, missing && !detail.cost ? '—' : money(detail.cost),
           missing ? text('仅显示已知费用', 'Known costs only') : hasPlan && hasApi
             ? 'API ' + money(detail.apiCost) + ' · Plan ' + money(plan)
-            : (!automatic && other) || text('按本对话调用日志估算', 'Estimated from call logs'), 'cm-bill-sum'),
+            : (!automatic && other) || text('按本对话调用日志估算', 'Estimated from call logs'), 'cm-bill-sum', missing && !detail.cost ? '—' : detailMoney(detail.cost)),
         metric(other ? text('当前口径调用次数', 'Calls in scope') : text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(),
           priced ? text('平均每次 ', 'Per call ') + money(detail.cost / detail.totalCalls) : text('含未核定费用', 'Incomplete costs')),
         metric(text('步骤数', 'Steps'), history?.totalSteps.toLocaleString() ?? '—',
@@ -462,7 +464,7 @@ window.__ModuleLoader__.load({
     const mapPercent = units => units ? (units / 10).toFixed(1) + '%' : '<0.1%'
     const stepUnit = (steps, text) => text(' 步', steps === 1 ? ' step' : ' steps')
 
-    function Treemap({ history, basis, text, money, catalog, kit, open, filterBy, filter, missing }) {
+    function Treemap({ history, basis, text, money, detailMoney, catalog, kit, open, filterBy, filter, missing }) {
       const [mode, setMode] = useState('operation')
       const [focus, setFocus] = useState('')
       const title = text('矩形分布', 'Treemap')
@@ -481,7 +483,7 @@ window.__ModuleLoader__.load({
             [['operation', text('按用途', 'By activity')], ['agent', text('按代理', 'By agent')]], grouping, changeMode),
           action({ className: 'cm-bill-enlarge', 'aria-label': expand, title: expand, 'aria-haspopup': 'dialog',
             disabled: !hasTiles, onClick: () => open({ type: 'blocks', title, grouping, focus: selected?.key }) }, icon('expand', 15))),
-        hasTiles ? el(kit.FeeTreemap, { key: grouping, value: history, basis, money, text, colors: catalog.colors,
+        hasTiles ? el(kit.FeeTreemap, { key: grouping, value: history, basis, money, detailMoney, text, colors: catalog.colors,
           actorName: catalog.actorName, groupName: catalog.groupName, onSelect: filterBy, initialGrouping: grouping,
           inline: { data, focus, setFocus, filter, missing } })
           : el('div', { className: 'cm-bill-empty' }, !history ? text('暂无步骤统计', 'No step data')
@@ -491,7 +493,7 @@ window.__ModuleLoader__.load({
     // Keep chart interactions inside this card. The original cost dialog
     // continues to use its own full-size views.
     function Breakdown(props) {
-      const { history, text, money, kit, sessionId, basis, revision, catalog, filterBy, feeShare } = props
+      const { history, text, money, detailMoney, kit, sessionId, basis, revision, catalog, filterBy, feeShare } = props
       const [mode, setMode] = useState('types')
       const [detail, setDetail] = useState(null)
       const source = useRef(null), back = useRef(null)
@@ -533,21 +535,21 @@ window.__ModuleLoader__.load({
             el('div', { className: 'cm-bill-panel', hidden: !!detail },
               mode === 'types' ? el(CategoryShare, { ...props, onDistribution: () => showDetail({}) }) :
               mode === 'tree' ? el(kit.FeeOwnershipTree, { ...common, onSelect: filterBy, inline: true }) :
-                el(kit.StepFeeGrid, { ...common, inline: true, onInspect: showDetail })),
+                el(kit.StepFeeGrid, { ...common, money: detailMoney, inline: true, onInspect: showDetail })),
             detail && el('div', { className: 'cm-bill-inside' },
               el('div', { className: 'cm-bill-head' },
                 action({ className: 'cm-bill-link', ref: back, onClick: close }, icon('prev', 13), backLabel),
                 el('span', { className: 'cm-bill-cut', title: headingText }, headingText)),
               el('div', { className: 'cm-bill-inside-body' }, mode === 'grid'
-                ? el(kit.StepFeeInspector, { ...common, row: detail, deferContent: true })
+                ? el(kit.StepFeeInspector, { ...common, money: detailMoney, row: detail, deferContent: true })
                 : el('div', { className: 'cm-bill-distribution' },
                   ...history.distribution.map(row => el('div', { key: row.key },
                     el('span', null, binLabel(row.key, text)), el(Meter, { value: row.steps, total: history.totalSteps }),
-                    el('span', null, row.steps + text(' 步', ' steps')), el('strong', null, partial(row.cost, row.unpriced, money, text)),
+                    el('span', null, row.steps + text(' 步', ' steps')), el('strong', null, partial(row.cost, row.unpriced, detailMoney, text)),
                     el('span', null, moneyShare(row.cost, row.unpriced, history.cost, feeShare)))))))))
     }
 
-    function CategoryShare({ history, text, money, missing, feeShare, catalog, onDistribution, filterBy, filter }) {
+    function CategoryShare({ history, text, money, detailMoney, missing, feeShare, catalog, onDistribution, filterBy, filter }) {
       const { actorName, groupName, colorOf } = catalog
       const categories = history.operations.length ? history.operations : history.groups
       const rows = categories.map(row => ({
@@ -564,7 +566,7 @@ window.__ModuleLoader__.load({
               const match = history.operations.length ? { operation: row.key } : { group: row.key }
               const fee = partial(row.cost, row.unpriced, money, text)
               const steps = row.steps + stepUnit(row.steps, text)
-              return action({ key: row.key, className: 'cm-bill-category', title: row.label + ' · ' + steps + ' · ' + fee,
+              return action({ key: row.key, className: 'cm-bill-category', title: row.label + ' · ' + steps + ' · ' + partial(row.cost, row.unpriced, detailMoney, text),
                 'aria-pressed': (filter.operation ?? filter.group) === row.key && !filter.agent,
                 onClick: () => filterBy(match, row.label) },
                 el('i', { className: 'cm-bill-dot', style: { background: row.color } }),
@@ -629,7 +631,7 @@ window.__ModuleLoader__.load({
         memberCost, memberCalls: sum(members, 'ownCalls'), memberMissing, memberShare }
     }
 
-    function Owners({ text, money, feeShare, history, sessionId, ownership, catalog, filter, filterBy, enabled, ledgerMembers, basis }) {
+    function Owners({ text, money, detailMoney, feeShare, history, sessionId, ownership, catalog, filter, filterBy, enabled, ledgerMembers, basis }) {
       const { rows, main, members, expanded, memberCost, memberCalls, memberMissing, memberShare } = ownership
       const calls = n => n.toLocaleString() + text(' 次', ' calls')
       const owner = row => {
@@ -644,7 +646,7 @@ window.__ModuleLoader__.load({
           el('i', { className: 'cm-bill-dot', style: { background: expanded && row === main ? 'var(--blue)' : catalog.colors.get('agent:' + row.id) } }),
           el('span', { className: 'cm-bill-cut' }, label),
           el('small', null, calls(row.ownCalls)),
-          el('strong', { dir: 'ltr' }, partial(row.ownCost, unpriced, money, text)),
+          el('strong', { dir: 'ltr', title: partial(row.ownCost, unpriced, detailMoney, text) }, partial(row.ownCost, unpriced, money, text)),
           !expanded && el(Meter, { value: row.ownCost, total: history.cost }),
           el('span', { className: 'cm-bill-ratio' }, ratio))
       }
@@ -973,8 +975,8 @@ window.__ModuleLoader__.load({
       const index = cursor != null && cursor <= last ? cursor : Math.max(0, highlighted)
       const max = Math.max(0, ...bars.map(b => b.value ?? 0))
       const unknown = series.metric === 'tokens' ? text('用量未知', 'Unknown usage') : text('费用未知', 'Unknown cost')
-      const label = b => dateSpan(b.from, b.to) + ' · ' + (b.value === null ? unknown
-        : (b.partial ? text('已知 ', 'Known ') : '') + format(b.value))
+      const label = (b, detail = false) => dateSpan(b.from, b.to) + ' · ' + (b.value === null ? unknown
+        : (b.partial ? text('已知 ', 'Known ') : '') + format(b.value, detail))
         + (b.missing ? text(' · 无回执 ', ' · No receipt ') + b.missing : '')
       const select = b => chooseRange({ from: b.from, to: b.to })
       const keys = (event, i) => {
@@ -990,7 +992,7 @@ window.__ModuleLoader__.load({
         : text('每柱最多 ' + width + ' 天合计，点选查看', 'Select a bar to explore up to ' + width + ' days')
       return el('div', { className: 'cm-bill-day-plot' },
         el('div', { className: 'cm-bill-day-info' },
-          el('strong', { dir: 'ltr' }, label(bars[index])), el('small', null, hint),
+          el('strong', { dir: 'ltr' }, label(bars[index], cursor != null)), el('small', null, hint),
           !today && el('select', { className: 'cm-bill-date-picker', 'aria-label': text('按日期筛选', 'Filter by date'),
             value: '', onChange: e => { if (e.target.value) select(bars[Number(e.target.value)]) } },
             el('option', { value: '' }, text('选择日期', 'Select dates')),
@@ -1003,7 +1005,7 @@ window.__ModuleLoader__.load({
           } },
             ...bars.map((b, i) => action({
               key: b.from, className: 'cm-stat-bar', 'data-highlight': i === index, 'data-unknown': b.value === null,
-              tabIndex: i === index ? 0 : -1, 'aria-label': label(b),
+              tabIndex: i === index ? 0 : -1, 'aria-label': label(b, true),
               onMouseEnter: () => move(i), onFocus: () => move(i), onKeyDown: e => keys(e, i),
               onClick: () => today ? move(i) : select(b),
             }, el('span', { style: { height: max && b.value ? b.value / max * 100 + '%' : 0 } },
@@ -1015,13 +1017,13 @@ window.__ModuleLoader__.load({
               today && i === last ? text('今天', 'Today') : bars[i].from.slice(5).replace('-', '/'))))))
     }
 
-    function LedgerTrend({ data, basis, kit, text, money, formatTokens, today, chooseRange, metric, setMetric, missingRate }) {
+    function LedgerTrend({ data, basis, kit, text, money, detailMoney, formatTokens, today, chooseRange, metric, setMetric, missingRate }) {
       const days = today ? [...(data.previousDays ?? []), ...data.days] : data.days
       if (days.length < 2) return null
       const series = ledgerSeries(days, metric, basis, kit, missingRate)
       const { points, peak, partial } = series
       const cost = metric === 'cost'
-      const format = n => n == null ? '—' : cost ? money(n) : metric === 'tokens' ? formatTokens(n)
+      const format = (n, detail = false) => n == null ? '—' : cost ? (detail ? detailMoney : money)(n) : metric === 'tokens' ? formatTokens(n)
         : n.toLocaleString(undefined, { maximumFractionDigits: 1 })
       const title = today ? text('今日对比', 'Today in context') : text('每日趋势', 'Daily trend')
       const facts = []
@@ -1048,24 +1050,24 @@ window.__ModuleLoader__.load({
             el('div', { key: name }, el('small', null, !today && i === 1 && series.width === 1 && series.average > 0 && el('i', { className: 'cm-bill-mean-key' }), name), el('strong', { dir: 'ltr' }, value))))))
     }
 
-    function LedgerOverview({ data, basis, text, money, formatTokens, kit, missingRate }) {
+    function LedgerOverview({ data, basis, text, money, detailMoney, formatTokens, kit, missingRate }) {
       const top = data.totals, input = turnInputs(top)
-      const metric = (name, value, hint, accent = false) => el('div', { className: 'cm-bill-metric' },
-        el('span', null, name), el('strong', { dir: 'ltr', title: value, className: accent ? 'cm-bill-sum' : '' }, value),
+      const metric = (name, value, hint, part) => el('div', { className: 'cm-bill-metric' },
+        el('span', null, name), el('strong', { dir: 'ltr', title: part ? cost(part, detailMoney) : value, className: part === basis ? 'cm-bill-sum' : '' }, value),
         el('small', { title: hint }, hint))
-      const cost = part => kit.unknownOnly(top) ? '—' : kit.noRecordedPrice(top, missingRate)
-        ? text('未定价', 'Unpriced') : money(recordedAmount(top, part))
+      const cost = (part, format = money) => kit.unknownOnly(top) ? '—' : kit.noRecordedPrice(top, missingRate)
+        ? text('未定价', 'Unpriced') : format(recordedAmount(top, part))
       const share = (n, total) => total ? kit.feeShare(n, total) : '—'
       return el('section', { className: 'cm-bill-summary' },
-        metric(basisTitle('api', text), cost('api'), top.cost ? text('占合计 ', 'Of total · ') + share(top.apiCost, top.cost) : text('已入账估算', 'Recorded estimate'), basis === 'api'),
-        metric(basisTitle('plan', text), cost('plan'), top.cost ? text('占合计 ', 'Of total · ') + share(recordedAmount(top, 'plan'), top.cost) : text('按 API 单价折算', 'At API rates'), basis === 'plan'),
-        metric(text('合计', 'Total'), cost('total'), text('API + Plan 等值', 'API + Plan equivalent'), basis === 'total'),
+        metric(basisTitle('api', text), cost('api'), top.cost ? text('占合计 ', 'Of total · ') + share(top.apiCost, top.cost) : text('已入账估算', 'Recorded estimate'), 'api'),
+        metric(basisTitle('plan', text), cost('plan'), top.cost ? text('占合计 ', 'Of total · ') + share(recordedAmount(top, 'plan'), top.cost) : text('按 API 单价折算', 'At API rates'), 'plan'),
+        metric(text('合计', 'Total'), cost('total'), text('API + Plan 等值', 'API + Plan equivalent'), 'total'),
         metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), text('全部计费口径', 'All cost bases')),
         metric(text('Token 用量', 'Tokens'), formatTokens(tokenTotal(top)), text('输入 ', 'In ') + formatTokens(input) + text(' · 输出 ', ' · out ') + formatTokens(top.output)),
         metric(text('缓存命中率', 'Cache hit rate'), share(top.cacheRead, input), text('缓存读取 / 总输入', 'Read / all input')))
     }
 
-    function LedgerBreakdown({ data, basis, text, money, formatTokens, kit, chooseModel, filtered }) {
+    function LedgerBreakdown({ data, basis, text, money, detailMoney, formatTokens, kit, chooseModel, filtered }) {
       const top = data.totals, tokens = tokenTotal(top)
       const selected = recordedAmount(top, basis)
       const parts = [['input', text('非缓存输入', 'Uncached input')], ['cacheRead', text('缓存读取', 'Cache read')],
@@ -1089,7 +1091,7 @@ window.__ModuleLoader__.load({
               modelMark(row.provider),
               el('span', { className: 'cm-bill-model-name' }, el('span', { className: 'cm-bill-cut' }, row.model || row.key),
                 el('small', { className: 'cm-bill-cut' }, row.provider)),
-              el('strong', { dir: 'ltr' }, unknown ? text('费用未知', 'Unknown cost')
+              el('strong', { dir: 'ltr', title: unknown || missingPrice ? undefined : detailMoney(value) }, unknown ? text('费用未知', 'Unknown cost')
                 : missingPrice ? text('未定价', 'Unpriced') : money(value)),
               el('small', null, unknown || missingPrice ? '—' : share(value, selected)),
               el('small', { className: 'cm-bill-model-info' },
@@ -1111,7 +1113,7 @@ window.__ModuleLoader__.load({
             text('单列推理 Token ', 'Reasoning tokens · ') + formatTokens(top.reasoning) + text('（不重复计入总量）', ' (not added to the total)'))))
     }
 
-    function LedgerSessions({ data, query, kit, text, money, formatTokens, setOffset, revision, grouped, missingRate }) {
+    function LedgerSessions({ data, query, kit, text, money, detailMoney, formatTokens, setOffset, revision, grouped, missingRate }) {
       const [session, inspect] = useState(null)
       const { basis } = query
       const title = text('对话费用排行', 'Cost by conversation')
@@ -1131,7 +1133,7 @@ window.__ModuleLoader__.load({
               el('td', null, el('div', null, el('small', null, data.offset + i + 1), kit.sessionLink(row, inspect, text, money, missingRate))),
               el('td', null, row.calls.toLocaleString()), el('td', null, formatTokens(inputs + row.output)),
               el('td', null, inputs ? kit.feeShare(row.cacheRead, inputs) : '—'),
-              el('td', null, el('strong', { dir: 'ltr' }, missing ? '—' : money(value)),
+              el('td', null, el('strong', { dir: 'ltr', title: missing ? undefined : detailMoney(value) }, missing ? '—' : money(value)),
                 total && !missing ? el('small', { className: 'cm-bill-mobile-share' }, kit.feeShare(value, total)) : null),
               el('td', null, el('div', { className: 'cm-bill-share' }, el(Meter, { value, total }),
                 total && !missing ? kit.feeShare(value, total) : '—')))
@@ -1141,7 +1143,7 @@ window.__ModuleLoader__.load({
       return el(Fragment, null, ranking,
         session && el(kit.FeeDialog, { title: session.title, text, onClose: () => inspect(null) },
           el(kit.SessionDetail, { api: kit.api, query: { ...query, from: data.from, to: data.to, sessionId: session.id, offset: 0 },
-            revision, text, money, formatTokens })))
+            revision, text, money: detailMoney, formatTokens })))
     }
 
     // Dates come from the host's ledger clock. An empty start means all retained
@@ -1157,7 +1159,8 @@ window.__ModuleLoader__.load({
       const offset = page?.basis === basis ? page.offset : 0
       const setOffset = offset => setPage({ basis, offset })
       useEffect(() => { setPage(null) }, [basis])
-      const money = kit.statisticsMoney(state.config)
+      const money = kit.statisticsMoney(state.config, 'summary')
+      const detailMoney = kit.statisticsMoney(state.config)
       const chooseModel = row => { setModel(row); setOffset(0) }
       const chooseRange = row => { setRange(row); setOffset(0) }
       const query = { sessionId: '', from: scope === 'today' ? today : range?.from ?? '', to: range?.to ?? today,
@@ -1186,7 +1189,7 @@ window.__ModuleLoader__.load({
       const empty = data && !hasUsage(data.totals)
       // Only an explicit model filter identifies the rate for comparison days.
       const missingRate = !!model && (data?.models.find(row => row.key === model.key) ?? model).priced === false
-      const shared = { data, kit, basis, money, formatTokens, text, missingRate }
+      const shared = { data, kit, basis, money, detailMoney, formatTokens, text, missingRate }
       const recent = n => ({ from: new Date(Date.parse(today) - (n - 1) * 86400000).toISOString().slice(0, 10), to: today, n })
       return el(Fragment, null,
         showDay && el(DailySummary, { state: { ...state, today: report }, text, locale, helpers, kit,
@@ -1204,7 +1207,7 @@ window.__ModuleLoader__.load({
             range ? range.n : 0, n => chooseRange(n ? recent(n) : null))),
           preference.error && el('span', { role: 'alert' }, preference.error),
           result.failed && el('div', { className: 'cm-bill-note', role: 'alert' }, result.error, action({ className: 'cm-bill-link', onClick: retry }, text('重试', 'Retry'))),
-          data && kit.attemptSummary(data.totals, basis, money, text)),
+          data && kit.attemptSummary(data.totals, basis, detailMoney, text)),
         !data ? !result.failed && el('div', { className: 'cm-bill-empty', role: 'status' }, text('加载统计…', 'Loading statistics…'))
           : el(Fragment, null,
             (!empty || daily) && el(LedgerOverview, shared),
@@ -1230,7 +1233,8 @@ window.__ModuleLoader__.load({
         const { offset, turnOffset, knownTrend } = page
         const [stepQuery, setStepQuery] = useState({ offset: 0, order: 'time', filter: {}, label: '' })
         const table = useRef(null), scope = useRef(null), lastPage = useRef(null), pageTarget = useRef(null)
-        const money = statisticsMoney(config)
+        const money = statisticsMoney(config, 'summary')
+        const detailMoney = statisticsMoney(config)
         const refreshKey = refreshKeyOf(state, revision)
         const read = { background: true, generation: String(refreshKey).slice(0, 96) }
         // Legacy requests rank by basis but retain all calls. Opt into the
@@ -1305,7 +1309,7 @@ window.__ModuleLoader__.load({
         const attempts = detail?.attempts
         const enabled = config.includeSubagentCost === true
         const ledgerMembers = unmatchedMembers(detail, history, sessionId, basis)
-        const view = { detail, basis, automatic: preference.selection === 'auto', query, ledgerMembers, history, stepResult, kit, catalog, text, money, formatTokens, inspect: open, open,
+        const view = { detail, basis, automatic: preference.selection === 'auto', query, ledgerMembers, history, stepResult, kit, catalog, text, money: detailMoney, formatTokens, inspect: open, open,
           go, sessionId, missing, feeShare, names, enabled, revision: refreshKey, stepQuery, setStepQuery,
           filter: group === 'steps' ? filter : {}, filterBy, group, setGroup, table, retry, parts: hasCalls ? partsOf(detail.rows, names) : [] }
         const referenceDetail = failed || result.loading || detail?.refreshing ? null : detail
@@ -1337,17 +1341,17 @@ window.__ModuleLoader__.load({
               different ? el('span', null, text('步骤与调用统计有差异，归属和分类按步骤记录显示。', 'Step totals differ. Categories and ownership use step data.')) : null,
               detail?.rows.some(row => row.plan) ? el('span', null,
                 text('含套餐 API 等值，不等于账户扣款。', 'Includes the plan’s API equivalent, not an account charge.')) : null,
-              attempts && attemptSummary(hasCalls ? { attempts: { ...attempts, unknown: 0 } } : detail, basis, money, text),
+              attempts && attemptSummary(hasCalls ? { attempts: { ...attempts, unknown: 0 } } : detail, basis, detailMoney, text),
               detail?.kinds.some(row => row.unpriced) ? el('span', null, text('存在未定价调用', 'Some calls are unpriced')) : null),
             detail ? hasCalls ? el(Fragment, null,
-              el(Reports, { view,
+              el(Reports, { view: { ...view, money, detailMoney },
                 trace: el(Trace, { ...view, rate: Number(config.exchangeRate), currency: config.currency, metric, setMetric }) }),
               el(Records, view))
               : el('div', { className: 'cm-bill-empty' }, icon('receipt', 28),
                 text('当前口径没有可回放的调用。缺少明细不代表零费用。', 'No calls available for this selection. Missing details do not mean zero cost.'),
                 recordedAmount(detail.recorded, basis) > 0 && el('span', null,
                   text('账本', 'Ledger') + ' · ' + money(recordedAmount(detail.recorded, basis))),
-                ledgerMembers.length > 0 && el(LedgerMembers, view),
+                ledgerMembers.length > 0 && el(LedgerMembers, { ...view, money }),
                 !view.automatic && otherLedgerCost(detail, basis, money, text),
                 basis !== 'total' && action({ className: 'cm-bill-link', onClick: () => preference.choose('total') },
                   text('切换至 API + Plan 等值', 'Show API + Plan equivalent')))

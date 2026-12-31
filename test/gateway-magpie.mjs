@@ -246,6 +246,7 @@ try {
   assert.ok(!reordered.accounts[1].windows.some(w => w.label === 'Extra credits'))
   const qoder = await readCards([{ provider: 'qoder', windows: [{ name: 'Quota', display: '25 / 100' }] }])
   assert.equal(qoder.accounts[0].windows[0].creditRemaining, 75)
+  assert.equal(qoder.accounts[0].windows[0].unit, 'credits')
   const hiddenAccountIds = [individual.accounts[1].id, individual.accounts[2].id]
   const savedSelection = applyConfigPatch(sanitizeConfig({}), { gatewayQuotas: { sources: [{ ...source, mergeWorkBuddyAccounts: true, hiddenAccountIds }] } })
   assert.deepEqual(savedSelection.errors, [])

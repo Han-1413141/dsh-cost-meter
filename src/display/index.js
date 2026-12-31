@@ -98,7 +98,7 @@ window.__ModuleLoader__.load({
         dialog.showModal()
         return () => { dialog.close(); expandButton.current?.focus() }
       }, [expanded])
-      const money = value => formatMoneyUsd(value, config)
+      const money = value => formatMoneyUsd(value, config, config.sessionMoneyPrecision === 'configured')
       const percent = (value, cap) => cap > 0 && Number.isFinite(Number(value)) ? Math.min(100, Math.max(0, Number(value) / cap * 100)) : null
       const budgetPercent = percent(Number(previewData.state.budgetUsed) * (Number(config.exchangeRate) || 1), Number(previewData.config.budget?.amount))
       const goPercent = previewData.state.goQuota?.rolling?.percent ?? null
@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
         el('span', { className: 'cm-qchip' }, el('span', { className: 'cm-qlabel' }, 'Codex'),
           ...(codexPercentages.length ? codexPercentages : [{ pct: null }]).map(({ key, pct }, index) => el('span', { key: index, className: 'cm-qseg' },
             el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })),
-            el('span', { className: 'cm-qtext' }, pct === null ? '—' : (codexPercentages.length > 1 ? (key === 'five' ? '5h' : t('goShortWeekly')) + ' ' : '') + t('quotaRemaining', { pct }))))))
+            el('span', { className: 'cm-qtext' }, pct === null ? '—' : (codexPercentages.length > 1 ? (key === 'five' ? '5h' : t('goShortWeekly')) + ' ' : '') + t('quotaRemaining', { pct: pct.toFixed(2) }))))))
       const stripItem = (key, label, value, kind) => {
         const on = strip.enabled === true && strip[key] !== false
         // Enabling one item from a disabled strip must not show its siblings unexpectedly.
@@ -173,7 +173,7 @@ window.__ModuleLoader__.load({
         const pct = value === null ? null : remaining ? 100 - value : value
         return item('strip-' + key, text('输入框上方 · ', 'Above composer · ') + label, on, { quotaStrip: { ...next, enabled: true, promptSeen: true }, ...(strip.enabled ? {} : { codexQuotaStrip: false }) },
           el('span', { className: 'cm-qchip' }, el('span', { className: 'cm-qlabel' }, label),
-            el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })), el('span', { className: 'cm-qtext' }, pct === null ? '—' : t(remaining ? 'quotaRemaining' : 'quotaUsed', { pct: Number(pct.toFixed(1)) })),
+            el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })), el('span', { className: 'cm-qtext' }, pct === null ? '—' : t(remaining ? 'quotaRemaining' : 'quotaUsed', { pct: pct.toFixed(2) })),
             key === 'plans' && strip.planAmounts !== false && planAmount ? el('span', { className: 'cm-qtext' }, planAmount) : null))
       }
       const sessionHeader = region === 'conversation' ? item('session-header', labels['session-header'], config.hideSessionCostHeader !== true,

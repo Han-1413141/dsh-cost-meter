@@ -25,20 +25,20 @@ const windows = parseBailianUsage({ token: {}, coding: codingPayload }, 'en').wi
 assert.equal(windows.fiveHour.percent, 0)
 assert.equal(windows.fiveHour.resetsAt, new Date(1790094288000).toISOString(), 'epoch ms resetTime becomes ISO')
 assert.equal(windows.weekly.percent, 2)
-assert.equal(windows.monthly.percent, 0.1, 'CLI ratios become percent with one decimal place')
+assert.equal(windows.monthly.percent, 0.085556, 'CLI ratios preserve sub-tenth percentage readings')
 assert.equal(windows.monthly.resetsAt, new Date(1792252800000).toISOString())
 assert.equal(windows.source.text, 'Coding Plan (pro) (CLI)')
 
 // #256: 月额度个人版只返回 per1Month*，不能判为未订阅。
 const monthlyPayload = { per1MonthPercentage: 0.2074571325490196, per1MonthResetTime: 1792771200000 }
 const personal = parseBailianUsage({ token: monthlyPayload, coding: {} }).windows
-assert.deepEqual(personal.monthly, { percent: 20.7, resetsAt: '2026-10-23T16:00:00.000Z' })
+assert.deepEqual(personal.monthly, { percent: 20.745713, resetsAt: '2026-10-23T16:00:00.000Z' })
 assert.equal(personal.fiveHour, undefined)
 assert.equal(personal.weekly, undefined)
 assert.equal(personal.source.text, 'Token Plan (CLI)')
 assert.deepEqual(parseBailianUsage({ token: { per1MonthPercentage: 0, per1MonthResetTime: 0 } }).windows.monthly, { percent: 0, resetsAt: '' })
 assert.equal(parseBailianUsage({ token: { per1MonthPercentage: 1.1 } }).windows.monthly.percent, 100)
-assert.equal(parseBailianUsage({ token: monthlyPayload, coding: codingPayload }).windows.monthly.percent, 20.7, 'Token Plan wins the shared monthly window')
+assert.equal(parseBailianUsage({ token: monthlyPayload, coding: codingPayload }).windows.monthly.percent, 20.745713, 'Token Plan wins the shared monthly window')
 for (const value of [null, -1, Infinity, '0.2']) assert.throws(() => parseBailianUsage({ token: { per1MonthPercentage: value } }), { code: 'invalid' })
 assert.throws(() => parseBailianUsage({ token: { ...monthlyPayload, per1MonthResetTime: 1e30 } }), { code: 'invalid' })
 
@@ -50,7 +50,7 @@ const merged = parseBailianUsage({
 assert.equal(merged.fiveHour.percent, 55, 'Token Plan wins the shared 5h window')
 assert.equal(merged.fiveHour.resetsAt, '', 'zero resetTime renders no boundary')
 assert.equal(merged.weekly.percent, 2, 'Coding Plan fills the unshared window')
-assert.equal(merged.monthly.percent, 0.1)
+assert.equal(merged.monthly.percent, 0.085556)
 assert.equal(merged.source.text, 'Token Plan + Coding Plan (pro) (CLI)')
 
 // percentage 缺失按 used/total 推算;上限为 0/缺失的窗口跳过;无 instanceType 时来源降级。

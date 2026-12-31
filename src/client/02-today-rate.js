@@ -77,13 +77,13 @@
       const partial = !paidUsage && !hasPlan ? hasGaps : incomplete(basis)
       const unit = !partial && tokens > 0 && usd > 0 ? usd / tokens * 1e6 : null
       const price = unit > 0 && Number.isFinite(unit) ? preciseMoney(unit, { ...config, decimals: Math.max(4, config.decimals ?? 0) }) : '—'
-      const amount = partial && !usd ? '—' : preciseMoney(usd, config)
+      const amount = partial && !usd ? '—' : formatMoneyUsd(usd, config)
       const label = basis === 'plan' ? uiText(lang, 'Plan 等值', 'Plan equivalent') : mixed && basis === 'api' ? 'API' : uiText(lang, '综合单价', 'Blended rate')
       const hint = tokens == null ? uiText(lang, '明细不足，无法拆分 API 和 Plan 的 Token。', 'Not enough detail to split API and Plan tokens.')
         : uiText(lang, '按同一计费口径的费用和 Token 用量折算，含按次费用。', 'Based on costs and tokens under the same billing method, including per-request charges.')
       return { basis, mixed, partial, tokens, count: formatRateTokens(tokens, locale), label, price, amount, hint,
-        hasGaps, api: !api && (mixed || partial) ? '—' : preciseMoney(api, config),
-        plan: plan ? sidebarPlanMoney(plan, config) : '—' }
+        hasGaps, api: !api && (mixed || partial) ? '—' : formatMoneyUsd(api, config),
+        plan: plan ? formatMoneyUsd(plan, config) : '—' }
     }
 
     function TodayCard({ day, config, title, sub }) {
@@ -91,17 +91,6 @@
       const detail = mixed ? uiText(uiMode(resolveLocale(config)), 'Plan 等值', 'Plan equivalent') + ' ' + plan + ' · ' : ''
       return el(Card, { title, sub, value: mixed && !config.showTotalWithPlan ? 'API ' + api : basis === 'plan' ? plan : amount,
         breakdown: el('p', { className: 'cm-card-sub', title: hint }, detail + label + '  ' + price + ' / 1M Token') })
-    }
-
-    function sidebarPlanMoney(usd, config) {
-      const symbol = config.symbol || '$'
-      const rate = config.exchangeRate || 1
-      const shown = usd * rate
-      if (!Number.isFinite(shown)) return '—'
-      // Totals and request buckets accumulate in different orders. Strip drift
-      // beyond the supported ten display decimals before rounding half cents.
-      const text = planAmountText(shown.toFixed(10), 2, false)
-      return usd > 0 && text === '0.00' ? '<' + symbol + '0.01' : symbol + text
     }
 
     function sidebarTokens(n, config) {

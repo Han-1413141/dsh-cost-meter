@@ -99,7 +99,7 @@ try {
   assert.equal(await page.getByText('← 全部对话', { exact: true }).count(), 0)
   assert.equal(await page.getByText('近 7 天', { exact: true }).count(), 0)
   assert.equal(await page.getByText('费用趋势 · API 费用', { exact: true }).count(), 0)
-  assert.match(await page.locator('.cm-stat-metrics').innerText(), /0\.027104/)
+  assert.match(await page.locator('.cm-stat-metrics').innerText(), /\$0\.03\b/)
   assert.match(await page.locator('.cm-stat-metrics').innerText(), /7/)
   assert.equal(await page.locator('.cm-session-options').evaluate(n => n.open), false)
   assert.equal(await page.locator('.cm-context-setting').evaluate(n => n.open), false)
@@ -271,7 +271,7 @@ try {
   await page.evaluate(()=>{window.rpcDelay=700;window.originalNow=Date.now;Date.now=()=>window.originalNow()+180000})
   await page.locator('.cm-stat-entry').click()
   await page.locator('.cm-stat-metrics').waitFor({timeout:500})
-  assert.match(await page.locator('.cm-stat-metrics').innerText(),/0\.027104/,'cached conversation paints while its refresh is delayed')
+  assert.match(await page.locator('.cm-stat-metrics').innerText(),/\$0\.03\b/,'cached conversation paints while its refresh is delayed')
   await page.evaluate(()=>{window.rpcDelay=0;Date.now=window.originalNow})
   // Dream Skin 10.9.3 applies wallpaper wash to bg-base, and its popup opacity
   // to bg-layer-2 (applyModalOverlay). Test those independent channels directly.
@@ -293,7 +293,7 @@ try {
   await page.evaluate(()=>{window.refreshFails=true})
   await page.locator('.cm-session-toolbar').getByRole('button',{name:'刷新',exact:true}).click()
   await page.getByRole('alert').filter({hasText:'offline fixture'}).waitFor()
-  assert.match(await page.locator('.cm-stat-metrics').innerText(),/0\.027104/,'failed refresh preserves current results')
+  assert.match(await page.locator('.cm-stat-metrics').innerText(),/\$0\.03\b/,'failed refresh preserves current results')
   await page.keyboard.press('Escape'); assert.equal(await page.locator('dialog[open]').count(),0)
   await page.evaluate(()=>{window.refreshFails=false})
   for (const basis of ['plan','total','api']) {

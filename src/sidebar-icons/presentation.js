@@ -58,8 +58,8 @@ function creditRemaining(remaining, used, limit) {
 
 export function remainingRing(value, t) {
   if (!Number.isFinite(value)) return null
-  const percent = Math.round(Math.max(0, Math.min(100, value)) * 10) / 10
-  return { percent, detail: t('quotaRemaining', { pct: percent }) }
+  const percent = Math.max(0, Math.min(100, value))
+  return { percent, detail: t('quotaRemaining', { pct: percent.toFixed(2) }) }
 }
 
 export function quotaRing(rows, t) {

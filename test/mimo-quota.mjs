@@ -65,7 +65,7 @@ let windows = parseMimoTokenPlanUsage({
   message: '',
   data: { monthUsage: { percent: 0.0505, items: [{ name: 'month_total_token', used: 10100158, limit: 200000000, percent: 0.0505 }] } },
 })
-assert.equal(windows.plan.percent, 5.1) // 5.050079% → 保留 1 位
+assert.equal(windows.plan.percent, 5.050079) // 保留原始精度，界面显示 5.05%
 assert.equal(windows.plan.resetsAt, '')
 
 // 兼容形态(社区文档 usage.items,plan/补偿积分双窗)与 1% 边界直算

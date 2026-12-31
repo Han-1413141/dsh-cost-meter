@@ -143,16 +143,16 @@ const quota = { weekly: { percent: 28.4 }, fiveHour: { percent: 11 } }
 for (const { id } of core.CODING_PLAN_ROWS) {
   const { arc, title } = quotaButton('plan:' + id, { codingPlans: { [id]: snapshot(quota) } })
   assert.equal(arc, '71.6 100', id)
-  assert.match(title, /71\.6% remaining.*5h 89% remaining/)
+  assert.match(title, /71\.60% remaining.*5h 89\.00% remaining/)
 }
 const codexPreview = { displayPreviewCodex: snapshot({ five: { percent: 80 }, weekly: { percent: 0 } }) }
 assert.equal(quotaButton('codex', codexPreview).arc, '100 100')
-assert.match(quotaButton('codex', codexPreview, { locale: 'zh' }).title, /周 剩余 100%.*5h 剩余 20%/)
+assert.match(quotaButton('codex', codexPreview, { locale: 'zh' }).title, /周 剩余 100\.00%.*5h 剩余 20\.00%/)
 assert.equal(quotaButton('codex', { displayPreviewCodex: snapshot({ five: { percent: 100 } }) }).arc, '0 100')
 assert.equal(quotaButton('codex', codexPreview, { sidebarTextOnly: true }).arc, undefined)
 const go = { goQuota: { status: 'ok', rolling: { percent: 12 }, monthly: { percent: 33 }, weekly: { percent: 75 } } }
 assert.equal(quotaButton('go', go).arc, '25 100')
-assert.match(quotaButton('go', go).title, /25% remaining.*67% remaining.*5h 88% remaining/)
+assert.match(quotaButton('go', go).title, /25\.00% remaining.*67\.00% remaining.*5h 88\.00% remaining/)
 const planIcon = row => quotaButton('plan:anthropic', { codingPlans: { anthropic: row } })
 for (const name of ['weekly', 'seven_day', '7d', 'core_week', 'week']) {
   assert.equal(planIcon(snapshot({ five_hour: { percent: 41 }, [name]: { percent: 90 } })).arc, '10 100')
@@ -164,7 +164,7 @@ assert.equal(planIcon(snapshot({ balance: { text: '$100' }, weekly: { percent: N
 assert.equal(planIcon({ ...snapshot(quota), status: 'error' }).arc, undefined)
 const secondary = snapshot({ weekly: { percent: 39 } })
 assert.equal(planIcon({ ...snapshot(quota), accountQuotas: [secondary] }).arc, '71.6 100')
-assert.match(planIcon({ status: 'off', accountQuotas: [secondary] }).title, /2\/2.*61% remaining/)
+assert.match(planIcon({ status: 'off', accountQuotas: [secondary] }).title, /2\/2.*61\.00% remaining/)
 const gateway = (accounts, status = 'ok', session) => quotaButton('gateway:demo', {
   gatewayQuotas: [{ id: 'demo', status, accounts }],
 }, { gatewayQuotas: { sources: [{ id: 'demo', type: 'magpie', display: 'sidebar', label: 'Gateway' }] } }, session)
@@ -199,7 +199,7 @@ assert.equal(quotaButton('balance', parsed({ balance: { status: 'ok', totalBalan
 context.window.localStorage = { getItem: key => key === 'cm.balance.hidden.custom-0' ? '1' : null }
 const masked = quotaButton('customBalance', customData, customSettings)
 assert.equal(masked.arc, undefined)
-assert.doesNotMatch(masked.title, /35%/)
+assert.doesNotMatch(masked.title, /35\.00%/)
 delete context.window.localStorage
 // The peak indicator merges into the DeepSeek balance icon, so buttons = nodes - merged members.
 const mergedCount = loader.props.nodes.filter(node => String(node.key).startsWith('peak')).length

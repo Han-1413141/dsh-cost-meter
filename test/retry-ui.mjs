@@ -24,7 +24,7 @@ const date = '2026-12-27'
 const bucket = { calls: 5, cost: 8, apiCost: 3, costCny: 60, apiCostCny: 24, input: 15, output: 8, cacheRead: 0, cacheWrite: 0, reasoning: 0, attempts }
 const day = ui.parseDay({ ...bucket, date, sessions: [{ ...bucket, id: 's', title: 'One' }] }, 'day')
 const config = { ...sanitizeConfig({ locale: 'zh', hideOfficialBalance: true }), currency: 'CNY', exchangeRate: 7, symbol: '¥', decimals: 2 }
-assert.equal(ui.ledgerMoney(day, config), '¥24')
+assert.equal(ui.ledgerMoney(day, config), '¥24.00')
 const summary = ui.attemptCosts(day.sessions[0], config)
 assert.match(summary, /其中失败 2 次 · ¥4 · 无单价 1 次/)
 assert.match(summary, /重试成功 1 次 · ¥8/)
@@ -49,12 +49,12 @@ for (const locale of ['zh', 'en']) {
     const cfg = { ...config, locale, decimals: 4 }
     const rate = ui.todayRate(partial, cfg)
     assert.equal(rate.partial, true)
-    assert.equal(rate.amount, '¥8.5263')
+    assert.equal(rate.amount, '¥8.53')
     assert.equal(rate.price, '—')
     for (const sidebarTodayMetric of ['tokens', 'cost', 'both']) {
       const shown = ui.todayDisplay(partial, { ...cfg, sidebarTodayMetric }, key => key).value
       assert.doesNotMatch(shown, /[?？+]/)
-      if (sidebarTodayMetric !== 'tokens') assert.match(shown, /¥8\.5263/)
+      if (sidebarTodayMetric !== 'tokens') assert.match(shown, /¥8\.53/)
     }
   }
   assert.equal(ui.todayRate(missing, { ...config, locale }).amount, '—')
@@ -134,7 +134,7 @@ if (process.argv.includes('--browser')) {
     assert.match(await note.innerText(), /免费用量/)
     assert.match(await note.innerText(), /3 次失败未返回用量/)
     await note.locator('summary').press('Enter')
-    assert.equal(await cards.last().locator('.cm-card-value').textContent(), '¥24')
+    assert.equal(await cards.last().locator('.cm-card-value').textContent(), '¥24.00')
     assert.equal(await cards.locator('.cm-attempts').count(), 1, 'only the cumulative card changes')
     const summary = cards.last().locator('details.cm-attempts>summary')
     assert.match(await summary.innerText(), /其中失败 ¥4 · 重试成功 ¥8 · 3 次费用未知/)
@@ -177,7 +177,7 @@ if (process.argv.includes('--browser')) {
     })
     await page.locator('#turn summary', { hasText: '本轮费用' }).first().click()
     await page.locator('#turn').getByText('未配置价格', { exact: false }).first().waitFor()
-    assert.match(await page.locator('#turn summary').first().innerText(), /71 Credits/)
+    assert.match(await page.locator('#turn summary').first().innerText(), /71\.00 Credits/)
     assert.deepEqual(errors, [])
     console.log('[ok] retry costs in React: settings, lazy heatmap, expanded history, statistics, individual calls, 360px English and 1280px Chinese')
   } finally { await browser.close() }

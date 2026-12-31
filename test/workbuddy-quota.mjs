@@ -249,7 +249,7 @@ const panelsSrc = readFileSync(new URL('../src/client/03-settings-panels-main.js
 assert.ok(panelsSrc.includes("{ id: 'workbuddy', labelKey: 'wbT' }"), 'panels row literal')
 
 console.log('[workbuddy-quota] helpers')
-assert.equal(formatWorkBuddyBalance(1234.6), '1,235', 'thousands separator, no duplicated 余额 prefix')
+assert.equal(formatWorkBuddyBalance(1234.6), '1,234.6', 'do not round fractional credits to a whole number before rendering')
 assert.equal(formatWorkBuddyBalance(88), '88')
 assert.ok(normalizeResetAt('2026-11-01T00:00:00Z') !== '')
 assert.deepEqual(textWindowOf('x'), { resetsAt: '', text: 'x' })

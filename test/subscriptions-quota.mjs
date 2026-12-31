@@ -45,7 +45,7 @@ const wins = parseSubscriptionsWindows([
   { kind: 'weekly', scope: 'Opus', usedPercent: 80, durationMs: 7 * 86400_000, resetsAt: resetMs + 86400_000 },
 ], 'en')
 assert.equal(wins.length, 2)
-assert.equal(wins[0].percent, 32.5, 'usedPercent preserved directly as used %')
+assert.equal(wins[0].percent, 32.46, 'usedPercent preserved directly as used %')
 assert.equal(wins[0].resetsAt, '2026-11-25T12:00:00.000Z', 'epoch ms decoded without *1000 bug')
 assert.equal(wins[0].periodHours, 5)
 assert.equal(wins[1].label, 'Opus · 7d')

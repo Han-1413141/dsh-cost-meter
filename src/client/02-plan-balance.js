@@ -76,27 +76,47 @@
       return moneyUnit(code) && (!win.unit || code === win.unit) ? [code, match[2].replaceAll(',', '')] : null
     }
 
+    const creditUnit = unit => /^(credits?|积分)$/i.test(unit)
+    const creditText = raw => {
+      const text = planAmountText(raw.replaceAll(',', ''), 2, raw.includes(','))
+      return text === '0.00' && /[1-9]/.test(raw) ? '<0.01' : text
+    }
+    // A raw balance or credit count may arrive as text. Restrict replacements
+    // to known units so dates, request counts and provider messages stay intact.
+    function gatewayReading(win) {
+      const raw = win.reading
+      if (typeof raw !== 'string') return raw
+      const match = /^(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?: ([A-Z]{3}|credits?|积分)(?: left)?)?$/i.exec(raw)
+      if (!match) return raw
+      const unit = match[2] || win.unit || win.scope
+      if (!creditUnit(unit) && !moneyUnit(unit) && unit !== 'balance' && win.id !== 'account-credits') return raw
+      return creditText(match[1]) + raw.slice(match[1].length)
+    }
     function gatewayCredits(account, source, config, t) {
       const c = account.credits
       if (c == null) return null
       const windows = account.windows ?? []
-      if (!moneyUnit(c.unit)) return source.type === 'magpie' && windows.some(w => w.creditRemaining != null) ? null : c
-      if (windows.some(w => {
+      const money = moneyUnit(c.unit)
+      if (!money) {
+        if (source.type === 'magpie' && windows.some(w => w.creditRemaining != null)) return null
+        if (c.unit && !creditUnit(c.unit)) return c
+      } else if (windows.some(w => {
         const amount = gatewayMoney(w)
         return amount?.[0] === c.unit && Number(amount[1]) === c.remaining && (c.limit == null || c.limit === w.creditLimit)
       })) return null
-      const amount = n => n == null ? null : planMoney(n, config, c.unit)
+      const amount = n => n == null ? null : money ? planMoney(n, config, c.unit) : planAmountText(n, 2)
       const row = x => ({ ...x, remaining: amount(x.remaining), used: amount(x.used), limit: amount(x.limit) })
-      return { ...row(c), unit: t('balance'), money: true, packages: c.packages?.map(row) }
+      return { ...row(c), ...(money ? { unit: t('balance'), money } : {}), packages: c.packages?.map(row) }
     }
 
     function gatewayWindowReading(win, direction, t, display, config) {
       if (display === 'percent' && Number.isFinite(win.percent)) return null
       if (display === 'remaining' || display === 'used') direction = display
       const money = gatewayMoney(win)
-      if (win.creditRemaining == null) return money ? planMoney(money[1], config, money[0]) : win.reading
+      if (win.creditRemaining == null) return money ? planMoney(money[1], config, money[0]) : gatewayReading(win)
       const remaining = direction === 'remaining' || win.creditUsed == null
-      const format = value => money ? planMoney(value, config, money[0]) : value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+      const format = value => money ? planMoney(value, config, money[0])
+        : value.toLocaleString(undefined, { minimumFractionDigits: creditUnit(win.unit || win.scope) || (!win.unit && win.id === 'account-credits') ? 2 : 0, maximumFractionDigits: 2 })
       const pair = format(remaining ? win.creditRemaining : win.creditUsed)
         + (win.creditLimit == null ? '' : ' / ' + format(win.creditLimit))
       return t(remaining ? 'customBalanceRemaining' : 'quotaCreditsUsed', { amount: pair })
@@ -109,6 +129,14 @@
     // 只格式化已知金额窗口，不把积分、百分比或状态文字当成钱。
     function planBalanceWindow(provider, name, win, config) {
       if (!provider || typeof win?.text !== 'string' || win.percent != null) return win
+      if ((provider === 'workbuddy' || provider === 'trae') && name === 'balance' && /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(win.text)) {
+        return { ...win, text: creditText(win.text) }
+      }
+      if (provider === 'qwen' || provider === 'scnet' || provider === 'baidu-coding') {
+        const text = win.text.replace(/(^| )((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?= (?:\/ [\d,.]+ )?(?:credits?\b|积分))/gi,
+          (_, before, raw) => before + creditText(raw))
+        return { ...win, text }
+      }
       const monetary = name === 'balance'
         || (provider === 'ollama-cloud' && ['included_balance', 'purchased_balance'].includes(name))
         || (provider === 'tokenplus' && ['tokenPlusCash', 'tokenPlusVouchers', 'tokenPlusEstimate', 'usage'].includes(name))
@@ -118,9 +146,9 @@
       if (provider === 'mimo' && Number.isFinite(win.amounts?.[0]) && /^\d+(?:\.\d+)?$/.test(win.text)) {
         return { ...win, text: planAmountText(win.amounts[0], balanceDigits(config, config?.planBalanceDecimals), false), monetary: true }
       }
-      // Ollama 和 TokenPlus 可同时给出剩余与总额，后缀中的比例保持原值。
+      // Ollama 和 TokenPlus 可同时给出剩余与总额。优先用未舍入的余额计算显示比例。
       let matched = false
-      const text = win.text.replace(/(^| \/ |^余额 )([¥￥$]|[A-Z]{3} )(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?=$| \/ | · )/g,
+      let text = win.text.replace(/(^| \/ |^余额 )([¥￥$]|[A-Z]{3} )(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?=$| \/ | · )/g,
         (original, label, unit, raw) => {
           const source = unit === '$' ? 'USD' : unit === '¥' || unit === '￥' ? 'CNY' : unit.trim()
           if (!BALANCE_CURRENCY_SYMBOLS[source]) return original
@@ -129,5 +157,9 @@
           matched = true
           return label + planMoney(amount, config, source, unit, provider === 'tokenplus')
         })
+      if (provider === 'tokenplus' && name === 'tokenPlusEstimate') {
+        const [left, total] = win.amounts ?? []
+        text = text.replace(/[\d.]+%$/, pct => quotaPercent(total > 0 && Number.isFinite(left) ? left / total * 100 : parseFloat(pct)))
+      }
       return matched ? { ...win, text, monetary: true } : win
     }

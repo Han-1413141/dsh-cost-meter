@@ -97,7 +97,7 @@ window.checkUsagePreviews = async () => {
       !host.querySelector('.cm-use-sessions .cm-sess-id'), 'untitled session uses time without exposing the ID');
     state = {...state,config:{...state.config,showSessionId:true}}; emit(); await settle();
     check(rows('sessions')[1].querySelector('.cm-sess-id').textContent.includes(sessions[1].id), 'optional session ID');
-    check(rows('plans').length===1 && rows('plans')[0].textContent.includes('51%'), 'reported plan window visible');
+    check(rows('plans').length===1 && rows('plans')[0].textContent.includes('51.00%'), 'reported plan window visible');
     check(!days && !rankings && !storageApplies, 'no detail requests or cleanup on entry');
     for (const width of [555, 360]) {
       host.style.width = width + 'px';
@@ -244,13 +244,13 @@ check(panel().textContent.includes('余额与额度') && panel().textContent.inc
 state={...state,config:{...state.config,activeLocale:'zh'}};emit();await settle();
 check(!!panel(),'future overview mounts');check(!panel().querySelector('input,select,textarea,button,[contenteditable=true]'),'read-only page has no edit or action controls');
 check(!/金额取最近快照|cardsFootnote/.test(panel().textContent),'no snapshot footnote below the overview cards');
-check(panel().textContent.includes('76%')&&panel().textContent.includes('60%'),'remaining quota is correctly converted');
-check(panel().textContent.includes('12 Credits')&&panel().textContent.includes('125 / 200'),'custom balance and partial gateway credits retained');
+check(panel().textContent.includes('76.00%')&&panel().textContent.includes('60.00%'),'remaining quota is correctly converted');
+check(panel().textContent.includes('12.00 Credits')&&panel().textContent.includes('125.00 / 200.00'),'custom balance and partial gateway credits retained');
 check(panel().textContent.includes('余额42.75 USD'),'localized gateway balance preserves the upstream reading');
 check(panel().textContent.includes('示例查询失败')&&panel().textContent.includes('示例连接失败'),'query errors remain visible');
-check(panel().querySelector('.cm-card-value').textContent==='API ¥21'&&panel().textContent.includes('Plan 等值 ¥70.00'),'mixed day retains API spending and a separate Plan equivalent');
+check(panel().querySelector('.cm-card-value').textContent==='API ¥21.00'&&panel().textContent.includes('Plan 等值 ¥70.00'),'mixed day retains API spending and a separate Plan equivalent');
 state={...state,today:{...state.today,apiCost:5},codingPlans:{...state.codingPlans,minimax:{...state.codingPlans.minimax,windows:{fiveHour:{percent:30}}}}};emit();await settle();
-check(panel().querySelector('.cm-card-value').textContent==='API ¥35'&&panel().textContent.includes('Plan 等值 ¥56.00')&&panel().textContent.includes('70%'),'live snapshots update cost and quota');
+check(panel().querySelector('.cm-card-value').textContent==='API ¥35.00'&&panel().textContent.includes('Plan 等值 ¥56.00')&&panel().textContent.includes('70.00%'),'live snapshots update cost and quota');
 snapshot={...snapshot,status:'error',error:'Synthetic snapshot error'};emit();await settle();check(panel().textContent.includes('Synthetic snapshot error'),'stale snapshot error retained');
 snapshot={...snapshot,status:'ready',error:null};state={...state,config:{...state.config,locale:'en'}};emit();await settle();check(panel().textContent.includes('Balances and quotas') && panel().textContent.includes('Total credits'),'language changes live and English keeps the original quota labels');
 const sizes=[];for(const width of [960,560,360]){document.getElementById('root').style.width=width+'px';await settle();check(document.getElementById('root').scrollWidth<=document.getElementById('root').clientWidth+1,'no overflow at '+width);sizes.push(width)}

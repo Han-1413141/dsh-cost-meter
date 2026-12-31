@@ -63,6 +63,15 @@ assert.equal(getCredits([money]), null)
 assert.equal(getCredits([{ percent: 12 }]).remaining, '¥10.38')
 assert.equal(getCredits([]).unit, '余额')
 assert.equal(credits.remaining, 1.441375044575)
+const points = { unit: 'credits', remaining: 1.005, used: 5, limit: 6.005, packages: [{ remaining: 2 }] }
+const displayed = ui.gatewayCredits({ credits: points }, { type: 'subscriptions' }, zh, t)
+assert.equal(displayed.remaining, '1.01')
+assert.equal(displayed.used, '5.00')
+assert.equal(displayed.packages[0].remaining, '2.00')
+assert.equal(points.remaining, 1.005, 'display formatting keeps source precision')
+assert.equal(read({ scope: 'credits', creditRemaining: 1.005, creditLimit: 4 }), '剩余 1.01 / 4.00')
+assert.equal(read({ unit: 'requests', creditRemaining: 1, creditLimit: 4 }), '剩余 1 / 4')
+assert.equal(ui.gatewayCredits({ credits: { unit: 'requests', remaining: 3 } }, {}, zh, t).remaining, 3)
 
 // native:官方余额保持记账币种与符号
 assert.equal(ui.formatBalanceMoney(72, config(), 'CNY'), '¥72.00')
@@ -90,7 +99,15 @@ assert.equal(ui.formatBalanceMoney(72, config({ balance: { currency: 'GBP' } }),
 // 自定义余额:全局目标优先;积分永不换算
 const custom = { remaining: 10 }
 assert.equal(ui.formatCustomBalanceMoney(10, config({ balance: { currency: 'GBP' } }), custom, { unit: 'USD' }), '£7.50')
-assert.equal(ui.formatCustomBalanceMoney(12.5, config({ balance: { currency: 'GBP' } }), { remaining: 12.5 }, { unit: 'CREDITS' }), '12.5 Credits')
+assert.equal(ui.formatCustomBalanceMoney(12.5, config({ balance: { currency: 'GBP' } }), { remaining: 12.5 }, { unit: 'CREDITS' }), '12.50 Credits')
+for (const [win, expected] of [
+  [{ scope: 'balance', reading: '100' }, '100.00'],
+  [{ scope: 'balance', reading: '42.7 USD' }, '42.70 USD'],
+  [{ scope: 'balance', unit: 'credits', reading: '1.005' }, '1.01'],
+  [{ reading: '0 credits left' }, '0.00 credits left'],
+  [{ reading: '7 days' }, '7 days'], [{ reading: '12 remaining' }, '12 remaining'],
+  [{ reading: '—' }, '—'], [{ unit: 'tokens', reading: '200' }, '200'],
+]) assert.equal(ui.gatewayWindowReading(win, 'remaining', null, null, config({})), expected)
 // 旧单条开关只在全局保持原币种时生效(USD → 显示币种)
 assert.equal(ui.formatCustomBalanceMoney(10, config(), { remaining: 10 }, { unit: 'USD', convertToDisplayCurrency: true }), '¥72.00')
 assert.equal(ui.formatCustomBalanceMoney(10, config({ currency: 'USD', symbol: '$', exchangeRate: 1 }), { remaining: 10 }, { unit: 'USD', convertToDisplayCurrency: true }), '$10.00')

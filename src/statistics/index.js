@@ -726,12 +726,12 @@ window.__ModuleLoader__.load({
         button(text('上一页', 'Previous'), () => onChange(Math.max(0, offset - size)), { disabled: !offset }),
         button(text('下一页', 'Next'), () => onChange(offset + size), { disabled: offset + size >= count }))
     }
-    function Chart({ rows, money, text, onSelect, label }) {
+    function Chart({ rows, money, detailMoney = money, text, onSelect, label }) {
       const max = Math.max(0, ...rows.map(r => r.value)), total = rows.reduce((n, r) => n + r.value, 0)
       return el('div', null,
         el('div', { className: 'cm-stat-panel-head' }, el('h3', null, label), el('span', { className: 'cm-stat-sub' }, text('最高 ', 'Peak ') + money(max) + ' · ' + text('合计 ', 'Total ') + money(total))),
         el('div', { className: 'cm-stat-chart', role: 'group', 'aria-label': label }, rows.map((row, i) => el('button', {
-          key: i, type: 'button', className: 'cm-stat-bar', title: row.label + ' · ' + money(row.value), 'aria-label': row.label + ' · ' + money(row.value),
+          key: i, type: 'button', className: 'cm-stat-bar', title: row.label + ' · ' + detailMoney(row.value), 'aria-label': row.label + ' · ' + detailMoney(row.value),
           onClick: () => onSelect(row),
         }, el('span', { style: { height: max ? Math.max(1, row.value / max * 100) + '%' : '0%', opacity: row.value ? undefined : .2 } })))),
         el('div', { className: 'cm-stat-axis' }, el('span', null, rows[0]?.label), el('span', null, rows.at(-1)?.label)))
@@ -875,13 +875,20 @@ window.__ModuleLoader__.load({
       coordination: text('代理协作', 'Agent coordination'), job: text('后台任务', 'Background jobs'), planning: text('任务规划', 'Planning'),
       'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('其余组合', 'Other combinations'), other: text('其他调用', 'Other calls'),
     })
-    function statisticsMoney(config) {
+    const cents = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    function statisticsMoney(config, mode = 'detail') {
       const rate = Number(config.exchangeRate)
       const symbol = config.symbol || '$'
       const decimals = Number.isInteger(config.decimals) ? Math.max(0, Math.min(10, config.decimals)) : 4
       return (usd, full = false) => {
         const shown = usd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
         if (full) return symbol + String(shown)
+        // Round only the final converted total, keeping detail precision and tiny charges visible.
+        if (mode === 'summary') {
+          if (!Number.isFinite(shown)) return '—'
+          const amount = cents.format(shown.toFixed(10))
+          return shown > 0 && amount === '0.00' ? '<' + symbol + '0.01' : symbol + amount
+        }
         let digits = decimals
         while (shown !== 0 && digits < 10 && Number(shown.toFixed(digits)) === 0) {
           digits = Math.min(10, digits + 2)
@@ -984,7 +991,7 @@ window.__ModuleLoader__.load({
       return filter.operation === tile.operation && (!filter.operationGroup || filter.operationGroup === tile.operationGroup)
     }
 
-    function FeeTreemap({ value, basis, colors, actorName, groupName, money, text, onSelect, initialGrouping = 'operation', initialFocus = '', inline }) {
+    function FeeTreemap({ value, basis, colors, actorName, groupName, money, detailMoney = money, text, onSelect, initialGrouping = 'operation', initialFocus = '', inline }) {
       const root = useRef(null), [width, setWidth] = useState(720), [inlineHeight, setInlineHeight] = useState(180)
       const [focus, setFocus] = useState(initialFocus), [hovered, setHovered] = useState(null), [grouping, setGrouping] = useState(initialGrouping)
       const embedded = !!inline
@@ -1011,7 +1018,7 @@ window.__ModuleLoader__.load({
       }
       const main = value.hierarchy.find(row => !row.parentId)
       const shareText = units => embedded && !units ? '<0.1%' : (units / 10).toFixed(1) + '%'
-      const caption = (node, full = false) => node.label + ' · ' + displayFee(node.value, node.unpriced, money, text, full) + ' · ' + shareText(node.share)
+      const caption = (node, full = false) => node.label + ' · ' + displayFee(node.value, node.unpriced, detailMoney, text, full) + ' · ' + shareText(node.share)
       const smallGroups = []
       const press = action => event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); action() } }
       const rects = feeRectangles(shownGroups, 0, 0, width, height)
@@ -1372,7 +1379,7 @@ window.__ModuleLoader__.load({
             shown.length < matching ? el('div', { className: 'cm-step-more' }, button(result.loading ? text('读取中…', 'Loading…') : text('展开更多步骤', 'Show more steps'), showMore, { disabled: result.loading })) : null) : null))
     }
 
-    function SessionDetail({ api, query, revision, money, formatTokens, text, overview = false, actions, children }) {
+    function SessionDetail({ api, query, revision, money, summaryMoney = money, formatTokens, text, overview = false, actions, children }) {
       const [offset, setOffset] = useState(0), [selected, setSelected] = useState(-1), [turnOffset, setTurnOffset] = useState(0)
       const [view, setView] = useState('summary'), [callSectionOpen, setCallSectionOpen] = useState(false), [callPopup, setCallPopup] = useState(null)
       const [expandedTurn, setExpandedTurn] = useState(null), [shareMetric, setShareMetric] = useState('cost'), [retry, setRetry] = useState(0)
@@ -1468,7 +1475,7 @@ window.__ModuleLoader__.load({
         callPopup != null ? el(CallPopup, { key: [query.sessionId, basis, callPopup.index].join(':'), api, sessionId: query.sessionId, revision, row: callPopup, money, text, names, onClose: () => setCallPopup(null) }) : null,
         toolbar,
         overview ? el('div', { className: 'cm-stat-metrics' }, ...[
-          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : displayFee(cost, parts.some(row => row.unpriced), money, text), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
+          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : displayFee(cost, parts.some(row => row.unpriced), summaryMoney, text), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
           [detail.rows.some(row => !visible(row)) ? text('全部调用次数', 'All calls') : text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(), (detail.agents?.length ?? 0) > 1 ? text('包含子代理', 'Includes subagents') : text('本会话', 'This conversation')],
           [text('Token 用量', 'Token usage'), formatTokens(parts.reduce((n, row) => n + (row.bucket === 'reasoning' ? 0 : row.tokens), 0)), text('输入、缓存与输出', 'Input, cache and output')],
           [text('缓存命中率', 'Cache hit rate'), pct(parts.find(row => row.bucket === 'cacheRead')?.tokens ?? 0, parts.filter(row => ['input', 'cacheRead', 'cacheWrite'].includes(row.bucket)).reduce((n, row) => n + row.tokens, 0)), text('输入 Token 中的缓存读取', 'Cache reads among input tokens')],
@@ -1651,7 +1658,7 @@ window.__ModuleLoader__.load({
       const query = { sessionId, from: '', to: '', provider: '', model: '', basis, offset: 0 }
       return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, !sheet?.managed && el('style', null, css),
         compressionBillingNotice(text, state.billionContext),
-        el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, formatTokens, text, overview: true,
+        el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, summaryMoney: statisticsMoney(state.config, 'summary'), formatTokens, text, overview: true,
           actions: el(Fragment, null,
             el(SubagentCostSwitch, { api, enabled: state.config.includeSubagentCost === true, text }),
             el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
@@ -1679,7 +1686,8 @@ window.__ModuleLoader__.load({
       const refreshKey = refreshKeyOf(state, revision)
       const result = useRequest(api, 'getBillingStatistics', query, refreshKey)
       const data = result.value
-      const money = statisticsMoney(state.config)
+      const money = statisticsMoney(state.config, 'summary')
+      const detailMoney = statisticsMoney(state.config)
       const choosePeriod = value => { setPeriod(value); setOffset(0) }
       const chooseScope = row => { setScope(row); setOffset(0); setProvider(''); setModel('') }
       const basisName = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
@@ -1712,12 +1720,12 @@ window.__ModuleLoader__.load({
             metric(text('Plan 等值费用', 'Plan equivalent'), unknownOnly(top) ? '—' : money(Math.max(0, top.cost - top.apiCost)), ''),
             metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), data.sessionCount + text(' 个对话 · 平均 ', ' conversations · average ') + (unknownOnly(top) ? '—' : money(top.calls ? amount(top, basis) / top.calls : 0))),
             metric(text('缓存命中率', 'Cache hit rate'), pct(top.cacheRead, top.input + top.cacheRead + top.cacheWrite), formatTokens(tokens(top)) + ' Tokens')),
-          attemptSummary(top, basis, money, text),
-          scope.id ? el('section', { className: 'cm-stat-panel' }, el(ContextCosts, { key: scope.id, api, sessionId: scope.id, revision: refreshKey, money, text })) : null,
-          scope.id ? el(SessionDetail, { key: JSON.stringify([scope.id, from, to, provider, model, basis]), api, query: { ...query, from: data.from, to: data.to, offset: 0 }, revision: refreshKey, money, formatTokens, text }) : null,
+          attemptSummary(top, basis, detailMoney, text),
+          scope.id ? el('section', { className: 'cm-stat-panel' }, el(ContextCosts, { key: scope.id, api, sessionId: scope.id, revision: refreshKey, money: detailMoney, text })) : null,
+          scope.id ? el(SessionDetail, { key: JSON.stringify([scope.id, from, to, provider, model, basis]), api, query: { ...query, from: data.from, to: data.to, offset: 0 }, revision: refreshKey, money: detailMoney, formatTokens, text }) : null,
           data.models.some(r => !r.priced) ? el('p', { className: 'cm-stat-note' }, text('部分模型未配置价格', 'Some models have no rates')) : null,
           !top.calls && !top.cost && !top.attempts?.unknown ? el('p', { className: 'cm-stat-empty' }, text('所选范围没有已记录的用量。', 'No recorded usage in this range.')) : null,
-          el('section', { className: 'cm-stat-panel' }, el(Chart, { rows: dailyChartRows(data.days, basis), money, text, label: text('费用趋势 · ', 'Cost over time · ') + basisName,
+          el('section', { className: 'cm-stat-panel' }, el(Chart, { rows: dailyChartRows(data.days, basis), money, detailMoney, text, label: text('费用趋势 · ', 'Cost over time · ') + basisName,
             onSelect: row => { setCustom({ from: row.from, to: row.to }); choosePeriod('custom') } })),
           el('div', { className: 'cm-stat-grid' },
             panel(text('模型费用排行', 'Cost by model'), el(Fragment, null,

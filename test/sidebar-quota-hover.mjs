@@ -24,7 +24,7 @@ const assertNoNativeTitle = node => {
 }
 const zh = ui.makeT('zh'), en = ui.makeT('en')
 const quotaDetail = ui.goQuotaDetail({rolling:{percent:0,resetsAt:new Date(now+1000).toISOString()},weekly:{percent:35,resetsAt:new Date(now+2000).toISOString()},monthly:{percent:90,resetsAt:new Date(now+3000).toISOString()},fetchedAt:now},{},zh)
-assert.match(quotaDetail,/5.*0%/);assert.match(quotaDetail,/周.*35%/);assert.match(quotaDetail,/月.*90%/);assert.equal((quotaDetail.match(/重置/g)||[]).length,3,'all three reset times are shown')
+assert.match(quotaDetail,/5.*0\.00%/);assert.match(quotaDetail,/周.*35\.00%/);assert.match(quotaDetail,/月.*90\.00%/);assert.equal((quotaDetail.match(/重置/g)||[]).length,3,'all three reset times are shown')
 assert.match(ui.goQuotaDetail({rolling:null,weekly:null,monthly:null},{},zh),/—/)
 const end = new Date(now + 90 * 60000).toISOString()
 assert.equal(ui.formatResetCountdown(end, zh, now), '剩余 1小时30分')
@@ -49,17 +49,17 @@ const goState = { config: {}, goQuota: {
 const goView = ui.goBoxBody(goState, {}, zh, now)
 const goRows = goView.body.children[1]
 assert.equal(goRows.length, 3)
-assert.equal(goRows[0].children[2].children[0], '13%')
+assert.equal(goRows[0].children[2].children[0], '13.00%')
 assert.match(goRows[1].props.className, /warn/)
 assert.equal(goView.body.children[0].children[1].children[0], '约 13 分钟后重置')
 const goMainOnly = ui.goBoxBody(goState, { goQuota: { main: 'weekly', detail: false } }, zh, now)
 assert.equal(goMainOnly.body.children[1].length, 1)
-assert.equal(goMainOnly.body.children[1][0].children[2].children[0], '93%')
+assert.equal(goMainOnly.body.children[1][0].children[2].children[0], '93.00%')
 assert.equal(goMainOnly.body.children[0].children[1], null)
 const win = { percent: 25, resetsAt: end }
 const view = ui.miniMaxRow('完整的长窗口名称', win, 'remaining', zh)
 assert.equal(view.row.props.title, undefined, '行元素不设原生 title，避免与外层卡片 Tooltip 重叠冲突')
-assert.equal(view.row.children[2].children[0], '75%')
+assert.equal(view.row.children[2].children[0], '75.00%')
 assert.equal(view.row.children[0].props.title, undefined, '子标签不设原生 title')
 const state = { config: { locale: 'zh', codexQuotaEnabled: true, barDirections: { plan: 'remaining' } }, codingPlans: { kimi: { status: 'ok', windows: { daily: win }, fetchedAt: now } } }
 const snapshot = { accounts: [{ provider: 'codex', windows: [{ ...win, label: 'Weekly long account window' }] }, { provider: 'antigravity', windows: [{ ...win, label: 'Daily' }] }], fetchedAt: now }
@@ -75,7 +75,7 @@ for (const card of cards) {
   const before = card()
   assertNoNativeTitle(before)
   assert.equal(before.props.label.props.style.whiteSpace, 'pre-line')
-  assert.match(before.props.label.children[0], /剩余 75%/)
+  assert.match(before.props.label.children[0], /剩余 75\.00%/)
   assert.match(before.props.label.children[0], /剩余 1小时30分/)
   const oldUpdates = updates
   now += 31 * 60000
@@ -93,8 +93,8 @@ for (const rail of [
   ui.CodexPlanBox({ state, wide: false }),
 ]) {
   assertNoNativeTitle(rail)
-  assert.match(textOf(rail.children[0]), /75%/, '收窄侧栏与提示均显示剩余百分比')
-  assert.doesNotMatch(textOf(rail.children[0]), /25%/)
+  assert.match(textOf(rail.children[0]), /75\.00%/, '收窄侧栏与提示均显示剩余百分比')
+  assert.doesNotMatch(textOf(rail.children[0]), /25\.00%/)
 }
 const gateway = ui.GatewayQuotaBox({ source: { id: 'test' }, snapshot, state })
 assert.match(gateway.props.label.children[0], /Codex · Weekly long account window/)

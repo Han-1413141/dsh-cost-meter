@@ -281,7 +281,7 @@ window.__ModuleLoader__.load({
         el('td', { className: 'num' }, formatTokens(session.input)),
         el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
         el('td', { className: 'num' }, formatTokens(session.output)),
-        el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config))))
+        el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config, true))))
       return el('div', { className: 'cm-scroll', tabIndex: 0, role: 'region', 'aria-label': t('history') },
         el('p', { className: 'cm-hint', style: { padding: '6px 10px 0' } }, t('historyExpandHint')),
         el('table', { className: 'cm-table' },
@@ -398,7 +398,7 @@ window.__ModuleLoader__.load({
                     el('tbody', null, rows.map(session => el('tr', { key: session.date + ':' + session.id },
                       el('td', null, session.date),
                       sessionCell(session, state.config?.showSessionId === true, t, state.config),
-                      el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config)),
+                      el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config, true)),
                       el('td', { className: 'num' }, String(session.calls)),
                       el('td', { className: 'num' }, formatTokens(session.input)),
                       el('td', { className: 'num' }, formatTokens((session.cacheRead ?? 0) + (session.cacheWrite ?? 0))),
