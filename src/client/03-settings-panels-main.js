@@ -60,16 +60,17 @@
     }
     function BillingStatistics(props) {
       const load = props.load ?? props.api.loadStatistics
-      const [Page, setPage] = useState(() => loadedPages.get(load) ?? null), [error, setError] = useState(''), [retry, setRetry] = useState(0)
+      // A cached page can mount with the current props, without another loader/effect round trip.
+      const [Page, setPage] = useState(() => loadedPages.get(load)), [error, setError] = useState(''), [retry, setRetry] = useState(0)
       useEffect(() => {
         let active = true
         setError('')
-        if (typeof load !== 'function') return
+        if (typeof load !== 'function' || Page && Page === loadedPages.get(load)) return
         let pending
         try { pending = load() } catch (error) { pending = Promise.reject(error) }
         pending.then(page => { loadedPages.set(load, page); if (active) setPage(() => page) }, e => { if (active) setError(String(e.message ?? e)) })
         return () => { active = false }
-      }, [props.api, props.load, retry])
+      }, [load, retry])
       if (Page) return el(Page, { ...props, formatMoneyUsd, formatTokens, resolveLocale })
       // Keep the original sidebar usable while this optional presentation loads or fails.
       if (props.fallback) return el(Fragment, null, props.fallback, error && !props.quiet ? el('button', { type: 'button', className: 'cm-btn small', title: error, onClick: () => setRetry(n => n + 1) }, uiText(resolveLocale(props.state?.config), '重试图标布局', 'Retry icon layout')) : null)
@@ -142,12 +143,14 @@
     // History and cross-day ranking are only used on the usage tab.
     function sessionPanel(props, view) {
       return el(BillingStatistics, { ...props, view, load: props.api.loadSettingsOverview,
-        makeT, displayCostOf, collapseHeader, sessionCell, ledgerMoney, attemptCosts, Tooltip })
+        makeT, displayCostOf, collapseHeader, sessionCell, ledgerMoney, attemptCosts, todayRate, Tooltip })
     }
     const HistoryPanel = props => sessionPanel(props, 'history')
     const SessionRankPanel = props => sessionPanel(props, 'rank')
 
-    function TodaySessions(props) {
+    // Project updates, save indicators and tab hints leave the ledger snapshot intact.
+    const TodaySessions = React.memo?.(SessionTable, (a, b) => a.state === b.state) ?? SessionTable
+    function SessionTable(props) {
       const { state } = props
       const t = makeT(resolveLocale(state.config))
       const sessions = state.today.sessions ?? []
@@ -377,7 +380,7 @@
       const [tab, setTab] = useState(initialTab === 'history' ? 'history' : 'today')
       // 默认收起,保持设置页简洁;需要时点三角展开。
       const [open, setOpen] = useState(false)
-      const rows = modelStatsRows(state, config, t, tab)
+      const rows = open ? modelStatsRows(state, config, t, tab) : []
       const pct = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%'
       const maxCost = rows.reduce((m, r) => Math.max(m, r.cost), 0)
       const maxTokens = rows.reduce((m, r) => Math.max(m, r.tokens), 0)
@@ -800,7 +803,8 @@
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const api = props.api
       const state = costStore?.state ?? null
-      const [draft, setDraft] = useState(null)
+      // A ready snapshot can render its isolated, editable copy on the first pass.
+      const [draft, setDraft] = useState(() => state && JSON.parse(JSON.stringify(state.config)))
       const [message, setMessage] = useState(null)
       const [confirmFetch, setConfirmFetch] = useState(false)
       const [confirmReset, setConfirmReset] = useState(false)
@@ -830,8 +834,6 @@
       // 自动保存状态:idle(无改动) | saving | saved | error。
       const [saveState, setSaveState] = useState({ status: 'idle', at: 0, error: null })
       const savedRef = React.useRef(null)
-      // 最近一次已知的服务端配置对象:保存时按顶层键 diff,只提交真正改动的键。
-      const baselineRef = React.useRef(null)
       // 本轮草稿的 diff 基点(冻结基线):草稿存在期间不随轮询推进,
       // 保证防抖 diff 始终对照「草稿创建那一刻」的基线,只提交真正改动的键。
       const draftBaseRef = React.useRef(null)
@@ -841,17 +843,15 @@
       useEffect(() => {
         if (state !== null) {
           const json = JSON.stringify(state.config)
-          // 轮询/其它来源的 state 刷新不得覆盖有未保存改动的草稿(#3 的周期轮询引入的回归):
-          // 草稿与已保存快照不一致(正在编辑)时保留草稿,待防抖保存落盘后再对齐。
-          setDraft(prev => {
+          // Capture the previous snapshot before scheduling an update: React may
+          // execute the updater after savedRef advances to the incoming config.
+          const saved = savedRef.current
+          if (saved === null && draft !== null) draftBaseRef.current = state.config
+          else setDraft(prev => {
             const previous = JSON.stringify(prev)
-            const dirty = prev !== null && previous !== savedRef.current
-            // 只有在没有未保存草稿时才推进两条基线;有脏草稿时保持冻结,
-            // 否则防抖 diff 会换成新基线,把未动过的键拿陈旧值重复提交(B-10 竞态)。
-            if (!dirty) {
-              baselineRef.current = state.config
-              draftBaseRef.current = state.config
-            }
+            const dirty = prev !== null && previous !== saved
+            // Keep a dirty draft's original diff base across polls (B-10).
+            if (!dirty) draftBaseRef.current = state.config
             // A dictionary arriving during an acknowledged save only changes
             // presentation. Do not invalidate the save generation for an identical draft.
             if (previous === json || (dirty && prev.activeLocale === state.config.activeLocale)) return prev
@@ -860,13 +860,6 @@
           savedRef.current = json
         }
       }, [state])
-
-      // 草稿从无到有(首次编辑)时,把 diff 基点快照为当前基线(若尚未设置)。
-      useEffect(() => {
-        if (draft !== null && draftBaseRef.current === null && baselineRef.current !== null) {
-          draftBaseRef.current = baselineRef.current
-        }
-      }, [draft])
 
       // Short debounce plus a single write queue; stale responses cannot mark a newer draft saved.
       useEffect(() => {
@@ -880,9 +873,9 @@
           // 只提交发生变化的顶层键(diff 补丁):多窗口同开时,旧窗口的草稿
           // 不再整份覆盖其它窗口已保存的改动(否则会互相回弹)。
           // diff 基点取草稿创建时冻结的 draftBaseRef:期间到达的新 state 只推进
-          // baselineRef、不参与本次 diff,避免未编辑过的键以陈旧值被重复提交(B-10)。
+          // savedRef、不参与本次 diff,避免未编辑过的键以陈旧值被重复提交(B-10)。
           const patch = {}
-          const base = draftBaseRef.current ?? baselineRef.current
+          const base = draftBaseRef.current
           if (base !== null && typeof base === 'object') {
             for (const key of Object.keys(draft)) {
               if (key === 'activeLocale' || draft[key] === base[key]) continue
@@ -1047,7 +1040,7 @@
         ...(codexInstalled ? [['codex', 'Codex']] : []),
         ['display', t('tabDisplay')],
       ]
-      const warmTab = id => warmPage(({ statistics: api.loadStatistics, pricing: api.loadOpenRouter, codex: api.loadCodex })[id], { state })
+      const warmTab = id => warmPage(({ statistics: api.loadStatistics, codex: api.loadCodex })[id], { state })
       // 自动保存状态常驻标签栏右侧:在任意标签页改动配置都能看到保存反馈。
       const platformView = project?.selected !== 'local' && project?.validUntil > Date.now()
       const saveBadge = saveState.status === 'saving'
@@ -1353,6 +1346,10 @@
         if (carried === undefined) return next
         return { ...next, config: { ...next.config, prices: carried } }
       }
+      // The local snapshot already has the whole catalog. Reuse its revision
+      // for the first quota refresh as well as later polls.
+      const readState = previous => typeof previous?.pricesRev === 'string' && previous.config?.prices && typeof costMeter.getStateSince === 'function'
+        ? call('getStateSince', [previous.pricesRev]) : call('getState')
       const reload = async () => {
         if (!active || reloading || savingConfig) return
         const revision = configRevision
@@ -1362,23 +1359,21 @@
         const prev = store.getSnapshot()
         if (prev.state === null) store.set({ ...prev, status: 'loading' })
         try {
-          // 已知价格表版本号时回传:宿主版本一致就不重发 config.prices(占轮询载荷
-          // 56%)。首屏(getLocalState)不发,保证拿到的第一份必定完整。
-          const knownRev = prev.state?.pricesRev
-          const state = await call(prev.state === null ? 'getLocalState' : typeof knownRev === 'string' ? 'getStateSince' : 'getState', typeof knownRev === 'string' ? [knownRev] : [])
+          const state = await (prev.state === null ? call('getLocalState') : readState(prev.state))
           if (!current()) return
           retrySeconds = 1
-          store.set({ status: 'ready', error: null, state: withCarriedPrices(state, prev.state) })
+          refreshState(withCarriedPrices(state, prev.state))
           if (prev.state === null) {
             if (state.codingPlans?.opendesign?.status === 'loading') {
               // Publish the workspace quota as soon as it finishes, even if
               // another provider is still busy. A completed request stays cached.
               const plan = await call('getOpenDesignState').catch(() => null)
               if (!current()) return
-              if (plan) store.set({ status: 'ready', error: null, state: plan })
+              if (plan) refreshState(plan)
             }
-            const fresh = await call('getState')
-            if (current()) store.set({ status: 'ready', error: null, state: withCarriedPrices(fresh, state) })
+            const local = store.getSnapshot().state
+            const fresh = await readState(local)
+            if (current()) refreshState(withCarriedPrices(fresh, local))
           }
           // activeLocale 只属于本客户端快照,持久化配置始终保留 auto。
         } catch (error) {

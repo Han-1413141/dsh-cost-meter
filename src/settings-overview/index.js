@@ -173,10 +173,18 @@ window.__ModuleLoader__.load({
     }
     // 历史记录折叠面板(issue #22):三角展开/收起,内部为按天表格(日期行再展开会话明细)。
     function HistoryPanel(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
-      const t = makeT(resolveLocale(state.config))
+      const { state, makeT, resolveLocale, collapseHeader, todayRate } = props
+      const locale = resolveLocale(state.config), t = makeT(locale)
+      const partial = state.today && todayRate?.(state.today, state.config, 'total').partial
       const [open, setOpen] = useState(false)
       return el('div', { className: 'cm-budget' },
+        partial && el('details', { className: 'cm-note cm-usage-cost-note' },
+          el('summary', { style: { cursor: 'pointer' } }, uiText(locale, '今日费用说明', 'About today’s cost')),
+          el('p', null, uiText(locale,
+            '今日金额只计入已知费用。部分汇总记录无法区分免费用量和缺少单价的用量。缺少用量回执或单价时不补估，无法确定的金额和综合单价显示为「—」。',
+            'Today’s amount includes only known costs. Some totals cannot distinguish free usage from missing prices. Missing usage or prices are left out. A dash means the amount or blended rate is unavailable.')),
+          state.today.attempts?.unknown > 0 && el('p', null, state.today.attempts.unknown,
+            uiText(locale, ' 次失败未返回用量。', ' failed requests returned no usage.'))),
         el('div', { className: 'cm-budget-head' },
           collapseHeader(open, () => setOpen(!open), t('history'))),
         open ? el('div', { className: 'cm-collapse-body' }, el(HistoryTable, props)) : null)

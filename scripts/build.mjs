@@ -12,8 +12,8 @@
 // DSH STORE 自动审核对固定 Commit 内每个源码文件设 256 KiB(262,144 字节)单文件
 // 上限,片段与压缩产物双双受检,任一超限即失败(不得靠跳过未读源码通过审核)。
 
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
+import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
+import { resolve, dirname, basename } from 'node:path'
 import { SCNET_RATE_BY_CANON } from '../lib/scnet-credit-rates.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { brotliCompressSync, constants } from 'node:zlib'
@@ -87,10 +87,52 @@ await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')]
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 
+// The first billable event must be synchronous. Resolve the host graph in one
+// build so opening a conversation doesn't synchronously load 150+ source files.
+// Extra entry points group shared code under STORE's 256 KiB limit. Only the
+// runtime and its chunks are shipped, not the grouping entries themselves.
+const hostDir = resolve(projectRoot, 'lib')
+const hostBanner = '// Generated from lib/index.js by scripts/build.mjs; do not edit.'
+const hostAdapters = [
+  'quota-model-access', 'supergrok-auth', 'supergrok-gateway', 'bailian-cli', 'deepseek-projects', 'scnet-quota',
+  'antigravity-acp-quota', 'openrouter-catalog', 'billion-context-billing', 'server-messages', 'opendesign-login', 'codex-reset-forecast',
+]
+const hostBuild = await build({
+  absWorkingDir: projectRoot,
+  entryPoints: {
+    'host-runtime': 'lib/index.js',
+    // Stable names for the two dynamic imports, including after an in-place upgrade.
+    'host-runtime-backfill': 'lib/backfill.js',
+    'host-runtime-history': 'lib/billion-context-history.js',
+    'group-store': 'lib/store.js', 'group-pricing': 'lib/pricing.js', 'group-turns': 'lib/turn-cost.js',
+  },
+  stdin: { contents: hostAdapters.map(name => 'import "./' + name + '.js"').join('\n'), resolveDir: hostDir },
+  outdir: hostDir, chunkNames: 'host-runtime-[hash]', splitting: true, write: false,
+  bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', charset: 'utf8', legalComments: 'inline',
+  // Share the exact schema, settings and provider modules loaded by the bootstrap
+  // and the public Typert entry. Host dependencies remain resolved by DSH.
+  packages: 'external',
+  external: [
+    './typert.host.js', './host-zod.js', './quota-model-wire.js', './peak-timezone.js', './price-multiplier.js',
+    './peak-schedule.js', './currency-catalog.js', './ui-locales.js', './commandcode-settings-namespace.js',
+    './commandcode-settings.js', './commandcode-provider.js', './commandcode-auth.js', './query-accounts.js',
+  ],
+  plugins: [workerCatalogs], banner: { js: hostBanner },
+})
+const hostFiles = hostBuild.outputFiles.filter(file => basename(file.path).startsWith('host-runtime'))
+for (const file of hostFiles) assert.ok(file.contents.length <= 262144, basename(file.path) + ' exceeds DSH STORE bound')
+for (const file of hostFiles) writeFileSync(file.path, file.contents)
+// Retire only previously generated chunks when their content hash changes.
+for (const name of readdirSync(hostDir)) {
+  if (!/^host-runtime-[A-Z0-9]{8}\.js$/.test(name) || hostFiles.some(file => basename(file.path) === name)) continue
+  const path = resolve(hostDir, name)
+  if (readFileSync(path, 'utf8').startsWith(hostBanner)) unlinkSync(path)
+}
+
 // A single import installs the local proxy observer before loading price/UI
 // dependencies. Only a matching proxy launch loads the parser.
 await build({ entryPoints: [resolve(projectRoot, 'src/bootstrap.js')], outfile: resolve(projectRoot, 'lib/bootstrap.js'),
-  bundle: true, platform: 'node', format: 'esm', external: ['./index.js'], minify: true, target: 'node20', legalComments: 'inline',
+  bundle: true, platform: 'node', format: 'esm', external: ['./host-runtime.js'], minify: true, target: 'node20', legalComments: 'inline',
   banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/bootstrap.js'))) <= 262144, 'bootstrap exceeds DSH STORE bound')
 

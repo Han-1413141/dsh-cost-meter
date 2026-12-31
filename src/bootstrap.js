@@ -36,8 +36,8 @@ const [settings, { TYPERT }] = await Promise.all([
   import(new URL('./typert-registration.js', import.meta.url).href),
 ])
 export const Config = settings.Config ?? await settings.prepareCommandCodeConfig()
-const entry = require.resolve('./index.js')
-const core = new URL('./index.js', import.meta.url)
+const entry = require.resolve('./host-runtime.js')
+const core = new URL('./host-runtime.js', import.meta.url)
 core.search = new URL(import.meta.url).search
 // Hot reloads use the loader's revision. Older Node versions use an ESM import.
 const loaded = !process.features.require_module || require.cache[entry] ? await import(core.href) : undefined

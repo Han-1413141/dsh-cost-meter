@@ -177,8 +177,10 @@ try {
     console.log('[ok] #210 baseline v1.8.1 reproduces duplicate Remote package on ' + req('@deepseek-ai/dsh-api-gateway/package.json').version)
   } else {
     assert.equal(first.store.getSnapshot().status, 'ready', 'initial local read and background refresh both succeed')
-    assert.deepEqual(calls.slice(0, 2).map(([endpoint]) => endpoint), ['costMeter/getLocalState', 'costMeter/getState'])
-    assert.deepEqual(JSON.parse(JSON.stringify(calls[1][1])), {}, 'initial refresh preserves the zero-argument contract')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.slice(0, 2))), [
+      ['costMeter/getLocalState', {}], ['costMeter/getStateSince', { pricesRev: 'fixture:1' }],
+    ], 'the first quota refresh reuses the complete local price catalog')
+    assert.deepEqual(JSON.parse(JSON.stringify(first.store.getSnapshot().state.config.prices)), JSON.parse(JSON.stringify(config.prices)))
     await first.api.reload()
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/getStateSince', { pricesRev: 'fixture:1' }])
     assert.deepEqual(JSON.parse(JSON.stringify(first.store.getSnapshot().state.config.prices)), JSON.parse(JSON.stringify(config.prices)), 'omitted prices retain the actual table, not parser defaults')

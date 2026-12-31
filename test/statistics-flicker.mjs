@@ -181,6 +181,26 @@ const liveProps = s => ({ state: s, api: liveApi, sessionId: 's', formatMoneyUsd
 const liveRoot = createRoot(win.document.getElementById('root'))
 const liveRender = s => act(async () => { liveRoot.render(React.createElement(live.Statistics, liveProps(s))) })
 
+// A hover followed by opening the weekly overview should require one RPC
+// and show totals on the first commit. Use a separate API for cache isolation.
+const overview = { ...liveProps(liveState(1000, 2)), sessionId: '', api: { ...liveApi } }
+const commits = []
+const renderOverview = () => act(async () => liveRoot.render(React.createElement(React.Profiler, {
+  id: 'overview', onRender: () => commits.push(win.document.querySelector('.cm-stat-value')?.textContent),
+}, React.createElement(live.Statistics, overview))))
+const warming = live.prefetchStatistics(overview.api, overview)
+await renderOverview()
+await act(async () => warming)
+assert.deepEqual(rpcLog, ['stats'], 'opening while a prefetch is pending must share the request')
+await act(async () => liveRoot.render(null))
+commits.length = 0
+await renderOverview()
+assert.deepEqual(rpcLog, ['stats'], 'reopening a fresh overview must not repeat the prefetch')
+assert.equal(commits.length, 1, 'fresh totals must not cycle through loading and loaded renders')
+assert.ok(commits[0]?.includes('0.72'), 'the first commit already displays converted totals')
+await act(async () => liveRoot.render(null))
+rpcLog.length = 0
+
 await liveRender(liveState(1000, 2)); await flush(300)
 rpcLog.length = 0
 // 模拟新用量入账:轮次 2 → 3(dayKey 不变,只有 total/today 与 meta.now 变)

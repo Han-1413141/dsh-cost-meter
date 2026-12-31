@@ -300,6 +300,7 @@ window.__ModuleLoader__.load({
       return entry
     }
     const cachedValue = (entry, revision) => entry.revision === revision ? entry.value : null
+    const freshValue = (entry, revision) => Date.now() - entry.at < 1000 ? cachedValue(entry, revision) : null
     function requestWithDeadline(task, message, timeout = 15000) {
       let timer
       return Promise.race([task, new Promise((_, reject) => { timer = setTimeout(() => reject(Error(message)), timeout) })]).finally(() => clearTimeout(timer))
@@ -307,7 +308,7 @@ window.__ModuleLoader__.load({
     function readRequest(api, method, query, revision, force = false) {
       const entry = requestEntry(api, method, query)
       if (entry.pending && entry.pendingRevision === revision) return entry.pending
-      if (!force && cachedValue(entry, revision) && Date.now() - entry.at < 1000) return Promise.resolve(entry.value)
+      if (!force && freshValue(entry, revision)) return Promise.resolve(entry.value)
       const task = requestWithDeadline((async () => api[method](query))(), api.timeoutMessage?.() ?? 'Statistics request timed out. Refresh to retry.').then(value => {
         if (entry.pending === task) Object.assign(entry, { value, revision, at: Date.now() })
         return value
@@ -317,21 +318,35 @@ window.__ModuleLoader__.load({
     }
     function useRequest(api, method, query, revision) {
       const key = requestKey(query)
-      const [result, setResult] = useState(() => ({ ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true }))
+      const matches = result => result.api === api && result.method === method && result.key === key
+      const snapshot = () => {
+        const entry = requestEntry(api, method, query)
+        return { api, method, ...requestValue(key, cachedValue(entry, revision)),
+          loading: !!(entry.pending && entry.pendingRevision === revision) || !freshValue(entry, revision) }
+      }
+      const [result, setResult] = useState(snapshot)
       useEffect(() => {
         let active = true, timer
-        setResult(previous => previous.key === key ? requestStart(previous, key) : { ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true })
+        // Cold mounts already show loading. Warm mounts already show the exact
+        // response. Do not redraw either tree just to repeat those states.
+        const next = snapshot()
+        setResult(previous => {
+          if (!matches(previous)) return next
+          if (!next.loading) return previous.value === next.value && !previous.loading && !previous.failed ? previous : next
+          return previous.loading ? previous : requestStart(previous, key)
+        })
         const read = force => readRequest(api, method, { ...JSON.parse(key), ...(query.generation != null ? { generation: query.generation } : {}) }, revision, force).then(
           value => {
             if (!active) return
-            setResult(requestValue(key, value))
+            setResult(previous => matches(previous) && !previous.loading && !previous.failed && previous.value === value
+              ? previous : { api, method, ...requestValue(key, value) })
             if (value.refreshing) timer = setTimeout(() => read(true), 700)
-          }, error => { if (active) setResult(previous => requestFailure(previous, key, error)) })
+          }, error => { if (active) setResult(previous => ({ api, method, ...requestFailure(previous, key, error) })) })
         read(false)
         return () => { active = false; clearTimeout(timer) }
       }, [api, method, key, revision, query.generation])
       // A prop change must not expose the previous conversation for one render.
-      return result.key === key ? result : { ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true }
+      return matches(result) ? result : snapshot()
     }
     const button = (label, onClick, props = {}) => el('button', { type: 'button', className: 'cm-stat-btn', onClick, ...props }, label)
     /** 失败提示的唯一出处。同一句提示此前在 6 处各写一遍,改文案或无障碍属性要动 6 个点,漏一处就出现「明细报错、概览不报」。 */
@@ -1273,7 +1288,7 @@ window.__ModuleLoader__.load({
     `
 
     function StepCosts({ api, sessionId, revision, money, text, basis, composition, detailed = false }) {
-      const [offset, setOffset] = useState(0), [pages, setPages] = useState({ key: '', rows: [] }), [popup, setPopup] = useState(null), [individualOpen, setIndividualOpen] = useState(false), [retry, setRetry] = useState(0)
+      const [offset, setOffset] = useState(0), [popup, setPopup] = useState(null), [individualOpen, setIndividualOpen] = useState(false), [retry, setRetry] = useState(0)
       const [view, setView] = useState('blocks'), [order, setOrder] = useState('cost'), [limit, setLimit] = useState(20), [filter, setFilter] = useState({ agent: '', group: '', label: '' })
       const rankKey = JSON.stringify([sessionId, basis, revision, order, filter.agent, filter.group, filter.operation, filter.operationGroup, filter.stepKey])
       const result = useRequest(api, 'getSessionTrajectory', { sessionId, offset, basis, order, agent: filter.agent, group: filter.group, operation: filter.operation ?? '', operationGroup: filter.operationGroup ?? '', stepKey: filter.stepKey ?? '', background: true, generation: String(revision).slice(0, 96) }, revision + ':' + retry)
@@ -1281,8 +1296,15 @@ window.__ModuleLoader__.load({
       useEffect(() => setPopup(null), [sessionId, basis])
       if (result.value) retained.current = { sessionId, basis, revision, value: result.value }
       const snapshot = retained.current
-      useEffect(() => { setOffset(0); setPages({ key: rankKey, rows: [] }); setLimit(filter.stepKey ? 40 : 20) }, [rankKey])
-      useEffect(() => { if (result.value?.offset === offset) setPages(previous => ({ key: rankKey, rows: offset === 0 ? result.value.steps : [...new Map([...(previous.key === rankKey ? previous.rows : []), ...result.value.steps].map(row => [row.key, row])).values()] })) }, [result.value, offset, rankKey])
+      // The first page is already in the response. Only accumulate pages
+      // after the user asks for more, keeping previous rows during the read.
+      const [pages, setPages] = useState(null)
+      useEffect(() => { setOffset(0); setPages(null); setLimit(filter.stepKey ? 40 : 20) }, [rankKey])
+      useEffect(() => {
+        if (offset && result.value?.offset === offset) setPages(previous => previous?.key === rankKey
+          ? { key: rankKey, rows: [...new Map([...previous.rows, ...result.value.steps].map(row => [row.key, row])).values()] }
+          : previous)
+      }, [result.value, offset, rankKey])
       const value = result.value ?? (snapshot?.sessionId === sessionId && snapshot.basis === basis && snapshot.revision === revision ? snapshot.value : null)
       const names = { input: text('输入', 'Input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }, kinds = feeKinds(text)
       if (!value) return result.error ? el('p', { className: 'cm-stat-sub' }, result.error, button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : el('div', { className: 'cm-fee-placeholder', role: 'status', 'aria-label': text('费用分类正在后台更新', 'Cost categories updating in background') }, !sheet?.managed && el('style', null, feeViewCss), el('i'), el('i'), el('i'))
@@ -1297,10 +1319,17 @@ window.__ModuleLoader__.load({
       const select = (selection, label) => setPopup({ selection, label })
       const inspect = row => setPopup({ row, label: row.label || text('步骤费用明细', 'Step billing details') })
       const categories = value.operations?.length ? value.operations : value.groups
-      const rows = categories.map(row => ({ key: row.key, label: groupName(row), value: amount(row, basis), unpriced: row.unpriced,
+      const rows = view === 'types' && categories.map(row => ({ key: row.key, label: groupName(row), value: amount(row, basis), unpriced: row.unpriced,
         amount: displayFee(amount(row, basis), row.unpriced, money, text), caption: row.steps + text(' 步', ' steps'),
         meta: row.steps + text(' 步 · ', ' steps · ') + row.calls + text(' 次调用 · 单步均值 ', ' calls · average per step ') + money(row.steps ? amount(row, basis) / row.steps : 0), color: colors.get(feeColorKey(row)) }))
-      const loaded = pages.key === rankKey && pages.rows.length ? pages.rows : result.value?.steps ?? [], shown = loaded.slice(0, limit), matching = result.value?.matchingSteps ?? 0
+      const loaded = pages?.key === rankKey ? pages.rows : result.value?.steps ?? [], shown = loaded.slice(0, limit), matching = result.value?.matchingSteps ?? 0
+      const showMore = () => {
+        setLimit(n => n + 20)
+        if (limit >= loaded.length) {
+          setPages({ key: rankKey, rows: loaded })
+          setOffset(loaded.length)
+        }
+      }
       const top10 = value.shares.filter(row => !row.other).slice(0, 10).reduce((sum, row) => sum + amount(row, basis), 0)
       const totals = el('div', { className: 'cm-fee-stats' }, el('span', null, text('步骤', 'Steps'), el('b', null, value.totalSteps.toLocaleString())),
         el('span', null, text('调用', 'Calls'), el('b', null, value.totalCalls.toLocaleString())),
@@ -1313,13 +1342,13 @@ window.__ModuleLoader__.load({
           : view === 'blocks' ? el(FeeTreemap, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select })
             : view === 'grid' ? el(StepFeeGrid, { api, sessionId, basis, revision, value, colors, actorName, money, text, onInspect: inspect }) : el(FeeOwnershipTree, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select }), totals, categories.some(row => row.kind === 'fetch') ? el('p', { className: 'cm-stat-note' }, text('网页抓取分类包含相关模型步骤；DeepSeek Fetch API 的成功请求另计次数费，本地 HTTP 抓取不另收费。', 'Web fetch includes related model steps. Successful DeepSeek Fetch API requests have a separate request fee; local HTTP fetching has no separate fee.')) : null)
       const binNames = { tiny: '<0.1%', small: '0.1%–1%', medium: '1%–5%', large: '≥5%', free: text('零费用', 'Zero cost'), unpriced: text('含未定价', 'Includes unpriced') }
-      const distribution = value.distribution?.length ? el('section', { className: 'cm-fee-distribution', 'aria-label': text('单步费用占比分布', 'Step cost share distribution') },
+      const distribution = detailed && value.distribution?.length ? el('section', { className: 'cm-fee-distribution', 'aria-label': text('单步费用占比分布', 'Step cost share distribution') },
         el('h3', null, text('单步费用占比分布', 'Step cost share distribution')),
         el('div', { className: 'cm-fee-distribution-grid' }, ...value.distribution.map(row => el('div', { className: 'cm-fee-bin', key: row.key },
           el('div', { className: 'cm-fee-bin-head' }, el('span', null, binNames[row.key] ?? row.key), el('b', null, row.steps + text(' 步', ' steps'))),
           el('div', { className: 'cm-fee-bin-track', 'aria-hidden': true }, el('i', { style: { width: (value.totalSteps ? row.steps / value.totalSteps * 100 : 0) + '%' } })),
           el('small', null, displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + feeShare(amount(row, basis), total)))))) : null
-      const rankRows = shown.map((row, index) => {
+      const rankRows = individualOpen && shown.map((row, index) => {
         const rowAmount = amount(row, basis)
         const title = (row.sessionId !== sessionId ? actorName(row.sessionId) + ' · ' : '') + (row.turn == null ? kinds[row.kind] ?? row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step))
         return el('tr', { key: row.key, 'data-step-key': row.key, 'data-step-amount': rowAmount },
@@ -1340,7 +1369,7 @@ window.__ModuleLoader__.load({
               el('select', { 'aria-label': text('步骤排序', 'Step order'), value: order, onChange: event => setOrder(event.target.value) }, el('option', { value: 'cost' }, text('金额从高到低', 'Highest cost first')), el('option', { value: 'time' }, text('轨迹顺序', 'Trajectory order')))),
             el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' }, el('thead', null, el('tr', null,
               ...[text('排名', 'Rank'), text('步骤 / 工具', 'Step / tool'), text('调用', 'Calls'), text('费用', 'Cost'), text('占对话', 'Of conversation')].map((label, i) => el('th', { key: label, className: i === 2 ? 'cm-rank-calls' : '' }, label)))), el('tbody', null, ...rankRows))),
-            shown.length < matching ? el('div', { className: 'cm-step-more' }, button(result.loading ? text('读取中…', 'Loading…') : text('展开更多步骤', 'Show more steps'), () => { setLimit(n => n + 20); if (limit >= loaded.length) setOffset(loaded.length) }, { disabled: result.loading })) : null) : null))
+            shown.length < matching ? el('div', { className: 'cm-step-more' }, button(result.loading ? text('读取中…', 'Loading…') : text('展开更多步骤', 'Show more steps'), showMore, { disabled: result.loading })) : null) : null))
     }
 
     function SessionDetail({ api, query, revision, money, formatTokens, text, overview = false, actions, children }) {
@@ -1349,10 +1378,12 @@ window.__ModuleLoader__.load({
       const [expandedTurn, setExpandedTurn] = useState(null), [shareMetric, setShareMetric] = useState('cost'), [retry, setRetry] = useState(0)
       const result = useRequest(api, 'getSessionBilling', { ...query, offset, turnOffset, background: true, generation: String(revision).slice(0, 96) }, revision + ':' + retry)
       const [stepFallback, setStepFallback] = useState('')
+      const waiting = overview && !result.value, basis = query.basis
       useEffect(() => {
+        if (!waiting) return
         const timer = setTimeout(() => setStepFallback(query.sessionId), 500)
         return () => clearTimeout(timer)
-      }, [query.sessionId])
+      }, [query.sessionId, waiting])
       const jump = useRef(false)
       useEffect(() => setCallPopup(null), [query.sessionId, query.basis])
       useEffect(() => {
@@ -1361,7 +1392,6 @@ window.__ModuleLoader__.load({
           jump.current = false
         }
       }, [result.loading, result.value, offset, selected, view])
-      const waiting = overview && !result.value, basis = query.basis
       const stepsReady = !waiting || stepFallback === query.sessionId
       const detail = result.value ?? (overview ? { found: true, rows: [], calls: [], cost: 0, apiCost: 0, totalCalls: 0, agents: [], turns: [], kinds: [], totalTurns: 0, offset: 0, turnOffset: 0, stepShares: {} } : null)
       const names = { input: text('非缓存输入', 'Uncached input'), output: text('输出', 'Output'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }
@@ -1641,7 +1671,8 @@ window.__ModuleLoader__.load({
       const today = state.meta.dayKey || new Date().toISOString().slice(0, 10)
       const from = period === 'all' ? '' : period === 'custom' ? custom?.from || today : shiftDate(today, period === 'week' ? -6 : period === 'month' ? -29 : 0)
       const to = period === 'custom' ? custom?.to || today : today
-      const query = { from, to, provider, model, basis, sessionId: scope.id, offset }
+      // Keep the wire order and revision identical to the overview prefetch.
+      const query = { sessionId: scope.id, from, to, provider, model, basis, offset }
       // 同一个 refreshKey 必须**透传给概览与明细两侧**:明细(单对话费用明细 / 已展开轮次)
       // 过去靠「父级清空 → 组件卸载重挂」被动拿到新数据 —— 那正是被修掉的闪烁副作用。
       // 现在组件保持挂载,若不给它自己的重取信号,明细就会永远停在旧数据。
@@ -1731,7 +1762,7 @@ window.__ModuleLoader__.load({
         const query = { sessionId, from: sessionId ? '' : shiftDate(today, -6), to: sessionId ? '' : today, provider: '', model: '', basis: ['api', 'plan', 'total'].includes(state.config.statisticsBasis) ? state.config.statisticsBasis : state.config.showTotalWithPlan ? 'total' : 'api', offset: 0 }
         return Promise.allSettled(sessionId ? [readRequest(api, 'getSessionBilling', { ...query, turnOffset: 0, background: true, generation: String(revision).slice(0, 96) }, revision + ':0'),
           readRequest(api, 'getSessionTrajectory', { sessionId, offset: 0, basis: query.basis, order: 'cost', agent: '', group: '', operation: '', operationGroup: '', stepKey: '', background: true, generation: String(revision).slice(0, 96) }, revision + ':0')]
-          : [readRequest(api, 'getBillingStatistics', query, revision + ':0')])
+          : [readRequest(api, 'getBillingStatistics', query, revision)])
     }
     async function mount(ctx, source, resolveLocale, { updateConfig } = {}) {
       modelLabels = () => source?.getSnapshot?.()?.state?.modelLabels ?? {}

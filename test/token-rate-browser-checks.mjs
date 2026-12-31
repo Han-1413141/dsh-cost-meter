@@ -331,7 +331,7 @@ export async function checkTokenRate(page, output) {
   await dayBasis.selectOption('api')
   assert.deepEqual(await values(), ['¥7', '100 万', '¥7'], 'a complete API price survives missing Plan prices')
   await dayBasis.selectOption('total')
-  assert.deepEqual(await values(), ['¥7 + ?', '500 万', '—'])
+  assert.deepEqual(await values(), ['¥7', '500 万', '—'])
   await dayBasis.selectOption('')
   const day = { date: '2026-12-30', input: 1500000, cacheRead: 2000000, cacheWrite: 250000, output: 250000, reasoning: 250000,
     cost: 2, apiCost: 1, costCny: 11, apiCostCny: 5, calls: 3, byProviderModel: {
@@ -351,7 +351,20 @@ export async function checkTokenRate(page, output) {
   assert.deepEqual(await values(), ['¥11', '400 万', '¥2.75'])
   await noCredits('today contains only non-credit or mixed-model references')
   await ledger({ ...day, attempts: { unknown: 1 } })
-  assert.deepEqual(await values(), ['¥11 + ?', '400 万', '—'])
+  assert.deepEqual(await values(), ['¥11', '400 万', '—'])
+  await $('#sidebar').click()
+  for (const style of ['summary', 'simple', 'standard']) {
+    await $('#side-style').selectOption(style)
+    for (const metric of ['cost', 'both', 'tokens']) {
+      await $('#side-metric').selectOption(metric)
+      const today = side.locator('.cm-today-values').first()
+      await today.waitFor()
+      assert.doesNotMatch(await today.innerText(), /[?？+]/)
+      assert.equal(await today.locator('[data-cm-unit-price]').count(), 0)
+    }
+  }
+  await $('#side-metric').selectOption('both')
+  await page.keyboard.press('Escape')
   await noCredits('an unattributed gap cannot supply a conversion')
   // Different models on one gateway can be assigned to different plans.
   await configure({ showTotalWithPlan: false, planBilling: { modelPlans: {
@@ -380,7 +393,7 @@ export async function checkTokenRate(page, output) {
   assert.match(await source.innerText(), /relay \/ qwen/)
   await close()
   await ledger({ ...plans, byProviderModel: { ...plans.byProviderModel, 'relay:c': { input: 50, cost: 0, apiCost: 0 } } })
-  assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96 + ?', '400 万', '—'])
+  assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96', '400 万', '—'])
   await noCredits('another Plan cannot substitute for unpriced local credit usage')
   await ledger(plans)
   await configure({ modelStatistics: { 'relay:a': { today: false } } })
