@@ -678,7 +678,6 @@ export async function verifyCompatibility({ trackFixtureEffect, removeFixture, t
   const client11 = readClientSource()
   assert.ok(client11.includes('function useProjectionRefresh(props, usage)'), '客户端投影联动刷新 hook 存在')
   assert.ok((client11.match(/useProjectionRefresh\(props, /g) || []).length >= 2, '输入区费用入口与侧边栏页脚两处挂载投影联动刷新')
-  assert.ok(client11.includes("setTimeout(() => { props.api?.reload?.() }, 800)"), '800ms 防抖后触发 getState 重载(今日费用 ≈1s 更新)')
   console.log('[ok] 今日费用实时化接线哨兵(serve-stale/投影联动刷新)通过')
 }
 

@@ -1943,7 +1943,11 @@
         }
         if (identity === '' || identity === identityRef.current) return
         identityRef.current = identity
-        const timer = setTimeout(() => { props.api?.reload?.() }, 800)
+        // Visibility restoration already requests a fresh snapshot.
+        if (globalThis.document?.hidden) return
+        const timer = setTimeout(() => {
+          if (!globalThis.document?.hidden) props.api?.reload?.({ background: true })
+        }, 800)
         return () => clearTimeout(timer)
       }, [identity])
     }

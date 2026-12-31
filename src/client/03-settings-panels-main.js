@@ -813,14 +813,38 @@
           formatCustomBalanceMoney, balanceMessage, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
-    // 只提示这次新增的额度。两个设置入口共用标记，存储不可用时在本次加载内去重。
-    let quotaHintSeen = false
+    // getStateSince reuses the catalog while pricesRev matches. Price editors
+    // replace it on edits. Keep the draft independent without walking every
+    // model on each poll, display edit or dirty check.
+    const priceTableTexts = new WeakMap()
+    function priceTableText(prices) {
+      if (!prices || typeof prices !== 'object') return JSON.stringify(prices)
+      if (!priceTableTexts.has(prices)) priceTableTexts.set(prices, JSON.stringify(prices))
+      return priceTableTexts.get(prices)
+    }
+    function settingsSnapshot(config) {
+      if (!config) return null
+      return { fields: JSON.stringify({ ...config, prices: null }), prices: priceTableText(config.prices) }
+    }
+    function sameSettings(a, b) {
+      return a === b || (a != null && b != null && a.fields === b.fields && a.prices === b.prices)
+    }
+    function copySettings(snapshot) {
+      const config = JSON.parse(snapshot.fields)
+      if (snapshot.prices === undefined) delete config.prices
+      else {
+        config.prices = JSON.parse(snapshot.prices)
+        if (config.prices && typeof config.prices === 'object') priceTableTexts.set(config.prices, snapshot.prices)
+      }
+      return config
+    }
+
     function CostSection(props) {
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const api = props.api
       const state = costStore?.state ?? null
       // A ready snapshot can render its isolated, editable copy on the first pass.
-      const [draft, setDraft] = useState(() => state && JSON.parse(JSON.stringify(state.config)))
+      const [draft, setDraft] = useState(() => state && copySettings(settingsSnapshot(state.config)))
       const [message, setMessage] = useState(null)
       const [confirmFetch, setConfirmFetch] = useState(false)
       const [historyAction, setHistoryAction] = useState(null)
@@ -860,7 +884,7 @@
 
       useEffect(() => {
         if (state !== null) {
-          const json = JSON.stringify(state.config)
+          const incoming = settingsSnapshot(state.config)
           // Capture the previous snapshot before scheduling an update: React may
           // execute the updater after savedRef advances to the incoming config.
           // A quick undo can match the old snapshot while its replacement
@@ -868,16 +892,16 @@
           const saved = savedRef.current, pending = saving.current
           if (saved === null && draft !== null) draftBaseRef.current = state.config
           else setDraft(prev => {
-            const previous = JSON.stringify(prev)
-            const dirty = prev !== null && (pending || previous !== saved)
+            const previous = settingsSnapshot(prev)
+            const dirty = prev !== null && (pending || !sameSettings(previous, saved))
             // Keep a dirty draft's original diff base across polls (B-10).
             if (!dirty) draftBaseRef.current = state.config
             // A dictionary arriving during an acknowledged save only changes
             // presentation. Do not invalidate the save generation for an identical draft.
-            if (previous === json || (dirty && prev.activeLocale === state.config.activeLocale)) return prev
-            return dirty ? { ...prev, activeLocale: state.config.activeLocale } : JSON.parse(json)
+            if (sameSettings(previous, incoming) || (dirty && prev.activeLocale === state.config.activeLocale)) return prev
+            return dirty ? { ...prev, activeLocale: state.config.activeLocale } : copySettings(incoming)
           })
-          savedRef.current = json
+          savedRef.current = incoming
         }
       }, [state])
 
@@ -885,8 +909,8 @@
       useEffect(() => {
         const generation = ++saveGeneration.current
         if (draft === null || api === undefined) return
-        const json = JSON.stringify(draft)
-        if (!saving.current && json === savedRef.current) {
+        const edited = settingsSnapshot(draft)
+        if (!saving.current && sameSettings(edited, savedRef.current)) {
           flushSave.current = null
           setSaveState(prev => prev.status === 'saving' ? { status: 'idle', at: 0, error: null } : prev)
           return
@@ -903,11 +927,13 @@
           if (base !== null && typeof base === 'object') {
             for (const key of Object.keys(draft)) {
               if (key === 'activeLocale' || draft[key] === base[key]) continue
-              if (JSON.stringify(draft[key]) !== JSON.stringify(base[key])) patch[key] = draft[key]
+              const changed = key === 'prices' ? edited.prices !== priceTableText(base.prices)
+                : JSON.stringify(draft[key]) !== JSON.stringify(base[key])
+              if (changed) patch[key] = draft[key]
             }
           }
           if (Object.keys(patch).length === 0) {
-            savedRef.current = json
+            savedRef.current = edited
             setSaveState({ status: 'saved', at: Date.now(), error: null })
             return
           }
@@ -919,7 +945,7 @@
               Object.keys(go).every(key => key === 'textLayout' || go[key] === base.goQuota?.[key])
             saving.current = true
             await api.updateConfig(layoutOnly ? { ...patch, goQuota: { textLayout: go.textLayout } } : patch)
-            savedRef.current = json
+            savedRef.current = edited
             // 保存成功后把 diff 基点推进到「基线 + 已提交补丁」的新配置,
             // 与服务端实际状态对齐,下一轮 diff 从这里算起。
             if (base !== null && typeof base === 'object') draftBaseRef.current = { ...base, ...patch }
@@ -932,10 +958,6 @@
         const timer = setTimeout(enqueue, 120)
         return () => { clearTimeout(timer) }
       }, [draft, api])
-
-      useEffect(() => {
-        if (state !== null && costStore?.status === 'error' && costStore.error) setMessage({ kind: 'err', text: t('ledgerReadFailed', { message: costStore.error }) })
-      }, [costStore?.status, costStore?.error])
 
       // 语言跟随当前草稿(切换语言立即生效),草稿为空时用已保存配置。
       const locale = resolveLocale({ ...(draft ?? state?.config), activeLocale: costStore?.locale })
@@ -960,39 +982,6 @@
         return () => observer.disconnect()
       }, [tab, locale, !!state])
 
-      const quotaTab = useRef(null)
-      const [quotaHint, setQuotaHint] = useState(false)
-      const viewingQuotas = tab === 'quotas'
-      useEffect(() => {
-        if (viewingQuotas) setQuotaHint(false)
-        const node = quotaTab.current
-        if (!node || quotaHintSeen) return
-        const key = 'dsh-cost-meter:modelgo-quota-seen'
-        const doc = node.ownerDocument
-        let observer
-        const stop = () => {
-          observer?.disconnect()
-          doc.removeEventListener('visibilitychange', show)
-        }
-        const show = () => {
-          if (doc.hidden || !node.getClientRects().length) return
-          stop()
-          if (quotaHintSeen) return
-          quotaHintSeen = true
-          try {
-            if (window.localStorage.getItem(key)) return
-            window.localStorage.setItem(key, '1')
-          } catch {}
-          if (!viewingQuotas) setQuotaHint(true)
-        }
-        doc.addEventListener('visibilitychange', show)
-        if (typeof IntersectionObserver === 'function') {
-          observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) show() })
-          observer.observe(node)
-        } else show()
-        return stop
-      }, [state !== null, viewingQuotas])
-
       if (costStore === undefined || state === null) {
         return el('div', { className: 'cm-section', lang: locale.id ?? locale, dir: locale.dir, ref: api?.observeSidebarDocument, 'data-cm-follow-skin': state?.config?.followSkinTransparency ? '' : undefined },
           el('p', { className: 'cm-empty' }, costStore?.status === 'loading' ? t('readingLedger') : t('ledgerUnavailable')),
@@ -1010,9 +999,9 @@
           setMessage({ kind: result.ok ? 'ok' : 'err', text: result.message })
           // 同步成功后,草稿整体对齐到返回的最新配置,价格表等显示立即刷新。
           if (result.ok && result.state && typeof result.state.config === 'object') {
-            const json = JSON.stringify(result.state.config)
-            setDraft(JSON.parse(json))
-            savedRef.current = json
+            const incoming = settingsSnapshot(result.state.config)
+            setDraft(copySettings(incoming))
+            savedRef.current = incoming
           }
         } catch (error) {
           setMessage({ kind: 'err', text: t('syncFailed', { message: error?.message ?? String(error) }) })
@@ -1082,8 +1071,6 @@
             tabItems.map(([id, label]) => el('button', {
               key: id, type: 'button', role: 'tab', 'aria-selected': String(tab === id),
               className: 'cm-tab' + (tab === id ? ' active' : ''),
-              ref: id === 'quotas' ? quotaTab : undefined,
-              'data-cm-quota-hint': id === 'quotas' && !viewingQuotas && quotaHint ? '' : undefined,
               onMouseEnter: () => warmTab(id),
               onFocus: () => warmTab(id),
               onClick: () => setTab(id),
@@ -1091,6 +1078,9 @@
           saveBadge),
         el(BillingStatistics, { state, api, load: api.loadCommunity, locale, quiet: true }),
         // 操作结果提示(价格同步/历史导入/清除):全局展示,不随触发按钮所在标签页。
+        costStore.status === 'error' && costStore.error && el('div', { className: 'cm-msg err', role: 'alert' },
+          t('ledgerReadFailed', { message: costStore.error }), ' ',
+          el('button', { type: 'button', className: 'cm-btn small', onClick: () => api?.reload?.() }, t('refresh'))),
         cmMsg(message),
         tab === 'commandcode' && el(BillingStatistics, { state, api, load: api.loadCommandCode, codingPlanWindowEntries }),
         tab === 'statistics' ? el(BillingStatistics, { state, api, autoExport: activeTab === 'export' }) : null,
@@ -1237,11 +1227,11 @@
         pricingView === 'catalog' ? div('cm-pricing-catalog',
           el('h3', { className: 'cm-h' }, t('priceTableTitle')),
           el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'catalog', draft, setDraft, t, locale, priceEditor: { priceAt, priceFactor, normalizeClientTier },
-            hasUnsavedChanges: () => JSON.stringify(draft) !== savedRef.current })) : null,
+            hasUnsavedChanges: () => !sameSettings(settingsSnapshot(draft), savedRef.current) })) : null,
         pricingView === 'tools' ? div('cm-pricing-tools',
         el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'billing', draft, setDraft, locale }),
         el('section', { className: 'cm-pricing-tool' }, el(PeakPanel, { state, draft, setDraft, t, api }), el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'schedule', draft, setDraft, locale })),
-        el('section', { className: 'cm-pricing-tool' }, el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'history', locale, disabled: busy || JSON.stringify(draft) !== savedRef.current })),
+        el('section', { className: 'cm-pricing-tool' }, el(BillingStatistics, { state, api, load: api.loadPricing, mode: 'history', locale, disabled: busy || !sameSettings(settingsSnapshot(draft), savedRef.current) })),
         // 官方价格同步(与价格表同组;自动保存状态已移至标签栏常驻)
         el('section', { className: 'cm-pricing-tool' },
           el('h3', { className: 'cm-h' }, t('dataSync')),
@@ -1357,7 +1347,11 @@
         return result.value
       }
       // 宿主 RPC 返回完整 state 的统一落点(ready + 清错误)。
-      const refreshState = state => { store.set({ status: 'ready', error: null, state }); return state }
+      const refreshState = state => {
+        retrySeconds = 1
+        store.set({ status: 'ready', error: null, state })
+        return state
+      }
       let lastPoll = Date.now()
       let reloading = false
       let active = true, retrySeconds = 1
@@ -1377,8 +1371,9 @@
       // for the first quota refresh as well as later polls.
       const readState = previous => typeof previous?.pricesRev === 'string' && previous.config?.prices && typeof costMeter.getStateSince === 'function'
         ? call('getStateSince', [previous.pricesRev]) : call('getState')
-      const reload = async () => {
+      const reload = async ({ background = false } = {}) => {
         if (!active || reloading || savingConfig) return
+        if (background && retrySeconds > 1 && Date.now() - lastPoll < retrySeconds * 1000) return
         const revision = configRevision
         const current = () => active && revision === configRevision && savingConfig === 0
         reloading = true
@@ -1388,7 +1383,6 @@
         try {
           const state = await (prev.state === null ? call('getLocalState') : readState(prev.state))
           if (!current()) return
-          retrySeconds = 1
           refreshState(withCarriedPrices(state, prev.state))
           if (prev.state === null) {
             if (state.codingPlans?.opendesign?.status === 'loading') {
@@ -1405,9 +1399,15 @@
           // activeLocale 只属于本客户端快照,持久化配置始终保留 auto。
         } catch (error) {
           if (!current()) return
-          if (prev.state === null) lastPoll = Date.now()
-          retrySeconds = Math.min(retrySeconds * 2, 60)
-          store.set({ status: 'error', error: error?.message ?? String(error), state: store.getSnapshot().state ?? prev.state })
+          const message = error?.message ?? String(error)
+          const unavailable = /\bHTTP\s+503\b/i.test(message)
+          const latest = store.getSnapshot()
+          // The host can be briefly unavailable even after getLocalState succeeded.
+          // Back off from completion. Never retry writes or discard a usable snapshot.
+          lastPoll = Date.now()
+          retrySeconds = !latest.state || unavailable ? Math.min(retrySeconds * 2, 60) : 1
+          if (unavailable && latest.status === 'ready' && retrySeconds === 2) return
+          store.set({ status: 'error', error: unavailable ? 'HTTP 503' : message, state: latest.state ?? prev.state })
         } finally {
           reloading = false
         }
@@ -1431,7 +1431,7 @@
         }
         // 热安装首屏可早于 Host RPC 注册；失败后按 2/4/8/.../60 秒恢复，只重试读取。
         // ModelGo 首次读取在后台完成，短暂轮询快照，复用宿主在途请求。
-        const seconds = !state ? retrySeconds
+        const seconds = !state || retrySeconds > 1 ? retrySeconds
           : status === 'ready' && modelGoIds.some(id => state.codingPlans?.[id]?.status === 'loading') ? 2
           : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
         if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
@@ -1454,14 +1454,14 @@
       ctx.effect(() => ctx.on('locale/change', refreshLocale), 'cost-meter: locale change')
       window.addEventListener?.('languagechange', refreshLocale)
       ctx.effect(() => () => window.removeEventListener?.('languagechange', refreshLocale), 'cost-meter: browser locale')
-      const onVisible = () => { if (document.visibilityState === 'visible') void reload() }
+      const onVisible = () => { if (document.visibilityState === 'visible') void reload({ background: true }) }
       document.addEventListener('visibilitychange', onVisible)
       ctx.effect(() => () => { document.removeEventListener('visibilitychange', onVisible) }, 'cost-meter: visibility reload')
 
       const receive = async (promise, errorKey = 'rpcSyncFailed', valueMessage = false) => {
         const result = await promise
         if (result?.ok !== true) throw new Error(result?.error?.message ?? (valueMessage ? result?.value?.message : undefined) ?? rpcT()(errorKey))
-        if (result.value.state !== undefined) store.set({ status: 'ready', error: null, state: result.value.state })
+        if (result.value.state !== undefined) refreshState(result.value.state)
         return result.value
       }
       const pages = {}
@@ -1506,7 +1506,7 @@
           // All mounted entries share this queue; a slow earlier save cannot undo a later one.
           const write = configWrites.catch(() => {}).then(async () => {
             const state = await call('updateConfig', [savedPatch])
-            store.set({ status: 'ready', error: null, state })
+            refreshState(state)
             if (patch.planBilling) setTimeout(() => { void reload() }, 1500)
             return state
           })
@@ -1522,8 +1522,7 @@
         },
         resetHistory: async () => {
           const state = await call('resetHistory')
-          store.set({ status: 'ready', error: null, state })
-          return state
+          return refreshState(state)
         },
         // Codex 订阅兼容(契约 D/E):并入/忽略 Codex 历史用量,宿主返回完整 state。
         applyCodexCompatHistory: async () => refreshState(await call('applyCodexCompatHistory')),
@@ -1534,7 +1533,7 @@
           if (result === null || typeof result !== 'object' || result.ok !== true) {
             throw new Error(result?.error?.message ?? result?.value?.message ?? rpcT()('legacyImportFailed', { message: 'RPC failed' }))
           }
-          if (result.value.state !== undefined) store.set({ status: 'ready', error: null, state: result.value.state })
+          if (result.value.state !== undefined) refreshState(result.value.state)
           return result.value
         },
         // 按需拉取某天会话明细(issue #22),返回当日完整记录。
