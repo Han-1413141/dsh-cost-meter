@@ -178,7 +178,7 @@ try {
       await web.search()
       assert.equal(resumed.snapshotEvents().length, length, 'native search adds no unknown events to a real Session')
       assert.equal((await nativeSearchRecordsFor(ledger.path, id)).length, 1)
-      for (const dispose of effects.reverse()) dispose()
+      for (const dispose of effects.reverse()) await dispose()
       ledger.close()
       resumed.append('session/title', titleData('after repair and search'))
       const reopened = await (await store()).open(id, 'write')

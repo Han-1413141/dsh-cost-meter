@@ -27,7 +27,10 @@ function useDisplayAppearance() {
     let frame = 0
     const update = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => setAppearance(readDisplayAppearance()))
+      frame = requestAnimationFrame(() => {
+        const next = readDisplayAppearance()
+        setAppearance(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
+      })
     }
     update()
     const observer = new MutationObserver(update)

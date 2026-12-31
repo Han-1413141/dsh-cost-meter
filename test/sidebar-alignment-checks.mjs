@@ -55,7 +55,7 @@ export async function checkBalanceLayout(page, output) {
     }), layout)
     for (const text of [true, false]) {
       await page.evaluate(text => window.configure({ sidebarTextOnly: text }), text)
-      for (const width of [220, 352]) {
+      for (const width of [220, 320, 352]) {
         await host.evaluate((el, width) => { el.style.width = width + 'px' }, width)
         await geometry()
       }
@@ -106,7 +106,7 @@ export async function checkSidebarAlignment(page, output) {
     for (const peakStyle of ['compact', 'classic', 'progress']) {
       await page.evaluate(peakStyle => window.configure({ peakStyle }), peakStyle)
       await sidebar.locator(peakStyle === 'progress' ? '.cm-peak-progress-track' : '.cm-peak-track').waitFor()
-      for (const width of [352, 280, 220]) {
+      for (const width of [352, 320, 280, 220]) {
         await sidebar.evaluate((node, width) => { node.style.width = width + 'px' }, width)
         const geometry = await sidebar.evaluate(node => {
           const rect = selector => node.querySelector(selector).getBoundingClientRect()
@@ -166,7 +166,7 @@ export async function checkSidebarAlignment(page, output) {
   await all.locator('[data-cm-display=codex] .cm-mm-row').first().waitFor()
   for (const layout of ['standard', 'compact', 'summary', 'simple']) {
     await page.evaluate(layout => window.configure({ sidebarStyle: layout === 'simple' ? 'standard' : layout, sidebarSimple: layout === 'simple' }), layout)
-    for (const width of [352, 280, 220]) {
+    for (const width of [352, 320, 280, 220]) {
       await all.evaluate((node, width) => { node.style.width = width + 'px' }, width)
       const cards = await all.locator('[data-cm-display]').evaluateAll(nodes => nodes.map(node => ({
         key: node.dataset.cmDisplay, left: node.firstElementChild.getBoundingClientRect().left,
@@ -187,5 +187,5 @@ export async function checkSidebarAlignment(page, output) {
       await page.waitForFunction(() => document.querySelector('#alignment-all .cm-footer-stack').scrollTop > 0)
     }
   }
-  return { layouts: 4, peakStyles: 3, components: 10, widths: [352, 280, 220], headingAndAmountAlignment: true }
+  return { layouts: 4, peakStyles: 3, components: 10, widths: [352, 320, 280, 220], headingAndAmountAlignment: true }
 }

@@ -151,7 +151,7 @@ try {
   assert.equal(removed.state.customVarStatus[vars[1]].configured, false)
   assert.notEqual(removed.state.customBalances[0].status, 'ok', '移除凭据即时作废旧余额快照')
 } finally {
-  for (const dispose of disposers) dispose()
+  for (const dispose of disposers) await dispose()
   globalThis.fetch = oldFetch
   for (const name of vars) if (previousEnv[name] === undefined) delete process.env[name]; else process.env[name] = previousEnv[name]
   if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome

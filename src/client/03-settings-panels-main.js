@@ -49,12 +49,34 @@
         el('p', { className: 'cm-card-sub' }, props.sub), props.breakdown)
     }
 
-    const loadedPages = new WeakMap()
+    const loadedPages = new WeakMap(), pendingPages = new WeakMap()
     function loadWithDeadline(load, message) {
       let timer
       return Promise.race([Promise.resolve().then(load), new Promise((_, reject) => { timer = setTimeout(() => reject(Error(message)), 15000) })]).finally(() => clearTimeout(timer))
     }
-    const warmPage = (load, props) => load?.().then(page => { loadedPages.set(load, page); return page.prefetch?.(props) }).catch(() => {})
+    // Loading the chunk and registering its RPCs can stall independently.
+    // Release a late registration so it cannot survive a successful retry.
+    async function mountWithDeadline(ctx, contribution, message) {
+      const pending = Promise.resolve().then(() => ctx.get('remote').$mount(contribution))
+      try { return await loadWithDeadline(() => pending, message) }
+      catch (error) {
+        pending.then(unmount => unmount()).catch(() => {})
+        throw error
+      }
+    }
+    // Several panels can require the same chunk in one commit, or while a
+    // hover is still loading it. Keep failed loads retryable and scoped to
+    // the loader supplied by this host.
+    function pageTask(load) {
+      if (loadedPages.has(load)) return Promise.resolve(loadedPages.get(load))
+      if (pendingPages.has(load)) return pendingPages.get(load)
+      let task
+      try { task = load() } catch (error) { return Promise.reject(error) }
+      pendingPages.set(load, task)
+      task.then(page => { loadedPages.set(load, page); pendingPages.delete(load) }, () => pendingPages.delete(load))
+      return task
+    }
+    const warmPage = (load, props) => load && pageTask(load).then(page => page.prefetch?.(props)).catch(() => {})
     function BillingAccuracyNote({ state }) {
       const meter = state?.billionContext
       if (!meter || !(meter.unresolved > 0 || ['needs_update', 'changed', 'bridge_missing'].includes(meter.compatibility))) return null
@@ -63,14 +85,15 @@
     function BillingStatistics(props) {
       const load = props.load ?? props.api.loadStatistics
       // A cached page can mount with the current props, without another loader/effect round trip.
-      const [Page, setPage] = useState(() => loadedPages.get(load)), [error, setError] = useState(''), [retry, setRetry] = useState(0)
+      const Page = loadedPages.get(load)
+      const [, redraw] = useState(0), [failure, setError] = useState(''), [retry, setRetry] = useState(0)
+      // A shared chunk can have subscribers in different UI languages.
+      const error = failure === 'pageLoadTimeout' ? makeT(resolveLocale(props.state?.config))(failure) : failure
       useEffect(() => {
         let active = true
         setError('')
-        if (typeof load !== 'function' || Page && Page === loadedPages.get(load)) return
-        let pending
-        try { pending = load() } catch (error) { pending = Promise.reject(error) }
-        pending.then(page => { loadedPages.set(load, page); if (active) setPage(() => page) }, e => { if (active) setError(String(e.message ?? e)) })
+        if (typeof load !== 'function' || Page) return
+        pageTask(load).then(() => { if (active) redraw(n => n + 1) }, e => { if (active) setError(String(e.message ?? e)) })
         return () => { active = false }
       }, [load, retry])
       if (Page) return el(Page, { ...props, formatMoneyUsd, formatTokens, resolveLocale })
@@ -178,12 +201,16 @@
       if (session.runs) return label + ' · ' + session.runs.length + ' ' + t('taskRuns')
       return (session.agent ? t(session.unclassified ? 'unclassifiedAgent' : 'agentLabel') + ' · ' : '') + label
     }
+    function SessionRuns({ session, label, t, config }) {
+      const [open, setOpen] = useState(false)
+      return el('details', { onToggle: e => setOpen(e.currentTarget.open) },
+        el('summary', { style: { cursor: 'pointer' }, onClick: () => setOpen(true) }, label),
+        open && session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
+          [sessionTime(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config, true), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · '))))
+    }
     function sessionCell(session, showId, t, config) {
       const label = sessionLabel(session, t)
-      if (session.runs) return el('td', null,
-        el('details', null, el('summary', { style: { cursor: 'pointer' } }, label),
-          session.runs.map(run => el('div', { key: run.id, title: run.id, style: { whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: 6 } },
-            [sessionTime(run.at), run.workspace, formatMoneyUsd(displayCostOf(run, config), config, true), t('colCalls') + ' ' + run.calls].filter(Boolean).join(' · ')))))
+      if (session.runs) return el('td', null, el(SessionRuns, { session, label, t, config }))
       return el('td', { title: label + ' · ' + session.id },
         div('cm-sess-title', label),
         showId ? div('cm-sess-id', shortSessionId(session.id)) : null)
@@ -768,9 +795,9 @@
     ]
 
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
-    let planSettingsPage
     function loadPlanSettings() {
-      return planSettingsPage ??= require.async('./client.plan-accounts.js').then(module => module.mount({ formatTokens, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel })).catch(error => { planSettingsPage = null; throw error })
+      return loadWithDeadline(() => require.async('./client.plan-accounts.js'), 'pageLoadTimeout')
+        .then(module => module.mount({ formatTokens, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel }))
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {
@@ -861,7 +888,12 @@
       const codexInstalled = state?.codexCompat?.installed === true && state?.codexCompat?.enabled === true
       const hiddenTab = activeTab === 'codex' && !codexInstalled || activeTab === 'commandcode' && !showCommandCode
       const tab = hiddenTab ? 'overview' : activeTab === 'export' ? 'statistics' : activeTab
-      useEffect(() => { if (tab !== 'usage') setHistoryAction(null) }, [tab])
+      useEffect(() => {
+        if (tab !== 'usage') { setHistoryAction(null); return }
+        // Usage always mounts these two panels. Load their chunks alongside
+        // the parent, only after entering the tab. Each panel owns its errors.
+        for (const load of [loadPlanSettings, api?.loadBillingStorage]) if (load) pageTask(load).catch(() => {})
+      }, [tab, api])
       useEffect(() => { if (tab !== 'pricing' || pricingView !== 'models') setPriceTarget(null) }, [tab, pricingView])
       useEffect(() => { if (hiddenTab) setTab('overview') }, [hiddenTab])
       const [quotaTarget, setQuotaTarget] = useState(null)
@@ -1056,7 +1088,7 @@
         ...(codexInstalled ? [['codex', 'Codex']] : []),
         ['display', t('tabDisplay')],
       ]
-      const warmTab = id => warmPage(({ statistics: api.loadStatistics, codex: api.loadCodex })[id], { state })
+      const warmTab = id => id !== tab && warmPage(({ statistics: api.loadStatistics, codex: api.loadCodex })[id], { state })
       // 自动保存状态常驻标签栏右侧:在任意标签页改动配置都能看到保存反馈。
       const platformView = project?.selected !== 'local' && project?.validUntil > Date.now()
       const saveBadge = saveState.status === 'saving'
@@ -1467,8 +1499,12 @@
       const pages = {}
       const loadPage = name => {
         if (!pages[name]) {
-          const task = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
+          const chunk = loadWithDeadline(() => require.async('./client.' + name + '.js'), rpcT()('pageLoadTimeout'))
+          // The conversation billing page always mounts the statistics API.
+          const ready = name === 'billing-page' ? Promise.all([chunk, pageTask(api.loadStatistics)]).then(([module]) => module) : chunk
+          const task = ready
             .then(module => module.mount(ctx, store, resolveLocale, { formatMoneyUsd, displayCostOf, todayRate, rateTokens, formatRateTokens, planProviderIdOfLocal,
+              mountRemote: contribution => mountWithDeadline(ctx, contribution, rpcT()('pageLoadTimeout')),
               creditMath: () => ({ scnetModelCredits, scnetCanonModelId, qwenCreditRateLookup }), codingPlanWindowLabel, planProviderLabelOf, sessionPlanIdOf, modelRouteBase, explicitBillingClassLocal,
               makeT, formatTokens, useRenderedDocuments: true, loadStatistics: api.loadStatistics, updateConfig: patch => api.updateConfig(patch) }))
             .catch(error => { if (pages[name] === task) delete pages[name]; throw error })

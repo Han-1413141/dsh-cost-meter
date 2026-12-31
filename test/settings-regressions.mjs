@@ -51,7 +51,8 @@ vm.runInNewContext(code, {
   navigator: { language: 'en' },
   setTimeout: fn => { timers.set(++timerId, fn); return timerId }, clearTimeout: id => timers.delete(id),
 })
-const ui = factory(name => name === 'react' ? react : {}).test
+const mainFactory = factory
+const ui = mainFactory(name => name === 'react' ? react : {}).test
 vm.runInNewContext(readFileSync(new URL('../src/plan-settings/index.js', import.meta.url), 'utf8'), {
   window: { __ModuleLoader__: { load: value => { factory = value.factory } } },
 })
@@ -380,6 +381,32 @@ const credits = qwenTokenPlanWindows({ '2026-09-08': { byProviderModel: { 'qwen:
 assert.equal(credits.used, 45.5, '带点号和连字符的模型名覆盖确实参与 Credits 折算(#103)')
 console.log('[ok] 设置交互：千问空费率/自动保存回读/模型移除与恢复/用量保留/侧栏样式/日标签通过')
 
+// Model summaries need current rates, but only a reference picker needs the full catalog.
+{
+  let scans = 0
+  const prices = { models: { flash: {} }, providers: { get vendor() { scans++; return { models: { model: {} } } } } }
+  const state = { config: { prices }, today: { byProviderModel: { 'fixture:unknown': {} } } }
+  const entry = { cacheMiss: 12345.6789123, cacheHit: 0.000000019, output: 0 }
+  const matching = renderer(pricing.Matching, () => ({
+    state, locale: 'zh', t: key => key, prettyProviderKey: key => key, resolveClientPrice: () => ({ entry, currency: 'CNY' }),
+  }))
+  const tree = matching()
+  const summary = nodes(tree).find(node => node.type?.name === 'RateSummary')
+  for (const [locale, id] of [['zh', 'zh-CN'], ['en', 'en-US']]) {
+    const rates = summary.type({ ...summary.props, locale })
+    assert.deepEqual(nodes(rates).filter(n => n.type === 'strong').map(textOf),
+      Object.values(entry).map(rate => '¥' + Number(rate.toPrecision(8)).toLocaleString(id, { maximumFractionDigits: 8 })))
+    entry.output = 1.234567891
+  }
+  button(tree, '设置价格').props.onClick()
+  button(matching(), '价格表').props.onClick()
+  assert.equal(scans, 0, 'opening the default editor does not enumerate provider prices')
+  const picker = nodes(matching()).find(node => node.type?.name === 'ReferencePriceSelect')
+  const options = picker.type(picker.props).props.options
+  assert.deepEqual(Array.from(options, option => option.value), ['deepseek:__default__', 'deepseek:flash', 'vendor:model'])
+  assert.equal(scans, 1)
+}
+
 // #275: legacy hidden prices remain reachable after removal of the catalog panel.
 {
   const config = roundTrip({ locale: 'zh', priceTableDisplay: { 'deepseek:deepseek-v4-flash': false, 'openai:gpt-6-astra': false } })
@@ -526,6 +553,83 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
   assert.equal(textOf(first()), 'initial')
   assert.equal(textOf(mount('updated')()), 'updated')
   assert.equal(loads, 2)
+}
+
+// A tab can mount two panels in the same render, or switch loaders while
+// their shared module is pending. Only the current loader may appear.
+{
+  let finish, loads = 0
+  const load = () => { loads++; return new Promise(resolve => { finish = resolve }) }
+  const other = async () => () => react.createElement('span', null, 'second')
+  let selected = load
+  const first = renderer(ui.BillingStatistics, () => ({ load: selected }))
+  const second = renderer(ui.BillingStatistics, () => ({ load }))
+  first(); second()
+  assert.equal(loads, 1, 'concurrent panels share a single pending page')
+  selected = other
+  first(); await Promise.resolve()
+  assert.equal(textOf(first()), 'second')
+  finish(() => react.createElement('span', null, 'first'))
+  await Promise.resolve()
+  assert.equal(textOf(first()), 'second', 'late module completion cannot replace a different page')
+  assert.equal(textOf(second()), 'first')
+  selected = load
+  assert.equal(textOf(first()), 'first', 'switching to a cached module renders it immediately')
+}
+{
+  let storage = 0, reads = 0
+  const day = zeroDay('2026-10-16')
+  const state = { config: roundTrip({ locale: 'zh' }), today: day, month: day, total: day, history: [] }
+  const api = {
+    loadBillingStorage: async () => { storage++; return () => null },
+    loadStatistics: async () => Object.assign(() => null, { prefetch: () => { reads++ } }),
+  }
+  const section = renderer(ui.CostSection, () => ({ useCost: () => ({ state, status: 'ready' }), api }))
+  const usage = button(section(), ui.makeT('zh')('tabUsage'))
+  usage.props.onFocus()
+  assert.equal(storage, 0, 'passing through the tab does not load storage')
+  usage.props.onClick()
+  const statistics = button(section(), '计费统计')
+  assert.equal(storage, 1, 'usage starts the nested module before the parent finishes')
+  statistics.props.onClick()
+  button(section(), '计费统计').props.onMouseEnter()
+  await Promise.resolve(); await Promise.resolve()
+  assert.equal(reads, 0, 'returning to the active tab header does not refetch the default range')
+}
+
+// An unresponsive quota module must not block both Usage and Quotas forever.
+{
+  timers.clear()
+  let calls = 0, finishLate, lateMounts = 0
+  const requireClient = name => name === 'react' ? react : {}
+  requireClient.async = path => {
+    assert.equal(path, './client.plan-accounts.js')
+    if (++calls === 1) return new Promise(resolve => { finishLate = resolve })
+    return Promise.resolve({ mount: () => () => react.createElement('span', null, 'current') })
+  }
+  const main = mainFactory(requireClient).test
+  const quota = locale => {
+    const page = main.PlanQuotaCard({ state: { config: { locale } } })
+    return renderer(page.type, () => page.props)
+  }
+  const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+  const first = quota('zh'), second = quota('en')
+  first(); second(); await flush()
+  assert.equal(calls, 1)
+  assert.equal(timers.size, 1, 'the shared module has a deadline')
+  for (const fire of timers.values()) fire()
+  await flush()
+  assert.match(textOf(first()), /页面读取超时/)
+  assert.match(textOf(second()), /Page loading timed out/)
+  button(first(), '↻').props.onClick()
+  first(); await flush()
+  assert.equal(textOf(first()), 'current')
+  finishLate({ mount() { lateMounts++; return () => null } })
+  await flush()
+  assert.equal(lateMounts, 0, 'a late chunk cannot mount over the successful retry')
+  assert.equal(textOf(quota('zh')()), 'current')
+  assert.equal(calls, 2)
+  assert.equal(timers.size, 0)
 }
 
 // Incremental polls carry the same prices object. Neither those polls nor a

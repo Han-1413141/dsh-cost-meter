@@ -48,7 +48,7 @@ try {
   if (output) writeFileSync(output, JSON.stringify(result, null, 2) + '\n')
   console.log(JSON.stringify(result))
 } finally {
-  for (const dispose of cleanups.reverse()) dispose()
+  for (const dispose of cleanups.reverse()) await dispose()
   globalThis.fetch = realFetch
   if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
   rmSync(home, { recursive: true, force: true })

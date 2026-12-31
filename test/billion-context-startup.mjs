@@ -52,7 +52,7 @@ try {
   console.log('[ok] stock cold start: ' + (process.argv.includes('cost-first') ? 'cost-first' : 'billion-first'))
 } finally {
   native?._resetRegisterForTest()
-  for (const dispose of effects.reverse()) dispose?.()
+  for (const dispose of effects.reverse()) await dispose?.()
   for (const child of children) if (child.exitCode === null) { child.ref(); const done = once(child, 'exit'); child.kill(); await done }
   childProcess.spawn = original; syncBuiltinESMExports()
   assert.equal(childProcess.ChildProcess.prototype.spawn, originalLow)

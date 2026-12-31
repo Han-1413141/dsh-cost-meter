@@ -12,7 +12,7 @@ Automatic classification recognizes `dsh-opencode-go`, `opencode-go` and `openco
 
 **Today** uses the host’s ledger date. The comparison includes up to seven earlier calendar days with the same model filter. The first retained date limits the lookback. Today’s rankings, totals and exports stay on the current date.
 
-**All time** includes idle days in the average and counts days with calls separately. For more than 60 days, a bar sums several days. Focus a bar to read its dates, move with the arrow keys and press Enter to filter. The peak always comes from a single day. The dashed average line appears only for daily bars.
+**All time** includes idle days in the average and counts days with calls separately. For more than 60 days, a bar sums several days. Hover or focus a bar to read its dates and values. Use the arrow keys to move, click or press Enter to pin a reading, and choose **View details** to narrow the range. **Back** restores the previous view. The daily peak always comes from a single day. The dashed average line appears only for daily bars.
 
 A missing usage receipt leaves the cost unknown. When some costs are known, the chart shows the recorded portion and omits averages and differences affected by missing receipts. The current price list does not change past charges. A model may show zero API cost and a positive Plan equivalent. Token shares use all tokens, while the cache hit rate uses input tokens only.
 
@@ -37,7 +37,8 @@ Open a conversation: the cost entry in the composer footer row (the same row as 
 
 - **Periods:** Today, Last 7 days, Last 30 days, All retained, and custom inclusive dates. Dates follow the host timezone shown on the page.
 - **Filters:** Provider and model. Choose API cost, Plan equivalent, or their combined equivalent for chart amounts and rankings.
-- **Overview:** API cost, Plan equivalent, call count, average cost per call, cache hit rate, spending trend, model ranking, token composition, and conversation ranking. Select a chart bar to narrow its date range; select a conversation to inspect it.
+- **Overview** shows API cost, Plan equivalent, calls, average cost per call, cache hit rate, the spending trend, model and conversation rankings, and token composition. **Filters** contains the cost basis, provider and model. Hover or focus a bar to see its interval, amount, calls and tokens. Each bar includes up to the number of days shown above the chart. The peak here is the highest bar total. Click, tap or press Enter to pin it without leaving the view. **View details** opens that range. **Back** restores the previous filters and page. Press Escape to unpin.
+- The totals and chart can appear while the host loads conversation groups and titles. The ranking indicates when it is still updating. **Refresh** checks cached conversation titles against the host logs when available.
 - **Conversation detail:** Input, output, cache read, cache write, and reasoning costs; individual model, compaction and native-search calls; tokens × price per million; long-context rates and unavailable prices. Small amounts use at least eight decimal places. Fifty calls per page remain part of the complete detail total.
 
 - **Turns and call types:** Full-selection totals by logged turn number and by model / compaction / native-search call. Turn pages contain 25 complete groups, independently of the 50-call pages. Calls without a turn number remain in an explicit unassigned group. Expand a call to see its logged turn and step, routing and price formula.
@@ -91,7 +92,7 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 
 **今日汇总**按宿主账本日期统计。对比最多读取今天之前的 7 个自然日，沿用相同的模型筛选，最早从账本保留的第一天算起。今日合计、排行和导出只包含今天。
 
-**累计汇总**按自然日计算日均，包含没有调用的日期，另列有调用的天数。超过 60 天时，每根柱表示一段时间的合计。聚焦柱子可读起止日期，按方向键移动，按回车筛选。单日峰值始终按逐日记录计算。图中虚线表示日均，仅在每柱为一天时显示。
+**累计汇总**按自然日计算日均，包含没有调用的日期，另列有调用的天数。超过 60 天时，每根柱表示一段时间的合计。鼠标悬停或键盘聚焦可读起止日期和数值。用方向键移动，点击或按回车固定读数，选择**查看明细**后才缩小范围，选择**返回**恢复原视图。单日峰值始终按逐日记录计算。图中虚线表示日均，仅在每柱为一天时显示。
 
 没有用量回执时，费用未知。只知道部分费用时，图表显示已知金额，受影响的均值和差额留空。当前价目表缺少模型单价不影响历史金额。模型的 API 费用为零时仍可能有 Plan 等值。Token 构成以全部 Token 为分母，缓存命中率以全部输入 Token 为分母。
 
@@ -116,7 +117,8 @@ The statistics screen uses DSH's package-local asynchronous module loader. Since
 
 - **时间范围：**今天、近 7 天、近 30 天、全部保留记录，以及包含起止日期的自定义区间。日期按页面标明的宿主时区划分。
 - **筛选和金额口径：**提供商、模型；可选择 API 费用、Plan 等值费用或两者合计，趋势和排行同步切换。
-- **汇总：**API 费用、Plan 等值费用、调用次数、平均单次费用、缓存命中率、费用趋势、模型排行、Token 构成和对话排行。点击柱形缩小日期范围，点击对话查看明细。
+- **汇总**显示 API 费用、Plan 等值费用、调用次数、平均单次费用、缓存命中率、费用趋势、模型排行、Token 构成和对话排行。展开**筛选**可切换计费口径、提供商和模型。鼠标悬停或键盘聚焦可查看日期范围、金额、调用次数和 Token 数。长区间会合并多天，图上方标注每柱最多包含几天，最高值按整根柱子的合计计算。点击、轻触或按回车可原地固定读数，按 Esc 取消。选择**查看明细**后才缩小范围，选择**返回**可恢复原筛选和页码。
+- 金额和趋势可以先显示。宿主还在读取对话分组或标题时，排行会标明加载状态。点击**刷新**可向宿主重新核对缓存的对话标题。
 - **单对话：**输入、输出、缓存读取、缓存写入、推理费用，以及模型调用、上下文压缩、原生搜索的逐次明细。每次调用列出 Token × 每百万 Token 单价、金额、长上下文档位及缺价提示。小额费用至少保留八位小数。每页显示 50 次调用，分页不影响完整明细合计。
 
 - **轮次和调用类型：**按日志中的轮次编号，以及模型调用、上下文压缩、原生搜索汇总。每页 25 个完整轮次，与每页 50 次调用分别翻页；一轮跨多个调用页时仍显示完整合计。日志没有轮次编号的调用单列为「未标明轮次」。逐次明细标明轮次、步骤、路由和价格公式。

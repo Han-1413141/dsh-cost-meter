@@ -187,6 +187,7 @@ jobs:
           node test/session-list-browser.mjs
           node test/session-costs-browser.mjs
           node test/billing-export-browser.mjs
+          node test/statistics-trend-browser.mjs
           node test/session-presentation-browser.mjs
           node test/query-accounts-browser.mjs
           node test/quota-model-panel-browser.mjs

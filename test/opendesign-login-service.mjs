@@ -284,8 +284,8 @@ try {
   stage = 'approve'; polls = 0
   await service.updateConfig({ queryAccounts: { 'codingPlans.opendesign': { selected: 'default', accounts: [] } } })
   const inFlight = service.loginOpenDesign()
-  for (const cleanup of dispose) cleanup()
-  const afterUnload = await inFlight.catch(error => ({ ok: false, message: String(error?.message ?? error) }))
+  const unloading = Promise.all(dispose.splice(0).map(cleanup => cleanup()))
+  const [afterUnload] = await Promise.all([inFlight.catch(error => ({ ok: false, message: String(error?.message ?? error) })), unloading])
   assert.equal(afterUnload.ok, false)
   assert.match(afterUnload.message, /OpenDesign authorization was cancelled/)
   // 打开动作确实发生过(证明生产路径被走到),但被替换实现拦住,一次都没真的拉起浏览器。
@@ -296,7 +296,7 @@ try {
   __setOpenAuthorizationPageOverride(null)
   globalThis.fetch = originalFetch
   for (const [name, value] of Object.entries(savedEnv)) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
-  try { dispose.forEach(fn => fn()) } catch {}
+  await Promise.allSettled(dispose.map(async cleanup => cleanup()))
   try { rmSync(root, { recursive: true, force: true }) } catch {}
 }
 console.log('[ok] opendesign one-click credential: disabled/refused/expired/concurrent/written/persisted, sibling account/workspace ownership, ordered manual credentials and unload paths')
