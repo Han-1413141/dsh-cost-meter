@@ -1,4 +1,4 @@
-# 上下文费用展示与 dsh-context 联动
+# 上下文费用参考
 
 ## 使用方式
 
@@ -20,7 +20,7 @@
 
 圆环图显示整体构成，右侧图例列出各部分百分比。悬停或用键盘聚焦圆环/图例，即可看到该部分的 Token、金额与占比。鼠标移走或焦点移出后恢复整体视图，不留下选中状态。很小的部分也可通过图例查看。完整明细默认折叠。关闭按钮固定在弹窗顶部，滚动到底部仍然可用，也可按 Esc 关闭。
 
-联动开关在对话弹窗底部的“显示与联动设置 → dsh-context 联动”中；全局统计也保留折叠入口。初次提示可关闭，之后通过“查看启用前后预览”重新打开。
+在会话的“费用”页打开“上下文费用参考”，即可查看当前上下文的组成和估算金额。
 
 ![费用概览，使用本地示例数据](cost-share-overview.png)
 
@@ -28,17 +28,9 @@
 
 图中为本地示例数据。参考输入费用与已发生调用费用分开展示，不相加。
 
-## 调研结果
+## 数据来源与计算方法
 
-核对了 [dsh-context 源码](https://github.com/bowenliang123/dsh-context/tree/d3f23994405a3e876c37567f9a5b8aa9a3b1e843)、npm 发布的 0.62.0 和 0.66.0 客户端，以及 DSH 0.2.0-rc.2 的公开接口。
-
-dsh-context 主要展示上下文占用、组成、变化和注入事件。0.66.0 还包括会话费用估算、用量趋势和跨会话概览，费用参考 models.dev 的公开价格。它没有本次讨论中的保留比例、缓存假设和节省预测控件。[功能说明](https://github.com/bowenliang123/dsh-context/blob/d3f23994405a3e876c37567f9a5b8aa9a3b1e843/README.md)
-
-本次实现只读的费用拆分。用户通过金额和占比了解主要费用来源，自行决定是否精简信息、减少工具输出或调整使用方式。界面不提供模拟预算、压缩按钮或自动优化。
-
-## 独立功能
-
-不需要安装 dsh-context。入口在本插件的单会话费用统计中；会话输入区的费用明细入口会直接打开当前会话，也可以在设置中的计费统计选择会话。
+上下文费用参考使用 DSH 自带的用量和组成数据，不需要安装其他插件。
 
 | 内容 | 展示方式 | 数据依据 |
 |---|---|---|
@@ -49,26 +41,11 @@ dsh-context 主要展示上下文占用、组成、变化和注入事件。0.66.
 
 当前上下文参考金额使用最近请求模型的非缓存输入单价，遵循峰谷、币种转换、长上下文及自定义价格配置。分类金额属于参考值，未计缓存折扣，不是逐项实际账单。提供商没有返回每段上下文的缓存命中情况，不能精确反推每段实际扣费。同一费率下，分类费用占比与 Token 占比相同。
 
-总量与 dsh-context 标题及宿主输入区占用环使用同一份 `contextPressure`，依次读取 `projectedTokens`、`pressureTokens`。旧宿主缺少该投影时，优先用 `contextTimeline` 中最近请求的 prompt 用量加后续上下文变化，最后回退 `tokenMeter.measure()`。DSH 0.2.0-rc.2 和 0.2.1-alpha.4 的本地测量会拒绝低于文本估算的用量锚点；代理压缩后的真实输入可能更小，因此不能用这个本地估算下限覆盖已有的用量校准值。[#293](https://github.com/Han-1413141/dsh-cost-meter/issues/293)
+总量沿用宿主输入区占用环的 `contextPressure`，依次读取 `projectedTokens`、`pressureTokens`。缺少可用投影时回退到 `tokenMeter.measure()`。代理压缩后的真实输入可能小于本地估算下限，因此优先使用校准值。参见 [#293](https://github.com/Han-1413141/dsh-cost-meter/issues/293)。
 
-组成分类按校准总量等比例分配，页面明确标记为估算，不把原始文本比例当作代理压缩后逐段实测的 Token 或账单。长上下文费率也使用同一个校准总量；已发生调用和会话累计费用不受此展示修正影响。联动区与独立统计视图均跟随费用显示币种；当前上下文的非缓存输入参考价按当前显示汇率折算，不使用历史账单汇率，也不修改历史实付金额。
+组成分类按校准总量等比例分配，页面明确标记为估算，不把原始文本比例当作代理压缩后逐段实测的 Token 或账单。长上下文费率也使用同一个校准总量；已发生调用和会话累计费用不受此展示修正影响。费用参考跟随费用显示币种；当前上下文的非缓存输入参考价按当前显示汇率折算，不使用历史账单汇率，也不修改历史实付金额。
 
 最近一次调用使用该次调用的输入长度、发生时段与提供商用量单独计价，输入、缓存、输出之间不重复计数。历史回复留在当前上下文时属于输入。两组金额不相加；Plan 显示 API 等值，未知价格与零单价分别显示。
-
-## 可选联动
-
-联动默认关闭。启用已验证版本的 dsh-context 后，首次提示提供“启用前 / 启用后”预览和明确的示例数据标识，用户选择后才增加费用区域。
-
-启用后，费用区域位于 dsh-context 的当前上下文卡片内部，覆盖会话页、右侧栏与 `/context` 弹窗。未启用或关闭联动时，本插件的独立费用展示继续可用。
-
-- 宿主通过本地 `pluginManager.listBundles()` 确认 dsh-context 已启用，客户端检测所需公开插槽、注册形态和当前卡片挂载位置。联动不依赖精确版本名单，已验证 0.62.0、0.66.0、0.68.1；后续版本沿用这些接口时，无需添加版本号。
-- 开关和“已提示”状态保存在本插件配置中。关闭按钮、Esc、点击遮罩和“暂不启用”均可退出；退出不等待保存请求。浏览器另存提示记录，防止保存失败、重新载入或多个页面造成反复提示。
-- 用户手动重开预览再关闭，不改变已经启用的开关。设置中始终保留开关与预览入口。
-- 自动提示等其他弹窗关闭后再出现。短窗口保持关闭按钮和操作区可见，避开 DSH 桌面标题栏，支持键盘焦点限制与关闭后恢复焦点。
-- 复用 dsh-context 的公开 `contextTimeline.current` 分类；不修改对方文件或注册。会话页保留原始 `conversation.view`，通过独立的会话输入区挂载点向同一会话的当前卡片添加费用区域，避免宿主按原始插槽记录生成重复页签。侧栏与 `/context` 弹窗仍使用公共插槽优先级包装，保留原 props、语言、会话和 hooks。关闭或卸载时撤销自己的注册与观察器。
-- 宿主在插槽注册和撤销时同步发送变更事件。联动在完成一次安装或清理并保存撤销函数后，再处理期间发生的配置通知，避免重入造成重复安装及关闭后残留。
-- 如果旧版本已经累积了重复页签，更新后需重新加载客户端或重启宿主一次，清除旧版本遗留的挂载。修复后的开关切换不需要重启；本插件不会按同名页签批量删除其他插件的注册。
-- 尚未验证的插槽结构不会被覆盖；原面板保留，独立入口继续使用。
 
 ## 加载与实时性
 
@@ -84,16 +61,14 @@ dsh-context 主要展示上下文占用、组成、变化和注入事件。0.66.
 
 ## 实现依据
 
-- [dsh-context 分类定义](https://github.com/bowenliang123/dsh-context/blob/d3f23994405a3e876c37567f9a5b8aa9a3b1e843/src/client/categories.ts)：七种分类及主题颜色。
-- [dsh-context 当前上下文卡片](https://github.com/bowenliang123/dsh-context/blob/d3f23994405a3e876c37567f9a5b8aa9a3b1e843/src/client/components/CurrentComposition.tsx)：`data-lc-current` 位置。
 - [DSH token-meter](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/llm/token-meter)：总量、可见节点和官方组成投影。
-- DSH 本地发布包的 `SlotCore`、`SessionProjectionRegistry` 与 `PluginManager` 类型声明：插槽注册、投影和安装版本读取接口。
+- DSH 的 `SessionProjectionRegistry` 提供用量和组成投影。
 
 ## 验证范围
 
-本地合成会话用于核对分类金额总和、长上下文阈值、缓存与输出计价、人民币换算、Plan、零价格和未定价。真实 DSH Session、TokenMeter 和投影服务用于核对取数接口及只读行为。真实发布的 dsh-context 客户端和宿主页签投影用于验证三个界面入口、先后安装、会话隔离、反复开关、重新载入及原始页签保留。真实 Cordis 与 SlotRegistry 验证同步变更事件重入、关闭、插件卸载及延迟请求完成后的清理。
+本地合成会话用于核对分类金额总和、长上下文阈值、缓存与输出计价、人民币换算、Plan、零价格和未定价。真实 DSH Session、TokenMeter 和投影服务用于核对取数接口及只读行为。
 
-浏览器检查覆盖明暗主题、窄屏和短窗口、预览、关闭方式、焦点恢复及保存失败。预览采用示例数据，所有模型和外部网络请求均被禁用。
+浏览器检查覆盖明暗主题、窄屏显示和键盘交互。
 
 ## English
 
@@ -103,10 +78,8 @@ Open **Cost details** beside the conversation input to see only that conversatio
 
 The selected API, Plan or combined cost basis is saved in plugin configuration and survives reopening and restart. Before the first explicit selection, it follows the existing global API/Plan display preference. Overview and Cost details are the two main views. Overview keeps the input/output/cache composition beside step cost composition and a compact billing trajectory. Cost details opens one aggregate donut: each slice represents a trajectory step’s share of the full session cost. The top 20 steps are separate slices; any remaining steps are combined without dropping their costs. Individual step donuts and token/rate/cost tables are in a collapsed section; context references are also collapsed. Individual call records expand within Overview. Overview includes per-call shares across the full selection, cache token/cost comparisons and conditional model/activity charts. The seven highest-cost calls are individual slices; the rest are combined. Select a call to open its details, even on another page. Donut charts use a brighter palette with compact percentage legends. Hover or focus a slice or legend item to inspect its amount and tokens, including tiny categories. Leaving the chart or moving keyboard focus away clears the highlight. Expanding the individual-step section reveals its billing tables, which can also be collapsed. The close button stays visible while scrolling; Escape also closes the dialog. Dialogs follow DSH popup background tokens, including dsh-dream-skin opacity.
 
-Expand **Display and integration settings → dsh-context integration** to enable or disable the optional integration or reopen its before/after preview. Compatibility is determined from the enabled peer and its required view registration interfaces, rather than an exact release list. Published clients 0.62.0, 0.66.0 and 0.68.1 are verified. Integration starts off; dismissing the initial prompt prevents repeated automatic prompts. When enabled, costs appear inside the peer's current-context card in the conversation tab, right sidebar and `/context` overlay.
-
 Context amounts use uncached input rates as a reference; they are not itemized bills. Latest-call amounts use reported usage and configured rates, with Plan amounts shown as API equivalents. These amounts are separate and must not be added together. Unknown prices are not treated as free. Visible views react to local changes and refresh every 10 seconds; hidden views pause. No model requests or additional model API charges are introduced, and no context or ledger data is changed.
 
-The context total follows the host's usage-anchored `contextPressure` (`projectedTokens`, then `pressureTokens`), matching the composer ring and dsh-context headline. Older hosts can use the peer's latest prompt anchor plus surface movement; local measurement is the final fallback. This avoids imposing the local text estimate floor on proxy-compressed input. Components are proportional estimates, not measured post-compression attribution. Long-context thresholds use the same calibrated total; recorded call and session charges are unchanged.
+The total follows the host’s usage-anchored `contextPressure` (first `projectedTokens`, then `pressureTokens`), falling back to local measurement. Category shares are proportional estimates. Long-context thresholds use the same calibrated total. Recorded call and session charges are unchanged.
 
 The current conversation is preloaded after a short idle delay. Reopening first displays its in-memory snapshot, isolated by conversation, filters and pricing rules, then refreshes in the background. Context measurement is deferred until its view is opened. Concurrent reads are coalesced; cache entries are bounded and refreshed in the background. Persisted session headers are shared for five seconds and live headers are merged every time. The first Settings view and local display-setting saves do not wait for unrelated balance/quota queries. Price settings reuse their last catalog snapshot during refresh.

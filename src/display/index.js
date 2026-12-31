@@ -61,7 +61,7 @@ window.__ModuleLoader__.load({
     // surfaces retain a 90% opacity floor, including fully transparent skins.
     const skinCss = `
       body :is(.cm-section,.cm-stat){background:transparent}
-      body :is(.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-combo-panel,.cm-context-intro),body dialog.cm-fee-dialog{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
+      body :is(.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-combo-panel),body dialog.cm-fee-dialog{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
       body .cm-simple-summary{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
       html body .cm-footer-stack,html body .cm-footer-stack:is(.simple,.summary):not(.rail),html body .cm-footer-stack :is(.cm-bbox,.cm-foot,.cm-simple-summary,.cm-peak-classic-chip){background:transparent}
     `

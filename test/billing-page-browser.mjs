@@ -237,7 +237,45 @@ async function checkBillingComposer(mode) {
   assert.equal(await layout.count(), 0)
   assert.ok(await seat.isVisible())
 }
+async function checkSessionSwitch() {
+  await page.goto(url + '?tabs#switch')
+  await page.waitForFunction(() => !!window.fixture?.navigate)
+  const billing = 'cost-meter-billing'
+  const short = ['chat', 'trajectory', billing]
+  const full = ['chat', 'trajectory', 'context', 'team', 'stats', billing]
+  const navigate = (...args) => page.evaluate(args => fixture.navigate(...args), args)
+  const selected = () => $('.preview-tabs [aria-selected=true]').innerText()
+  const current = id => $('.cm-bill[data-session-id="' + id + '"] .cm-bill-summary').waitFor()
+  await navigate('standard', short)
+  assert.equal(await selected(), '对话')
+  await page.getByRole('tab', { name: '费用' }).press('Enter')
+  await current('standard')
+  await navigate('agents', full, 'context')
+  await $('.preview-tabs button:nth-child(6)').waitFor()
+  assert.equal(await selected(), '费用', 'keep Billing when the third position becomes Context')
+  await current('agents')
+  // Billing is still registered when DSH folds it into the More menu.
+  await navigate('mix', short.slice(0, 2), 'chat')
+  await current('mix')
+  assert.equal(await page.getByRole('tab', { name: '费用' }).count(), 0)
+  await page.getByRole('tab', { name: '对话' }).click()
+  await navigate('kinds', full, 'stats')
+  await page.getByRole('tab', { name: '统计', selected: true }).waitFor()
+  await page.getByRole('tab', { name: '费用' }).click()
+  await current('kinds')
+  await navigate('long', full, 'trajectory', false, { view: 'trajectory', focus: { kind: 'request' } })
+  await page.getByRole('tab', { name: '轨迹', selected: true }).waitFor()
+  await page.getByRole('tab', { name: '费用' }).click()
+  await current('long')
+  await navigate('empty', [], 'chat', true)
+  await $('.preview-tabs button').first().waitFor({ state: 'detached' })
+  await navigate('empty', full)
+  assert.equal(await selected(), '对话', 'a new chat stays in Chat on the first message')
+  assert.deepEqual(await page.evaluate(() => fixture.automatic), [['agents', billing], ['mix', billing]])
+  await page.evaluate(() => fixture.unmount())
+}
 try {
+  await checkSessionSwitch()
   await page.goto(url + '?cold#deferred')
   await page.waitForFunction(() => !!window.fixture)
   assert.ok(await page.evaluate(() => !fixture.loaded.has('./client.billing-page.js') &&

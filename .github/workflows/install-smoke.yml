@@ -101,25 +101,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Install real host, browser and published context clients
+      - name: Install the host and browser dependencies
         run: |
           npm install -g pnpm
           pnpm install --frozen-lockfile
           npm install --prefix .tmp-context-host --no-audit --no-fund @deepseek-ai/dsh@${{ env.DSH_PIN }} react@18.2.0 react-dom@18.2.0 jsdom@28.1.0 @bramus/specificity@2.4.3 playwright-core@1.56.1
-          mkdir -p .tmp-context-062 .tmp-context-066 .tmp-context-068
-          npm pack dsh-context@0.62.0 --pack-destination .tmp-context-062
-          npm pack dsh-context@0.66.0 --pack-destination .tmp-context-066
-          npm pack dsh-context@0.68.1 --pack-destination .tmp-context-068
-          tar -xzf .tmp-context-062/dsh-context-0.62.0.tgz -C .tmp-context-062
-          tar -xzf .tmp-context-066/dsh-context-0.66.0.tgz -C .tmp-context-066
-          tar -xzf .tmp-context-068/dsh-context-0.68.1.tgz -C .tmp-context-068
-      - name: Verify read-only costs, real peer integration and dialog interaction
+      - name: Verify read-only costs, plugin isolation and dialog interaction
         run: |
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-context-host/node_modules"
           export DSH_TEST_UI_MODULES="$DSH_TEST_NODE_MODULES"
-          export DSH_CONTEXT_062="$PWD/.tmp-context-062/package/lib/client.js"
-          export DSH_CONTEXT_066="$PWD/.tmp-context-066/package/lib/client.js"
-          export DSH_CONTEXT_068="$PWD/.tmp-context-068/package/lib/client.js"
           export CM_TEST_BROWSER=/usr/bin/google-chrome
           test -x "$CM_TEST_BROWSER" || (sudo apt-get update && sudo apt-get install -y google-chrome-stable)
           if ! fc-list :lang=zh | grep -q .; then sudo apt-get update && sudo apt-get install -y fonts-noto-cjk; fi
@@ -192,13 +182,7 @@ jobs:
           tar -xzf .tmp-xdpool-published/dsh-xdpool-2.4.6.tgz -C .tmp-xdpool-published
           node test/xdpool-published.mjs
           node test/context-costs.mjs --host
-          node test/context-costs-client.mjs
           node test/context-costs-lifecycle.mjs
-          node test/context-costs-regression-browser.mjs
-          mkdir -p .tmp-context-078
-          npm pack dsh-context@0.78.0 --ignore-scripts --pack-destination .tmp-context-078
-          tar -xzf .tmp-context-078/dsh-context-0.78.0.tgz -C .tmp-context-078
-          DSH_CONTEXT_068="$PWD/.tmp-context-078/package/lib/client.js" CM_TEST_SCREENSHOTS="$PWD/.tmp-context-modal-review" node test/context-costs-regression-browser.mjs --scroll-only
           node test/context-costs-browser.mjs
           node test/session-list-browser.mjs
           node test/session-costs-browser.mjs
@@ -251,7 +235,7 @@ jobs:
         with:
           name: context-costs-browser-evidence
           path: |
-            .tmp-context-regression-browser/*.png
+            .tmp-cost-planning-visual/*.png
             .tmp-display-review/*
             .tmp-session-costs-performance-after/*
             .tmp-balance-gateway-browser/*
@@ -259,8 +243,6 @@ jobs:
             .tmp-balance-notice/*
             .tmp-peak-alert-browser/*
             .tmp-idle-performance/result.json
-            .tmp-context-regression-browser/report.json
-            .tmp-context-modal-review/*
             .tmp-pricing-theme-browser/*.png
             .tmp-pricing-theme-browser/report.json
             .tmp-skin-opacity-after/*.png
@@ -576,16 +558,12 @@ jobs:
           node test/market-hot-install.mjs
           node test/codex-compat-http.mjs
           node test/plugin-compatibility-watch.mjs
-      - name: Verify next-host context calibration and published peer UI
+      - name: Verify next-host context calibration and plugin isolation
         run: |
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-next-host/node_modules"
           export DSH_TEST_UI_MODULES="$DSH_TEST_NODE_MODULES"
           node test/session-cost-startup.mjs
-          export DSH_CONTEXT_068="$PWD/.tmp-context-068/package/lib/client.js"
           export CM_TEST_BROWSER=/usr/bin/google-chrome
-          mkdir -p .tmp-context-068
-          npm pack dsh-context@0.68.1 --ignore-scripts --pack-destination .tmp-context-068
-          tar -xzf .tmp-context-068/dsh-context-0.68.1.tgz -C .tmp-context-068
           mkdir -p .tmp-billion-matrix
           npm pack dsh-codex-subscription@3.1.2 --ignore-scripts --pack-destination .tmp-billion-matrix
           DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-billion-matrix/dsh-codex-subscription-3.1.2.tgz" node test/codex-subscription-published.mjs
@@ -636,7 +614,7 @@ jobs:
           DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-billion-matrix/dsh-codex-subscription-3.7.0.tgz" node test/codex-subscription-published.mjs
           DSH_TEST_CODEX_PACKAGE="$PWD/.tmp-billion-matrix/dsh-codex-subscription-3.7.1.tgz" node test/codex-subscription-published.mjs
           node test/context-costs.mjs --host
-          node test/context-costs-regression-browser.mjs
+          node test/context-costs-lifecycle.mjs
           node test/native-search-host.mjs
           node test/web-request-host.mjs
           node scripts/fetch-search-api-fixture.mjs

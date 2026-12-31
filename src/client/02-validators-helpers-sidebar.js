@@ -170,7 +170,7 @@
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
         sessionMoneyPrecision: v.sessionMoneyPrecision === 'configured' ? 'configured' : 'two',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
-        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
+        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         includeSubagentCost: v.includeSubagentCost === undefined || v.includeSubagentCost === true,
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
         sidebarTodayMetric: ['tokens', 'cost'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'both',

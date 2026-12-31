@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import { createRequire } from 'node:module'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { getContextCosts, getContextIntegration, contextParts, contextTokenBasis } from '../lib/context-costs.js'
+import { getContextCosts, contextParts, contextTokenBasis } from '../lib/context-costs.js'
 import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { contextCostsSchema } from '../lib/typert.host.js'
 import { costOf } from '../lib/pricing.js'
@@ -18,14 +18,25 @@ const config = sanitizeConfig({ peakEnabled: false, exchangeRate: 7, prices: { p
 const usage = { inputTokens: 100, cacheReadTokens: 300, cacheWriteTokens: 100, outputTokens: 200, reasoningTokens: 50 }
 const header = { config: { provider: 'test', model: 'm' } }
 const at = 1800000000000
-const records = [{ type: 'request/header', seq: 0, time: at, data: { header } }, { type: 'assistant/message', seq: 1, time: at + 1, data: { usage } }]
-const measurement = { logRevision: 2, totalTokens: 2000, surfaceTokens: 1800, nodes: [], baseline: { kind: 'usage' } }
-const projections = { contextBreakdown: { systemTokens: 100, toolsTokens: 100, messageTokens: 800 }, contextTimeline: { current: { system: 100, tools: 100, user: 100, inject: 100, skill: 100, assistant: 100, tool: 400, total: 1000 } } }
+const records = [
+  { type: 'request/header', seq: 0, time: at, data: { header } },
+  { type: 'assistant/message', seq: 1, time: at + 1, data: { usage } },
+  { type: 'tool/result', seq: 2, time: at + 2, data: {} },
+]
+const measurement = { logRevision: 3, totalTokens: 2000, surfaceTokens: 1800,
+  nodes: [{ seq: 1, tokens: 900 }, { seq: 2, tokens: 900 }], baseline: { kind: 'usage' } }
+// Legacy hosts may return unrequested projections. Ignore the retired peer's
+// conflicting count and composition even when they are structurally valid.
+const projections = {
+  contextBreakdown: { systemTokens: 100, toolsTokens: 100, messageTokens: 800 },
+  contextTimeline: { current: { system: 100, tools: 100, user: 800, inject: 0, skill: 0, assistant: 0, tool: 0, total: 1000 },
+    last: { prompt: 300, total: 1000 } },
+}
 const session = { snapshotEvents: () => records, requestHeader: () => header }
 const services = { sessions: { get: id => id === 'one' ? session : null }, tokenMeter: { measure: () => measurement }, sessionProjections: { snapshot: () => ({ values: projections }) } }
 const ctx = { get: key => services[key] }
 const data = contextCostsSchema.parse(getContextCosts({ config }, ctx, { sessionId: 'one' }, at))
-assert.equal(ui.parseContextCosts(data).linked, true)
+assert.equal(ui.parseContextCosts(data).linked, false)
 assert.equal(data.source, 'usage')
 near(data.components.reduce((sum, row) => sum + row.tokens, 0), 2000)
 near(data.components.find(row => row.key === 'tool').tokens, 800)
@@ -41,15 +52,15 @@ near(data.lastCall.rows.reduce((sum, row) => sum + row.cost, 0), data.lastCall.c
 assert.equal(data.lastCall.longContext, false, 'the latest actual request uses its own input length, not current context length')
 // A rewind or a seeded agent keeps the parent's context, but has no paid call of its own yet.
 for (const origin of ['rewind', 'subagent']) {
-  const events = [...records, { seq: 2, type: 'session/end-seed', data: { inherited: origin === 'subagent' } }]
+  const events = [...records, { seq: 3, type: 'session/end-seed', data: { inherited: origin === 'subagent' } }]
   const child = { ...session, header: { origin, isSeeded: true, parentSession: 'one' },
-    inheritedEventCount: origin === 'rewind' ? 2 : undefined, snapshotEvents: () => events }
+    inheritedEventCount: origin === 'rewind' ? 3 : undefined, snapshotEvents: () => events }
   const childCtx = { get: key => key === 'sessions' ? { get: () => child } : services[key] }
   const read = () => getContextCosts({ config }, childCtx, { sessionId: origin }, at)
   const inherited = read()
   assert.equal(inherited.contextTokens, data.contextTokens)
   assert.equal(inherited.lastCall, null, origin + ' must not show the parent call as its own')
-  events.push({ ...records[1], seq: 3, time: at + 2 })
+  events.push({ ...records[1], seq: 4, time: at + 4 })
   near(read().lastCall.cost, data.lastCall.cost)
 }
 const stoppedCtx = { get: key => key === 'sessionProjections' ? {
@@ -61,10 +72,10 @@ const stoppedCtx = { get: key => key === 'sessionProjections' ? {
 } : services[key] }
 const partial = getContextCosts({ config }, stoppedCtx, { sessionId: 'one' }, at)
 assert.equal(partial.contextTokens, measurement.totalTokens, 'a stopped pressure value is stale')
-assert.equal(partial.linked, true, 'a healthy timeline remains available')
+assert.equal(partial.linked, false)
 assert.deepEqual(partial.components, data.components)
 // #293: a proxy compresses the prompt below measure()'s local estimate floor.
-// The peer headline and composer follow contextPressure, not that floor.
+// Follow the host composer’s contextPressure value.
 const compressedMeasurement = { ...measurement, totalTokens: 344080, surfaceTokens: 344080, baseline: { kind: 'estimated' } }
 const compressedConfig = structuredClone(config)
 compressedConfig.prices.providers.test.models.m = { cacheMiss: .15, cacheHit: .015, output: .3,
@@ -73,7 +84,8 @@ let compressedPressure = { projectedTokens: 66400, pressureTokens: 65000 }
 const compressedCtx = { get: key => ({ ...services,
   tokenMeter: { measure: () => compressedMeasurement },
   sessionProjections: { getProjections: (requestedSession, keys) => {
-    assert.equal(requestedSession, session); assert.ok(keys.includes('contextPressure'))
+    assert.equal(requestedSession, session)
+    assert.deepEqual(keys, ['contextPressure', 'contextBreakdown'])
     return { values: { ...projections, contextPressure: compressedPressure } }
   } },
 })[key] }
@@ -88,10 +100,7 @@ assert.equal(getContextCosts({ config }, compressedCtx, { sessionId: 'one' }).co
 for (const invalid of [-1, NaN, Infinity, '66400']) {
   assert.deepEqual(contextTokenBasis(measurement, { contextPressure: { projectedTokens: invalid, pressureTokens: 600 } }), { tokens: 600, source: 'usage' })
 }
-assert.equal(contextTokenBasis(measurement, { contextTimeline: { current: { total: 900 }, last: { prompt: 300, total: 1000 } } }).tokens, 200)
-assert.equal(contextTokenBasis(measurement, { contextTimeline: { current: { total: 1100 }, requests: [{ prompt: 300, total: 1000 }] } }).tokens, 400)
-assert.equal(contextTokenBasis(measurement, { contextTimeline: { current: { total: 0 }, last: { prompt: 300, total: 1000 } } }).tokens, 0)
-assert.equal(contextTokenBasis(measurement, { contextPressure: { projectedTokens: NaN }, contextTimeline: { current: { total: Infinity }, last: { prompt: 300, total: 1000 } } }).tokens, 2000)
+assert.deepEqual(contextTokenBasis(measurement, projections), { tokens: 2000, source: 'usage' })
 const cny = structuredClone(config)
 cny.prices.currency = 'CNY'; cny.prices.providers.test.models.m.cny = { ...price, longContext: long }
 const inCny = getContextCosts({ config: cny }, ctx, { sessionId: 'one' })
@@ -121,23 +130,19 @@ const standalone = contextParts({ ...measurement, surfaceTokens: 2000, nodes: [{
 assert.equal(standalone.linked, false, 'standalone mode has no peer dependency')
 assert.equal(standalone.components.find(row => row.key === 'inject').tokens, 200)
 assert.equal(standalone.components.find(row => row.key === 'tool').tokens, 1000)
-const corrupt = structuredClone(projections); corrupt.contextTimeline.current.tool = -1
-assert.equal(contextParts(measurement, records, corrupt).linked, false)
 for (const invalid of [null, { sessionId: '' }, { sessionId: 'x'.repeat(513) }]) assert.throws(() => getContextCosts({ config }, ctx, invalid))
 for (const value of [NaN, Infinity, -1]) assert.throws(() => ui.parseContextCosts({ ...data, rates: { ...data.rates, input: value } }))
-assert.equal(config.contextCostsEnabled, false); assert.equal(config.contextCostsPromptSeen, false)
-const enabled = applyConfigPatch(config, { contextCostsEnabled: true, contextCostsPromptSeen: true })
-assert.deepEqual(enabled.errors, [])
-assert.equal(enabled.config.contextCostsEnabled, true); assert.equal(enabled.config.contextCostsPromptSeen, true)
-assert.equal((await getContextIntegration(ctx)).reason, 'unavailable')
-for (const version of ['0.62.0', '0.66.0', '0.67.0', '0.68.1', '0.69.0', '1.0.0', '0.66.0-beta.1', '']) {
-  services.pluginManager = { listBundles: async () => [{ name: 'dsh-context', version, enabled: true }] }
-  assert.equal((await getContextIntegration(ctx)).compatible, true, 'enabled bundle is discovered; client capabilities decide availability')
+const retired = { contextCostsEnabled: true, contextCostsPromptSeen: true }
+const upgraded = sanitizeConfig({ ...retired, hideTodayCost: true })
+const patched = applyConfigPatch(upgraded, { ...retired, hideSessionCostHeader: true })
+assert.deepEqual(patched.errors, [])
+assert.equal(patched.config.hideTodayCost, true)
+assert.equal(patched.config.hideSessionCostHeader, true)
+for (const settings of [config, upgraded, patched.config]) {
+  for (const key of Object.keys(retired)) assert.equal(Object.hasOwn(settings, key), false)
 }
-services.pluginManager = { listBundles: async () => [{ name: 'dsh-context', version: '0.66.0', enabled: false }] }
-assert.equal((await getContextIntegration(ctx)).reason, 'missing')
 assert.deepEqual(usage, { inputTokens: 100, cacheReadTokens: 300, cacheWriteTokens: 100, outputTokens: 200, reasoningTokens: 50 }, 'viewing costs never changes a usage sample')
-console.log('[ok] context costs: standalone categories, tier crossing, exact usage buckets, currency, Plan, unpriced/free, config and capability-based peer discovery')
+console.log('[ok] context costs: standalone categories, tier crossing, exact usage buckets, currency, Plan, unpriced/free, retired settings and projection isolation')
 
 if (process.argv.includes('--host')) {
   const req = createRequire(join(resolve(process.env.DSH_TEST_NODE_MODULES), '__cost_planning.cjs'))
