@@ -106,8 +106,9 @@ assert.equal(ollamaPhase.inPeak, true, 'Ollama custom hours keep its UTC weekday
 assert.equal(ollamaPhase.nextAtMs, Date.parse('2026-11-06T20:00:00Z'))
 const text = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(text).join(' ') : value?.children ? text(value.children) : ''
 for (const main of ['rolling', 'weekly', 'monthly']) for (const direction of ['used', 'remaining']) {
-  const go = { rolling: { percent: 20 }, weekly: { percent: 35 }, monthly: { percent: 60 } }
+  const go = { rolling: { percent: 20.56 }, weekly: { percent: 35 }, monthly: { percent: 60 } }
   const view = ui.goBoxBody({ goQuota: go }, { goQuota: { main, detail: true }, barDirections: { go: direction } }, ui.makeT('en'))
-  for (const used of [20, 35, 60]) assert.ok(text(view.body).includes((direction === 'used' ? used : 100 - used) + '%'))
+  const readings = direction === 'used' ? ['20.56%', '35.00%', '60.00%'] : ['79.44%', '65.00%', '40.00%']
+  for (const reading of readings) assert.ok(text(view.body).includes(reading), main + ' ' + direction + ' ' + reading)
 }
 console.log('[ok] Go quota detail direction for every main window; provider peak phase matches pricing')
