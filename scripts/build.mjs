@@ -377,6 +377,10 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     const styles = await transform(readFileSync(resolve(projectRoot, 'src/display/preview.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace("'DISPLAY_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
   }
+  if (chunk === 'settings-overview') {
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src/settings-overview/usage.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace("'USAGE_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
+  }
   if (chunk === 'sidebar-icons' || chunk === 'billing-page') {
     const logos = sidebarLogoGeometry(JSON.parse(readFileSync(resolve(projectRoot, 'src/sidebar-icons/logos.json'), 'utf8')))
     source = source.replace('/* ICON_LOGOS_SOURCE */ {}', () => javascriptLiteral(logos))

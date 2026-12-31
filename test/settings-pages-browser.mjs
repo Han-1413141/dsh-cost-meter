@@ -69,6 +69,80 @@ document.getElementById('settings').onclick=()=>render('settings');document.getE
 document.getElementById('theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'};
 document.getElementById('language').onclick=()=>{state={...state,config:{...state.config,locale:state.config.locale==='en'?'zh':'en'}};emit()};
 const settle=()=>new Promise(resolve=>setTimeout(resolve,220));const check=(value,message)=>{if(!value)throw Error(message)};
+window.checkUsagePreviews = async () => {
+  const host = document.getElementById('root'), saved = state, writes = window.fixtureWrites;
+  const previousStyle = host.style.cssText;
+  const rows = name => [...host.querySelectorAll('.cm-use-' + name + ' .cm-use-row')];
+  let rankings = 0, days = 0;
+  api.getTopSessions = async () => { rankings++; return state.today };
+  api.getDaySessions = async () => { days++; return state.today };
+  try {
+    const counts = [10, 30, 20, 40];
+    const sessions = counts.map(input => ({id:'session-' + input,title:'任务 ' + input,input,output:0,
+      cacheRead:0,cacheWrite:0,calls:1,cost:1,apiCost:1}));
+    sessions[1].title = sessions[1].id;
+    sessions[1].at = Date.parse('2026-10-23T08:00:00Z');
+    const today = {...state.today,input:100,cacheRead:0,output:0,sessions,
+      byProviderModel:Object.fromEntries(sessions.map(s => ['deepseek:model-' + s.input, s]))};
+    const blank = {...today, input:0,cost:0,apiCost:0,calls:0,byProviderModel:{},sessions:[]};
+    const history = [today, {...blank,date:'2026-10-22'}, {...today,date:'2026-10-21'}];
+    state = {...saved,today,history,meta:{dayKey:today.date}};
+    emit(); render('settings'); await settle();
+    [...host.querySelectorAll('[role=tab]')].find(tab => tab.textContent === '用量').click();
+    await settle();
+    check(host.querySelectorAll('.cm-ug-cell').length===182, 'unchanged heatmap');
+    check(rows('models').map(row => row.querySelector('.cm-use-share').textContent).join() === '40%,30%,20%', 'top three, denominator includes all models');
+    check(rows('history').length===2 && rows('history')[1].textContent.includes('10-21'), 'zero-usage date skipped');
+    check(rows('sessions').length===3 && rows('sessions')[0].textContent.includes('任务 40'), 'today session preview ordered by tokens');
+    check(rows('sessions')[1].textContent.includes(new Date(sessions[1].at).toLocaleString()) &&
+      !host.querySelector('.cm-use-sessions .cm-sess-id'), 'untitled session uses time without exposing the ID');
+    state = {...state,config:{...state.config,showSessionId:true}}; emit(); await settle();
+    check(rows('sessions')[1].querySelector('.cm-sess-id').textContent.includes(sessions[1].id), 'optional session ID');
+    check(rows('plans').length===1 && rows('plans')[0].textContent.includes('51%'), 'reported plan window visible');
+    check(!days && !rankings && !storageApplies, 'no detail requests or cleanup on entry');
+    for (const width of [555, 360]) {
+      host.style.width = width + 'px';
+      const rect = name => host.querySelector('.cm-use-' + name).getBoundingClientRect();
+      check((rect('history').top === rect('sessions').top) === (width===555), 'responsive usage columns ' + width);
+      check(host.scrollWidth <= host.clientWidth + 1, 'usage preview overflow ' + width);
+    }
+    const toggle = name => host.querySelector('.cm-use-' + name + ' .cm-collapse-h').click();
+    toggle('history'); await settle();
+    host.querySelector('.cm-use-date').click(); await settle();
+    check(days === 1 && host.querySelector('.cm-use-date').getAttribute('aria-expanded')==='true', 'day sessions on demand');
+    toggle('history'); toggle('sessions'); await settle();
+    check(rankings === 1 && host.querySelector('.cm-use-sessions .cm-table'), 'session ranking on demand');
+    const populated = state;
+    api.resetHistory = async () => {state={...state,today:blank,history:[],planStats:null};emit()};
+    api.importLegacyHistory = async () => {state=populated;emit();return {ok:true,message:'ok'}};
+    const data = host.querySelector('.cm-use-data');
+    const press = text => [...data.querySelectorAll('button')].find(b=>b.textContent===text).click();
+    data.querySelector('summary').click(); await settle();
+    press('清除全部历史'); await settle();
+    check(document.activeElement.textContent==='取消', 'destructive confirmation does not inherit focus');
+    press('确认清除'); await settle();
+    check(!host.querySelector('.cm-use-sessions .cm-table') && !rows('sessions').length, 'clearing discards open rankings');
+    toggle('sessions'); await settle();
+    check(rankings===2 && host.querySelector('.cm-use-sessions .cm-empty'), 'empty after reset');
+    press('导入安装前历史'); await settle(); press('应用'); await settle();
+    check(!host.querySelector('.cm-use-sessions .cm-empty') && rows('sessions').length===3, 'import discards cached empty ranking');
+    data.querySelector('summary').click();
+    state = {...state,today:blank,planStats:null}; emit(); await settle();
+    const selected = () => host.querySelector('.cm-use-models [aria-pressed=true]')?.textContent;
+    check(selected()==='近 90 天' && rows('models').length===3, 'auto fallback to history');
+    check(!rows('sessions').length && !rows('plans').length, 'missing sources stay compact');
+    host.querySelector('.cm-use-models .cm-mstats-tab').click(); await settle();
+    state = {...state}; emit(); await settle();
+    check(selected()==='今日' && !rows('models').length, 'respect an explicit selection after refresh');
+    state = {...state,history:[]}; emit(); await settle();
+    check(!host.querySelector('.cm-use-row') && host.querySelector('.cm-use-data summary'), 'empty ledger keeps data controls');
+    check(window.fixtureWrites===writes && !storageApplies, 'view controls have no persistent effects');
+  } finally {
+    delete api.getTopSessions; delete api.getDaySessions;
+    delete api.resetHistory; delete api.importLegacyHistory;
+    state=saved; host.style.cssText=previousStyle; emit(); render('settings'); await settle();
+  }
+};
 window.checkPlanTableScroll = async () => {
   const host = document.getElementById('root');
   const previousStyle = host.style.cssText;
@@ -78,7 +152,7 @@ window.checkPlanTableScroll = async () => {
     await settle();
     [...host.querySelectorAll('[role=tab]')].find(tab => tab.textContent === '用量').click();
     await settle();
-    const title = [...host.querySelectorAll('.cm-collapse-h')].find(button => button.textContent.includes('满窗估算'));
+    const title = host.querySelector('.cm-collapse-h[aria-label*="满窗估算"]');
     title.click();
     await settle();
     const region = host.querySelector('.cm-plan-scroll');
@@ -110,6 +184,7 @@ window.checkPlanTableScroll = async () => {
 window.runChecks=async()=>{const result=document.getElementById('result');result.textContent='Running';try{
 state={...state,config:{...state.config,locale:'zh',activeLocale:'zh',showTotalWithPlan:false}};emit();render('settings');await settle();
 const tabs=()=>[...document.querySelectorAll('#root .cm-tabs [role=tab]')].map(n=>n.textContent).join('|');const settingsTabs=tabs();check(settingsTabs.includes('显示')&&settingsTabs.includes('价格'),'full settings tabs present');
+await window.checkUsagePreviews();
 await window.checkPlanTableScroll();
 const before=window.fixtureWrites;document.querySelector('#root .cm-cards-toggle input').click();await settle();await settle();check(state.config.showTotalWithPlan===true&&window.fixtureWrites===before+1,'settings saves exactly once');
 render('plugin');await settle();check(tabs()===settingsTabs,'both pages share all tabs');check(document.querySelector('#root .cm-cards-toggle input').checked,'plugin sees saved setting');

@@ -106,7 +106,9 @@ The catalog groups models by provider, with automatic matching, manual mappings 
 
 ## Historical usage and storage
 
-The usage page includes token heatmaps, daily history, model statistics and estimated tokens and equivalent costs per 1% of quota and for the full quota window. Import pre-installation conversations, configure retention and preview cleanup. JSONL and better-session SQLite backends are supported, together with read-only usage snapshots from external tools. Editing prices preserves historical amounts; explicit repricing requires confirmation and creates a backup.
+Below the token heatmap, Usage shows today's top three models by token count. Shares include all visible models in the selected period. If today has no model data, the view defaults to the last 90 days. History shows the last three active dates, and Today's sessions lists the three busiest sessions by token count. Expand either section for a daily breakdown or the all-time session ranking. Token Plan shows up to three windows with the highest percentages used. Expand it for token and equivalent cost estimates per 1% of quota and for the full window.
+
+Open Billing history storage to configure retention and preview cleanup. Open History data to import pre-installation conversations. JSONL and better-session SQLite backends are supported, together with read-only usage snapshots from external tools. Editing prices preserves historical amounts. Explicit repricing requires confirmation and creates a backup.
 
 [Plan statistics](token-plan-stats.md#english) · [Retention](pricing-history-storage.md) · [Repricing](model-history-repricing.md) · [SQLite sessions](better-session.md) · [External usage](external-usage.md)
 

@@ -39,9 +39,11 @@ import {createRoot} from ${literal(req.resolve('react-dom/client'))};
 window.__ModuleLoader__={load:mod=>window.costUI=mod.factory(name=>name==='react'?React:{Tooltip:({children})=>children})};
 ${client}
 const {CostSection,parseConfig}=window.costUI.preview;
+window.__ModuleLoader__={load:mod=>window.overview=mod.factory(()=>React).mount()};
+${client.includes('loadSettingsOverview') ? readSource('lib/client.settings-overview.js') : ''}
 const state=${literal(initialState)};state.config=parseConfig(state.config,'config');state.config.hideTodayCost=new URLSearchParams(location.search).has('hide-today');
-window.patches=[];
-const api={loadOpenRouter:async()=>()=>null,updateConfig:async patch=>{window.patches.push(patch)}};
+window.patches=[];window.resets=0;
+const api={loadSettingsOverview:async()=>window.overview,loadOpenRouter:async()=>()=>null,updateConfig:async patch=>{window.patches.push(patch)},resetHistory:async()=>{window.resets++}};
 createRoot(document.getElementById('root')).render(React.createElement(CostSection,{useCost:()=>({state,status:'ready'}),api}));
 window.fixtureReady=true;
 `
@@ -90,6 +92,17 @@ try {
   }
   await page.goto(url)
   await page.getByRole('tab', { name: '用量', exact: true }).click()
+  // Earlier layout baselines predate the collapsible history controls.
+  if (!baseline) {
+    await page.locator('.cm-use-data summary').click()
+    await page.getByRole('button', { name: '清除全部历史', exact: true }).focus()
+    await page.keyboard.down('Enter')
+    await page.getByRole('button', { name: '确认清除', exact: true }).waitFor()
+    await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    assert.equal(await page.evaluate(() => window.resets), 0, 'holding Enter cannot confirm a destructive action')
+    await page.locator('.cm-use-data summary').click()
+  }
   await page.getByRole('button', { name: '按模型统计(token 与费用)', exact: true }).click()
   for (const [theme, tokens] of [['light', light], ['dark', dark]]) {
     await page.evaluate(tokens => {

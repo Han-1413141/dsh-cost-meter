@@ -487,14 +487,18 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
   button(tree, ui.makeT('zh')('tabPricing')).props.onFocus()
   assert.equal(routerLoads, 0, 'the model pricing tab does not request the optional OpenRouter tool')
 
-  let scans = 0
-  const today = { ...day, get byProviderModel() { scans++; return { 'sample:one': { calls: 1, input: 50 } } } }
-  const panel = renderer(ui.ModelStatsPanel, () => ({ state: { ...state, today }, config: state.config, t: ui.makeT('zh') }))
+  let costReads = 0, historyReads = 0
+  const today = { ...day, byProviderModel: { 'sample:one': { calls: 1, input: 50, get apiCost() { costReads++; return 1 } } } }
+  const snapshot = { ...state, today, get history() { historyReads++; return [] } }
+  const panel = renderer(ui.ModelStatsPanel, () => ({ state: snapshot, config: state.config, t: ui.makeT('zh'),
+    UsageHeader: 'usage-header', ModelSummary: 'model-summary' }))
   const closed = panel()
-  assert.equal(scans, 0, 'a collapsed panel skips model aggregation')
-  nodes(closed).find(node => node.props.className === 'cm-collapse-h').props.onClick()
+  assert.equal(nodes(closed).find(node => node.type === 'model-summary').props.rows[0].tokens, 50)
+  assert.equal(costReads, 0, 'the token preview skips detailed cost aggregation')
+  nodes(closed).find(node => node.type === 'usage-header').props.onClick()
   panel()
-  assert.ok(scans > 0, 'expansion reads current usage')
+  assert.ok(costReads > 0, 'expansion reads current costs')
+  assert.equal(historyReads, 0, 'today’s data avoids a 90-day scan')
 }
 
 // A failed lazy module remains retryable. A later mount uses the module with live props.
