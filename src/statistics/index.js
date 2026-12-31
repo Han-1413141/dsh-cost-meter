@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory: (require, defineStyles) => {
     const uiMode = locale => locale?.text ? locale : locale === 'en'
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
-    const sheet = defineStyles?.(() => [css, contextCostsCss, introCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
+    const sheet = defineStyles?.(() => [css, contextCostsCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
     const React = require('react')
     const { createElement: el, useState, useEffect, useRef, Fragment } = React
     let modelLabels = () => ({})
@@ -104,7 +104,6 @@ window.__ModuleLoader__.load({
       if (!sessionId || sessionId.length > 512) throw new Error('Invalid context costs session')
       return { sessionId }
     }
-    const parseIntegration = object({ version: string, compatible: boolean, reason: string })
     const trajectoryGroup = object({ key: string, kind: string, sessionId: v => string(v ?? ''), title: v => string(v ?? ''), tools: array(string), steps: number, calls: v => number(v ?? 0), cost: number, apiCost: number, unpriced: boolean,
       parts: v => array(object({ bucket: string, cost: number, apiCost: number, tokens: number, unpriced: boolean }))(v ?? []) })
     const parseTrajectory = object({ refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), cost: number, apiCost: number, totalSteps: number, totalCalls: v => number(v ?? 0), matchingSteps: v => v == null ? null : number(v), order: v => string(v ?? 'time'), offset: number,
@@ -166,9 +165,7 @@ window.__ModuleLoader__.load({
       ['getSessionTrajectory', 'Trajectory', parseTrajectory, parseTrajectoryQuery],
       ['getBillingStatistics', 'BillingStatistics', parseStatistics], ['getSessionBilling', 'SessionBilling', parseDetail], ['getTurnInspection', 'TurnInspection', parseInspection, parseInspectionQuery], ['getCallInspection', 'CallInspection', parseCallInspection, parseCallInspectionQuery], ['getContextCosts', 'ContextCosts', parseContextCosts, parseContextCostsQuery],
     ].map(([method, name, parse, queryParser]) => ({ id: 'dsh-cost-meter#costMeter/' + method, service: 'costMeter', namespace: 'costMeter', method, invocation: { kind: 'direct' },
-      parameters: [{ name: 'query', wire: 'query', source: 'json', codec: codec(queryParser ? name + 'Query' : 'StatisticsQuery', queryParser ?? parseQuery) }], result: codec(name, parse) })).concat({
-        id: 'dsh-cost-meter#costMeter/getContextIntegration', service: 'costMeter', namespace: 'costMeter', method: 'getContextIntegration', invocation: { kind: 'direct' }, parameters: [], result: codec('ContextIntegration', parseIntegration),
-      }) }
+      parameters: [{ name: 'query', wire: 'query', source: 'json', codec: codec(queryParser ? name + 'Query' : 'StatisticsQuery', queryParser ?? parseQuery) }], result: codec(name, parse) })) }
 
     const callDetailCss = `
         .cm-call-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;margin-top:12px;align-items:start}
@@ -187,8 +184,8 @@ window.__ModuleLoader__.load({
     const css = `
       .cm-stat{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);--cm-label:var(--dsw-alias-label-primary,#25262b);--cm-bg:var(--dsw-alias-bg-base,#fff);--cm-accent:var(--dsw-alias-state-business-primary,#4d6bfe);--cm-plan:var(--dsw-alias-label-tertiary,#8b9099);--cm-muted:var(--dsw-alias-label-tertiary,#858a94);--cm-border:var(--dsw-alias-border-l3,#e9eaed);--cm-surface:var(--dsw-alias-bg-layer-1,#f7f8fa);color:var(--dsw-alias-label-primary,#25262b);font-family:var(--ds-font-family-sans,inherit);font-size:13px;line-height:1.55;container-type:inline-size}
       .cm-stat *{box-sizing:border-box}.cm-stat h2,.cm-stat h3,.cm-stat p{margin:0}.cm-stat h2{font-size:18px;font-weight:600;letter-spacing:0}.cm-stat h3{font-size:14px;font-weight:500}
-      .cm-stat-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}.cm-stat-sub{font-size:12px;color:var(--cm-muted)}
-      .cm-stat-options{font-size:12px;color:var(--cm-muted);margin:8px 0 14px}.cm-stat-options>summary{cursor:pointer;list-style-position:inside;padding:3px 0}.cm-stat-options[open]>summary{margin-bottom:8px}.cm-stat-options .cm-stat-note{margin:0 0 8px!important;padding:8px 10px}.cm-stat-options .cm-context-setting{padding:8px 10px;margin:0}
+      .cm-stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;overflow-wrap:anywhere}.cm-stat-sub{font-size:12px;color:var(--cm-muted)}
+      .cm-stat-options{font-size:12px;color:var(--cm-muted);margin:8px 0 14px}.cm-stat-options>summary{cursor:pointer;list-style-position:inside;padding:3px 0}.cm-stat-options[open]>summary{margin-bottom:8px}.cm-stat-options .cm-stat-note{margin:0 0 8px!important;padding:8px 10px}
       .cm-stat button,.cm-stat select,.cm-stat input{font:inherit;color:inherit}.cm-stat button{cursor:pointer}.cm-stat button:disabled{cursor:default;opacity:.45}.cm-stat button:focus-visible,.cm-stat select:focus-visible,.cm-stat input:focus-visible{outline:2px solid var(--cm-accent);outline-offset:3px}
       .cm-stat-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}.cm-stat-controls label{display:grid;gap:4px;font-size:11px;color:var(--cm-muted)}
       .cm-stat input,.cm-stat select{background:var(--dsw-alias-bg-base,#fff);border:.5px solid var(--cm-border);border-radius:var(--dsw-radius-sm,8px);padding:6px 9px;max-width:210px;min-width:0}
@@ -205,9 +202,41 @@ window.__ModuleLoader__.load({
       .cm-stat-page{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:14px}.cm-stat-note{padding:10px 12px;background:var(--dsw-alias-bg-layer-2,#f5f7fa);border-radius:8px;margin:12px 0!important;font-size:12px;color:var(--cm-muted)}.cm-stat-error{color:var(--dsw-alias-state-error-primary,#c75040);white-space:pre-wrap}.cm-stat-empty{padding:30px;text-align:center;color:var(--cm-muted)}.cm-stat-call{padding:11px 0;border-bottom:1px solid var(--dsw-alias-border-l1,#dce3ec)}.cm-stat-call summary{cursor:pointer;overflow-wrap:anywhere}.cm-stat-call p{overflow-wrap:anywhere;margin-top:6px}
       .cm-stat summary{cursor:pointer}.cm-stat-help{font-size:12px;color:var(--cm-muted);margin:10px 0}.cm-stat-help>p{margin-top:8px}.cm-stat-shares{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:20px 0}.cm-stat-share-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:11px}.cm-stat-share-head{display:flex;justify-content:space-between;gap:12px;font-size:12px}.cm-stat-share-head>span:first-child{min-width:0;overflow-wrap:anywhere}.cm-stat-share-value{white-space:nowrap;font-variant-numeric:tabular-nums}.cm-stat-share-track{height:6px;background:var(--cm-surface);border-radius:99px;overflow:hidden;margin-top:5px}.cm-stat-share-fill{display:block;height:100%;background:var(--cm-accent);border-radius:99px;opacity:.68}.cm-stat-share-list li:nth-child(even) .cm-stat-share-fill{opacity:.42}.cm-stat-share-list li[data-other=true] .cm-stat-share-fill{background:var(--cm-plan)}
       .cm-stat-breakdown{padding-block:18px;border-block:1px solid var(--cm-border);margin-block:18px}.cm-stat-turns{margin-top:24px}.cm-stat-turn{border-top:1px solid var(--cm-border)}.cm-stat-turn-toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;padding:12px 4px;background:transparent;border:0}.cm-stat-turn-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,#f5f6f8)}.cm-stat-turn-toggle>span:first-child{font-weight:500}.cm-stat-turn-toggle>span:last-child{color:var(--cm-muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}.cm-stat-inspection{background:var(--cm-surface);padding:16px;border-radius:10px;margin:0 0 12px}.cm-stat-inspection h4{font-size:12px;font-weight:500;margin:0 0 8px}.cm-stat-pre{font:12px/1.6 var(--ds-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:8px 0 16px;padding:12px;border:1px solid var(--cm-border);background:var(--dsw-alias-bg-base,#fff);border-radius:8px}.cm-stat-tool{border-top:1px solid var(--cm-border);padding:10px 0}.cm-stat-tool summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}.cm-stat-tool summary::before{content:'›';color:var(--cm-muted)}.cm-stat-tool[open] summary::before{content:'⌄'}.cm-stat-tool .cm-stat-sub{margin-left:auto}.cm-stat-truncated{color:var(--cm-muted);font-size:12px}.cm-stat-step-list{columns:2;column-gap:28px}.cm-stat-step-list li{break-inside:avoid;margin-bottom:12px}.cm-stat-step-list.cm-stat-share-list{display:block}
-      .cm-stat-dialog{border-color:var(--dsw-alias-border-l3,#e9eaed);box-shadow:var(--dsw-elevation-prominent,0 20px 90px #0002)}.cm-stat-dialog-head>.cm-btn{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:28px;width:32px;height:32px;padding:0}.cm-stat-dialog-head>.cm-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f1f4)}.cm-stat-dialog-head>.cm-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-session-options{margin-top:8px;border-top:1px solid var(--cm-border);padding-top:8px}.cm-session-options>summary{color:var(--cm-muted);font-size:12px}.cm-session-options .cm-context-setting{border:0;padding:0}.cm-stat-session>.cm-stat-panel{border:0;padding:0;margin:0}.cm-stat-session .cm-stat-metrics{margin-top:0}.cm-stat-session .cm-plan{margin:20px 0}
-      @container(max-width:700px){.cm-stat-shares{grid-template-columns:1fr;gap:20px}.cm-stat-step-list{columns:1}.cm-stat-turn-toggle{align-items:flex-start}.cm-stat-turn-toggle>span:last-child{max-width:60%}.cm-stat-metric{padding:10px!important}.cm-stat-metric:nth-child(2){border:0}.cm-stat-page{gap:8px}}
-      @container(max-width:700px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid{grid-template-columns:1fr}.cm-stat-panel{padding:12px}.cm-stat-head{align-items:start}.cm-stat-controls label{flex:1}.cm-stat input,.cm-stat select{max-width:100%;width:100%}.cm-stat-value{font-size:23px}}
+      .cm-stat-dialog{border-color:var(--dsw-alias-border-l3,#e9eaed);box-shadow:var(--dsw-elevation-prominent,0 20px 90px #0002)}.cm-stat-dialog-head>.cm-btn{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:28px;width:32px;height:32px;padding:0}.cm-stat-dialog-head>.cm-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f1f4)}.cm-stat-dialog-head>.cm-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-session-options{margin-top:8px;border-top:1px solid var(--cm-border);padding-top:8px}.cm-session-options>summary{color:var(--cm-muted);font-size:12px}.cm-stat-session>.cm-stat-panel{border:0;padding:0;margin:0}.cm-stat-session .cm-stat-metrics{margin-top:0}.cm-stat-session .cm-plan{margin:20px 0}
+      @container(max-width:700px){.cm-stat-shares{grid-template-columns:1fr;gap:20px}.cm-stat-step-list{columns:1}.cm-stat-turn-toggle{align-items:flex-start}.cm-stat-turn-toggle>span:last-child{max-width:60%}.cm-stat-metric,.cm-stat-metric:first-child{padding:10px}.cm-stat-metric:nth-child(2){border:0}.cm-stat-page{gap:8px}}
+      @container(max-width:700px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid{grid-template-columns:1fr}.cm-stat-panel{padding:12px}.cm-stat-controls label{flex:1}.cm-stat input,.cm-stat select{max-width:100%;width:100%}.cm-stat-value{font-size:23px}}
+      /* Scope the compact layout to Settings. Dialogs and the conversation view share the base classes. */
+      .cm-stat-head>div:first-child{flex:1 1 90px;min-width:0}
+      .cm-stat-head>.cm-stat-controls{margin:0 0 0 auto;gap:6px;align-items:center}
+      .cm-stat-head>.cm-stat-controls>.cm-stat-btn,.cm-stat-overview>.cm-stat-controls .cm-stat-btn{padding:3px 8px;min-height:28px}
+      .cm-stat-overview>.cm-stat-controls{gap:6px 8px;margin:8px 0}
+      .cm-stat-overview>.cm-stat-controls>.cm-stat-periods{padding:2px}
+      .cm-stat-overview>.cm-stat-controls>label{flex:1 1 98px;gap:2px;min-width:0;overflow-wrap:anywhere}
+      .cm-stat-overview>.cm-stat-controls>label:has(input){flex-basis:140px}
+      .cm-stat-overview>.cm-stat-controls :is(select,input){max-width:100%;width:100%;padding:3px 6px;min-height:28px;font-size:12px;color:var(--cm-label)}
+      .cm-stat-range{display:flex;flex-wrap:wrap;gap:0 12px;font-variant-numeric:tabular-nums}
+      .cm-stat-overview>.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 0;margin:8px 0 12px;row-gap:8px}
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric{min-width:0;padding:0 9px;overflow-wrap:anywhere;border:0}
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(odd){padding-left:0;border-right:1px solid var(--cm-border)}
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:last-child{padding-right:0}
+      .cm-stat-overview>.cm-stat-metrics .cm-stat-value{font-size:clamp(18px,2.5cqw,21px);line-height:1.3;margin:2px 0}
+      @container(min-width:512px){
+        .cm-stat.cm-stat-overview>.cm-stat-metrics{grid-template-columns:1fr 1fr 1.25fr 1fr}
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(3){padding-left:9px}
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(2){border-right:1px solid var(--cm-border)}
+      }
+      @container(min-width:512px) and (max-width:760px){
+        .cm-stat-overview>.cm-stat-metrics:has([data-long]){grid-template-columns:repeat(2,minmax(0,1fr))}
+        .cm-stat-overview>.cm-stat-metrics:has([data-long])>.cm-stat-metric:nth-child(3){padding-left:0}
+        .cm-stat-overview>.cm-stat-metrics:has([data-long])>.cm-stat-metric:nth-child(2){border:0}
+      }
+      @container(max-width:360px){
+        .cm-stat-overview>.cm-stat-controls .cm-stat-btn{padding-inline:5px}
+      }
+      .cm-stat-overview>.cm-stat-empty{padding:10px}
+      .cm-stat-overview>.cm-stat-panel{padding:12px;margin:12px 0}
+      .cm-stat-overview>.cm-stat-panel>div>.cm-stat-chart{height:120px;background-size:100% 30px;background-image:linear-gradient(to top,var(--cm-border) 1px,transparent 1px)}
+      .cm-stat-overview>.cm-stat-panel>div>.cm-stat-panel-head{margin-bottom:8px;gap:4px 10px;overflow-wrap:anywhere}
     `
 
     // ── 取数状态迁移(纯函数,供 useRequest 复用,并让回归测试无需 React 即可断言)──
@@ -363,8 +392,8 @@ window.__ModuleLoader__.load({
       .cm-plan *{box-sizing:border-box}.cm-plan h3,.cm-plan p{margin:0}.cm-plan h3{font-size:14px;font-weight:500}.cm-plan-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.cm-plan-sub{font-size:11px;color:var(--cmp-muted);overflow-wrap:anywhere}.cm-plan button,.cm-plan input{font:inherit;color:inherit}.cm-plan button{border:.5px solid var(--cmp-border);border-radius:var(--dsw-radius-sm,8px);padding:4px 9px;background:transparent;cursor:pointer}.cm-plan button:hover{background:var(--cmp-bg)}.cm-plan button:disabled{opacity:.5;cursor:default}.cm-plan input:focus-visible,.cm-plan button:focus-visible{outline:2px solid var(--cmp-accent);outline-offset:2px}
       .cm-plan-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0;padding:14px 0;border-block:1px solid var(--cmp-border)}.cm-plan-amount{font-size:clamp(16px,4cqw,24px);font-variant-numeric:tabular-nums;font-weight:500;overflow-wrap:anywhere}.cm-plan-stack{display:flex;height:10px;overflow:hidden;border-radius:4px;background:var(--cmp-bg);margin-bottom:12px}.cm-plan-stack span{min-width:0}
       .cm-plan-parts{list-style:none;margin:0;padding:0;display:grid;gap:12px}.cm-plan-part-head{display:flex;gap:8px;justify-content:space-between;align-items:baseline}.cm-plan-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px}.cm-plan-part-meta{display:flex;gap:10px;justify-content:space-between;color:var(--cmp-muted);font-size:11px;font-variant-numeric:tabular-nums}
-      .cm-plan-note{background:var(--cmp-bg);padding:10px 12px;border-radius:8px;margin-top:12px!important;font-size:12px}.cm-plan details{margin-top:12px;font-size:12px}.cm-plan summary{cursor:pointer;color:var(--cmp-muted)}.cm-plan details p{margin-top:8px}.cm-plan-error{color:var(--dsw-alias-state-error-primary,#c75040);margin-top:8px!important}.cm-plan [data-increase=true]{color:var(--dsw-alias-state-error-primary,#c75040)}.cm-plan-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.cm-plan-last{border-top:1px solid var(--cmp-border);padding-top:16px;margin-top:16px}.cm-plan-total{font-weight:500;margin-top:12px!important}.cm-plan-host{border-top:1px solid var(--cmp-border,var(--dsw-alias-border-l3,#e5e7eb));padding-top:16px;margin-top:16px}
-      .cm-cost-chart{margin:18px 0 10px;display:grid;grid-template-columns:156px minmax(0,1fr);align-items:center;gap:12px 28px}.cm-cost-donut{position:relative;width:156px;height:156px}.cm-cost-donut svg{display:block;width:100%;height:100%;overflow:visible}.cm-cost-arc{cursor:pointer;transition:opacity .15s,stroke-width .15s;outline:none}.cm-cost-chart[data-inspecting=true] .cm-cost-arc:not([data-active=true]){opacity:.4}.cm-cost-arc[data-active=true]{stroke-width:20}.cm-cost-arc:focus-visible{stroke-width:23}.cm-cost-center{position:absolute;inset:40px 25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;pointer-events:none}.cm-cost-center b{font-size:24px;line-height:1.25;font-weight:500;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.cm-cost-center small{font-size:10px;line-height:1.4;color:var(--cmp-muted);max-width:106px}.cm-cost-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}.cm-plan .cm-cost-key{padding:7px 8px;border:0;border-radius:7px;font-size:12px;display:flex;gap:7px;align-items:center;min-width:0;color:var(--cmp-muted);text-align:left}.cm-cost-key .cm-plan-dot{margin:0;flex:none;width:6px;height:6px}.cm-cost-key-label{flex:1;min-width:0;line-height:1.4}.cm-cost-key-share{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;flex:none}.cm-plan .cm-cost-key[data-active=true]{background:var(--cmp-bg);color:var(--dsw-alias-label-primary)}.cm-cost-inspect{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;justify-content:center;gap:4px 12px;min-height:22px;font-size:11px;color:var(--cmp-muted);font-variant-numeric:tabular-nums}.cm-cost-inspect strong{font-weight:500;color:var(--dsw-alias-label-primary)}.cm-cost-table .cm-plan-parts{margin-top:12px;gap:8px}.cm-context-setting>summary{font-size:12px;cursor:pointer;list-style-position:inside}.cm-context-setting>summary+div{margin-top:12px}
+      .cm-plan-note{background:var(--cmp-bg);padding:10px 12px;border-radius:8px;margin-top:12px!important;font-size:12px}.cm-plan details{margin-top:12px;font-size:12px}.cm-plan summary{cursor:pointer;color:var(--cmp-muted)}.cm-plan details p{margin-top:8px}.cm-plan-error{color:var(--dsw-alias-state-error-primary,#c75040);margin-top:8px!important}.cm-plan [data-increase=true]{color:var(--dsw-alias-state-error-primary,#c75040)}.cm-plan-last{border-top:1px solid var(--cmp-border);padding-top:16px;margin-top:16px}.cm-plan-total{font-weight:500;margin-top:12px!important}
+      .cm-cost-chart{margin:18px 0 10px;display:grid;grid-template-columns:156px minmax(0,1fr);align-items:center;gap:12px 28px}.cm-cost-donut{position:relative;width:156px;height:156px}.cm-cost-donut svg{display:block;width:100%;height:100%;overflow:visible}.cm-cost-arc{cursor:pointer;transition:opacity .15s,stroke-width .15s;outline:none}.cm-cost-chart[data-inspecting=true] .cm-cost-arc:not([data-active=true]){opacity:.4}.cm-cost-arc[data-active=true]{stroke-width:20}.cm-cost-arc:focus-visible{stroke-width:23}.cm-cost-center{position:absolute;inset:40px 25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;pointer-events:none}.cm-cost-center b{font-size:24px;line-height:1.25;font-weight:500;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.cm-cost-center small{font-size:10px;line-height:1.4;color:var(--cmp-muted);max-width:106px}.cm-cost-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}.cm-plan .cm-cost-key{padding:7px 8px;border:0;border-radius:7px;font-size:12px;display:flex;gap:7px;align-items:center;min-width:0;color:var(--cmp-muted);text-align:left}.cm-cost-key .cm-plan-dot{margin:0;flex:none;width:6px;height:6px}.cm-cost-key-label{flex:1;min-width:0;line-height:1.4}.cm-cost-key-share{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;flex:none}.cm-plan .cm-cost-key[data-active=true]{background:var(--cmp-bg);color:var(--dsw-alias-label-primary)}.cm-cost-inspect{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;justify-content:center;gap:4px 12px;min-height:22px;font-size:11px;color:var(--cmp-muted);font-variant-numeric:tabular-nums}.cm-cost-inspect strong{font-weight:500;color:var(--dsw-alias-label-primary)}.cm-cost-table .cm-plan-parts{margin-top:12px;gap:8px}
       @container(max-width:540px){.cm-cost-chart{grid-template-columns:128px minmax(0,1fr);gap:10px 12px}.cm-cost-donut{width:128px;height:128px}.cm-cost-center{inset:32px 18px}.cm-cost-center b{font-size:21px}.cm-cost-legend{grid-template-columns:1fr;gap:1px}.cm-plan .cm-cost-key{padding:4px;font-size:11px}}
       @container(max-width:320px){.cm-cost-chart{grid-template-columns:1fr}.cm-cost-donut{margin:auto}.cm-cost-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}}
       @container(max-width:420px){.cm-plan-summary{gap:8px;grid-template-columns:1fr 1fr}.cm-plan-part-head{align-items:start;flex-wrap:wrap}}
@@ -373,7 +402,6 @@ window.__ModuleLoader__.load({
       @media (max-width:1023px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid,.cm-stat-shares{grid-template-columns:1fr;gap:14px}.cm-cost-chart{grid-template-columns:128px minmax(0,1fr);gap:10px 14px}.cm-stat-panel{padding:12px}.cm-stat-table th,.cm-stat-table td{padding:8px 6px}.cm-stat input,.cm-stat select{max-width:100%}.cm-stat-controls{flex-wrap:wrap}}
       body[data-dsh-pocket-layout="mobile"] .cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
       body[data-dsh-pocket-layout="mobile"] .cm-stat-grid,body[data-dsh-pocket-layout="mobile"] .cm-stat-shares{grid-template-columns:1fr}`
-    // Keep categorical colors consistent across standalone and peer panels.
     // Own variables avoid inheriting another plugin's muted category palette.
     const contextColors = ['#627bff', '#f6b64b', '#30c89c', '#ad78f5', '#fb8c6f', '#42b4f5', '#24bdc9', '#a0aec5'].map((color, i) => 'var(--cm-chart-' + i + ',' + color + ')')
     const bucketColors = { input: 0, cacheRead: 6, cacheWrite: 1, output: 5, reasoning: 3 }
@@ -406,7 +434,7 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-cost-legend' }, ...rows.map(row => el('button', { ...inspect(row), type: 'button', key: row.key, className: 'cm-cost-key', 'aria-label': row.label + ' ' + share(row) }, el('i', { className: 'cm-plan-dot', style: { background: row.color } }), el('span', { className: 'cm-cost-key-label' }, row.label, amounts ? el('small', { className: 'cm-cost-key-amount' }, row.amount, row.caption ? ' · ' + row.caption : '') : null, ranked ? el('span', { className: 'cm-fee-share-track', 'aria-hidden': true }, el('i', { style: { width: (total > 0 ? row.value / total * 100 : 0) + '%', background: row.color } })) : null), el('span', { className: 'cm-cost-key-share' }, share(row))))),
         el('div', { className: 'cm-cost-inspect', role: 'status', 'aria-live': 'polite' }, active ? el(Fragment, null, el('strong', null, active.label), el('span', null, meta(active)), el('strong', null, active.amount)) : null))
     }
-    function ContextCosts({ api, sessionId, revision = '', text = (zh, en) => en, money = value => '$' + value.toLocaleString('en-US', { maximumFractionDigits: 6 }), currency = 'USD', integrated = false, compact = false, expanded = false }) {
+    function ContextCosts({ api, sessionId, revision = '', text = (zh, en) => en, money = value => '$' + value.toLocaleString('en-US', { maximumFractionDigits: 6 }), compact = false, expanded = false }) {
       const root = useRef(null), refresh = useRef(() => {}), revisionRef = useRef(revision)
       revisionRef.current = revision
       const [result, setResult] = useState(() => ({ value: cachedValue(requestEntry(api, 'getContextCosts', { sessionId }), revision), error: '', busy: true }))
@@ -433,10 +461,8 @@ window.__ModuleLoader__.load({
       useEffect(() => { const timer = setTimeout(() => refresh.current(), 250); return () => clearTimeout(timer) }, [revision])
       const data = result.value?.sessionId === sessionId ? result.value : null
       const header = el('div', { className: 'cm-plan-head' }, el('h3', null, text('上下文费用构成', 'Context cost breakdown')), el('div', null,
-        integrated && api.disableIntegration ? el('button', { type: 'button', onClick: api.disableIntegration }, text('关闭联动', 'Turn off integration')) : null,
         el('button', { type: 'button', onClick: () => refresh.current(true), disabled: result.busy }, text('刷新', 'Refresh'))))
       const wrap = content => el('section', { className: 'cm-plan' + (compact ? ' cm-context-compact' : ''), ref: root, 'aria-label': text('当前上下文费用构成', 'Current context cost breakdown'), 'data-cm-plan-session': sessionId }, !sheet?.managed && el('style', null, contextCostsCss), header,
-        integrated ? el('p', { className: 'cm-plan-sub' }, 'dsh-context × dsh-cost-meter · ' + currency) : null,
         result.error ? el('p', { role: 'alert', className: 'cm-plan-error' }, result.error) : null, content)
       if (!data || data.status !== 'ready') return wrap(el('p', { className: 'cm-plan-note' }, !data
         ? result.error ? text('点击刷新重试。', 'Select Refresh to retry.') : text('正在读取当前上下文…', 'Reading current context…')
@@ -473,251 +499,6 @@ window.__ModuleLoader__.load({
           el('p', { className: 'cm-plan-total' }, text('合计 ', 'Total ') + (call.priced ? money(call.cost) : text('未定价', 'Unpriced')) + (call.plan ? text(' · Plan 的 API 等值', ' · Plan API equivalent') : '')))
           : el('p', { className: 'cm-plan-note' }, text('尚无已完成调用的用量数据。', 'No reported usage from a completed call yet.')),
         !priced ? el('p', { className: 'cm-plan-note' }, text('未配置模型单价', 'Model rates not configured')) : null))
-    }
-
-    /** Keep the peer's view ledger intact: the host builds header tabs from raw entries. */
-    const contextTargets = [['conversation.view', 'id', 'context'], ['sidebar.right.pane.tab', 'key', 'dsh-context'], ['conversation.input.overlay', 'id', 'context-modal']]
-    function installContextCosts(ctx, api, getLocale, createPortal, localeStore) {
-      const slots = ctx.get('slots')
-      if (!['entries', 'subscribe', 'register', 'entriesOfSlot'].every(key => typeof slots?.[key] === 'function')) return () => {}
-      const disposers = [], bridges = new Map()
-      let active = true
-      function wrap(Original) {
-        return function ContextCostBridge(props) {
-          const config = localeStore ? React.useSyncExternalStore(localeStore.subscribe, () => localeStore.getSnapshot().state?.config) : null
-          const container = useRef(null), [target, setTarget] = useState(null)
-          const composition = props.useProjection?.('contextBreakdown'), usage = props.useProjection?.('tokenUsage'), pressure = props.useProjection?.('contextPressure')
-          const revision = JSON.stringify([composition, usage, pressure])
-          useEffect(() => {
-            const scope = Original ? container.current : container.current?.closest('[data-conversation-session]')
-            if (!scope || (!Original && scope.dataset.conversationSession !== props.sessionId) || typeof MutationObserver !== 'function') return
-            const node = document.createElement('div'); node.className = 'cm-plan-host'; node.dataset.cmContextCosts = ''
-            let currentCard = null
-            const sync = () => {
-              if (node.isConnected && currentCard?.matches('[data-lc-current]') && scope.contains(currentCard)) return
-              const card = Original ? scope.querySelector('[data-lc-current]') : [...scope.querySelectorAll('[data-slot="conversation.view"] [data-lc-current]')].find(card => card.closest('[data-conversation-session]') === scope)
-              if (!card) { node.remove(); setTarget(null); return }
-              // The peer measures its overview card to lay out the context browser.
-              // In a modal, keep our asynchronous content outside that measured card.
-              const parent = card.closest('.lc-modal-card') ? card.parentElement : card
-              if (node.parentElement !== parent) {
-                currentCard = card
-                if (parent === card) card.appendChild(node); else card.after(node)
-                setTarget(node)
-              }
-            }
-            const observer = new MutationObserver(sync)
-            observer.observe(scope, { childList: true, subtree: true }); sync()
-            return () => { observer.disconnect(); node.remove() }
-          }, [props.sessionId])
-          const text = (zh, english) => uiText(getLocale(), zh, english)
-          const displayable = isCurrencyCode(config?.currency) && (config.currency === 'USD' || Number.isFinite(config.exchangeRate) && config.exchangeRate > 0)
-          const currency = displayable ? config.currency : 'USD'
-          const rate = currency === 'USD' ? 1 : config.exchangeRate
-          const money = value => (currency === config?.currency && config.symbol || currency + ' ') + (value * rate).toLocaleString(undefined, { maximumFractionDigits: 6 })
-          const portal = target && props.sessionId ? createPortal(el(ContextCosts, { key: props.sessionId, api, sessionId: props.sessionId, integrated: true, text, revision, currency, money }), target) : null
-          return Original ? el('div', { ref: container, style: { display: 'contents' }, 'data-cm-context-bridge': props.sessionId }, el(Original, props), portal)
-            : el(Fragment, null, el('span', { ref: container, hidden: true }), portal)
-        }
-      }
-      const disposeAll = () => { active = false; for (const dispose of disposers) dispose(); for (const bridge of bridges.values()) bridge.dispose(); bridges.clear() }
-      try {
-        for (const [name, key, id] of contextTargets) {
-          const main = name === 'conversation.view', registration = main ? 'conversation.input.overlay' : name
-          let syncing = false
-          const sync = () => {
-            if (!active || syncing) return
-            syncing = true
-            try {
-              const matches = slots.entries(name).filter(entry => entry.locale === 'dsh-context' && entry.options[key] === id && entry.registrant !== 'dsh-cost-meter-context-bridge')
-              const original = matches.length === 1 ? matches[0] : null, previous = bridges.get(name)
-              const winner = slots.entriesOfSlot(name).find(entry => entry.options[key] === id)
-              if (previous?.original === original && slots.entries(registration).some(entry => entry.component === previous.component)
-                && (main ? winner === original : winner?.component === previous.component)) return
-              previous?.dispose(); bridges.delete(name)
-              // A newer plugin declaring child slots or an exclusive store needs a
-              // new adapter; never borrow those ownership rights or override peers.
-              if (!original || original.children || original.store || typeof original.component !== 'function') return
-              if (slots.entriesOfSlot(name).find(entry => entry.options[key] === id) !== original) return
-              if (main && typeof slots.spec === 'function' && !slots.spec(registration)) return
-              const component = wrap(main ? null : original.component)
-              // A separate, inert composer contribution has normal session props
-              // and can portal into this occurrence's peer card without another tab.
-              const dispose = slots.register(main ? { name: registration, id: 'cost-meter-context-main', registrant: 'dsh-cost-meter-context-bridge' }
-                : { name, ...original.options, inject: original.inject, locale: original.locale,
-                  priority: (original.options.priority ?? 0) - 1, registrant: 'dsh-cost-meter-context-bridge' }, component)
-              bridges.set(name, { original, component, dispose })
-            } finally { syncing = false }
-          }
-          disposers.push(slots.subscribe(name, sync)); if (main) disposers.push(slots.subscribe(registration, sync)); sync()
-        }
-      } catch (error) { disposeAll(); throw error }
-      return disposeAll
-    }
-
-    const introKey = 'dsh-cost-meter:context-intro-seen'
-    const introSeen = () => { try { return localStorage.getItem(introKey) === '1' } catch { return false } }
-    const rememberIntro = () => { try { localStorage.setItem(introKey, '1') } catch { /* host config remains the durable preference */ } }
-
-    /** Shared controller: one prompt per client, opt-in persisted in the host profile. */
-    function createContextIntegration(ctx, api, store, getLocale, createPortal) {
-      const slots = ctx.get('slots'), listeners = new Set(), disposers = []
-      let active = true, bridge = null, originals = [], checked = false, checkId = 0, shown = introSeen(), intent = null, changeId = 0, writes = Promise.resolve()
-      let reconciling = false, reconcileAgain = false
-      let state = { peer: { version: '', compatible: false, reason: 'unavailable' }, available: false, enabled: false, saving: false, error: '', prompt: false, manual: false }
-      const supported = ['entries', 'entriesOfSlot', 'register', 'subscribe'].every(key => typeof slots?.[key] === 'function')
-      const emit = patch => {
-        if (Object.keys(patch).every(key => Object.is(state[key], patch[key]))) return
-        state = { ...state, ...patch }
-        for (const fn of [...listeners]) fn()
-      }
-      const reconcile = () => {
-        if (!active) return
-        // Real SlotRegistry emits slots/changed inside register/dispose. A
-        // listener may synchronously publish the cost store again. Finish this
-        // transaction and retain its disposer before handling that publication.
-        if (reconciling) { reconcileAgain = true; return }
-        reconciling = true
-        try {
-          do {
-            reconcileAgain = false
-            const config = store.getSnapshot().state?.config
-            const available = supported && state.peer.compatible && originals.length > 0
-            const enabled = available && !state.saving && (intent ?? config?.contextCostsEnabled) === true
-            if (!enabled && bridge) { const dispose = bridge; bridge = null; dispose() }
-            if (enabled && !bridge) {
-              const dispose = installContextCosts(ctx, { ...api, disableIntegration: () => void choose(false) }, getLocale, createPortal, store)
-              if (active) bridge = dispose; else dispose()
-            }
-            const prompt = state.prompt && (state.manual || available)
-            if (active) emit({ available, enabled, prompt: prompt || !!(config && available && !config.contextCostsPromptSeen && !config.contextCostsEnabled && !shown) })
-          } while (active && reconcileAgain)
-        } finally { reconciling = false }
-      }
-      let checking = false
-      const check = async (force = false) => {
-        if (!active || !supported) return
-        const next = contextTargets.flatMap(([name, key, id]) => slots.entries(name).filter(entry => entry.locale === 'dsh-context' && entry.options[key] === id && entry.registrant !== 'dsh-cost-meter-context-bridge' && !entry.children && !entry.store && typeof entry.component === 'function'))
-        const unchanged = checked && next.length === originals.length && next.every((entry, i) => entry === originals[i])
-        if (unchanged && (!force || checking)) return
-        checking = true
-        originals = next; checked = true
-        const id = ++checkId
-        // Stop an existing bridge until a changed peer has been checked again.
-        if (!unchanged) {
-          emit({ peer: { version: '', compatible: false, reason: next.length ? 'unavailable' : 'missing' } }); reconcile()
-        }
-        try {
-          const peer = await api.getContextIntegration()
-          if (active && id === checkId) {
-            if (['version', 'compatible', 'reason'].some(key => state.peer[key] !== peer[key])) emit({ peer })
-            reconcile()
-          }
-        } catch { if (active && id === checkId) reconcile() }
-        finally { if (id === checkId) checking = false }
-      }
-      function opened() { shown = true; rememberIntro() }
-      async function choose(enabled, dismissOnly = false) {
-        if (!active || enabled && !state.available && !dismissOnly) return
-        const id = ++changeId
-        opened(); intent = enabled
-        // Closing never waits on storage or RPC. Even a failed save cannot trap the user.
-        emit({ prompt: false, manual: false, saving: true, error: '' }); reconcile()
-        const write = writes.catch(() => {}).then(() => api.saveIntegration(enabled))
-        writes = write
-        try {
-          await write
-          if (active && id === changeId) { intent = null; emit({ saving: false }); reconcile() }
-        } catch {
-          if (active && id === changeId) { intent = false; emit({ saving: false, error: 'save' }); reconcile() }
-        }
-      }
-      disposers.push(store.subscribe(reconcile))
-      if (supported) for (const [name] of contextTargets) disposers.push(slots.subscribe(name, () => void check()))
-      const onVisibility = () => { if (!document.hidden) void check(true) }
-      document.addEventListener('visibilitychange', onVisibility)
-      const storage = event => { if (event.key === introKey && event.newValue === '1' && !shown) { shown = true; emit({ prompt: false }); reconcile() } }
-      window.addEventListener('storage', storage)
-      void check(); reconcile()
-      const dismiss = () => choose(state.manual ? store.getSnapshot().state?.config?.contextCostsEnabled === true : false, true)
-      return { getSnapshot: () => state, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) }, choose, dismiss, opened,
-        preview: () => emit({ prompt: true, manual: true }), refresh: () => void check(true),
-        dispose: () => { active = false; ++checkId; for (const dispose of disposers) dispose(); bridge?.(); listeners.clear(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('storage', storage) } }
-    }
-
-    const introCss = `
-      .cm-context-intro{--cmp-top:var(--dsh-frame-chrome-top,var(--dsh-frame-top-clearance,0px));inset:var(--cmp-top) 0 0;pointer-events:auto;overflow:hidden;box-sizing:border-box;color:var(--dsw-alias-label-primary,#25262b);background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);font:13px/1.6 var(--ds-font-family-sans,system-ui);border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:var(--dsw-radius-xl,16px);padding:0;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - var(--cmp-top) - 32px);margin:auto;box-shadow:var(--dsw-elevation-prominent,0 24px 80px #0003)}
-      .cm-context-intro[open]{display:flex;flex-direction:column}.cm-context-intro::backdrop{inset:var(--dsh-frame-chrome-top,var(--dsh-frame-top-clearance,0px)) 0 0;background:#0005}.cm-context-intro *{box-sizing:border-box}.cm-context-intro h2,.cm-context-intro p{margin:0}.cm-context-intro h2{font-size:18px;font-weight:600}.cm-context-intro button{font:inherit;cursor:pointer;border:1px solid var(--dsw-alias-border-l3,#e9eaed);background:transparent;border-radius:8px;padding:7px 14px;color:inherit}.cm-context-intro button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-context-intro button:disabled{opacity:.5;cursor:default}
-      .cm-context-intro-head,.cm-context-intro-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 24px;flex:none;z-index:1}.cm-context-intro-head{top:0;border-bottom:1px solid var(--dsw-alias-border-l3,#e9eaed)}.cm-context-intro-foot{bottom:0;border-top:1px solid var(--dsw-alias-border-l3,#e9eaed);flex-wrap:wrap}.cm-context-intro-body{padding:20px 24px;overflow:auto;min-height:0;overscroll-behavior:contain}.cm-context-intro button.cm-context-close{border:0;padding:0;width:30px;height:30px;flex-shrink:0;font-size:22px;line-height:30px}.cm-context-intro .cm-context-primary{background:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;border-color:transparent}.cm-context-muted{font-size:12px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-intro-actions{display:flex;gap:8px;margin-left:auto}
-      .cm-context-previews{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}.cm-context-preview{border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:12px;padding:14px;min-width:0;background:var(--dsw-alias-bg-layer-1,#f7f8fa)}.cm-context-preview h3{font-size:12px;font-weight:500;margin:0 0 12px}.cm-context-preview-card{background:var(--dsw-alias-bg-base,#fff);border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:10px;padding:14px}.cm-context-preview-number{font-size:22px;font-variant-numeric:tabular-nums;margin:6px 0}.cm-context-preview-number span{font-size:11px;font-weight:400}.cm-context-preview-bar{height:8px;display:flex;overflow:hidden;border-radius:4px;margin:10px 0}.cm-context-preview-bar i{display:block}.cm-context-preview-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-preview-extra{border-top:1px solid var(--dsw-alias-border-l3,#e9eaed);margin-top:14px;padding-top:12px}.cm-context-preview-metrics{display:flex;gap:12px;margin:8px 0}.cm-context-preview-metrics span{display:block;font-size:10px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-preview-metrics b{font-size:15px;font-weight:500}.cm-context-preview-row{display:flex;justify-content:space-between;font-size:11px;margin-top:8px}
-      .cm-context-setting{border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:12px;padding:14px 16px;margin-bottom:18px}.cm-context-setting label{display:flex;align-items:center;gap:9px;cursor:pointer}.cm-context-setting input{accent-color:var(--dsw-alias-state-business-primary,#4d6bfe);width:15px;height:15px}.cm-context-setting p{margin-top:7px}.cm-context-setting .cm-plan-actions{margin-top:8px}
-      @media(max-width:580px){.cm-context-previews{grid-template-columns:1fr}.cm-context-intro-body{padding:16px}.cm-context-intro-head,.cm-context-intro-foot{padding:14px 16px}.cm-context-intro-foot>p{width:100%}.cm-context-intro-actions{width:100%}.cm-context-intro-actions button{flex:1}}
-    `
-    function ContextPreview({ after, text }) {
-      const labels = [text('系统', 'System'), text('工具定义', 'Tools'), text('用户', 'User'), text('历史回复', 'Replies'), text('工具结果', 'Results')]
-      const colors = [0, 1, 2, 5, 6].map(index => contextColors[index])
-      return el('section', { className: 'cm-context-preview', 'aria-label': after ? text('启用后预览', 'Enabled preview') : text('启用前预览', 'Before preview') },
-        el('h3', null, after ? text('启用后 · 上下文 + 费用', 'After · context + costs') : text('启用前 · 上下文', 'Before · context')),
-        el('div', { className: 'cm-context-preview-card' }, el('p', null, text('当前上下文', 'Current context')),
-          el('div', { className: 'cm-context-preview-number' }, '12,000', el('span', null, ' / 128,000 tokens')),
-          el('div', { className: 'cm-context-preview-bar', 'aria-hidden': true, style: { background: 'var(--dsw-alias-border-l3,#e5e7eb)' } }, ...[10, 15, 10, 15, 50].map((width, i) => el('i', { key: i, style: { width: width * 12000 / 128000 + '%', background: colors[i] } }))),
-          el('div', { className: 'cm-context-preview-legend' }, ...labels.map((label, i) => el('span', { key: label }, el('i', { className: 'cm-plan-dot', style: { background: colors[i] } }), label))),
-          after ? el('div', { className: 'cm-plan cm-context-preview-extra' }, el('p', null, text('上下文费用构成', 'Context cost breakdown')),
-            el('div', { className: 'cm-context-preview-metrics' }, el('div', null, el('span', null, text('输入费用参考', 'Input cost reference')), el('b', null, '≈ $0.012'))),
-            el('p', { className: 'cm-context-muted' }, text('按非缓存单价估算', 'Estimated at uncached rates')),
-            el(CostBreakdown, { text, total: 12000, label: text('费用占比', 'Cost share'), rows: [1200, 1800, 1200, 1800, 6000].map((tokens, i) => ({ key: String(i), label: labels[i], value: tokens, tokens, amount: '≈ $' + tokens / 1e6, color: colors[i] })) }),
-            el('div', { className: 'cm-context-preview-extra' }, el('p', null, text('最近一次调用', 'Latest call')), el('div', { className: 'cm-context-preview-row' }, el('span', null, text('输入 $0.012 · 输出 $0.004', 'Input $0.012 · output $0.004'))),
-              el('p', { className: 'cm-context-muted' }, text('用量计费合计 $0.016', 'Usage-based total $0.016')))) : null))
-    }
-    function ContextPrompt({ manager, getLocale }) {
-      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), ref = useRef(null)
-      const text = (zh, en) => uiText(getLocale(), zh, en)
-      useEffect(() => {
-        const dialog = ref.current
-        if (!state.prompt || !dialog) return
-        let active = true, opened = false, previousFocus = null
-        const show = () => {
-          if (!active || opened || document.hidden) return
-          if (!state.manual && introSeen()) { void manager.dismiss(); return }
-          if (!state.manual && [...document.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"],.lc-modal-backdrop')].some(node => node !== dialog && node.getClientRects().length)) return
-          try { previousFocus = document.activeElement; dialog.showModal(); opened = true; manager.opened() } catch { /* another UI transition: retry while this one prompt is pending */ }
-        }
-        let timer
-        const attempt = () => { show(); if (!opened && !document.hidden) timer = setTimeout(attempt, 1000) }
-        const onVisibility = () => { clearTimeout(timer); if (!document.hidden && !opened) attempt() }
-        attempt(); document.addEventListener('visibilitychange', onVisibility)
-        return () => { active = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); if (dialog.open) dialog.close(); if (opened && previousFocus?.isConnected) previousFocus.focus?.({ preventScroll: true }) }
-      }, [state.prompt, state.manual, manager])
-      if (!state.prompt) return null
-      return el('dialog', { ref, className: 'cm-context-intro', 'aria-labelledby': 'cm-context-intro-title', 'aria-describedby': 'cm-context-intro-description',
-        onKeyDown: event => {
-          if (event.key !== 'Tab') return
-          const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled)')].filter(node => node.getClientRects().length)
-          const first = buttons[0], last = buttons.at(-1)
-          if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last) { event.preventDefault(); (event.shiftKey ? last : first)?.focus() }
-        },
-        onCancel: event => { event.preventDefault(); void manager.dismiss() }, onClose: () => { if (manager.getSnapshot().prompt) void manager.dismiss() },
-        onClick: event => { if (event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) void manager.dismiss() } } },
-        !sheet?.managed && el('style', null, contextCostsCss + introCss),
-        el('header', { className: 'cm-context-intro-head' }, el('div', null, el('h2', { id: 'cm-context-intro-title' }, text('让上下文占用与费用一起可见', 'See context usage and costs together')), el('p', { className: 'cm-context-muted' }, 'dsh-context × dsh-cost-meter')),
-          el('button', { type: 'button', className: 'cm-context-close', 'aria-label': text('关闭预览', 'Close preview'), autoFocus: true, onClick: () => void manager.dismiss() }, '×')),
-        el('div', { className: 'cm-context-intro-body' }, el('p', { id: 'cm-context-intro-description' }, state.available
-          ? text('已检测到兼容版本 ', 'Compatible version detected: ') + 'dsh-context ' + state.peer.version + text('。启用后，在它的当前上下文面板内增加上下文费用区。', '. Add context costs inside its current-context panel.')
-          : text('界面预览。检测到已验证的兼容版本后，可以开启联动。', 'Interface preview. Enable integration when a verified compatible version is detected.')),
-          el('div', { className: 'cm-context-previews' }, el(ContextPreview, { text, after: false }), el(ContextPreview, { text, after: true }))),
-        el('footer', { className: 'cm-context-intro-foot' },
-          el('div', { className: 'cm-context-intro-actions' }, el('button', { type: 'button', onClick: () => void manager.dismiss() }, state.manual ? text('关闭预览', 'Close preview') : text('暂不启用', 'Not now')),
-            el('button', { type: 'button', className: 'cm-context-primary', disabled: !state.available || state.saving, onClick: () => void manager.choose(true) }, text('启用联动', 'Enable integration')))))
-    }
-    function ContextIntegrationSettings({ manager, getLocale }) {
-      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), text = (zh, en) => uiText(getLocale(), zh, en)
-      return el('details', { className: 'cm-plan cm-context-setting', 'aria-label': text('dsh-context 联动设置', 'dsh-context integration settings') }, !sheet?.managed && el('style', null, contextCostsCss + introCss),
-        el('summary', null, 'dsh-context ' + text('联动', 'integration') + ' · ' + (state.enabled ? text('已启用', 'On') : text('未启用', 'Off'))), el('div', null,
-        el('label', null, el('input', { type: 'checkbox', role: 'switch', checked: state.enabled, disabled: state.saving || !state.available, onChange: event => void manager.choose(event.target.checked) }), text('在 dsh-context 面板中显示上下文费用', 'Show context costs in dsh-context')),
-        el('p', { className: 'cm-plan-sub' }, state.available ? 'dsh-context ' + state.peer.version
-          : state.peer.reason === 'missing' ? text('请安装并启用 dsh-context，然后重新检测。', 'Install and enable dsh-context, then check again.') : state.peer.reason === 'unavailable' ? text('无法读取 dsh-context 状态，请重新检测。', 'Could not read dsh-context status. Check again.') : text('当前 dsh-context 未提供所需界面接口，请更新插件或宿主后重新检测。', 'Required dsh-context view interfaces are unavailable. Update the plugin or host, then check again.')),
-        state.error ? el('p', { className: 'cm-plan-error', role: 'alert' }, text('设置保存失败，联动保持关闭。可在此重试。', 'Could not save the setting; integration remains off. Retry here.')) : null,
-        el('div', { className: 'cm-plan-actions' }, el('button', { type: 'button', onClick: manager.preview }, text('查看启用前后预览', 'Preview before and after')), el('button', { type: 'button', onClick: manager.refresh }, text('重新检测', 'Check again')))))
     }
 
     function Pager({ offset, count, size, onChange, text }) {
@@ -1650,7 +1431,7 @@ window.__ModuleLoader__.load({
       }), error ? errorNotice(error) : null)
     }
 
-    function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale, contextIntegration }) {
+    function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale }) {
       const text = (zh, en) => uiText(resolveLocale ? resolveLocale(state.config) : state.config.locale, zh, en)
       const [revision, setRevision] = useState(0), preference = useStatisticsBasis(state.config, api, text), { basis } = preference
       const refreshKey = refreshKeyOf(state, revision)
@@ -1663,13 +1444,12 @@ window.__ModuleLoader__.load({
             el(SubagentCostSwitch, { api, enabled: state.config.includeSubagentCost === true, text }),
             el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
           el(ContextCosts, { key: sessionId, api, sessionId, revision: refreshKey, money, text, compact: true, expanded: true })),
-        el('details', { className: 'cm-session-options' }, el('summary', null, text('显示与联动设置', 'Display and integration settings')),
+        el('details', { className: 'cm-session-options' }, el('summary', null, text('显示设置', 'Display settings')),
           el('div', { className: 'cm-stat-controls' }, el('label', null, text('计费口径', 'Cost basis'), el('select', { value: basis, disabled: preference.saving, onChange: event => preference.choose(event.target.value) }, ...[['api', text('API 费用', 'API cost')], ['plan', text('Plan 等值', 'Plan equivalent')], ['total', text('API + Plan 等值', 'API + Plan equivalent')]].map(([value, label]) => el('option', { key: value, value }, label))))),
-          preference.error ? errorNotice(preference.error) : null,
-          contextIntegration ? el(ContextIntegrationSettings, contextIntegration) : null))
+          preference.error ? errorNotice(preference.error) : null))
     }
 
-    function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, contextIntegration, autoExport = false }) {
+    function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, autoExport = false }) {
       const en = resolveLocale ? uiMode(resolveLocale(state.config)) : (state.config.locale === 'en' || state.config.locale !== 'zh' && (state.config.activeLocale || state.meta?.locale || (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en')
       const text = (zh, english) => uiText(en, zh, english)
       const [period, setPeriod] = useState(sessionId || autoExport ? 'all' : 'week'), [custom, setCustom] = useState(null)
@@ -1691,19 +1471,17 @@ window.__ModuleLoader__.load({
       const choosePeriod = value => { setPeriod(value); setOffset(0) }
       const chooseScope = row => { setScope(row); setOffset(0); setProvider(''); setModel('') }
       const basisName = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
-      const pick = (label, value, onChange, choices, saving = false) => el('label', null, label, el('select', { value, disabled: saving, onChange: e => { onChange(e.target.value); setOffset(0) } }, choices.map(([value, title]) => el('option', { key: value, value }, title))))
+      const pick = (label, value, onChange, choices, saving = false) => el('label', null, label, el('select', { value, title: choices.find(([key]) => key === value)?.[1], disabled: saving, onChange: e => { onChange(e.target.value); setOffset(0) } }, choices.map(([value, title]) => el('option', { key: value, value }, title))))
       const inputNames = { input: text('未缓存输入', 'Uncached input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output') }
       const panel = (title, content) => el('section', { className: 'cm-stat-panel' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, title)), content)
       const top = data?.totals
-      const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
-      return el('div', { className: 'cm-stat' }, !sheet?.managed && el('style', null, css),
+      const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label, 'data-long': value.length > 11 || undefined }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
+      return el('div', { className: 'cm-stat cm-stat-overview' }, !sheet?.managed && el('style', null, css),
         el('header', { className: 'cm-stat-head' }, el('div', null, el('h2', null, text('计费统计', 'Cost statistics')),
           scope.id ? el('p', { className: 'cm-stat-sub' }, text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title)) : null),
           el('div', { className: 'cm-stat-controls' }, el(ExportEntry, { api, query, text, autoOpen: autoExport }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1)))),
-        (contextIntegration || window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },
-          el('summary', null, text('计费与联动设置', 'Billing and integration settings')),
-          compressionBillingNotice(text, state.billionContext),
-          contextIntegration ? el(ContextIntegrationSettings, contextIntegration) : null) : null,
+        (window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },
+          el('summary', null, 'billion-context'), compressionBillingNotice(text, state.billionContext)) : null,
         scope.id ? button(text('← 全部对话', '← All conversations'), () => chooseScope({ id: '', title: '' })) : null,
         el('div', { className: 'cm-stat-controls' }, el('div', { className: 'cm-stat-periods' }, ...[['today', text('今天', 'Today')], ['week', text('近 7 天', 'Last 7 days')], ['month', text('近 30 天', 'Last 30 days')], ['all', text('全部记录', 'All retained')], ['custom', text('自定义', 'Custom')]].map(([id, label]) => button(label, () => choosePeriod(id), { key: id, 'aria-pressed': period === id })))),
         period === 'custom' ? el('div', { className: 'cm-stat-controls' }, ...['from', 'to'].map(key => el('label', { key }, key === 'from' ? text('开始日期', 'From') : text('结束日期', 'To'), el('input', { type: 'date', value: key === 'from' ? from : to, onChange: e => { setCustom({ from, to, [key]: e.target.value }); setOffset(0) } })))) : null,
@@ -1714,7 +1492,8 @@ window.__ModuleLoader__.load({
         preference.error ? errorNotice(preference.error) : null,
         showsPlaceholder(result) ? (result.loading ? el('p', { className: 'cm-stat-empty', role: 'status' }, text('加载统计…', 'Loading statistics…')) : errorNotice(result.error)) : data ? el(Fragment, null,
           result.failed ? errorNotice(result.error) : null,
-          el('p', { className: 'cm-stat-sub', style: { marginTop: 8 } }, data.from + ' – ' + data.to + (data.retainedFrom ? ' · ' + text('账本保留范围 ', 'Retained ledger ') + data.retainedFrom + ' – ' + data.retainedTo : '')),
+          el('p', { className: 'cm-stat-sub cm-stat-range' }, el('span', null, data.from + ' – ' + data.to),
+            data.retainedFrom ? el('span', null, text('账本保留范围 ', 'Retained ledger ') + data.retainedFrom + ' – ' + data.retainedTo) : null),
           el('div', { className: 'cm-stat-metrics' },
             metric(text('API 费用', 'API cost'), unknownOnly(top) ? '—' : money(top.apiCost), text('已入账估算', 'Recorded estimate')),
             metric(text('Plan 等值费用', 'Plan equivalent'), unknownOnly(top) ? '—' : money(Math.max(0, top.cost - top.apiCost)), ''),
@@ -1803,36 +1582,18 @@ window.__ModuleLoader__.load({
       }
       api.saveSubagentCost = value => saveSetting('includeSubagentCost', value, 'Session cost setting failed')
       api.saveStatisticsBasis = value => saveSetting('statisticsBasis', value, 'Cost basis setting failed')
-      let manager
-      if (source?.subscribe && typeof ctx.get('slots')?.entries === 'function') {
-        api.getContextIntegration = async () => {
-          const result = await remote.getContextIntegration()
-          if (!result?.ok) throw new Error('Integration check failed')
-          return parseIntegration(result.value)
-        }
-        api.saveIntegration = async enabled => {
-          const result = await remote.updateConfig({ contextCostsEnabled: enabled, contextCostsPromptSeen: true })
-          if (!result?.ok || !result.value?.config) throw new Error('Integration setting failed')
-          source.set({ status: 'ready', error: null, state: result.value })
-        }
-        manager = createContextIntegration(ctx, api, source, getLocale, require('react-dom').createPortal)
-        ctx.effect(() => manager.dispose, 'cost-meter: optional dsh-context integration')
-        const slots = ctx.get('slots'), register = () => slots.register({ name: 'shell.overlay', id: 'cost-meter-context-intro', order: 50 }, () => el(ContextPrompt, { manager, getLocale }))
-        if (typeof slots.inject === 'function') ctx.effect(() => slots.inject('shell.overlay', register), 'cost-meter: context preview prompt')
-      }
-      const Page = props => el(props.sessionId ? SessionStatistics : Statistics, { ...props, api, contextIntegration: manager ? { manager, getLocale } : null })
+      const Page = props => el(props.sessionId ? SessionStatistics : Statistics, { ...props, api })
       // The session tab shares the dialog's validated RPC, cache and drill-downs.
       // Keep these bindings scoped to this host, never in a global page registry.
       Page.billing = { api, useRequest, useStatisticsBasis, refreshKeyOf, statisticsMoney, CallPopup, ExportEntry, compressionBillingNotice,
         Pager, Chart, dailyChartRows, sessionLink, SessionDetail, unknownOnly, noRecordedPrice, unpricedAttempts,
         attemptSummary, feeShare, requestNames, feeKinds, feeColors, feeColorKey, feeMapData, FeeTreemap, FeeOwnershipTree, StepFeeGrid,
-        FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts, ContextIntegrationSettings,
-        integration: manager ? { manager, getLocale } : null,
+        FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts,
         styles: () => sheet?.managed ? null : [css, sessionDetailCss, feeViewCss, callDetailCss, spendCss, contextCostsCss].join('\n') }
       Page.prefetch = options => prefetchStatistics(api, options)
       ctx.effect(() => () => { clearTimeout(requestCaches.get(api)?.timer); requestCaches.delete(api) }, 'cost-meter: statistics cache cleanup')
       return Page
     }
-    return { mount, prefetchStatistics, Statistics, SessionStatistics, SessionDetail, TurnInspection, ShareChart, ContextCosts, ContextPrompt, ContextPreview, ContextIntegrationSettings, createContextIntegration, contextCostBreakdown, installContextCosts, CONTRIBUTION, parseContextCosts, parseStatistics, parseDetail, parseInspection, dailyChartRows, requestStart, requestValue, requestFailure, showsPlaceholder, refreshKeyOf }
+    return { mount, prefetchStatistics, Statistics, SessionStatistics, SessionDetail, TurnInspection, ShareChart, ContextCosts, contextCostBreakdown, CONTRIBUTION, parseContextCosts, parseStatistics, parseDetail, parseInspection, dailyChartRows, requestStart, requestValue, requestFailure, showsPlaceholder, refreshKeyOf }
   },
 })

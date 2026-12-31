@@ -18,7 +18,7 @@ import { createBillingExporter } from '../lib/billing-export.js'
 import { getTurnInspection } from '../lib/turn-inspection.js'
 import { getCallInspection } from '../lib/call-inspection.js'
 import { getSessionTrajectory } from '../lib/trajectory.js'
-import { getContextCosts, getContextIntegration } from '../lib/context-costs.js'
+import { getContextCosts } from '../lib/context-costs.js'
 import { manageBillionStorage } from '../lib/billion-context-storage.js'
 
 assert.ok(process.env.DSH_TEST_NODE_MODULES, 'set DSH_TEST_NODE_MODULES to an installed DSH runtime')
@@ -128,7 +128,6 @@ class Connection extends Service {
         if (endpoint === 'costMeter/releasePriceLock') return { ok: true, value: { ok: payload.args.id !== 'missing', message: payload.args.id, state } }
         if (endpoint === 'costMeter/repriceHistory' || endpoint === 'costMeter/repriceModelHistory') return { ok: true, value: { ok: true, message: 'synthetic recalculation' } }
         if (endpoint === 'costMeter/getContextCosts') return { ok: true, value: getContextCosts(ledger, { get: () => undefined }, payload.args.query) }
-        if (endpoint === 'costMeter/getContextIntegration') return { ok: true, value: await getContextIntegration({ get: () => undefined }) }
         if (endpoint === 'costMeter/scnetConsole') return { ok: true, value: { ok: true, message: '' } }
         if (endpoint === 'costMeter/deepseekProjects') return { ok: true, value: { status: 'local' } }
         if (endpoint === 'costMeter/loginCodingPlan') return { ok: true, value: { ok: false, message: 'synthetic login response', state } }
@@ -149,6 +148,7 @@ class Connection extends Service {
 class Slots extends Service {
   constructor(ctx) { super(ctx, 'slots') }
   inject(_, fn) { return this.ctx.effect(fn) }
+  entries(name) { return name === 'conversation.view' ? [{ locale: 'dsh-context', options: { id: 'context' } }] : [] }
   register(options, component) {
     const key = options.name + ':' + options.id
     registrations.set(key, { options, component })
@@ -171,7 +171,9 @@ try {
     return { fiber, api: entry.options.inject().api, store: entry.options.inject().hooks.cost }
   }
   const first = await activate()
-  assert.equal(loadCalls, 0, 'initial metering does not load the statistics chunk')
+  client.emit('slots/changed', 'conversation.view')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(loadCalls, 0, 'a context tab at startup or a slot change cannot load the statistics chunk')
   if (baseline) {
     await assert.rejects(first.api.loadStatistics(), /Remote package "dsh-cost-meter" is already registered/)
     console.log('[ok] #210 baseline v1.8.1 reproduces duplicate Remote package on ' + req('@deepseek-ai/dsh-api-gateway/package.json').version)
@@ -313,6 +315,7 @@ try {
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['costMeter/quotaModelAccess', { request }])
     const expectedMethods = TYPERT.invocations.filter(d => d.namespace === 'costMeter').map(d => d.method).sort()
     const actualMethods = Array.from(client.typert.remotes.list().filter(d => d.namespace === 'costMeter'), d => d.method).sort()
+    assert.ok(!actualMethods.includes('getContextIntegration'), 'the retired integration has no browser endpoint')
     assert.deepEqual(actualMethods, expectedMethods, 'main and all mounted lazy methods coexist exactly once')
     assert.equal(new Set(actualMethods).size, actualMethods.length, 'no duplicate methods in the real registry')
     await first.fiber.dispose()

@@ -95,11 +95,7 @@ try {
   services.set('profileContext', { name: 'desktop' })
   let scans = 0
   services.set('pluginManager', {
-    listBundles(options) {
-      assert.deepEqual(options?.names, ['dsh-context'])
-      scans++
-      return [{ name: 'dsh-context', enabled: true, version: '0.90.1' }]
-    },
+    listBundles() { scans++; return [] },
   })
   await apply(ctx)
   const desktop = services.get('costMeter')
@@ -108,9 +104,8 @@ try {
   const lock = path + '.lock'
   mkdirSync(lock)
   try {
-    const peers = await Promise.all(Array.from({ length: 16 }, () => desktop.getContextIntegration()))
-    assert.ok(peers.every(peer => peer.compatible && peer.version === '0.90.1'))
-    assert.equal(scans, 1)
+    assert.equal(desktop.getContextIntegration, undefined)
+    assert.equal(scans, 0)
     let settled = false
     const reads = Promise.all([desktop.getLocalState(), desktop.getLocalState()]).finally(() => { settled = true })
     reads.catch(() => {})
@@ -121,7 +116,7 @@ try {
     rmdirSync(lock)
     const snapshots = await reads
     assert.equal(snapshots[0].today.calls, snapshots[1].today.calls)
-    assert.equal(scans, 1)
+    assert.equal(scans, 0)
   } finally {
     if (existsSync(lock)) rmdirSync(lock)
     server.closeAllConnections()

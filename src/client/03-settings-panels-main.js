@@ -1610,12 +1610,6 @@
 
       const slots = ctx.get('slots')
       if (slots === undefined) return
-      const contextPrices = name => {
-        if (typeof slots.entries === 'function' && slots.entries(name).some(entry => entry.locale === 'dsh-context')) void api.loadStatistics().catch(() => {})
-      }
-      ctx.on('slots/changed', contextPrices)
-      ;['conversation.view', 'sidebar.right.pane.tab', 'conversation.input.overlay'].forEach(contextPrices)
-
       const injected = () => ({ hooks: { cost: store }, api })
       const syncBillingView = registerBillingView?.(slots, injected, BillingStatistics, rpcT, () => loadPage('billing-page'))
       const providerCard = 'settings.models.provider-card'

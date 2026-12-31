@@ -1,6 +1,5 @@
 // 仅供一次性 DSH Profile 验证；通过 --patch 加载，不随 npm 包发布。
 import assert from 'node:assert/strict'
-import { checkWebStartup } from './host-http.mjs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { realpathSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
@@ -28,10 +27,7 @@ export async function apply(ctx) {
   const { Service } = await import(pathToFileURL(hostRequire.resolve('@deepseek-ai/cordis')).href)
   const scoped = ctx.isolate('llm')
   const isolatedLlm = new Service(scoped, 'llm')
-  if (checkWebStartup(hostRequire('./package.json').version)) {
-    const integrations = await Promise.all(Array.from({ length: 16 }, () => ctx.costMeter.getContextIntegration()))
-    assert.ok(integrations.every(peer => peer.reason === 'missing'), 'clean profile has no dsh-context')
-  }
+  assert.equal(ctx.costMeter.getContextIntegration, undefined)
   await ctx.costMeter.updateConfig({ hideOfficialBalance: true, goQuota: { enabled: false }, sidebarStyle: 'compact' })
   const before = await ctx.costMeter.getState()
   const customRoute = profile === 'web' && Boolean(process.env.CM_SCNET_DEMO_ROUTE)

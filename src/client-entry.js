@@ -82,9 +82,45 @@ window.__ModuleLoader__.load({
       }, 'cost-meter: legacy client without sessions')
     }
 
-    // Keep the tab cheap. No billing chunk or history is requested until DSH
-    // renders this specific view. The host owns placement, pinning and cleanup.
-    function registerBillingView(slots, inject, Page, translate, load) {
+    const billingId = 'cost-meter-billing'
+    function followBillingView(ctx, slots) {
+      const name = 'conversation.session.header.actions'
+      slots.inject(name, () => {
+        const header = slots.entriesOfSlot?.('conversation.session.header')?.[0]
+        if (!header?.store || typeof header.inject !== 'function') return () => {}
+        // DSH uses a session-scoped store for both the tabs and the body.
+        // Reuse that handle so a switch follows the view ID even in More.
+        let billingSession
+        const list = ctx.get('sessions')?.list
+        const remove = slots.register({
+          name, id: 'cost-meter-follow-billing', store: header.store,
+          inject: (id, actions) => ({ selectView: header.inject(id, actions)?.selectView }),
+        }, function FollowBilling({ sessionId, useStore, selectView }) {
+          const view = useStore(s => s.view)
+          const targeted = useStore(s => s.viewRequest?.view === s.view && !!s.viewRequest?.focus?.kind)
+          require('react').useLayoutEffect(() => {
+            const follow = billingSession && billingSession !== sessionId
+            billingSession = view === billingId ? sessionId : undefined
+            if (follow && !billingSession && !targeted && slots.entriesOfSlot('conversation.view').some(e => e.options.id === billingId)) {
+              selectView?.(billingId)
+            }
+          }, [sessionId, view, targeted, selectView])
+          return null
+        })
+        // Blank sessions have no header actions. Stop following before the
+        // first message makes their header visible.
+        const stop = list?.subscribe?.(() => {
+          if (!billingSession) return
+          const snapshot = list.getSnapshot()
+          if (snapshot.byId?.[visibleSessionId(snapshot)]?.blank) billingSession = undefined
+        })
+        return () => { stop?.(); remove() }
+      })
+    }
+
+    // No billing chunk or history is requested until DSH renders this view.
+    function registerBillingView(ctx, slots, inject, Page, translate, load) {
+      followBillingView(ctx, slots)
       const name = 'conversation.view'
       const label = locale => locale === 'zh' ? '费用' : locale === 'en' ? 'Billing' : translate()('sectionLabel')
       function BillingView({ sessionId, useCost, api }) {
@@ -120,7 +156,7 @@ window.__ModuleLoader__.load({
       return locale => {
         dispose?.()
         dispose = slots.inject(name, () => slots.register({
-          name, id: 'cost-meter-billing', order: 100, label: label(locale), inject,
+          name, id: billingId, order: 100, label: label(locale), inject,
         }, BillingView))
       }
     }
@@ -139,7 +175,7 @@ window.__ModuleLoader__.load({
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
       if (!canMount(ctx)) return
-      return ui.apply(ctx, registerBillingView)
+      return ui.apply(ctx, registerBillingView.bind(null, ctx))
     }
     return { inject, apply }
   },

@@ -53,7 +53,7 @@ try {
       await host.plugin(await import(entry)).await()
       const peer = { id: 'fixture', ctx: host, principal: { kind: 'owner' }, signal: new AbortController().signal, interactions: 'none' }
       const invoke = (method, args = {}) => host.typertGateway.invoke({ namespace: 'costMeter', method, args, peer })
-      assert.deepEqual(await invoke('getContextIntegration'), { version: '', compatible: false, reason: 'unavailable' })
+      assert.equal((await invoke('getContextCosts', { query: { sessionId: 'empty' } })).status, 'session-unavailable')
       const turn = await invoke('getTurnCost', { sessionId: 'empty', startSeq: 0, endSeq: 1 })
       assert.equal(turn.found, false)
       await assert.rejects(invoke('getTurnCost', { sessionId: 'empty', startSeq: -1, endSeq: 1 }), { code: 'gateway/input-invalid' })

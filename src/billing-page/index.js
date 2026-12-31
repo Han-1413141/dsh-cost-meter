@@ -898,9 +898,7 @@ window.__ModuleLoader__.load({
       const charts = { ...common, value: history, ...catalog, onSelect: (filter, label) => { close(); filterBy(filter, label) } }
       let content
       if (popup.type === 'context') {
-        content = el(Fragment, null,
-          el(kit.ContextCosts, { ...common, compact: true, expanded: true }),
-          kit.integration ? el(kit.ContextIntegrationSettings, kit.integration) : null)
+        content = el(kit.ContextCosts, { ...common, compact: true, expanded: true })
       } else if (popup.type === 'step') {
         content = el(kit.StepFeeInspector, { ...common, row: popup.row, deferContent: true })
       } else if (history && popup.type === 'blocks') {

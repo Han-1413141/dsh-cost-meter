@@ -248,7 +248,6 @@ try {
       await fixture.service.getBillingStatistics({ range: '30d' })
       await fixture.service.getSessionBilling({ sessionId: 'no-session' })
       await fixture.service.getContextCosts({ sessionId: 'no-session' })
-      await fixture.service.getContextIntegration()
       await fixture.service.getDaySessions('2026-11-24')
       await fixture.service.getTopSessions(10)
       await fixture.service.getQuotaSourceRecovery()

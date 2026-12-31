@@ -18,7 +18,7 @@ const req = createRequire(resolve(process.env.DSH_TEST_UI_MODULES ?? '.tmp-conte
 const { chromium } = req('playwright-core')
 const root = mkdtempSync(join(tmpdir(), 'cm-export-ui-')), output = resolve('.tmp-billing-export-review'); mkdirSync(output, { recursive: true })
 const at = Date.parse('2026-09-30T12:00:00Z'), date = localDayKey(at)
-const config = sanitizeConfig({ locale: 'zh', currency: 'USD', exchangeRate: 1, peakEnabled: false, contextCostsEnabled: false, includeSubagentCost: false,
+const config = sanitizeConfig({ locale: 'zh', currency: 'USD', exchangeRate: 1, peakEnabled: false, includeSubagentCost: false,
   prices: { providers: { fixture: { currency: 'USD', models: { m: { cacheMiss: 2, output: 8 } } } } } })
 const usage = n => ({ input: 100 * n, output: 20 * n, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: n * .00036, apiCost: n * .00036, calls: n })
 const sessions = Array.from({ length: 40 }, (_, i) => ({ id: 's' + i, title: '测试对话 ' + i, ...usage(i ? 1 : 126), byProviderModel: { 'fixture:m': usage(i ? 1 : 126) } }))
@@ -56,7 +56,8 @@ const browser = await chromium.launch({ executablePath, headless: true }), page 
 const errors = [], external = []
 page.on('pageerror', e => errors.push(e.message))
 await page.route('**/*', route => { if (new URL(route.request().url()).hostname !== '127.0.0.1') { external.push(route.request().url()); route.abort() } else route.continue() })
-await page.exposeFunction('rpc', async (method, query) => method === 'getBillingExport' ? billingExportSchema.parse(exporter.get(query)) : method === 'getBillingStatistics' ? billingStatistics(ledger, query) : method === 'getSessionBilling' ? getSessionBilling(ledger, ctx, query) : getSessionTrajectory(ledger, ctx, query))
+let statisticsLedger = ledger
+await page.exposeFunction('rpc', async (method, query) => method === 'getBillingExport' ? billingExportSchema.parse(exporter.get(query)) : method === 'getBillingStatistics' ? billingStatistics(statisticsLedger, query) : method === 'getSessionBilling' ? getSessionBilling(ledger, ctx, query) : getSessionTrajectory(ledger, ctx, query))
 const popup = page.getByRole('dialog', { name: '导出费用记录', exact: true })
 const save = async filename => {
   const pending = page.waitForEvent('download')
@@ -101,6 +102,71 @@ try {
   const all = await save('all-conversations.csv')
   assert.equal(all.trim().split('\r\n').length, 41, 'summary downloads all 40 conversations')
   await popup.getByRole('button', { name: '关闭', exact: true }).click()
+  const stats = page.locator('.cm-stat-overview')
+  const values = stats.locator('.cm-stat-value')
+  const checkLayout = async (width, rows, maxHeight) => {
+    await page.setViewportSize({ width, height: 760 })
+    const layout = await stats.evaluate(node => {
+      const box = el => el.getBoundingClientRect()
+      const center = el => box(el).top + box(el).height / 2
+      const metrics = node.querySelector('.cm-stat-metrics')
+      const cells = [...metrics.children]
+      const controls = node.querySelectorAll(':scope > .cm-stat-controls :is(button,select,input)')
+      return {
+        width: node.clientWidth, overflow: node.scrollWidth - node.clientWidth,
+        height: Math.round(box(metrics).bottom - box(node).top),
+        rows: new Set(cells.map(c => box(c.querySelector('.cm-stat-value')).top)).size,
+        offset: Math.abs(center(node.querySelector('h2')) - center(node.querySelector('[data-export-entry]'))),
+        readable: cells.every(c => {
+          const [label, value, note] = c.children
+          return box(label).bottom <= box(value).top && box(value).bottom <= box(note).top &&
+            [label, value, note].every(el => el.scrollWidth <= el.clientWidth + 1 && box(el).left === box(label).left)
+        }),
+        controlsFit: [...controls].every(el => box(el).height >= 27 && box(el).left >= box(node).left && box(el).right <= box(node).right + 1),
+      }
+    })
+    assert.ok(layout.height <= maxHeight && layout.offset <= 1 && layout.rows === rows &&
+      layout.overflow <= 1 && layout.controlsFit && layout.readable, 'compact statistics ' + JSON.stringify(layout))
+  }
+  await values.first().waitFor()
+  assert.equal(await stats.locator('.cm-stat-options, .cm-context-setting').count(), 0)
+  await checkLayout(1050, 1, 280)
+  await checkLayout(604, 1, 280) // 552 CSS px inside DSH settings at desktop zoom.
+  await page.screenshot({ path: join(output, 'statistics-dark.png') })
+  await checkLayout(368, 2, 420)
+  await stats.getByRole('button', { name: '自定义' }).press('Enter')
+  const dates = stats.locator('input[type=date]')
+  await dates.first().waitFor()
+  await page.keyboard.press('Tab')
+  assert.ok(await dates.first().evaluate(el => el === document.activeElement))
+  await checkLayout(368, 2, 495)
+  await page.screenshot({ path: join(output, 'statistics-custom.png') })
+  await stats.getByRole('button', { name: '近 7 天' }).click()
+  const light = await page.addStyleTag({ content: 'body{background:#fff;--dsw-alias-bg-base:#fff;--dsw-alias-bg-layer-1:#f6f7f9;--dsw-alias-bg-layer-2:#fff;--dsw-alias-label-primary:#212125;--dsw-alias-label-secondary:#68717c;--dsw-alias-label-tertiary:#68717c;--dsw-alias-border-l1:#ddd;--dsw-alias-border-l3:#ddd;--dsw-alias-state-business-primary:#4d6bfe}' })
+  const high = { ...usage(123456789), cost: 1500000000, apiCost: 1234567890.12 }
+  const record = { ...high, byProviderModel: { 'fixture:m': high } }
+  statisticsLedger = { ...ledger, days: { [date]: { ...record, sessions: [{ ...record, id: 's0', title: '长金额示例' }] } } }
+  await stats.getByRole('button', { name: '刷新', exact: true }).click()
+  await values.first().filter({ hasText: /890\.12/ }).waitFor()
+  await checkLayout(368, 2, 470)
+  await checkLayout(604, 2, 375)
+  await page.screenshot({ path: join(output, 'statistics-long.png') })
+  statisticsLedger = { ...ledger, days: {} }
+  await stats.getByRole('button', { name: '刷新', exact: true }).click()
+  await stats.getByText('所选范围没有已记录的用量。').waitFor()
+  await checkLayout(604, 1, 280)
+  await page.screenshot({ path: join(output, 'statistics-empty.png') })
+  await page.evaluate(() => { window.__BILI__ = {} })
+  await stats.getByRole('button', { name: '刷新', exact: true }).click()
+  await stats.locator('.cm-stat-options summary').waitFor()
+  assert.equal(await values.last().innerText(), '—')
+  await checkLayout(604, 1, 320)
+  await stats.locator('.cm-stat-options summary').press('Enter')
+  await stats.locator('[data-billing-coverage="billion-context"]').waitFor()
+  await page.evaluate(() => { delete window.__BILI__ })
+  await light.evaluate(el => el.remove())
+  statisticsLedger = ledger
+  await page.setViewportSize({ width: 1200, height: 900 })
   await page.evaluate(() => window.render('session'))
   await page.locator('.cm-stat-entry').click()
   await page.locator('[data-export-entry="session"]').click()
@@ -126,6 +192,7 @@ try {
   await page.waitForFunction(() => window.exportRequests.some(q => q.id === 'held' && q.cancel))
   assert.equal(await page.locator('.cm-stat-dialog[open]').count(), 1, 'cancelling export keeps the cost detail open')
   assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  console.log('[ok] compact statistics: aligned controls, custom date keyboard access, narrow/long/empty totals and optional metering notice')
   console.log('[ok] real export entry points and downloaded CSV/JSON: single conversation, all 40 conversations, 126 calls, errors, cancellation, lazy loading and no external requests')
 } catch (error) { console.error({ errors, body: (await page.locator('body').innerText()).slice(0, 1500) }); await page.screenshot({ path: join(output, 'failure.png') }); throw error }
 finally { exporter.dispose(); await browser.close(); await new Promise(done => server.close(done)); rmSync(root, { recursive: true, force: true }) }
