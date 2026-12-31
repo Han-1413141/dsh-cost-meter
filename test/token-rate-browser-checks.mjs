@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 
+// Chromium inserts a newline between a flex label and its right-aligned value.
+const visibleTexts = async locator => (await locator.allInnerTexts()).map(s => s.replace(/\s+/g, ' ').trim())
+
 // Run against the shipped client registrations. The fixture never reads a real
 // ledger, and subscriptions have intentionally different values.
 export async function checkTokenRate(page, output) {
@@ -182,7 +185,7 @@ export async function checkTokenRate(page, output) {
   assert.equal(await dayBasis.count(), 0)
   await daily.screenshot({ path: join(output, 'today-plan.png') })
   await $('#sidebar').click()
-  assert.equal(await cost.innerText(), 'Plan 等值 ¥12.80')
+  assert.equal((await cost.innerText()).replace(/\s+/g, ' '), 'Plan 等值 ¥12.80')
   assert.doesNotMatch(await $('#side-root').innerText(), /\/1M/)
   await side.screenshot({ path: join(output, 'sidebar-plan.png') })
   await checkSidebarPlan(page, output)
@@ -206,7 +209,10 @@ export async function checkTokenRate(page, output) {
   const root = $('#side-root')
   const amounts = root.locator('[data-cm-amount]')
   await root.evaluate(node => { node.style.width = '220px' })
-  assert.deepEqual(await amounts.allInnerTexts(), ['¥21.36', 'Plan 等值 ¥12.80'])
+  // The fixture mounts the real sidebar on the details element's async toggle.
+  // allInnerTexts() alone can read the empty root before React commits.
+  await root.locator('.cm-today-plan').waitFor()
+  assert.deepEqual(await visibleTexts(amounts), ['¥21.36', 'Plan 等值 ¥12.80'])
   assert.equal(await quote.count(), 0, 'unit price is optional')
   const keys = ['api', 'plan', 'tokens', 'rate']
   for (let mask = 1; mask < 16; mask++) {
@@ -214,7 +220,7 @@ export async function checkTokenRate(page, output) {
     await configure({ sidebarTodayFields: fields })
     const api = fields.includes('api'), plan = fields.includes('plan')
     const tokens = root.locator('[data-cm-today=tokens]')
-    assert.deepEqual(await amounts.allInnerTexts(), [api && '¥21.36', plan && 'Plan 等值 ¥12.80'].filter(Boolean), fields.join(','))
+    assert.deepEqual(await visibleTexts(amounts), [api && '¥21.36', plan && 'Plan 等值 ¥12.80'].filter(Boolean), fields.join(','))
     assert.equal(await tokens.count(), Number(fields.includes('tokens')))
     assert.equal(await quote.count(), Number(fields.includes('rate')))
     if (fields.includes('tokens')) assert.match(await tokens.innerText(), /132M/)
@@ -561,7 +567,7 @@ async function checkSidebarPlan(page, output) {
   await page.evaluate(day => fixture.ledger(day), mixed)
   const extra = host.locator('.cm-today-plan')
   await extra.waitFor()
-  assert.deepEqual(await host.locator('.cm-today-values > span').allInnerTexts(), ['¥0.28', 'Plan 等值 ¥12.97'])
+  assert.deepEqual(await visibleTexts(host.locator('.cm-today-values > span')), ['¥0.28', 'Plan 等值 ¥12.97'])
   for (const width of [220, 280]) {
     await host.evaluate((el, size) => { el.style.width = size + 'px' }, width)
     assert.ok(await host.evaluate(el => {
@@ -576,16 +582,77 @@ async function checkSidebarPlan(page, output) {
   }
   await host.screenshot({ path: join(output, 'sidebar-plan-inline.png') })
   await page.evaluate(() => fixture.configure({ sidebarTodayMetric: 'both', sidebarTodayBalanceInline: false }))
-  await host.locator('.cm-inline-ready').waitFor({ state: 'detached' })
+  await host.locator('.cm-inline-ready,.cm-inline-today,.cm-inline-balance').first().waitFor({ state: 'detached' })
   await host.evaluate(node => { node.style.width = '320px' })
   await page.evaluate(() => fixture.configure({ sidebarStyle: 'standard', sidebarSimple: false }))
   const values = host.locator('.cm-today-values')
-  assert.deepEqual(await values.locator(':scope > span').allInnerTexts(), ['¥0.28', '36.9M tokens', 'Plan 等值 ¥12.97'])
-  assert.ok(await values.evaluate(node => {
-    const [cost, tokens, plan] = [...node.children].map(child => child.getBoundingClientRect())
-    return cost.right <= tokens.left && tokens.right <= plan.left && Math.abs(cost.top - plan.top) < 2
-  }), 'keep the old amount and tokens side by side before the Plan estimate')
+  assert.deepEqual(await visibleTexts(values.locator(':scope > span')), ['¥0.28', '36.9M tokens', 'Plan 等值 ¥12.97'])
+  for (const style of ['standard', 'compact', 'simple', 'summary']) {
+    await page.evaluate(style => fixture.configure({ sidebarStyle: style === 'simple' ? 'standard' : style, sidebarSimple: style === 'simple' }), style)
+    for (const width of [220, 268, 320]) {
+      await host.evaluate((node, w) => { node.style.width = w + 'px' }, width)
+      const boxes = await host.locator('[data-cm-display=today]').evaluate(row => {
+        const rect = selector => row.querySelector(selector).getBoundingClientRect().toJSON()
+        return { title: rect(':scope > span:first-child'), cost: rect('[data-cm-amount=api]'), tokens: rect('[data-cm-today=tokens]'),
+          plan: rect('.cm-today-plan'), amount: rect('.cm-today-plan > span'), row: row.getBoundingClientRect().toJSON() }
+      })
+      const { title, cost, tokens, plan, amount, row } = boxes
+      const context = style + ' ' + width + ' ' + JSON.stringify(boxes)
+      assert.ok(title.right < tokens.left && tokens.right < cost.left && Math.abs(title.top - cost.top) <= 1
+        && Math.abs(tokens.top - cost.top) <= 2, 'the first line keeps Today, total tokens and API spending ' + context)
+      assert.ok(Math.abs(title.left - plan.left) <= 1 && Math.abs(cost.right - amount.right) <= 1
+        && plan.top >= cost.bottom && Math.abs(plan.top - amount.top) <= 1 && amount.bottom <= row.bottom + 1,
+        'Plan occupies a separate line and both edges align ' + context)
+      await page.evaluate(() => fixture.configure({ sidebarTodayFields: ['api', 'tokens'] }))
+      await extra.waitFor({ state: 'detached' })
+      const collapsed = await host.locator('[data-cm-display=today]').evaluate(node => ({
+        tokens: node.querySelector('[data-cm-today=tokens]').getBoundingClientRect().left,
+        cost: node.querySelector('[data-cm-amount=api]').getBoundingClientRect().right,
+        height: node.getBoundingClientRect().height,
+      }))
+      assert.ok(Math.abs(tokens.left - collapsed.tokens) <= 1 && Math.abs(cost.right - collapsed.cost) <= 1
+        && collapsed.height < row.height, 'hiding Plan only removes the second row ' + context)
+      assert.deepEqual(await visibleTexts(values.locator(':scope > span')), ['¥0.28', '36.9M tokens'])
+      await page.evaluate(() => fixture.configure({ sidebarTodayFields: [] }))
+      await extra.waitFor()
+    }
+  }
   await host.screenshot({ path: join(output, 'sidebar-plan-mixed.png') })
+  // Optional rate and long API amounts also keep their own layout when the
+  // estimate disappears. A single line is vertically centered in its minimum
+  // height, so compare text positions to the Today label's baseline.
+  const layout = () => host.locator('[data-cm-display=today]').evaluate(row => {
+    const origin = row.getBoundingClientRect()
+    const top = row.firstElementChild.getBoundingClientRect().top
+    const position = selector => {
+      const box = row.querySelector(selector)?.getBoundingClientRect()
+      return box && [box.left - origin.left, box.top - top, box.right - origin.left]
+    }
+    return { api: position('[data-cm-amount=api]'), tokens: position('[data-cm-today=tokens]'),
+      rate: position('[data-cm-unit-price]'), height: origin.height }
+  })
+  await host.evaluate(node => { node.style.width = '220px' })
+  for (const charge of [.28, 1234567.89]) {
+    await page.evaluate(({ day, balance }) => fixture.ledger(day, { balance }),
+      { day: { ...mixed, cost: plan.cost + charge / 7, apiCost: charge / 7 }, balance })
+    for (const rate of [false, true]) {
+      const fields = ['api', 'tokens', ...(rate ? ['rate'] : [])]
+      await page.evaluate(fields => fixture.configure({ sidebarTodayFields: [...fields, 'plan'] }), fields)
+      await extra.waitFor()
+      const before = await layout()
+      await page.evaluate(fields => fixture.configure({ sidebarTodayFields: fields }), fields)
+      await extra.waitFor({ state: 'detached' })
+      const after = await layout()
+      assert.deepEqual(after.api, before.api)
+      assert.deepEqual(after.tokens, before.tokens)
+      assert.ok(after.height < before.height)
+      if (rate) assert.ok(after.rate[1] < before.rate[1], 'the unit rate fills the space instead of leaving a blank line')
+    }
+  }
+  await page.evaluate(({ mixed, balance }) => {
+    fixture.ledger(mixed, { balance })
+    fixture.configure({ sidebarTodayFields: [] })
+  }, { mixed, balance })
   await page.evaluate(() => fixture.configure({ sidebarTodayMetric: 'tokens' }))
   assert.equal(await extra.count(), 0)
   assert.equal(await values.innerText(), '36.9M tokens')
@@ -611,10 +678,11 @@ async function checkSidebarPlan(page, output) {
   await host.getByText('Plan 等值 ¥123456789.97', { exact: true }).waitFor()
   assert.ok(await host.locator('[data-cm-display=today]').evaluate(node => {
     const title = node.firstElementChild.getBoundingClientRect()
-    const cost = node.querySelector('[data-cm-today=cost]').getBoundingClientRect()
+    const cost = node.querySelector('[data-cm-amount=plan] > span').getBoundingClientRect()
     const usage = node.querySelector('[data-cm-today=tokens]').getBoundingClientRect()
-    return Math.abs(title.top - cost.top) <= 1 && usage.top >= cost.bottom && cost.right <= node.getBoundingClientRect().right + 1
-  }), 'long amounts stay next to Today even with the rate turned off')
+    return Math.abs(title.top - usage.top) <= 2 && cost.top >= usage.bottom && Math.abs(cost.right - usage.right) <= 1
+      && cost.right <= node.getBoundingClientRect().right + 1
+  }), 'a long Plan amount stays aligned below the total on a Plan-only day')
   await page.evaluate(saved => {
     fixture.configure({ ...saved.config, sidebarOrder: saved.config.sidebarOrder, sidebarTodayBalanceInline: saved.config.sidebarTodayBalanceInline,
       balance: saved.config.balance })

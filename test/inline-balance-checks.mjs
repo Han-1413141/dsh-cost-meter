@@ -133,7 +133,8 @@ export async function checkInlineBalance(page, output, day) {
   await page.getByRole('tab', { name: '显示', exact: true }).click()
   assert.equal(await inline.isChecked(), true, 'saved flag survives remount and schema round trip')
   await inline.uncheck()
-  await page.waitForFunction(() => !document.querySelector('#actual-sidebar .cm-inline-ready'))
+  await page.waitForFunction(() => !document.querySelector('#actual-sidebar :is(.cm-inline-ready,.cm-inline-today,.cm-inline-balance)'))
+  assert.equal(await host.locator('.cm-footer-stack').first().evaluate(node => node.style.getPropertyValue('--cm-inline-row')), '')
   await page.evaluate(async initial => {
     await window.configure(initial)
     window.setFixtureState({ balance: { status: 'error', message: 'Synthetic balance error' }, customBalances: [] })

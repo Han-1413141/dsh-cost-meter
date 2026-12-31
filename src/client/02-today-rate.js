@@ -126,17 +126,22 @@
       const { tokens, api, plan, price, hint, basis } = todayRate(day, config, 'total')
       const money = apiOn && basis !== 'plan', equivalent = planOn && basis !== 'api'
       const cost = money || equivalent
-      const rate = price !== '—' ? uiText(uiMode(resolveLocale(config)), '综合单价', 'Blended rate') + ' ' + price + '/1M' : ''
+      const rateLabel = uiText(uiMode(resolveLocale(config)), '综合单价', 'Blended rate')
+      const rate = price !== '—' ? rateLabel + ' ' + price + '/1M' : ''
       const showRate = on('rate') && !!rate
       const detail = rate ? rate + ' · ' + hint : ''
-      const planText = uiText(uiMode(resolveLocale(config)), 'Plan 等值', 'Plan equivalent') + ' ' + plan
-      const primary = money ? api : planText
+      const planLabel = uiText(uiMode(resolveLocale(config)), 'Plan 等值', 'Plan equivalent') + ' '
+      const planValue = equivalent && el(Fragment, null, planLabel, el('span', null, plan))
+      const long = money ? api.length > 9 : equivalent && planLabel.length + plan.length > 16
+      // Keep the top row stable as the first Plan call arrives or the user
+      // hides the estimate. Long API amounts still get room above the tokens.
+      const rows = money ? equivalent || tokensOn : equivalent && tokensOn && !showRate
       const value = (tokensOn || cost || showRate) && el('span', { className: 'cm-today-values', 'data-both': tokensOn && cost,
-        'data-long': cost && (primary.length > 16 || money && api.length > 9 || equivalent && planText.length > 16) || undefined },
-        cost && el('span', { 'data-cm-today': 'cost', 'data-cm-amount': money ? 'api' : 'plan', title: config.sidebarSimple && !config.sidebarTodayBalanceInline ? detail : undefined }, primary),
+        'data-long': long || undefined, 'data-daily-rows': rows || undefined },
+        cost && el('span', { 'data-cm-today': 'cost', 'data-cm-amount': money ? 'api' : 'plan', title: config.sidebarSimple && !config.sidebarTodayBalanceInline ? detail : undefined }, money ? api : planValue),
         tokensOn && el('span', { 'data-cm-today': 'tokens', title: tokens == null ? hint : String(tokens) }, sidebarTokens(tokens, config) + ' ' + t('tokensUnit')),
-        money && equivalent && el('span', { className: 'cm-today-plan', 'data-cm-amount': 'plan' }, planText),
-        showRate && el('span', { 'data-cm-unit-price': '', title: detail }, tokensOn || basis === 'plan' && equivalent ? price + '/1M' : rate))
+        money && equivalent && el('span', { className: 'cm-today-plan', 'data-cm-amount': 'plan' }, planValue),
+        showRate && el('span', { 'data-cm-unit-price': tokensOn ? rateLabel : '', title: detail }, tokensOn || basis === 'plan' && equivalent ? price + '/1M' : rate))
       // The icon share follows the visible amount(s), independently of tokens.
       return { value, basis: money && equivalent ? 'total' : money ? 'api' : 'plan', cost,
         mixed: money && equivalent, hint: (cost || showRate) && detail ? ' · ' + detail : '' }

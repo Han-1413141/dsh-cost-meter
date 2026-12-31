@@ -92,14 +92,16 @@ window.__ModuleLoader__.load({
         body .cm-footer-stack.cm-inline-ready>:is(.cm-inline-today,.cm-inline-balance){height:auto;align-items:flex-start;line-height:19px}.cm-inline-ready .cm-inline-balance .cm-bbox-head{line-height:19px}.cm-inline-ready .cm-inline-today .cm-today-values{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:0;line-height:19px}.cm-inline-ready .cm-today-values>[data-cm-today]{max-width:100%;overflow:hidden;text-overflow:ellipsis}.cm-inline-ready .cm-today-values>[data-cm-today=cost]{order:0}.cm-inline-ready .cm-today-values>[data-cm-today=tokens]{order:1}
 `
       // #804: a saved inline preference does not mean a balance is present.
-      // Keep the original compact row, and reserve the second line for secondary
-      // information when the user requests a unit price or numbers are long.
-      const today = '.cm-footer-stack:not(.rail)>[data-cm-display=today]:is(.cm-foot,.cm-simple-summary)'
-      const metrics = today + ':not(.cm-inline-today):has(.cm-today-values[data-long], [data-cm-today] ~ [data-cm-unit-price])'
+      // Use the actual layout. A mixed day keeps the old top row and a
+      // separate Plan line, even when both amounts would fit side by side.
+      const unpaired = '.cm-footer-stack:not(.rail,.cm-inline-ready)>[data-cm-display=today]:is(.cm-foot,.cm-simple-summary)'
+      const metrics = unpaired + ':not(:has([data-daily-rows])):has(.cm-today-values[data-long], [data-cm-today] ~ [data-cm-unit-price])'
+      const breakdown = unpaired + ':has([data-daily-rows])'
       const pair = '.cm-footer-stack.cm-inline-ready>.cm-inline-today'
+      const grid = `:is(${metrics},${breakdown},${pair})`
       text += `
         .cm-footer-stack [data-cm-amount]{min-width:0;max-width:100%;overflow-wrap:anywhere}
-        .cm-footer-stack.summary .cm-today-plan{color:var(--dsw-alias-state-business-primary,#4d6bfe);font-weight:600}
+        .cm-footer-stack .cm-today-plan{color:var(--dsw-alias-label-secondary);font-weight:400}
         .cm-footer-stack.summary .cm-today-values{align-items:baseline;justify-content:flex-end}
         ${metrics}{grid-template-columns:auto minmax(0,1fr) fit-content(48%);gap:1px 6px}
         body ${pair}{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 4px;align-items:baseline}
@@ -111,12 +113,22 @@ window.__ModuleLoader__.load({
         .cm-inline-ready .cm-inline-balance .cm-num.cm-bal-amt{flex-shrink:1;max-width:8.6em;white-space:normal;overflow-wrap:break-word}
         .cm-inline-ready .cm-inline-balance .cm-balance-name{max-width:8.6em}
         ${pair} [data-cm-today=cost][data-cm-amount=plan]{font-size:11px;font-weight:500}
-        :is(${metrics},${pair})>.cm-num,:is(${metrics},${pair}) .cm-today-values{display:contents}
-        :is(${metrics},${pair}) .cm-today-values>span{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-align:end;justify-self:end;min-width:0}
+        ${grid}>.cm-num,${grid} .cm-today-values{display:contents}
+        ${grid} .cm-today-values>span{white-space:normal;overflow-wrap:anywhere;overflow:visible;min-width:0}
+        :where(${grid}) .cm-today-values>span{text-align:end;justify-self:end}
         :is(${metrics},${pair}) [data-cm-today=cost]{grid-area:1/2/2/-1;font-weight:600}
         :is(${metrics},${pair}) [data-cm-today=tokens]{color:var(--dsw-alias-label-secondary);font-weight:400}
-        ${metrics}:has(.cm-today-plan) [data-cm-today=cost]{grid-column-end:3}
-        ${metrics} .cm-today-plan{grid-area:1/3}
+        ${breakdown}{grid-template-columns:auto minmax(0,1fr) fit-content(45%);gap:1px 6px;line-height:17px}
+        ${breakdown} [data-cm-amount=api]{grid-area:1/3;font-weight:600}
+        ${breakdown} [data-cm-today=tokens]{grid-area:1/2;justify-self:start;text-align:start;font-weight:400}
+        ${breakdown}:not(:has([data-cm-amount=api])) [data-cm-today=tokens]{grid-column:2/-1;justify-self:end}
+        ${breakdown} [data-cm-amount=plan],${pair} .cm-today-values>.cm-today-plan{display:flex;align-items:baseline;justify-self:stretch;gap:0 4px;flex-wrap:wrap;text-align:start;font-size:11px;font-weight:400;color:var(--dsw-alias-label-secondary);margin:0}
+        ${breakdown} [data-long]>[data-cm-amount=api]{grid-column:2/-1}
+        ${breakdown} [data-long]:has([data-cm-amount=api])>[data-cm-today=tokens]{grid-area:2/1/3/-1}
+        ${breakdown} [data-cm-amount=plan]{grid-column:1/-1;order:3}
+        [data-cm-amount=plan]>span{margin-inline-start:auto;text-align:end;font-variant-numeric:tabular-nums}
+        ${breakdown} [data-cm-unit-price]{grid-column:1/-1;order:4;justify-self:stretch}
+        ${breakdown} [data-cm-unit-price]::before{content:attr(data-cm-unit-price);float:inline-start}
         ${metrics} .cm-today-values>[data-cm-today=tokens]{grid-area:2/1/3/-1;justify-self:start;text-align:start}
         ${metrics}:has([data-cm-unit-price]) .cm-today-values>[data-cm-today=tokens]{grid-column-end:3}
         ${metrics} [data-cm-unit-price]{grid-area:2/3}
@@ -154,7 +166,7 @@ window.__ModuleLoader__.load({
           const cards = [...root.children].filter(node => node.dataset.cmDisplay)
           const today = cards.find(node => node.dataset.cmDisplay === 'today')
           const balance = cards.find(node => node.dataset.cmDisplay === 'balance') ?? cards.find(node => node.dataset.cmDisplay.startsWith('customBalance'))
-          const enabled = root.classList.contains('same-line') && !root.classList.contains('rail') && today && balance
+          const enabled = watching && root.classList.contains('same-line') && !root.classList.contains('rail') && today && balance
           const toggle = (node, name, on) => { if (node.classList.contains(name) !== on) node.classList.toggle(name, on) }
           toggle(root, 'cm-inline-ready', !!enabled)
           for (const node of cards) {
@@ -168,7 +180,10 @@ window.__ModuleLoader__.load({
         const arrange = () => {
           frame = 0
           if (stopped) return
-          for (const root of document.querySelectorAll('.cm-footer-stack.same-line,.cm-footer-stack.cm-inline-ready')) alignTodayBalance(root)
+          // When the setting is turned off React can already have replaced
+          // the root className, leaving the old flags on reused children.
+          const selector = watching ? '.cm-footer-stack.same-line,.cm-footer-stack.cm-inline-ready' : '.cm-footer-stack'
+          for (const root of document.querySelectorAll(selector)) alignTodayBalance(root)
         }
         const schedule = () => { if (!frame && !stopped) frame = view.requestAnimationFrame(arrange) }
         const observer = new view.MutationObserver(records => {
