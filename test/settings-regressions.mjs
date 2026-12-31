@@ -490,13 +490,18 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
   let costReads = 0, historyReads = 0
   const today = { ...day, byProviderModel: { 'sample:one': { calls: 1, input: 50, get apiCost() { costReads++; return 1 } } } }
   const snapshot = { ...state, today, get history() { historyReads++; return [] } }
-  const panel = renderer(ui.ModelStatsPanel, () => ({ state: snapshot, config: state.config, t: ui.makeT('zh'),
+  const config = { ...state.config, planBilling: { models: { 'sample:one': 'plan' } } }
+  const panel = renderer(ui.ModelStatsPanel, () => ({ state: snapshot, config, t: ui.makeT('zh'),
     UsageHeader: 'usage-header', ModelSummary: 'model-summary' }))
   const closed = panel()
-  assert.equal(nodes(closed).find(node => node.type === 'model-summary').props.rows[0].tokens, 50)
+  const summaryRow = nodes(closed).find(node => node.type === 'model-summary').props.rows[0]
+  assert.equal(summaryRow.tokens, 50)
+  assert.equal(summaryRow.cls, false, 'the token preview does not classify each model')
   assert.equal(costReads, 0, 'the token preview skips detailed cost aggregation')
   nodes(closed).find(node => node.type === 'usage-header').props.onClick()
-  panel()
+  const details = panel()
+  assert.ok(nodes(details).some(node => node.props.className === 'cm-plan-tag' && textOf(node) === ui.makeT('zh')('billingClassPlan')),
+    'expanded rows classify the selected Plan and display its badge')
   assert.ok(costReads > 0, 'expansion reads current costs')
   assert.equal(historyReads, 0, 'today’s data avoids a 90-day scan')
 }

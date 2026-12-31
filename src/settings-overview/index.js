@@ -229,7 +229,7 @@ window.__ModuleLoader__.load({
     function HistoryPanel(props) {
       const { state, makeT, resolveLocale, todayRate } = props
       const locale = resolveLocale(state.config), t = makeT(locale)
-      const partial = state.today && todayRate?.(state.today, state.config, 'total').partial
+      const partial = state.today && todayRate?.(state.today, state.config, 'total').hasGaps
       const [open, setOpen] = useState(false)
       // The ledger sends history newest first, including occasional empty days.
       const days = (state.history ?? []).filter(hasUsage).slice(0, 3)

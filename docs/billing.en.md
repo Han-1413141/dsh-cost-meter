@@ -18,7 +18,9 @@ See [statistics and call scope](billing-statistics.md#english), [Search / Fetch 
 
 The daily summary at the top of **Conversation** and unfiltered **Today** in **Billing** covers the host’s local day. The daily summary and conversation charts choose their cost bases independently. Plan-only usage shows the Plan equivalent, metered usage shows API cost, and mixed usage defaults to the category with more tokens. Ties use the higher amount, then API.
 
-The daily summary, sidebar and overview use the cost and tokens from the same category. The rate divides the selected amount by its token count and multiplies by one million. Count input, cache reads, cache writes and output once. Reasoning is already included in output. API costs include per-request fees such as search. Plan equivalents use model prices and exclude subscription fees. The tokens-only sidebar shows all tokens without amounts or rates.
+The daily summary, sidebar and overview use the cost and tokens from the same category. The rate divides the selected amount by its token count and multiplies by one million. Count input, cache reads, cache writes and output once. Reasoning is already included in output. API costs include per-request fees such as search and fetch. Plan equivalents use model prices and exclude subscription fees.
+
+The sidebar shows API spending and total tokens by default. On days with Plan usage, it also shows the Plan equivalent to two decimal places. On Plan-only days, this is the only amount. Under **Display → Sidebar → Today’s usage**, select which amounts to display, toggle token usage and the rate, and choose the token units.
 
 On mixed days, choose API, Plan or both in the daily summary above the conversation. The conversation's cost filter remembers manual choices. Select **Auto** to restore automatic selection. **Include plan totals** shows combined amounts in the overview. Changing the daily summary does not change budgets or ledger data.
 

@@ -15,8 +15,7 @@ const config = sanitizeConfig({ locale: 'zh', currency: 'CNY', symbol: '¥', exc
   customBalances: [{ enabled: true, label: '示例积分', labelEn: 'Example credits', unit: 'CREDITS', display: 'settings' }],
   gatewayQuotas: { sources: [{ id: 'demo', label: '示例网关', type: 'cliproxyapi', enabled: true, display: 'settings', baseURL: 'http://127.0.0.1:8317' }] } })
 const day = { ...zeroDay('2026-10-23'), calls: 32, input: 200000, output: 30000, cacheRead: 800000, cost: 13, apiCost: 3 }
-// TodayCard chooses the dominant token class. Keep the fixture's API-only
-// assertion deterministic with a complete API / Plan split.
+// A mixed day keeps the API amount and the original usage breakdown.
 const today = { ...day, byProviderModel: {
   'sample:api': { input: 140000, cacheRead: 600000, output: 20000, cost: 3, apiCost: 3 },
   'sample:plan': { input: 60000, cacheRead: 200000, output: 10000, cost: 10, apiCost: 0 },
@@ -249,9 +248,9 @@ check(panel().textContent.includes('76%')&&panel().textContent.includes('60%'),'
 check(panel().textContent.includes('12 Credits')&&panel().textContent.includes('125 / 200'),'custom balance and partial gateway credits retained');
 check(panel().textContent.includes('余额42.75 USD'),'localized gateway balance preserves the upstream reading');
 check(panel().textContent.includes('示例查询失败')&&panel().textContent.includes('示例连接失败'),'query errors remain visible');
-check(panel().querySelector('.cm-card-value').textContent==='¥21','saved API-only accounting applies');
+check(panel().querySelector('.cm-card-value').textContent==='API ¥21'&&panel().textContent.includes('Plan 等值 ¥70.00'),'mixed day retains API spending and a separate Plan equivalent');
 state={...state,today:{...state.today,apiCost:5},codingPlans:{...state.codingPlans,minimax:{...state.codingPlans.minimax,windows:{fiveHour:{percent:30}}}}};emit();await settle();
-check(panel().querySelector('.cm-card-value').textContent==='¥35'&&panel().textContent.includes('70%'),'live snapshots update cost and quota');
+check(panel().querySelector('.cm-card-value').textContent==='API ¥35'&&panel().textContent.includes('Plan 等值 ¥56.00')&&panel().textContent.includes('70%'),'live snapshots update cost and quota');
 snapshot={...snapshot,status:'error',error:'Synthetic snapshot error'};emit();await settle();check(panel().textContent.includes('Synthetic snapshot error'),'stale snapshot error retained');
 snapshot={...snapshot,status:'ready',error:null};state={...state,config:{...state.config,locale:'en'}};emit();await settle();check(panel().textContent.includes('Balances and quotas') && panel().textContent.includes('Total credits'),'language changes live and English keeps the original quota labels');
 const sizes=[];for(const width of [960,560,360]){document.getElementById('root').style.width=width+'px';await settle();check(document.getElementById('root').scrollWidth<=document.getElementById('root').clientWidth+1,'no overflow at '+width);sizes.push(width)}

@@ -36,20 +36,23 @@ export async function checkTokenRate(page, output) {
   assert.equal(await daily.locator('button').count(), 0, 'no extra actions on a pure API day')
   await $('#sidebar').click()
   const quote = side.locator('[data-cm-unit-price]')
-  await quote.waitFor()
-  assert.equal(await quote.innerText(), '¥0.1669/1M')
+  const cost = side.locator('[data-cm-today=cost]')
+  await cost.waitFor()
+  assert.equal(await cost.innerText(), '¥21.36')
+  assert.doesNotMatch(await $('#side-root').innerText(), /\/1M|Plan/)
   await side.screenshot({ path: join(output, 'sidebar.png') })
   for (const style of ['summary', 'simple', 'standard']) {
     await $('#side-style').selectOption(style)
     await $('#side-metric').selectOption('tokens')
     assert.doesNotMatch(await $('#side-root').innerText(), /¥|\/1M/)
     await $('#side-metric').selectOption('cost')
-    assert.match(await quote.innerText(), /综合单价 ¥0.1669\/1M/)
+    assert.equal(await cost.innerText(), '¥21.36')
+    if (style === 'simple') assert.match(await cost.getAttribute('title'), /综合单价 ¥0.1669\/1M/)
     await $('#side-metric').selectOption('both')
     for (const width of [220, 280]) {
       await $('#side-root').evaluate((el, width) => { el.style.width = width + 'px' }, width)
       await shape($('#side-root'))
-      await shape(quote)
+      await shape(cost)
     }
   }
   await page.keyboard.press('Escape')
@@ -179,9 +182,10 @@ export async function checkTokenRate(page, output) {
   assert.equal(await dayBasis.count(), 0)
   await daily.screenshot({ path: join(output, 'today-plan.png') })
   await $('#sidebar').click()
-  assert.match(await side.locator('[data-cm-today=cost]').innerText(), /Plan ¥12.8/)
-  assert.equal(await quote.innerText(), '¥3.2/1M')
+  assert.equal(await cost.innerText(), 'Plan 等值 ¥12.80')
+  assert.doesNotMatch(await $('#side-root').innerText(), /\/1M/)
   await side.screenshot({ path: join(output, 'sidebar-plan.png') })
+  await checkSidebarPlan(page, output)
   await page.keyboard.press('Escape')
   await $('#plan-day').selectOption('plan')
   await open.click()
@@ -195,6 +199,45 @@ export async function checkTokenRate(page, output) {
   await noCredits('the dominant API category does not expose minority Plan credits')
   assert.equal(await dayBasis.inputValue(), '')
   assert.deepEqual(await values(), ['¥21.36', '1.28 亿', '¥0.1669'])
+  // The sidebar has independent display choices. The billing page still
+  // permits drilling into one category, even when the sidebar shows both.
+  await $('#sidebar').click()
+  await $('#side-style').selectOption('summary')
+  const root = $('#side-root')
+  const amounts = root.locator('[data-cm-amount]')
+  await root.evaluate(node => { node.style.width = '220px' })
+  assert.deepEqual(await amounts.allInnerTexts(), ['¥21.36', 'Plan 等值 ¥12.80'])
+  assert.equal(await quote.count(), 0, 'unit price is optional')
+  const keys = ['api', 'plan', 'tokens', 'rate']
+  for (let mask = 1; mask < 16; mask++) {
+    const fields = keys.filter((_, i) => mask & (1 << i))
+    await configure({ sidebarTodayFields: fields })
+    const api = fields.includes('api'), plan = fields.includes('plan')
+    const tokens = root.locator('[data-cm-today=tokens]')
+    assert.deepEqual(await amounts.allInnerTexts(), [api && '¥21.36', plan && 'Plan 等值 ¥12.80'].filter(Boolean), fields.join(','))
+    assert.equal(await tokens.count(), Number(fields.includes('tokens')))
+    assert.equal(await quote.count(), Number(fields.includes('rate')))
+    if (fields.includes('tokens')) assert.match(await tokens.innerText(), /132M/)
+    if (fields.includes('rate')) assert.ok((await quote.innerText()).endsWith('¥0.2588/1M'))
+    await shape(root)
+  }
+  // The production bundle includes the full locale registry. The raw client
+  // fragments in sidebar-regressions only know the two built-in languages.
+  await configure({ locale: 'zh-TW', sidebarTokenUnit: 'chinese' })
+  assert.match(await root.locator('[data-cm-today=tokens]').innerText(), /1\.3 億/)
+  await configure({ locale: 'zh', sidebarTokenUnit: 'compact', sidebarTodayFields: [] })
+  await page.keyboard.press('Escape')
+  await $('#plan-day').selectOption('api')
+  await $('#sidebar').click()
+  await amounts.first().waitFor()
+  assert.deepEqual(await amounts.allInnerTexts(), ['¥21.36'])
+  await configure({ sidebarTodayFields: ['plan'] })
+  await amounts.first().waitFor({ state: 'detached' })
+  assert.equal(await root.locator('[data-cm-display=today]').count(), 0, 'no empty Plan row on an API-only day')
+  await configure({ sidebarTodayFields: [] })
+  await amounts.first().waitFor()
+  assert.deepEqual(await amounts.allInnerTexts(), ['¥21.36'])
+  await page.keyboard.press('Escape')
   await $('#plan-day').selectOption('more-plan')
   assert.deepEqual(await values(), ['¥12.8', '400 万', '¥3.2'], 'more tokens wins even when API money is larger')
   await daily.screenshot({ path: join(output, 'mixed-plan.png') })
@@ -319,8 +362,12 @@ export async function checkTokenRate(page, output) {
   await configure({ planBilling: { models: { 'relay:free': 'plan' } } })
   const failedPlan = { calls: 0, cost: 0, apiCost: 0, input: 0, attempts: { unknown: 1 } }
   await ledger({ ...failedPlan, date: unpricedPlan.date, byProviderModel: { 'relay:free': failedPlan } })
-  assert.match(await daily.innerText(), /Plan 等值/)
-  assert.equal((await values())[0], '—', 'a Plan failure without a receipt is not a zero-cost API call')
+  assert.doesNotMatch(await daily.innerText(), /Plan/, 'a failed attempt without usage is not Plan usage')
+  assert.equal((await values())[0], '—', 'a failure without a receipt is not a zero-cost API call')
+  await $('#sidebar').click()
+  await amounts.first().waitFor()
+  assert.doesNotMatch(await root.innerText(), /Plan|[?？]/)
+  await page.keyboard.press('Escape')
   await ledger(unpricedPlan)
   assert.match(await daily.innerText(), /Plan 等值/)
   assert.deepEqual(await values(), ['—', '400 万', '—'])
@@ -467,4 +514,110 @@ export async function checkTokenRate(page, output) {
   await close()
   await shape(daily)
   console.log('[ok] automatic API/Plan, mixed billing, tokens per credit, manual override, frozen FX, sidebar, validation, conditional daily rates, privacy, keyboard and mobile')
+}
+
+async function checkSidebarPlan(page, output) {
+  const host = page.locator('#side-root')
+  const snapshot = await page.evaluate(async () => (await fixture.remote.getState()).value)
+  const balance = { status: 'ok', currency: 'CNY', totalBalance: 23.65, grantedBalance: 0, toppedUpBalance: 23.65 }
+  const plan = { cost: 12.9746 / 7, apiCost: 0, input: 36_900_000, calls: 10 }
+  const fee = n => ({ cost: n / 7, apiCost: n / 7, input: 0 })
+  const usage = { ...plan, date: snapshot.today.date, byProviderModel: { 'go:glm': plan } }
+  await page.evaluate(({ usage, balance }) => {
+    fixture.configure({ sidebarTodayBalanceInline: true, sidebarTodayMetric: 'cost', hideOfficialBalance: false,
+      balance: { display: 'sidebar', showProgressBar: false }, sidebarOrder: ['today', 'balance'] })
+    fixture.ledger(usage, { balance })
+  }, { usage, balance })
+  await host.locator('.cm-inline-today').waitFor()
+  const cost = host.locator('[data-cm-today=cost]')
+  await host.evaluate(el => { el.style.width = '220px' })
+  assert.equal(await cost.innerText(), 'Plan 等值 ¥12.97')
+  assert.ok(await cost.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Plan is not ellipsized alongside the balance')
+  // Keep both the balance label and the least significant digit visible, even
+  // when the inline Plan label takes more space than the ordinary API amount.
+  for (const showProgressBar of [false, true]) {
+    await page.evaluate(({ usage, balance, showProgressBar }) => {
+      fixture.configure({ balance: { display: 'sidebar', decimals: 10, showProgressBar, budgetCap: 100 } })
+      fixture.ledger(usage, { balance: { ...balance, totalBalance: 66.1234567891, toppedUpBalance: 66.1234567891 } })
+    }, { usage, balance, showProgressBar })
+    const precise = host.locator('.cm-inline-balance')
+    await precise.locator('.cm-bal-amt').filter({ hasText: '¥66.1234567891' }).waitFor()
+    assert.ok(await precise.evaluate(node => {
+      const box = node.getBoundingClientRect()
+      return ['.cm-balance-name', '.cm-bal-amt'].every(selector => {
+        const item = node.querySelector(selector), rect = item.getBoundingClientRect()
+        return rect.width > 0 && rect.left >= box.left - 1 && rect.right <= box.right + 1
+          && rect.bottom <= box.bottom + 1 && item.scrollWidth <= item.clientWidth + 1
+      })
+    }), 'the inline balance and label fit with ten decimals, progress bar ' + showProgressBar)
+  }
+  await page.evaluate(({ usage, balance }) => {
+    fixture.configure({ balance: { display: 'sidebar', showProgressBar: false, decimals: 2 } })
+    fixture.ledger(usage, { balance })
+  }, { usage, balance })
+  const mixed = { ...usage, apiCost: .28 / 7, cost: plan.cost + .28 / 7, byProviderModel: {
+    ...usage.byProviderModel, 'deepseek-official:deepseek-search-api': fee(.22), 'deepseek-official:deepseek-fetch-api': fee(.06),
+  } }
+  await page.evaluate(day => fixture.ledger(day), mixed)
+  const extra = host.locator('.cm-today-plan')
+  await extra.waitFor()
+  assert.deepEqual(await host.locator('.cm-today-values > span').allInnerTexts(), ['¥0.28', 'Plan 等值 ¥12.97'])
+  for (const width of [220, 280]) {
+    await host.evaluate((el, size) => { el.style.width = size + 'px' }, width)
+    assert.ok(await host.evaluate(el => {
+      const row = el.querySelector('.cm-inline-today'), balance = el.querySelector('.cm-inline-balance')
+      const a = row.getBoundingClientRect(), b = balance.getBoundingClientRect(), bounds = el.getBoundingClientRect()
+      return a.right <= b.left && Math.abs(a.top - b.top) <= 1 && balance.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+        && [...row.querySelectorAll('[data-cm-today],.cm-today-plan')].every(item => {
+          const rect = item.getBoundingClientRect()
+          return rect.width > 0 && rect.right <= bounds.right + 1 && rect.bottom <= a.bottom + 1 && item.scrollWidth <= item.clientWidth + 1
+        })
+    }), 'the amount and Plan fit and leave the balance clickable at ' + width)
+  }
+  await host.screenshot({ path: join(output, 'sidebar-plan-inline.png') })
+  await page.evaluate(() => fixture.configure({ sidebarTodayMetric: 'both', sidebarTodayBalanceInline: false }))
+  await host.locator('.cm-inline-ready').waitFor({ state: 'detached' })
+  await host.evaluate(node => { node.style.width = '320px' })
+  await page.evaluate(() => fixture.configure({ sidebarStyle: 'standard', sidebarSimple: false }))
+  const values = host.locator('.cm-today-values')
+  assert.deepEqual(await values.locator(':scope > span').allInnerTexts(), ['¥0.28', '36.9M tokens', 'Plan 等值 ¥12.97'])
+  assert.ok(await values.evaluate(node => {
+    const [cost, tokens, plan] = [...node.children].map(child => child.getBoundingClientRect())
+    return cost.right <= tokens.left && tokens.right <= plan.left && Math.abs(cost.top - plan.top) < 2
+  }), 'keep the old amount and tokens side by side before the Plan estimate')
+  await host.screenshot({ path: join(output, 'sidebar-plan-mixed.png') })
+  await page.evaluate(() => fixture.configure({ sidebarTodayMetric: 'tokens' }))
+  assert.equal(await extra.count(), 0)
+  assert.equal(await values.innerText(), '36.9M tokens')
+  await page.evaluate(() => fixture.configure({ sidebarStyle: 'icons', sidebarTodayMetric: 'both' }))
+  const icon = host.locator('.cm-icons-today')
+  await icon.waitFor()
+  for (const width of [220, 280, 320]) {
+    await host.evaluate((node, w) => { node.style.width = w + 'px' }, width)
+    assert.deepEqual(await icon.locator('[data-cm-amount]:visible').allInnerTexts(), ['¥0.28', 'Plan 等值 ¥12.97'])
+    assert.ok(await icon.evaluate(node => {
+      const bar = node.closest('.cm-icons-list').getBoundingClientRect()
+      return [...node.querySelectorAll('[data-cm-amount]')].every(amount => {
+        const rect = amount.getBoundingClientRect()
+        return rect.right <= bar.right + 1 && rect.left >= bar.left - 1 && amount.scrollWidth <= amount.clientWidth + 1
+      })
+    }), 'both amounts fit with one balance icon at ' + width)
+  }
+  await host.evaluate(node => { node.style.width = '220px' })
+  await page.evaluate(day => {
+    fixture.configure({ sidebarStyle: 'summary' })
+    fixture.ledger(day)
+  }, { ...usage, cost: 123456789.9665 / 7 })
+  await host.getByText('Plan 等值 ¥123456789.97', { exact: true }).waitFor()
+  assert.ok(await host.locator('[data-cm-display=today]').evaluate(node => {
+    const title = node.firstElementChild.getBoundingClientRect()
+    const cost = node.querySelector('[data-cm-today=cost]').getBoundingClientRect()
+    const usage = node.querySelector('[data-cm-today=tokens]').getBoundingClientRect()
+    return Math.abs(title.top - cost.top) <= 1 && usage.top >= cost.bottom && cost.right <= node.getBoundingClientRect().right + 1
+  }), 'long amounts stay next to Today even with the rate turned off')
+  await page.evaluate(saved => {
+    fixture.configure({ ...saved.config, sidebarOrder: saved.config.sidebarOrder, sidebarTodayBalanceInline: saved.config.sidebarTodayBalanceInline,
+      balance: saved.config.balance })
+    fixture.ledger(saved.today, { balance: saved.balance })
+  }, snapshot)
 }

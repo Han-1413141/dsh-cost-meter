@@ -12,6 +12,12 @@ function displayPreviewData(state, config, examples, selected, planId = 'minimax
     'deepseek:deepseek-v4-pro': bucket(todayCost * .3, 16000, 2000, 48000, 4),
     'openai:gpt-5': bucket(todayCost * .1, 8000, 1200, 16000, 2),
   } }
+  if (selected === 'today') {
+    // A separate Plan model keeps the example's API and Plan tokens splittable.
+    const plan = today.byProviderModel['openai:gpt-5']
+    today.apiCost -= plan.cost
+    plan.apiCost = 0
+  }
   const balances = config.customBalances ?? []
   const sampleBalance = { status: 'ok', remaining: 68, spend: 32, maxBudget: 100, unit: 'USD', fetchedAt: 0 }
   const previewConfig = { ...config, sidebar: true, hideOfficialBalance: false, hideCustomBalance: false, hideBudget: false, hideTodayCost: false,

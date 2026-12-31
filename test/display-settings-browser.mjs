@@ -359,6 +359,10 @@ try {
   } else if (process.argv.includes('--local-savings-only')) {
     console.log('[ok] local savings ' + JSON.stringify(await checkLocalSavings(page, output)))
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--inline-only')) {
+    await page.getByRole('tab', { name: '显示', exact: true }).click()
+    await checkInlineBalance(page, output, day)
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
   } else if (process.argv.includes('--gauge-only')) {
     console.log('[ok] plan gauges ' + JSON.stringify(await checkPlanGauges(page, output)))
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
@@ -423,7 +427,7 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: join(output, 'display-compact-header.png') })
   await checkPlanGauges(page, output)
-  await checkInlineBalance(page, output)
+  await checkInlineBalance(page, output, day)
   await checkSidebarTextOnly(page, output)
   await checkCustomBalanceOrder(page)
   await checkTodayAndOrder(page, output)

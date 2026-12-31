@@ -76,14 +76,13 @@ window.__ModuleLoader__.load({
         .cm-footer-stack .cm-mm-title.cm-mm-row>.cm-mm-text{flex:0 1 auto;margin-inline-start:auto;max-width:65%;white-space:normal;overflow-wrap:anywhere;text-align:end}
         .cm-footer-stack [data-cm-display=today]>.cm-num{min-width:0;flex-shrink:1}
         .cm-footer-stack:not(.cm-inline-ready) [data-cm-display=today]>.cm-num .cm-today-values{line-height:17px;align-items:baseline}
-        /* Keep tokens near the label so the centre of the row remains a drag target in Display. */
-        .cm-footer-stack:not(.cm-inline-ready,.summary) [data-cm-display=today]>.cm-num:has(.cm-today-values[data-both=true]){flex:1}
-        .cm-footer-stack:not(.cm-inline-ready,.summary) .cm-today-values[data-both=true]{display:flex}
-        .cm-footer-stack:not(.cm-inline-ready,.summary) .cm-today-values[data-both=true]>[data-cm-today=tokens]{margin-inline-end:auto}
+        /* The label follows the first line even when a long value has to wrap. */
+        .cm-footer-stack:not(.rail,.cm-inline-ready)>[data-cm-display=today]:is(.cm-foot,.cm-simple-summary){display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:baseline;line-height:17px}
+        .cm-footer-stack:not(.rail,.cm-inline-ready)>[data-cm-display=today]>.cm-num{margin-inline:0;text-align:end}
         .cm-footer-stack .cm-today-values>[data-cm-unit-price]{color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:400;order:1;overflow-wrap:anywhere;white-space:normal;text-align:end}
-        .cm-footer-stack:not(.cm-inline-ready) [data-cm-display=today]>.cm-num [data-cm-today=cost]{order:2}
         body .cm-footer-stack:not(.rail,.cm-inline-ready)>[data-cm-display=today].cm-foot{height:auto;min-height:26px;padding-block:2px}
-        .cm-icons-amount [data-cm-unit-price],.cm-inline-ready .cm-inline-today [data-cm-unit-price]{display:none}
+        .cm-today-plan{order:3;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .cm-icons-amount .cm-today-values>[data-cm-unit-price]{order:4;white-space:nowrap}
         [data-cm-order-drop=before]{box-shadow:0 -2px var(--dsw-alias-state-business-primary,#4d6bfe)!important}
         [data-cm-order-drop=after]{box-shadow:0 2px var(--dsw-alias-state-business-primary,#4d6bfe)!important}
       `
@@ -92,6 +91,41 @@ window.__ModuleLoader__.load({
         body .cm-footer-stack.cm-inline-ready>.cm-inline-today{padding-left:var(--cm-sidebar-inset)}body .cm-footer-stack.cm-inline-ready>.cm-inline-balance{padding-right:var(--cm-sidebar-inset)}
         body .cm-footer-stack.cm-inline-ready>:is(.cm-inline-today,.cm-inline-balance){height:auto;align-items:flex-start;line-height:19px}.cm-inline-ready .cm-inline-balance .cm-bbox-head{line-height:19px}.cm-inline-ready .cm-inline-today .cm-today-values{display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:0;line-height:19px}.cm-inline-ready .cm-today-values>[data-cm-today]{max-width:100%;overflow:hidden;text-overflow:ellipsis}.cm-inline-ready .cm-today-values>[data-cm-today=cost]{order:0}.cm-inline-ready .cm-today-values>[data-cm-today=tokens]{order:1}
 `
+      // #804: a saved inline preference does not mean a balance is present.
+      // Keep the original compact row, and reserve the second line for secondary
+      // information when the user requests a unit price or numbers are long.
+      const today = '.cm-footer-stack:not(.rail)>[data-cm-display=today]:is(.cm-foot,.cm-simple-summary)'
+      const metrics = today + ':not(.cm-inline-today):has(.cm-today-values[data-long], [data-cm-today] ~ [data-cm-unit-price])'
+      const pair = '.cm-footer-stack.cm-inline-ready>.cm-inline-today'
+      text += `
+        .cm-footer-stack [data-cm-amount]{min-width:0;max-width:100%;overflow-wrap:anywhere}
+        .cm-footer-stack.summary .cm-today-plan{color:var(--dsw-alias-state-business-primary,#4d6bfe);font-weight:600}
+        .cm-footer-stack.summary .cm-today-values{align-items:baseline;justify-content:flex-end}
+        ${metrics}{grid-template-columns:auto minmax(0,1fr) fit-content(48%);gap:1px 6px}
+        body ${pair}{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 4px;align-items:baseline}
+        /* Give Plan room, but let a precise balance keep its digits together.
+           Wrap the label first. Bound the intrinsic width of very large amounts
+           so they cannot push today's column out of a narrow sidebar. */
+        body .cm-footer-stack.cm-inline-ready:not(.rail):has(>.cm-inline-today [data-cm-today=cost][data-cm-amount=plan]){grid-template-columns:minmax(0,1.52fr) minmax(min-content,1fr);column-gap:8px}
+        body .cm-footer-stack.cm-inline-ready>.cm-inline-balance.cm-foot,body .cm-footer-stack.cm-inline-ready>.cm-inline-balance .cm-bbox-head{min-width:0;width:100%;flex-wrap:wrap;row-gap:0}
+        .cm-inline-ready .cm-inline-balance .cm-num.cm-bal-amt{flex-shrink:1;max-width:8.6em;white-space:normal;overflow-wrap:break-word}
+        .cm-inline-ready .cm-inline-balance .cm-balance-name{max-width:8.6em}
+        ${pair} [data-cm-today=cost][data-cm-amount=plan]{font-size:11px;font-weight:500}
+        :is(${metrics},${pair})>.cm-num,:is(${metrics},${pair}) .cm-today-values{display:contents}
+        :is(${metrics},${pair}) .cm-today-values>span{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-align:end;justify-self:end;min-width:0}
+        :is(${metrics},${pair}) [data-cm-today=cost]{grid-area:1/2/2/-1;font-weight:600}
+        :is(${metrics},${pair}) [data-cm-today=tokens]{color:var(--dsw-alias-label-secondary);font-weight:400}
+        ${metrics}:has(.cm-today-plan) [data-cm-today=cost]{grid-column-end:3}
+        ${metrics} .cm-today-plan{grid-area:1/3}
+        ${metrics} .cm-today-values>[data-cm-today=tokens]{grid-area:2/1/3/-1;justify-self:start;text-align:start}
+        ${metrics}:has([data-cm-unit-price]) .cm-today-values>[data-cm-today=tokens]{grid-column-end:3}
+        ${metrics} [data-cm-unit-price]{grid-area:2/3}
+        ${metrics}:not(:has([data-cm-today=tokens])) [data-cm-unit-price]{grid-column:1/-1}
+        ${metrics}:not(:has([data-cm-today=cost])) .cm-today-values>[data-cm-today=tokens]{grid-area:1/2/2/-1;justify-self:end}
+        ${pair} .cm-today-values>span:not([data-cm-today=cost]){grid-column:1/-1;order:4;line-height:17px}
+        ${pair} .cm-today-values>span:first-child:not([data-cm-today=cost]){grid-area:1/2;line-height:19px}
+        ${pair} .cm-today-values>.cm-today-plan{order:3}
+      `
       return text
     }
     const sheet = defineStyles?.(stylesheetText)

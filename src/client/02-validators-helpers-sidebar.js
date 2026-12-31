@@ -173,7 +173,9 @@
         ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         includeSubagentCost: v.includeSubagentCost === undefined || v.includeSubagentCost === true,
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
-        sidebarTodayMetric: ['tokens', 'both'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'cost',
+        sidebarTodayMetric: ['tokens', 'cost'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'both',
+        sidebarTodayFields: v.sidebarTodayFields,
+        sidebarTokenUnit: v.sidebarTokenUnit,
         sidebarTextOnly: v.sidebarTextOnly === true,
         localSavings: v.localSavings,
         ...(Object.hasOwn(v, 'sidebarOrder') ? { sidebarOrder: Array.isArray(v.sidebarOrder) ? v.sidebarOrder : [] } : {}),
@@ -3795,14 +3797,14 @@
             wide ? view.body : el('div', { className: 'cm-bbox-rail cm-num' }, view.rail)))
       }
 
-      const { value: todayValue, hint, mixed } = todayDisplay(today, config, t)
+      const { value: todayValue, hint, mixed } = props.todayDisplay ?? todayDisplay(today, config, t)
       const detail = [
         config.sidebarTodayMetric === 'tokens' ? t('todayTokensTitle') : t('todayCostTitle') + hint,
-        (mixed ? 'API + Plan · ' : '') + t('callsTokens', {
+        (mixed ? uiText(uiMode(resolveLocale(config)), 'API + Plan 等值 · ', 'API + Plan equivalent · ') : '') + t('callsTokens', {
           calls: today.calls,
-          input: formatTokens(today.input),
-          cache: formatTokens(today.cacheRead + today.cacheWrite),
-          output: formatTokens(today.output),
+          input: sidebarTokens(today.input, config),
+          cache: sidebarTokens(today.cacheRead + today.cacheWrite, config),
+          output: sidebarTokens(today.output, config),
         }),
         ...(config.sidebarTodayMetric === 'tokens' ? [] : [
           t('monthCost', { amount: formatMoneyUsd(displayCostOf(state.month, config), config) }),
@@ -3965,7 +3967,8 @@
       // 启用后始终保留卡片,避免未登录/接口失败时没有提示和手动重试入口。
       const codexOn = showPlan('codex') && config.codexQuotaSidebar !== false && (config.codexQuotaEnabled === true || state.codexCompat?.enabled === true)
       const budgetOn = (config.budget ?? {}).enabled === true && config.hideBudget !== true
-      const showToday = config.sidebar !== false && config.hideTodayCost !== true
+      const today = config.sidebar !== false && config.hideTodayCost !== true && todayDisplay(state.today, config, t)
+      const showToday = today && today.value
       const simple = config.sidebarSimple === true
       const showIcons = !simple && config.sidebarStyle === 'icons' && (wide || (!preview && (mobileLayout ?? isMobileSidebarLayout())))
       const peakConfig = showIcons ? iconsPeakConfig(config) : config
@@ -3977,7 +3980,7 @@
       const compactWide = !simple && wide && config.sidebarStyle === 'compact'
       const nodes = []
       if (simple && wide && showToday && !config.sidebarTodayBalanceInline) nodes.push(el('div', { key: 'today', 'data-cm-display': 'today', className: 'cm-simple-summary' },
-        el('span', null, t('today')), el('span', { className: 'cm-num' }, sidebarTodayValue(state.today, config, t))))
+        el('span', null, t('today')), el('span', { className: 'cm-num' }, today.value)))
       if (showBalance && state.balanceAccounts?.length > 1) nodes.push(el(Fragment, { key: 'balance' }, ...state.balanceAccounts.map(row => el(BalanceRowContent, { key: row.id, accountId: 'official-' + row.id, label: row.label, state: { ...state, balance: row, reconcile: undefined }, wide, api }))))
       else if (showBalance && state.balance?.status === 'off' && state.balanceAccounts?.length === 1) nodes.push(el(BalanceRowContent, { key: 'balance', state: { ...state, balance: state.balanceAccounts[0], reconcile: undefined }, wide, api }))
       else if (showBalanceBar) nodes.push(el(BalanceBox, { key: 'balance', state, wide, api: api }))
@@ -3997,7 +4000,7 @@
       if (showGo) nodes.push(el(Fragment, { key: 'go' },
         el(GoQuotaBox, { state, wide }), ...(state.goQuota?.accountQuotas ?? []).map(row => el(CodingPlanBox, { key: row.accountId, account: row, id: 'go', state, wide, api }))))
       if (budgetOn) nodes.push(el(BudgetBoxContent, { key: 'budget', state, wide, summary: simple && wide }))
-      if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))
+      if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true, todayDisplay: today }))
       // Each display target owns its visibility; hiding another card cannot hide it.
       if (peakOn) nodes.push(el(Fragment, { key: 'peak' }, wide ? peakNoticeEl(state, config.sidebarStyle === 'summary' && !config.sidebarSimple ? { ...peakConfig, peakProgressVariant: 'summary' } : peakConfig, t) : peakNoticeRailEl(state, peakConfig, t)))
       if (modelsOn) nodes.splice(config.sidebarModels.position === 'first' ? 0 : config.sidebarModels.position === 'afterBalance' ? afterBalance : nodes.length, 0,

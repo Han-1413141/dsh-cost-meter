@@ -381,13 +381,15 @@ window.__ModuleLoader__.load({
               }),
               el('span', null, text('隐藏今日消耗金额(开启后侧边栏/预算明细/概览卡片不再显示今日费用)', "Hide today's cost (today's amount removed from sidebar, budget details and overview card)"))),
             el('div', { className: 'cm-grid-group' }, t('groupSidebar')),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('sidebarTodayMetric')),
-              el('select', { className: 'cm-input', value: draft?.sidebarTodayMetric ?? 'cost',
-                onChange: event => setField('sidebarTodayMetric', event.target.value) },
-                el('option', { value: 'cost' }, t('sidebarTodayCost')),
-                el('option', { value: 'tokens' }, t('sidebarTodayTokens')),
-                el('option', { value: 'both' }, uiText(locale, '费用与 Token', 'Cost and tokens')))),
+            el('div', { className: 'cm-field', role: 'group', 'aria-label': t('sidebarTodayMetric') },
+              el('span', null, t('sidebarTodayMetric')),
+              ...todayFieldOptions(draft ?? config, text).map(({ option, label, checked, disabled, patch }) =>
+                el('label', { className: 'cm-check', key: option },
+                  el('input', { type: 'checkbox', checked, disabled, 'data-display-option': option, onChange: event => {
+                    const change = patch(event.target.checked)
+                    setDraft(previous => ({ ...(previous ?? config), ...change }))
+                  } }), label))),
+            sidebarTokenUnitControl(draft ?? config, text, value => setField('sidebarTokenUnit', value)),
             el('div', { className: 'cm-field' },
               el('label', null, t('balanceDisplayLabel')),
               el('select', {

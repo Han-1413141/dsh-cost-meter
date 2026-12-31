@@ -297,7 +297,8 @@ let packedCss = compactCss
 const ranked = [...cssCandidates].map(phrase => {
   const bytes = Buffer.byteLength(phrase)
   const count = compactCss.split(phrase).length - 1
-  return { phrase, bytes, gain: count * (bytes - 2) - bytes - 1 }
+  // Prefer longer repeats before short prefixes split them into smaller pieces.
+  return { phrase, bytes, gain: (count * (bytes - 2) - bytes - 1) * bytes }
 }).filter(item => item.gain > 0).sort((a, b) => b.gain - a.gain)
 for (const { phrase, bytes } of ranked) {
   if (cssPhrases.length >= cssTokenCount) break

@@ -110,7 +110,7 @@ window.__ModuleLoader__.load({
         const phaseTitle = phase ? [calendar + ': ' + t(phaseLabelKeys(phase).chip), windowView?.countdown
           ? countdownText(phase, now, t) : text('距切换超过 8 小时', 'Switch in more than 8 hours')].join(' · ') : ''
         const today = todayEntry && todayDisplay(state.today, config, t)
-        const claude = !today || config.sidebarTodayMetric === 'tokens' ? null : claudeShare(state.today, config, displayCostOf, today.basis)
+        const claude = today?.cost ? claudeShare(state.today, config, displayCostOf, today.basis) : null
         const codex = preview && state.displayPreviewCodex ? state.displayPreviewCodex : codexQuotaSnapshot()
         const current = codex.status === 'ok' && (preview || (codex.source === (config.codexQuotaSource ?? 'auto') && now - codex.fetchedAt < 600000))
         const allowance = host => {

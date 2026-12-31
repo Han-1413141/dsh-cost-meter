@@ -314,6 +314,10 @@ const planOnly = { cost: 10, apiCost: 0, byProviderModel: { 'route:claude-opus':
 const valueOf = (row, config) => config.showTotalWithPlan ? row.cost : row.apiCost
 assert.deepEqual(claudeShare(planOnly, {}, valueOf, 'plan'), { amount: 10, percent: 100 })
 assert.equal(claudeShare(planOnly, {}, valueOf, 'api'), null)
+const mixedCosts = { cost: 10, apiCost: 1, byProviderModel: { 'a:claude': { cost: 1, apiCost: 1 }, 'b:plan': { cost: 9, apiCost: 0 } } }
+assert.deepEqual(claudeShare(mixedCosts, {}, valueOf, 'total'), { amount: 1, percent: 10 })
+assert.deepEqual(claudeShare(mixedCosts, {}, valueOf, 'api'), { amount: 1, percent: 100 })
+assert.deepEqual(claudeShare(planOnly, {}, valueOf, 'total'), { amount: 10, percent: 100 })
 assert.equal(claudeShare(planOnly, { modelStatistics: { 'route:claude-opus': { today: false } } }, valueOf, 'plan'), null)
 const style = readFileSync(new URL('../src/sidebar-icons/style.css', import.meta.url), 'utf8')
 assert.doesNotMatch(style, /dbt-|_footArea|_settingsArea|sidebar\.settings|:has\(/, 'no new host/sibling layout selectors')

@@ -33,6 +33,16 @@ assert.match(ui.attemptCosts(day, { ...config, showTotalWithPlan: true, locale: 
 assert.equal(ui.attemptCosts({ ...day, attempts: undefined }, config), null)
 const missing = { calls: 0, cost: 0, apiCost: 0, attempts: { unknown: 1 } }
 assert.equal(ui.ledgerMoney(missing, config), '—')
+// A failed Plan request has no usage of its own, but still needs an explanation
+// in Usage when the rest of the day has a fully priced API rate.
+const paidDay = { calls: 1, cost: 1, apiCost: 1, input: 1e6 }
+const withFailure = { ...paidDay, attempts: missing.attempts, byProviderModel: { 'relay:plan': missing, 'api:metered': paidDay } }
+const failedConfig = { ...config, planBilling: { models: { 'relay:plan': 'plan' } } }
+const known = ui.todayRate(withFailure, failedConfig, 'total')
+assert.equal(known.hasGaps, true)
+assert.equal(known.partial, false)
+assert.equal(known.price, '¥7')
+assert.doesNotMatch(ui.todayDisplay(withFailure, failedConfig, key => key).value, /Plan|[?？]/)
 for (const locale of ['zh', 'en']) {
   for (const attempts of [{ unknown: 1 }, { failed: { unpriced: 1 } }, { retried: { unpriced: 1 } }]) {
     const partial = { ...day, cost: 1, apiCost: 1, costCny: 8.5263, apiCostCny: 8.5263, attempts }
@@ -113,6 +123,9 @@ if (process.argv.includes('--browser')) {
     await cards.last().waitFor()
     assert.equal(await cards.count(), 3)
     assert.doesNotMatch(await cards.first().innerText(), /[?？]/)
+    assert.match(await cards.first().innerText(), /API ¥24/)
+    assert.match(await cards.first().innerText(), /Plan 等值 ¥36\.00/)
+    assert.match(await cards.first().innerText(), /调用 5 次.*输入 15.*缓存 0.*输出 8/)
     const note = page.locator('.cm-usage-cost-note')
     await note.waitFor()
     assert.equal(await note.evaluate(node => node.open), false)

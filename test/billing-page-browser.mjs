@@ -15,7 +15,7 @@ const ui = resolve(process.env.DSH_TEST_UI_MODULES ?? process.env.DSH_TEST_NODE_
 const fixture = await build({ entryPoints: ['test/fixtures/billing-page.js'], nodePaths: [ui], plugins: [billingTrajectoryPlugin],
   bundle: true, write: false, platform: 'browser', format: 'iife', minify: true, charset: 'utf8',
   define: { 'process.env.NODE_ENV': '"production"' } })
-const files = ['client', 'client.ui', 'client.statistics', 'client.billing-page', 'client.sidebar-order']
+const files = ['client', 'client.ui', 'client.statistics', 'client.billing-page', 'client.sidebar-order', 'client.sidebar-icons']
 const js = ['window.registrations=new Map();window.__ModuleLoader__={load:m=>window.registrations.set("./"+(m.chunk||"client.js"),m)}',
   ...files.map(name => read('lib/' + name + '.js')), fixture.outputFiles[0].text].join(';\n')
 const html = read('test/fixtures/billing-page.html').replace('<!-- BUILT_CLIENT -->', () => '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</script>')

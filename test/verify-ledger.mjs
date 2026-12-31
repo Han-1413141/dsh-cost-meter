@@ -2281,7 +2281,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   assert.ok(clientSrc.includes("function PlanStatsPanel"), 'PlanStatsPanel 组件存在')
   assert.ok(clientSrc.includes("el(PlanStatsPanel,"), '用量标签挂载 PlanStatsPanel')
   assert.ok(clientSrc.includes("planStatsBarTip") && clientSrc.includes("planStatsNote"), '曲线悬停与口径说明文案存在')
-  assert.ok(clientSrc.includes("cls: billingClassOfLocal(provider, model, config)"), '按模型统计行携带计费方式')
+  assert.ok(clientSrc.includes("cls: !summaryOnly && billingClassOfLocal(provider, model, config)"), '模型明细携带计费方式，Token 摘要不重复分类')
   assert.ok(clientSrc.includes("parsePlanStats"), '读侧 planStats 解析白名单')
   assert.ok(clientSrc.includes("planBilling:"), '读侧 planBilling 解析白名单')
   assert.ok(!/state\.today\.cost/.test(clientSrc), '客户端不再直接消费今日总额(全部走 moneyCostOf)')
