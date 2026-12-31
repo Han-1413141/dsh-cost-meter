@@ -59,6 +59,38 @@
       return [...models]
     }
 
+    function quotaPriceActions(props, items, selection, en) {
+      const actions = new Map()
+      if (!props.openPrice) return actions
+      const { state, draft } = props, config = state.config, base = draft ?? config
+      let priceKeys
+      for (const item of items) {
+        const source = item.config
+        if (source?.settingsHidden || !item.enabled || !(item.kind === 'custom'
+          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
+          || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) continue
+        const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
+        const saved = item.kind === 'custom' ? config.customBalances?.[id]
+          : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
+        // A removed or edited entry can reuse a previous index before autosave completes.
+        const same = saved?.enabled && saved.request?.url === source.request?.url && saved.dashboardUrl === source.dashboardUrl
+          && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
+          && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
+        const directory = state.modelDirectory
+        const linked = same ? directory?.routes?.[item.kind + ':' + id] : null
+        const ids = linked ?? (directory?.routes && directory.providers ? [] : source.channels?.length
+          ? source.channels : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
+        const channels = ids.map(priceChannel).filter(Boolean)
+        priceKeys ??= quotaPriceKeys(state, base, selection)
+        const choices = priceKeys.filter(key => {
+          const split = key.indexOf(':'), channel = key.slice(0, split)
+          return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
+        })
+        actions.set(item.key, el(QuotaRateAction, { choices, en, openPrice: props.openPrice, name: item.name }))
+      }
+      return actions
+    }
+
     function QuotaRateAction({ choices, en, openPrice, name }) {
       const [picked, setPicked] = useState('')
       const target = choices.includes(picked) ? picked : choices[0]
@@ -91,7 +123,6 @@
       const config = state.config
       const base = draft ?? config
       const selection = props.useSessions?.(list => list.projectionsBySession?.[props.visibleSessionId(list)]?.values?.modelSelection)
-      let priceKeys
       const plans = base.codingPlans ?? {}
       const sources = base.gatewayQuotas?.sources ?? []
       const entries = draft?.customBalances ?? config.customBalances ?? []
@@ -236,7 +267,8 @@
         if (id === 'modelgo') return uiText(en, 'ModelGo 国际站', 'ModelGo Global')
         return t(labelKey)
       }
-      const items = [
+      // Refresh on the same page snapshots as FinderCard.
+      const items = React.useMemo(() => [
         ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
           name: source.label || source.id || t('gatewayQuotaTitle') })),
         { kind: 'go', key: 'go', config: base.goQuota, name: t('goQuotaTitle') },
@@ -244,7 +276,8 @@
           config: plans[id], name: planName(id, labelKey) })),
         ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, config: entry,
           name: '#' + (index + 1) + ' · ' + (resolveCustomBalanceLabel(entry, locale) || t('customBalanceTitle')) })),
-      ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true }))
+      ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true })), [props, locale])
+      const priceActions = React.useMemo(() => quotaPriceActions(props, items, selection, en), [props, items, selection, en])
       const finder = useQuotaFinder(items, en)
       const searchOrder = finder.searching ? new Map(finder.matches.map((row, index) => [row.key, index])) : null
       // 仅提升未启用的赞助项，启用后沿用所有来源的原有排序。
@@ -310,13 +343,12 @@
       const cardOf = item => {
         // Hide unmatched editors in place, preserving unsaved fields. A guide
         // may also open a new custom entry or a sibling with shared credentials.
-        const shared = { key: item.key, state, api, t, draft, setDraft,
+        const shared = { key: item.key, state, api, t, draft, setDraft, priceAction: priceActions.get(item.key),
           searchProps: searchOrder && {
             hidden: hiddenBySearch(item),
             ...(editableName(item) ? finder.cardEvents(item.key) : {}),
           },
           onCloseGuide: focused === item ? backToGrid : undefined, onHide: draft ? () => setHidden(item, true) : undefined }
-        const source = item.config
         const preset = presetFor(item)
         if (canOpen(item) && sharedModelKeys.includes(preset)) {
           // Reuse the credential saved by the original quota editor. A late
@@ -333,28 +365,6 @@
             }
             return result
           } }
-        }
-        if (item.enabled && props.openPrice && (item.kind === 'custom'
-          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
-          || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
-          const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
-          const saved = item.kind === 'custom' ? config.customBalances?.[id]
-            : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
-          // A removed or edited entry can reuse a previous index before autosave completes.
-          const same = saved?.enabled && saved.request?.url === source.request?.url && saved.dashboardUrl === source.dashboardUrl
-            && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
-            && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
-          const directory = state.modelDirectory
-          const linked = same ? directory?.routes?.[item.kind + ':' + id] : null
-          const ids = linked ?? (directory?.routes && directory.providers ? [] : source.channels?.length
-            ? source.channels : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
-          const channels = ids.map(priceChannel).filter(Boolean)
-          priceKeys ??= quotaPriceKeys(state, base, selection)
-          const choices = priceKeys.filter(key => {
-            const split = key.indexOf(':'), channel = key.slice(0, split)
-            return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
-          })
-          shared.priceAction = el(QuotaRateAction, { choices, en, openPrice: props.openPrice, name: item.name })
         }
         if (canOpen(item)) {
           const expanded = access?.key === item.key && access.id === preset
@@ -382,6 +392,10 @@
         }
         setFocusKey(key)
       }
+      const gatewayButton = (type, label, unique = true) => el('button', {
+        type: 'button', className: 'cm-btn small', onClick: () => addGateway(type),
+        disabled: sources.length >= 4 || unique && sources.some(source => source.type === type),
+      }, label)
       const cards = visible.map(item => FinderCard
         ? el(FinderCard, { key: item.key, page: props, selection, access, addingQuota, guided: focused === item,
           hidden: hiddenBySearch(item), render: cardOf, item })
@@ -421,13 +435,13 @@
         globalOpen && modelPanel(),
         el('div', { className: 'cm-quota-list', ...finder.listEvents }, cards),
         !finder.searching && el('div', { className: 'cm-buttons' },
-          el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, uiText(en, '添加 Magpie 网关', 'Add Magpie gateway')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('agy-link'), disabled: sources.length >= 4 || sources.some(source => source.type === 'agy-link') }, t('agyLinkQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('antigravity-acp'), disabled: sources.length >= 4 || sources.some(source => source.type === 'antigravity-acp') }, t('antigravityAcpQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('subscriptions'), disabled: sources.length >= 4 || sources.some(source => source.type === 'subscriptions') }, t('subscriptionsQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, uiText(en, '添加原生 SuperGrok', 'Add native SuperGrok')),
+          gatewayButton('cliproxyapi', t('gatewaySourceAdd'), false),
+          gatewayButton('antigravity-manager', t('managerQuotaAdd'), false),
+          gatewayButton('magpie', uiText(en, '添加 Magpie 网关', 'Add Magpie gateway')),
+          gatewayButton('agy-link', t('agyLinkQuotaAdd')),
+          gatewayButton('antigravity-acp', t('antigravityAcpQuotaAdd')),
+          gatewayButton('subscriptions', t('subscriptionsQuotaAdd')),
+          gatewayButton('supergrok', uiText(en, '添加原生 SuperGrok', 'Add native SuperGrok')),
           el('button', { className: 'cm-btn small', disabled: entries.length >= 8,
             onClick: () => addEntry('manual-quota') }, uiText(en, '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry(), disabled: entries.length >= 8 }, t('customBalanceAdd')),

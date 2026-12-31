@@ -312,8 +312,7 @@ window.__ModuleLoader__.load({
             el('th', { className: 'num' }, t('colCost')))),
           el('tbody', null, rows.flatMap(day => {
             const base = el('tr', { key: day.date, className: 'cm-row-click', onClick: () => toggle(day.date) },
-              el('td', null, el('button', { type: 'button', className: 'cm-use-date', 'aria-expanded': openDate === day.date },
-                el('span', { 'aria-hidden': true }, openDate === day.date ? '▾ ' : '▸ '), day.date)),
+              el('td', null, el('button', { type: 'button', className: 'cm-use-date', 'aria-expanded': openDate === day.date }, day.date)),
               el('td', { className: 'num' }, String(day.calls)),
               el('td', { className: 'num' }, formatTokens(day.input)),
               el('td', { className: 'num' }, formatTokens(day.cacheRead + day.cacheWrite)),

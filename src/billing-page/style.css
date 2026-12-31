@@ -429,7 +429,7 @@
 }
 .cm-bill-panel .cm-grid-viewport {
   flex: 1 1 0;
-  min-height: 44px;
+  min-height: 40px;
   scrollbar-width: thin;
   scrollbar-gutter: auto;
   border: none;

@@ -1,5 +1,6 @@
 // Load the shipped settings chunk in React, with synthetic credentials and no network access.
 import assert from 'node:assert/strict'
+import { disclosureState } from './disclosure-checks.mjs'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -406,11 +407,13 @@ try {
   assert.doesNotMatch(await body.innerText(), /勾选后置顶|最多可添加 8 条|未查询额度|未启用。开启后将按|使用此渠道调用模型后可调整倍率|保存此额度的 API Key 后|只需模型 API Key，可单独接入/)
   assert.equal(await card.locator('.cm-rate-open').isDisabled(), true)
   assert.equal(await card.locator('.cm-rate-open').isVisible(), false)
+  assert.deepEqual(await disclosureState(launchSponsor), { angle: -45, duration: '0.16s' })
   await launchSponsor.click()
   await panel.locator('input[type=password]').waitFor()
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await panel.locator('.cm-provider-picker').count(), 0)
   assert.equal(await launchSponsor.getAttribute('aria-expanded'), 'true')
+  assert.equal((await disclosureState(launchSponsor)).angle, 45)
   await page.mouse.move(0, 0)
   assert.deepEqual(await actionColors(launchSponsor), neutral, '收起接入与其他操作按钮使用同一配色')
   assert.equal(await all.getAttribute('aria-expanded'), 'false')

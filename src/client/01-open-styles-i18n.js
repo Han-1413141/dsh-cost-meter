@@ -106,8 +106,10 @@ window.__ModuleLoader__.load({
       // 可折叠分节:常规三角展开按钮(caret 三角形,展开朝下/收起朝右)。
       '.cm-collapse-h{display:flex;align-items:center;gap:8px;background:none;border:none;padding:0;margin:0;cursor:pointer;color:inherit;font:inherit;text-align:left}',
       '.cm-collapse-h:hover .cm-h{color:var(--dsw-alias-interactive-text-hover,var(--dsw-alias-label-primary))}',
-      '.cm-caret{flex:none;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--dsw-alias-label-secondary);transform:rotate(-90deg);transition:transform .15s ease}',
+      '.cm-caret{flex:none;width:0;height:0;border-inline:5px solid transparent;border-top:6px solid var(--dsw-alias-label-secondary);transform:rotate(-90deg);transition:transform .16s}',
+      '.cm-caret:dir(rtl){transform:rotate(90deg)}',
       '.cm-caret.open{transform:rotate(0)}',
+      '@media(prefers-reduced-motion:reduce){.cm-caret{transition:none}}',
       '.cm-collapse-body{display:flex;flex-direction:column;gap:12px;margin-top:12px}',
       // 顶栏:界面语言等即时可见项,右对齐。
       '.cm-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:10px}',

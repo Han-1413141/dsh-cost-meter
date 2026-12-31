@@ -105,9 +105,13 @@ window.__ModuleLoader__.load({
         .cm-overview-tools{display:flex;align-items:flex-start}
         .cm-overview-tools>.cm-scope{flex:none}
         .cm-cheso-space{flex:1 1 0;min-width:0;container:cm-cheso / inline-size}
-        /* Use only the existing gap after the tabs. Leave messages and the project picker clear. */
+        /* Only borrow the gap below the tabs when there is no notice above the sponsor. */
         .cm-cheso{display:none;position:relative;align-items:center;width:min(448px,100% - 16px);height:54px;margin-block-start:-26px;inset-block-start:3px;white-space:nowrap;color:var(--dsw-alias-label-secondary)}
-        @container cm-cheso (min-width:430px){.cm-tabs-row+.cm-overview-grid .cm-cheso{display:flex}}
+        .cm-community-notice+.cm-overview-grid .cm-overview-tools{align-items:center}
+        @container cm-cheso (min-width:430px){
+          .cm-tabs-row+.cm-overview-grid .cm-cheso{display:flex}
+          .cm-community-notice+.cm-overview-grid .cm-cheso{display:flex;margin-block:0 10px;inset-block-start:0}
+        }
         .cm-cheso-copy{position:relative;padding-inline-start:38px;padding-block-end:14px}
         .cm-cheso-title{display:flex;align-items:center;gap:8px;height:18px;font-size:13px;font-weight:500;line-height:20px;color:color-mix(in srgb,var(--dsw-alias-label-primary) 82%,var(--dsw-alias-label-secondary))}
         .cm-cheso-link{display:inline-flex;align-items:center;color:inherit;text-decoration:none;border-radius:4px}
@@ -1440,15 +1444,16 @@ window.__ModuleLoader__.load({
       const rowName = row => names.get(row.id)
       const title = !rows ? local : selected === 'local' ? local : rowName(rows.find(row => row.id === selected) || rows[0])
       useEffect(() => {
-        let mounted = true, loading = false
+        let mounted = true, loading = false, interrupted = false, timer
         const parent = root.current.ownerDocument
         const discard = prev => persistentScope(prev?.selected) ? { selected: prev.selected } : null
         async function refresh() {
-          if (loading || parent.visibilityState === 'hidden') return
+          if (!mounted || loading || parent.visibilityState === 'hidden') return
           loading = true
+          interrupted = false
           try {
             const data = await api.deepseekProjects()
-            if (!mounted || parent.visibilityState === 'hidden') return
+            if (!mounted || interrupted) return
             setStatus(data.status)
             setProject(prev => {
               if (!(data.status === 'ready' && data.validUntil > Date.now())) return discard(prev)
@@ -1458,17 +1463,28 @@ window.__ModuleLoader__.load({
               return { ...data, selected: wanted === 'local' || data.rows.some(row => row.id === wanted) ? wanted : '' }
             })
           } catch {
-            if (mounted) { setProject(discard); setStatus('unavailable') }
-          } finally { loading = false }
+            if (mounted && !interrupted) { setProject(discard); setStatus('unavailable') }
+          } finally {
+            loading = false
+            // Coalesce resumes during an outstanding read. Never run two reads at once.
+            if (interrupted) void refresh()
+          }
         }
         const visibility = () => {
+          clearInterval(timer)
           if (parent.visibilityState === 'hidden') {
             setOpen(false)
-            setProject(discard)
-          } else void refresh()
+            setStatus('pending')
+            interrupted = loading
+            return
+          }
+          // Keep valid cards in place during revalidation, but never carry yesterday's totals forward.
+          const now = Date.now()
+          setProject(prev => prev?.validUntil <= now ? discard(prev) : prev)
+          timer = setInterval(refresh, 30000)
+          void refresh()
         }
-        void refresh()
-        const timer = setInterval(refresh, 30000)
+        visibility()
         parent.addEventListener('visibilitychange', visibility)
         return () => {
           mounted = false
@@ -1522,15 +1538,15 @@ window.__ModuleLoader__.load({
         event.preventDefault()
         buttons[(index + buttons.length) % buttons.length].focus()
       }
-      const info = rows ? 'DeepSeek · ' + new Date(project.fetchedAt).toLocaleTimeString() + label(' 更新', ' updated')
-        : status === 'pending' ? label('正在读取项目…', 'Loading projects…')
+      const info = status === 'pending' ? label('正在读取项目…', 'Loading projects…')
+        : rows ? 'DeepSeek · ' + new Date(project.fetchedAt).toLocaleTimeString() + label(' 更新', ' updated')
           : status === 'local' ? label('当前汇总本机 DSH 用量。登录 DSH 后可按项目查看。', 'Local DSH only. Sign in to DSH to filter by project.')
             : label('项目用量暂不可用，当前显示本机 DSH。', 'Platform usage unavailable. Showing local DSH.')
       const scope = label('项目范围', 'Project scope')
       const picker = el('div', { className: 'cm-scope', ref: root },
         el('button', { ref: trigger, className: 'cm-scope-trigger', type: 'button', title: title + ' · ' + info,
           'aria-haspopup': 'menu', 'aria-expanded': open, 'aria-controls': open ? id : undefined, 'aria-label': scope + ' · ' + title,
-          onClick: () => setOpen(v => !v) }, el('span', null, title)),
+          'aria-disabled': status === 'pending', onClick: () => { if (status !== 'pending') setOpen(v => !v) } }, el('span', null, title)),
         open && el('div', { className: 'cm-scope-list', id, ref: menu, role: 'menu', onKeyDown: navigate, 'aria-label': scope },
           ...(rows ? rows.map(row => option(row.id, rowName(row))) : [option('', local)]),
           rows && option('local', local),

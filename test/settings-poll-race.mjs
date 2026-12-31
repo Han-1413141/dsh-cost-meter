@@ -19,12 +19,14 @@ const deferred = () => {
 const settle = async () => { for (let tick = 0; tick < 20; tick++) await Promise.resolve() }
 const copy = value => JSON.parse(JSON.stringify(value))
 
-async function fixture({ initial = false, deferStartup = false, initialSkin = false } = {}) {
+async function fixture({ initial = false, deferStartup = false, initialSkin = false, hidden = false } = {}) {
   let config = sanitizeConfig({ locale: 'en', followSkinTransparency: initialSkin, hideOfficialBalance: true, goQuota: { enabled: false },
     codingPlans: { opendesign: { enabled: initial, workspaceId: 'workspace-1' } } })
   const plans = {}
   const snapshot = () => ({ pricesRev: 'test:1', config: copy(config), codingPlans: copy(plans), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
-  let now = Date.now(), poll
+  let now = Date.now(), timerId = 0, wakes = 0
+  const polls = new Map()
+  const document = Object.assign(new EventTarget(), { querySelector: () => ({}), hidden, visibilityState: hidden ? 'hidden' : 'visible' })
   let factory, nextRead, pendingRead, nextWrite, nextRefresh, reads = 0, writes = 0
   const refreshes = []
   const startupRead = deferStartup ? deferred() : null
@@ -65,9 +67,10 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   }
   vm.runInNewContext(source, {
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, addEventListener() {}, removeEventListener() {} },
-    navigator: { language: 'en' }, document: { querySelector: () => ({}), addEventListener() {}, removeEventListener() {}, hidden: false },
+    navigator: { language: 'en' }, document,
     Date: class extends Date { static now() { return now } },
-    setInterval(fn, ms) { if (ms === 1000) poll = fn; return 1 }, clearInterval() {}, setTimeout, clearTimeout, AbortController, console,
+    setInterval(fn, ms) { const id = ++timerId; if (ms === 1000) polls.set(id, fn); return id },
+    clearInterval(id) { polls.delete(id) }, setTimeout, clearTimeout, AbortController, console,
   })
   const registrations = new Map(), disposers = []
   const slots = { entries: () => [], inject: (_name, fn) => fn(), register: (options, component) => {
@@ -84,7 +87,20 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   const { hooks, api } = registrations.get('settings.section:cost-meter').options.inject()
   return {
     api, store: hooks.cost, startupRead, loaded, refreshes,
-    plans, tick: async () => { now += 1000; poll(); await settle() },
+    plans, tick: async (seconds = 1) => {
+      for (let i = 0; i < seconds; i++) {
+        now += 1000
+        for (const poll of [...polls.values()]) { wakes++; poll() }
+        if (polls.size) await settle()
+      }
+    },
+    setHidden: async hidden => {
+      document.hidden = hidden
+      document.visibilityState = hidden ? 'hidden' : 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+    },
+    polling: () => ({ active: polls.size, wakes }),
     blockRead: () => { nextRead = deferred(); return nextRead },
     blockWrite: () => { nextWrite = deferred(); return nextWrite },
     blockRefresh: (beforeSnapshot = false) => { nextRefresh = { ...deferred(), beforeSnapshot }; return nextRefresh },
@@ -97,7 +113,30 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   }
 }
 
-if (!baseline) {
+if (!baseline) for (const hidden of [false, true]) {
+  const view = await fixture({ hidden })
+  try {
+    const before = view.counts().reads
+    if (!hidden) await view.setHidden(true)
+    await view.tick(600)
+    assert.equal(view.counts().reads, before, 'hidden pages do not poll the host')
+    assert.deepEqual(view.polling(), { active: 0, wakes: 0 }, 'no idle ticks during ten hidden minutes')
+    await view.setHidden(false)
+    assert.equal(view.counts().reads, before + 1, 'resume immediately without waiting for the next tick')
+    await view.setHidden(true)
+    await view.setHidden(false)
+    assert.equal(view.polling().active, 1, 'visibility transitions never stack intervals')
+    await view.tick(59)
+    assert.equal(view.counts().reads, before + 2)
+    await view.tick()
+    assert.equal(view.counts().reads, before + 3, 'normal polling resumes on schedule')
+  } finally { view.close() }
+  await view.setHidden(true)
+  await view.setHidden(false)
+  assert.equal(view.polling().active, 0, 'unloaded clients cannot restart polling')
+}
+
+if (!baseline) for (const interrupted of [false, true]) {
   const view = await fixture({ deferStartup: true })
   try {
     const local = view.store.getSnapshot()
@@ -106,8 +145,10 @@ if (!baseline) {
     await settle()
     assert.equal(view.store.getSnapshot(), local, 'the first remote failure keeps the local snapshot')
     const before = view.counts().reads
+    if (interrupted) await view.setHidden(true)
     await view.tick()
-    assert.equal(view.counts().reads, before)
+    if (interrupted) await view.setHidden(false)
+    assert.equal(view.counts().reads, before, 'visibility changes respect the 503 backoff')
     await view.tick()
     assert.equal(view.counts().reads, before + 1)
     assert.equal(view.store.getSnapshot().status, 'ready')
@@ -295,4 +336,4 @@ if (!baseline) for (const initialSkin of [false, true]) {
     assert.equal(loaded[0].store.getSnapshot().state.config.followSkinTransparency, false)
   } finally { view.close() }
 }
-console.log('[ok] settings snapshots: OpenDesign enable/disable and retry, stale success/error, pending/failed saves, concurrent refreshes, startup, polling and persisted skin styles' + (artifact ? ' (bundle)' : ' (source)'))
+console.log('[ok] settings snapshots: OpenDesign enable/disable and retry, stale success/error, pending/failed saves, concurrent refreshes, startup, hidden/resumed polling and persisted skin styles' + (artifact ? ' (bundle)' : ' (source)'))

@@ -1454,11 +1454,12 @@
       }
       ctx.effect(() => ctx.on('connection/reset', () => { void reload() }), 'cost-meter: reconnect reload')
       // 侧边栏「今日费用/余额」与设置页看板依赖 getState 快照渲染,没有推送通道:
-      // 默认 60s 轮询,启用模型卡片时按其 10–60s 设置(页面隐藏时跳过) + visibilitychange 重新可见时立即刷新,避免冻结在加载时刻(#3)。
-      const pollTimer = setInterval(() => {
+      // 默认 60s 轮询,启用模型卡片时按其 10–60s 设置。隐藏时停表,恢复可见时立即刷新(#3)。
+      const poll = () => {
+        if (!active || document.hidden || savingConfig) return
         const { state, status } = store.getSnapshot(), cfg = state?.config.sidebarModels
         const retryAt = state?.codingPlans?.opendesign?.retryAt
-        if (!document.hidden && !savingConfig && retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
+        if (retryAt > 0 && Date.now() >= retryAt && retriedOpenDesignAt !== retryAt) {
           retriedOpenDesignAt = retryAt
           const revision = snapshotRevision
           void call('getOpenDesignState').then(fresh => {
@@ -1475,9 +1476,24 @@
         const seconds = !state || retrySeconds > 1 ? retrySeconds
           : status === 'ready' && modelGoIds.some(id => state.codingPlans?.[id]?.status === 'loading') ? 2
           : cfg?.enabled || cfg?.dock ? cfg.refreshSeconds : 60
-        if (!document.hidden && Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
-      }, 1000)
-      ctx.effect(() => () => { active = false; clearInterval(pollTimer) }, 'cost-meter: poll timer')
+        if (Date.now() - lastPoll >= (seconds || 60) * 1000) void reload()
+      }
+      let pollTimer = document.hidden ? null : setInterval(poll, 1000)
+      const onVisibility = () => {
+        if (document.hidden) {
+          clearInterval(pollTimer)
+          pollTimer = null
+        } else {
+          pollTimer ??= setInterval(poll, 1000)
+          void reload({ background: true })
+        }
+      }
+      document.addEventListener('visibilitychange', onVisibility)
+      ctx.effect(() => () => {
+        active = false
+        clearInterval(pollTimer)
+        document.removeEventListener('visibilitychange', onVisibility)
+      }, 'cost-meter: poll timer')
       const refreshLocale = () => {
         if (!active || inactive()) return
         const snapshot = store.getSnapshot()
@@ -1495,9 +1511,6 @@
       ctx.effect(() => ctx.on('locale/change', refreshLocale), 'cost-meter: locale change')
       window.addEventListener?.('languagechange', refreshLocale)
       ctx.effect(() => () => window.removeEventListener?.('languagechange', refreshLocale), 'cost-meter: browser locale')
-      const onVisible = () => { if (document.visibilityState === 'visible') void reload({ background: true }) }
-      document.addEventListener('visibilitychange', onVisible)
-      ctx.effect(() => () => { document.removeEventListener('visibilitychange', onVisible) }, 'cost-meter: visibility reload')
 
       const receive = async (promise, errorKey = 'rpcSyncFailed', valueMessage = false) => {
         const revision = snapshotRevision
