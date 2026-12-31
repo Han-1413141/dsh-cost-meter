@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.settings-overview.js',
   factory: (require, defineStyles) => {
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
-    const { createElement: el, Fragment, useState, useRef, useEffect } = require('react')
+    const { createElement: el, Fragment, useState, useRef, useEffect, memo } = require('react')
     const usageStyles = 'USAGE_STYLE_SOURCE'
     const sheet = defineStyles?.(() => usageStyles)
 
@@ -15,7 +15,9 @@ window.__ModuleLoader__.load({
     /** 单日 token 总量(输入 + 缓存读写 + 输出)。 */
     const dayTokensOf = day => (day.input ?? 0) + (day.output ?? 0) + (day.cacheRead ?? 0) + (day.cacheWrite ?? 0)
 
-    function UsagePanel({ state, resolveLocale, makeT, ledgerMoney, formatTokens, Tooltip }) {
+    // Save indicators and unrelated draft edits leave the heatmap's inputs intact.
+    const UsagePanel = memo?.(UsageGrid) ?? UsageGrid
+    function UsageGrid({ state, resolveLocale, makeT, ledgerMoney, formatTokens, Tooltip }) {
       const config = state.config
       const locale = resolveLocale(config)
       const t = makeT(locale)
@@ -196,10 +198,25 @@ window.__ModuleLoader__.load({
         children)
     }
 
+    // Preserve source order for equal token counts without sorting a whole
+    // day's sessions or every model just to show three entries.
+    function topThree(rows, tokens, include) {
+      const best = []
+      for (const row of rows) {
+        if (include && !include(row)) continue
+        const value = tokens(row)
+        let pos = best.length
+        while (pos && tokens(best[pos - 1]) < value) pos--
+        if (pos === 3) continue
+        best.splice(pos, 0, row)
+        if (best.length > 3) best.pop()
+      }
+      return best
+    }
     function ModelSummary({ rows, formatTokens, config, ledgerMoney }) {
       // Keep the denominator across all visible models, even when the list is truncated.
       const total = rows.reduce((sum, row) => sum + row.tokens, 0)
-      const top = [...rows].sort((a, b) => b.tokens - a.tokens).slice(0, 3)
+      const top = topThree(rows, row => row.tokens)
       return el('div', { className: 'cm-use-list' }, top.map(row => {
         const share = total ? Number((100 * row.tokens / total).toFixed(1)) + '%' : null
         return el('div', { key: row.key, className: 'cm-use-row' },
@@ -232,7 +249,11 @@ window.__ModuleLoader__.load({
       const partial = state.today && todayRate?.(state.today, state.config, 'total').hasGaps
       const [open, setOpen] = useState(false)
       // The ledger sends history newest first, including occasional empty days.
-      const days = (state.history ?? []).filter(hasUsage).slice(0, 3)
+      const days = []
+      if (!open) for (const day of state.history ?? []) {
+        if (hasUsage(day)) days.push(day)
+        if (days.length === 3) break
+      }
       return el('section', { className: 'cm-budget cm-use-history' },
         el(UsageHeader, { kind: 'history', title: t('history'), open, onClick: () => setOpen(!open), t }),
         open ? el('div', { className: 'cm-collapse-body' }, el(HistoryTable, props))
@@ -362,8 +383,7 @@ window.__ModuleLoader__.load({
         setSortMode(mode)
         if (open || rows !== null) load(limit, mode)
       }
-      const today = open ? [] : (state.today?.sessions ?? []).filter(hasUsage)
-        .sort((a, b) => dayTokensOf(b) - dayTokensOf(a)).slice(0, 3)
+      const today = open ? [] : topThree(state.today?.sessions ?? [], dayTokensOf, hasUsage)
       return el('section', { className: 'cm-budget cm-use-sessions' },
         el(UsageHeader, { kind: 'sessions', title: t('sessionRankTitle'), open, onClick: toggle, t,
           label: today.length ? t('todaySessions') : t('sessionRankTitle'),

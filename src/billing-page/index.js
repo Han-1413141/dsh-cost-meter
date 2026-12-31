@@ -943,12 +943,12 @@ window.__ModuleLoader__.load({
       const cost = metric === 'cost'
       const points = days.map(day => {
         const missing = day.attempts?.unknown ?? 0
-        const unpriced = cost && kit.noRecordedPrice(day, missingRate)
-        const partial = (metric !== 'calls' && missing > 0) || unpriced || (cost && kit.unpricedAttempts(day) > 0)
+        const unpriced = cost && kit.noRecordedPrice(day, day.unpriced ?? missingRate)
+        const partial = (metric !== 'calls' && missing > 0) || unpriced || (cost && (day.unpriced || kit.unpricedAttempts(day) > 0))
         let value = day.calls
         if (cost) value = kit.unknownOnly(day) || unpriced ? null : recordedAmount(day, basis)
         if (metric === 'tokens') value = kit.unknownOnly(day) ? null : tokenTotal(day)
-        return { date: day.date, missing, value, partial }
+        return { date: day.date, missing, value, partial, calls: day.calls, tokens: tokenTotal(day) }
       })
       const width = Math.ceil(points.length / 60) || 1
       const bars = []
@@ -956,7 +956,8 @@ window.__ModuleLoader__.load({
         const group = points.slice(i, i + width)
         const known = group.filter(p => p.value !== null)
         bars.push({ from: group[0].date, to: group.at(-1).date, partial: group.some(p => p.partial),
-          missing: sum(group, 'missing'), value: known.length ? sum(known, 'value') : null })
+          missing: sum(group, 'missing'), value: known.length ? sum(known, 'value') : null,
+          calls: sum(group, 'calls'), tokens: sum(group, 'tokens') })
       }
       const known = points.filter(p => p.value !== null)
       const peak = known.reduce((best, p) => !best || p.value > best.value ? p : best, null)
@@ -965,18 +966,32 @@ window.__ModuleLoader__.load({
       return { points, bars, peak, width, partial, average: reference, metric }
     }
 
-    function DayPlot({ series, text, format, chooseRange, today }) {
-      const { bars, peak, width, average } = series
-      const [cursor, move] = useState(null)
+    function DayPlot({ series, text, format, chooseRange, today, title, restore }) {
+      const { bars, peak, width, average, metric } = series
+      const [cursor, move] = useState(null), [pinned, pin] = useState(null)
+      const graph = useRef(null)
+      useEffect(() => {
+        if (!restore.current) return
+        const i = bars.findIndex(b => b.from === restore.current.from && b.to === restore.current.to)
+        restore.current = null
+        if (i >= 0) { pin(i); graph.current?.children[i]?.focus() }
+      }, [bars, restore])
       const last = bars.length - 1
       const highlighted = today ? last : bars.findIndex(b => b.from <= peak?.date && b.to >= peak?.date)
-      const index = cursor != null && cursor <= last ? cursor : Math.max(0, highlighted)
+      const index = cursor ?? pinned ?? Math.max(0, highlighted)
       const max = Math.max(0, ...bars.map(b => b.value ?? 0))
-      const unknown = series.metric === 'tokens' ? text('用量未知', 'Unknown usage') : text('费用未知', 'Unknown cost')
-      const label = (b, detail = false) => dateSpan(b.from, b.to) + ' · ' + (b.value === null ? unknown
-        : (b.partial ? text('已知 ', 'Known ') : '') + format(b.value, detail))
-        + (b.missing ? text(' · 无回执 ', ' · No receipt ') + b.missing : '')
-      const select = b => chooseRange({ from: b.from, to: b.to })
+      // Moving across the plot only changes the inspection row. Keep the
+      // selected range (and the detail action's target) independent of hover.
+      const labels = React.useMemo(() => bars.map(b => {
+        const unknown = metric === 'tokens' ? text('用量未知', 'Unknown usage') : text('费用未知', 'Unknown cost')
+        const value = b.value === null ? unknown : (b.partial ? text('已知 ', 'Known ') : '') + format(b.value, true)
+        return dateSpan(b.from, b.to) + ' · ' + (b.from !== b.to ? text('合计', 'Total') + ' ' : '') + value
+          + (b.missing ? text(' · 无回执 ', ' · No receipt ') + b.missing : '')
+      }), [bars, metric, format, text])
+      const clear = () => {
+        graph.current?.children[pinned]?.focus({ preventScroll: true })
+        pin(null)
+      }
       const keys = (event, i) => {
         const to = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }
         if (!Object.hasOwn(to, event.key)) return
@@ -985,44 +1000,57 @@ window.__ModuleLoader__.load({
       }
       const tickCount = bars.length <= 8 ? bars.length : 5
       const ticks = Array.from({ length: tickCount }, (_, i) => Math.round(last * i / (tickCount - 1)))
-      const hint = today ? (index === last ? text('今天截至目前', 'Today so far') : text('全天', 'Full day')) : width === 1
-        ? text('点柱子筛选日期', 'Select a day to filter')
-        : text('每柱最多 ' + width + ' 天合计，点选查看', 'Select a bar to explore up to ' + width + ' days')
-      return el('div', { className: 'cm-bill-day-plot' },
-        el('div', { className: 'cm-bill-day-info' },
-          el('strong', { dir: 'ltr' }, label(bars[index], cursor != null)), el('small', null, hint),
-          !today && el('select', { className: 'cm-bill-date-picker', 'aria-label': text('按日期筛选', 'Filter by date'),
-            value: '', onChange: e => { if (e.target.value) select(bars[Number(e.target.value)]) } },
-            el('option', { value: '' }, text('选择日期', 'Select dates')),
-            ...bars.map((b, i) => el('option', { key: b.from, value: i }, label(b))))),
+      const selected = bars[pinned], point = bars[index]
+      const details = text('查看明细', 'View details')
+      return el('div', { className: 'cm-bill-day-plot', onKeyDown: event => {
+        if (event.key !== 'Escape' || !selected || event.target.tagName === 'SELECT') return
+        event.preventDefault()
+        event.stopPropagation()
+        clear()
+      } },
+        el('div', { className: 'cm-bill-day-info', 'data-long': width > 1 || series.partial },
+          el('strong', { dir: 'ltr' }, labels[index]),
+          metric === 'cost' && point.calls > 0 && el('small', { className: 'cm-bill-day-usage' },
+            point.calls.toLocaleString() + text(' 次调用', ' calls') + ' · ' + point.tokens.toLocaleString() + ' Token'),
+          today && el('small', null, index === last ? text('今天截至目前', 'Today so far') : text('全天', 'Full day'))),
         el('div', { className: 'cm-bill-day-grid', dir: 'ltr' },
           el('div', { className: 'cm-bill-day-scale', 'aria-hidden': true },
             ...[1, .5, 0].map(n => el('span', { key: n }, !n ? '0' : max ? format(max * n) : ''))),
-          el('div', { className: 'cm-bill-day-bars', onMouseLeave: e => {
-            if (!e.currentTarget.contains(document.activeElement)) move(null)
-          } },
+          el('div', { className: 'cm-bill-day-bars', role: 'group', 'aria-label': title, ref: graph,
+            onPointerLeave: () => move(null), onBlur: () => move(null) },
             ...bars.map((b, i) => action({
               key: b.from, className: 'cm-stat-bar', 'data-highlight': i === index, 'data-unknown': b.value === null,
-              tabIndex: i === index ? 0 : -1, 'aria-label': label(b, true),
-              onMouseEnter: () => move(i), onFocus: () => move(i), onKeyDown: e => keys(e, i),
-              onClick: () => today ? move(i) : select(b),
-            }, el('span', { style: { height: max && b.value ? b.value / max * 100 + '%' : 0 } },
+              tabIndex: i === index ? 0 : -1, 'aria-label': labels[i], 'aria-pressed': i === pinned,
+              onPointerEnter: () => move(i), onFocus: () => move(i), onKeyDown: e => keys(e, i),
+              onClick: () => pin(i === pinned ? null : i),
+            }, el('span', { style: { height: max && b.value ? 'max(2px, ' + b.value / max * 100 + '%)' : 0 } },
               today && el('i', { 'aria-hidden': true }, format(b.value))))),
             !today && width === 1 && average > 0 && max > 0 && el('i', { className: 'cm-bill-mean', 'aria-hidden': true,
               style: { bottom: average / max * 100 + '%' } })),
           el('div', { className: 'cm-bill-day-ticks', 'aria-hidden': true, 'data-dense': tickCount > 5 },
             ...ticks.map(i => el('span', { key: i, style: { left: (i + .5) / bars.length * 100 + '%' } },
-              today && i === last ? text('今天', 'Today') : bars[i].from.slice(5).replace('-', '/'))))))
+              today && i === last ? text('今天', 'Today') : bars[i].from.slice(5).replace('-', '/'))))),
+        el('div', { className: 'cm-bill-day-actions' },
+          !today && el('select', { className: 'cm-bill-date-picker', 'aria-label': text('选择日期', 'Select dates'),
+            value: '', onChange: e => { move(null); pin(Number(e.target.value)) } },
+            el('option', { value: '', disabled: true }, text('选择日期', 'Select dates')),
+            ...bars.map((b, i) => el('option', { key: b.from, value: i }, (i === pinned ? '✓ ' : '') + labels[i]))),
+          selected ? action({ className: 'cm-bill-unpin', onClick: clear }, text('取消固定', 'Unpin'))
+            : el('small', null, text('点击固定', 'Pin a bar')),
+          !today && action({ className: 'cm-bill-drill', disabled: !selected,
+            'aria-label': selected ? details + ' · ' + dateSpan(selected.from, selected.to) : details,
+            onClick: () => chooseRange({ from: selected.from, to: selected.to }) }, details, icon('next', 13))))
     }
 
-    function LedgerTrend({ data, basis, kit, text, money, detailMoney, formatTokens, today, chooseRange, metric, setMetric, missingRate }) {
+    function LedgerTrend({ data, basis, kit, text, money, detailMoney, formatTokens, today, chooseRange, metric, setMetric, missingRate, restore }) {
       const days = today ? [...(data.previousDays ?? []), ...data.days] : data.days
       if (days.length < 2) return null
       const series = ledgerSeries(days, metric, basis, kit, missingRate)
       const { points, peak, partial } = series
       const cost = metric === 'cost'
-      const format = (n, detail = false) => n == null ? '—' : cost ? (detail ? detailMoney : money)(n) : metric === 'tokens' ? formatTokens(n)
-        : n.toLocaleString(undefined, { maximumFractionDigits: 1 })
+      const format = (n, detail = false) => n == null ? '—' : cost ? (detail ? detailMoney : money)(n)
+        : detail ? n.toLocaleString() + (metric === 'tokens' ? ' Token' : text(' 次调用', ' calls'))
+          : metric === 'tokens' ? formatTokens(n) : n.toLocaleString(undefined, { maximumFractionDigits: 1 })
       const title = today ? text('今日对比', 'Today in context') : text('每日趋势', 'Daily trend')
       const facts = []
       if (today) {
@@ -1043,7 +1071,7 @@ window.__ModuleLoader__.load({
           partial && el('small', null, cost ? text('仅显示已知费用', 'Known costs only') : text('仅显示已知用量', 'Known usage only')),
           segment(title, [['cost', basisTitle(basis, text)], ['calls', text('有回执调用', 'Calls with usage')], ['tokens', 'Token']], metric, setMetric)),
         el('div', { className: 'cm-bill-day-body' },
-          el(DayPlot, { key: days[0].date + ':' + data.to, series, text, format, chooseRange, today }),
+          el(DayPlot, { key: days[0].date + ':' + data.to + ':' + days.length, series, text, format, chooseRange, today, title, restore }),
           el('div', { className: 'cm-bill-day-facts' }, ...facts.map(([name, value], i) =>
             el('div', { key: name }, el('small', null, !today && i === 1 && series.width === 1 && series.average > 0 && el('i', { className: 'cm-bill-mean-key' }), name), el('strong', { dir: 'ltr' }, value))))))
     }
@@ -1111,13 +1139,14 @@ window.__ModuleLoader__.load({
             text('单列推理 Token ', 'Reasoning tokens · ') + formatTokens(top.reasoning) + text('（不重复计入总量）', ' (not added to the total)'))))
     }
 
-    function LedgerSessions({ data, query, kit, text, money, detailMoney, formatTokens, setOffset, revision, grouped, missingRate }) {
+    function LedgerSessions({ data, query, kit, text, money, detailMoney, formatTokens, setOffset, revision, grouped, missingRate, updating }) {
       const [session, inspect] = useState(null)
       const { basis } = query
       const title = text('对话费用排行', 'Cost by conversation')
       const total = recordedAmount(data.totals, basis)
       const ranking = el('section', { className: 'cm-bill-card cm-bill-ranking' },
         el('div', { className: 'cm-bill-head' }, heading('agents', title),
+          updating && el('small', { role: 'status' }, text('更新中', 'Updating')),
           el('small', null, data.sessionCount.toLocaleString() + text(' 项', ' entries') + ' · ' +
             (grouped ? text('子代理计入主会话', 'Subagents grouped') : text('普通子代理分列', 'Regular subagents listed separately'))),
           data.sessionCount > 25 && el(kit.Pager, { count: data.sessionCount, offset: data.offset, size: 25, onChange: setOffset, text })),
@@ -1160,12 +1189,34 @@ window.__ModuleLoader__.load({
       const money = kit.statisticsMoney(state.config, 'summary')
       const detailMoney = kit.statisticsMoney(state.config)
       const chooseModel = row => { setModel(row); setOffset(0) }
-      const chooseRange = row => { setRange(row); setOffset(0) }
+      const backButton = useRef(null), restore = useRef(null), focusBack = useRef(false)
+      const chooseRange = row => { restore.current = null; setRange(row); setOffset(0) }
+      // Bar ranges get strictly smaller. Record only their parent selection,
+      // never the response body. Quick periods always start a fresh selection.
+      const inspectRange = row => {
+        focusBack.current = true
+        chooseRange({ ...row, previous: { range, offset, basis, modelKey: model?.key } })
+      }
+      const previous = range?.previous
+      const goBack = () => {
+        if (!previous) return chooseRange(null)
+        restore.current = { from: range.from, to: range.to }
+        setRange(previous.range)
+        setOffset(previous.basis === basis && previous.modelKey === model?.key ? previous.offset : 0)
+      }
+      useEffect(() => {
+        if (focusBack.current) backButton.current?.focus()
+        focusBack.current = false
+      }, [range])
+      const parentRange = previous?.range
+      const backLabel = !parentRange ? text('返回全部记录', 'All retained') + ' ×' : text('返回', 'Back') + ' · '
+        + (parentRange.n === 7 ? text('近 7 天', '7 days') : parentRange.n === 30 ? text('近 30 天', '30 days')
+          : dateSpan(parentRange.from, parentRange.to))
       const query = { sessionId: '', from: scope === 'today' ? today : range?.from ?? '', to: range?.to ?? today,
         provider: model?.provider ?? '', model: model?.model ?? '', basis, offset }
       const key = kit.refreshKeyOf(state, revision)
       const daily = scope === 'today'
-      const result = kit.useRequest(kit.api, 'getBillingStatistics', daily ? { ...query, includePreviousWeek: true } : query, key)
+      const result = kit.useRequest(kit.api, 'getBillingStatistics', daily ? { ...query, includePreviousWeek: true } : query, key, revision)
       const data = result.value
       // The report returns both amounts and all models, regardless of its
       // sort order. Detect on this exact selection, then re-rank if needed.
@@ -1182,7 +1233,7 @@ window.__ModuleLoader__.load({
       const showDay = daily && !model && report?.date === today && !state.config.hideTodayCost &&
         !data.models.some(row => state.config.modelStatistics?.[row.key]?.today === false)
       const retry = () => { if (daily) void api.reload(); refresh(n => n + 1) }
-      useEffect(() => { if (data && offset && offset >= data.sessionCount) setOffset(0) }, [data, offset])
+      useEffect(() => { if (data && data.pending !== 'directory' && offset && offset >= data.sessionCount) setOffset(0) }, [data, offset])
       const dates = data ? dateSpan(data.from, data.to) : ''
       const empty = data && !hasUsage(data.totals)
       // Only an explicit model filter identifies the rate for comparison days.
@@ -1198,7 +1249,7 @@ window.__ModuleLoader__.load({
           el('span', null, scope === 'today' || range ? text('全部对话', 'All conversations') : text('账本保留范围', 'Retained ledger'),
             !model && text(' · 全部模型', ' · all models')),
           model && action({ className: 'cm-bill-clear', title: text('清除筛选', 'Clear filter'), onClick: () => chooseModel(null) }, model.key + ' ×'),
-          range && action({ className: 'cm-bill-clear', onClick: () => chooseRange(null) }, text('返回全部记录', 'All retained') + ' ×'),
+          range && action({ className: 'cm-bill-clear cm-bill-back', onClick: goBack, ref: backButton }, backLabel),
           !daily && data && data.retainedFrom && data.retainedFrom < recent(7).from && el('div', { className: 'cm-bill-period' },
             segment(text('日期范围', 'Date range'), [[0, text('全部', 'All')], [7, text('近 7 天', '7 days')],
               ...(data.retainedFrom < recent(30).from ? [[30, text('近 30 天', '30 days')]] : [])],
@@ -1209,11 +1260,13 @@ window.__ModuleLoader__.load({
         !data ? !result.failed && el('div', { className: 'cm-bill-empty', role: 'status' }, text('加载统计…', 'Loading statistics…'))
           : el(Fragment, null,
             (!empty || daily) && el(LedgerOverview, shared),
-            el(LedgerTrend, { ...shared, today: daily, chooseRange, metric, setMetric }),
+            el(LedgerTrend, { ...shared, today: daily, chooseRange: inspectRange, metric, setMetric, restore }),
             empty ? el('div', { className: 'cm-bill-empty' }, icon('calendar', 28), text('所选范围没有已记录的用量。', 'No recorded usage in this range.'))
               : el(Fragment, null,
                 el(LedgerBreakdown, { ...shared, chooseModel, filtered: !!model }),
-                el(LedgerSessions, { ...shared, query, setOffset, revision: key, grouped: state.config.includeSubagentCost }))))
+                data.pending === 'directory' ? !result.failed && el('div', { className: 'cm-bill-empty', role: 'status' }, text('对话费用排行', 'Cost by conversation'), ' · ', text('加载中…', 'Loading…'))
+                  : el(LedgerSessions, { ...shared, query, setOffset, revision: key, grouped: state.config.includeSubagentCost,
+                    updating: data.pending === 'titles' && !result.failed }))))
     }
 
     async function mount(ctx, store, resolveLocale, helpers) {

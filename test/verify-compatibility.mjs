@@ -444,7 +444,8 @@ export async function verifyCompatibility({ trackFixtureEffect, removeFixture, t
     assert.ok(clientSrcTzWire.includes("timezone: typeof v.meta?.timezone === 'string' ? v.meta.timezone : ''"), '客户端解析 meta.timezone')
     const idxSrcTz = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
     assert.ok(idxSrcTz.includes('function hostTimezone()'), '宿主 hostTimezone 助手存在')
-    assert.ok(idxSrcTz.includes('...(hostTimezone() ? { timezone: hostTimezone() } : {})'), '宿主有值才下发 timezone 键(网关拒绝显式 undefined)')
+    assert.ok(idxSrcTz.includes('const timezone = hostTimezone()') && idxSrcTz.includes('...(timezone ? { timezone } : {})'),
+      '每份快照只读一次宿主时区，有值才下发 timezone 键(网关拒绝显式 undefined)')
     const tySrcTz = readFileSync(new URL('../lib/typert.host.js', import.meta.url), 'utf8')
     assert.ok(tySrcTz.includes('timezone: z.string().optional()'), 'stateSchema meta.timezone 可选键')
   }
@@ -1652,7 +1653,7 @@ function m_costOf85(entry, tokens) {
     assert.equal(st3.customVarStatus?.MY_RELAY_KEY?.configured, false, '移除后状态回落未配置')
     assert.ok(varRequests > 0, '自定义余额请求由本地 mock 处理')
   } finally {
-    for (const cleanup of varCleanups.reverse()) cleanup()
+    for (const cleanup of varCleanups.reverse()) await cleanup()
     globalThis.fetch = prevVarFetch
     if (prevStateHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = prevStateHome

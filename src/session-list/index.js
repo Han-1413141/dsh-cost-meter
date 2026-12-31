@@ -29,38 +29,81 @@ window.__ModuleLoader__.load({
       parameters: [{ name: 'query', wire: 'query', source: 'json', codec: codec('SessionListQuery', parseQuery) }], result: codec('SessionListCosts', parseRows) }] }
 
     function createBatchReader(read, current) {
-      const visible = new Map(), cache = new Map(), listeners = new Set()
-      let revision = 0, generation = 0, timer, pending = false, disposed = false
+      const visible = new Map(), cache = new Map(), listeners = new Set(), queue = new Set()
+      let revision = 0, generation = 0, timer, deadline, pending = false, disposed = false
       const publish = () => { revision++; for (const listener of [...listeners]) listener() }
       const schedule = () => { if (!disposed && !timer) timer = setTimeout(flush, 30) }
       async function flush() {
         timer = null
         const state = current()
         if (disposed || pending || !state?.config?.sessionListCosts || document.hidden) return
-        const ids = [...visible.keys()].filter(id => Date.now() - (cache.get(id)?.at ?? 0) >= 5000).slice(0, 100)
+        // Freeze one refresh pass. Even when a batch takes longer than the
+        // five-second TTL, early rows must not jump ahead of the remaining IDs.
+        if (!queue.size) {
+          const cutoff = Date.now() - 5000
+          for (const id of visible.keys()) if (!cache.has(id) || cache.get(id).at <= cutoff) queue.add(id)
+        }
+        const ids = []
+        for (const id of queue) {
+          queue.delete(id)
+          if (visible.has(id)) ids.push(id)
+          if (ids.length === 100) break
+        }
         if (!ids.length) return
-        const stamp = generation; pending = true
+        const stamp = generation, batch = new Set(ids)
+        let loaded = false
+        pending = true
         try {
-          const rows = parseRows(await read({ sessionIds: ids, period: state.config.sessionListCostPeriod ?? 'total' }))
+          const rows = parseRows(await Promise.race([
+            read({ sessionIds: ids, period: state.config.sessionListCostPeriod ?? 'total' }),
+            new Promise((_, reject) => { deadline = setTimeout(() => reject(Error('Session list timed out')), 15000) }),
+          ]))
           if (disposed || generation !== stamp) return
-          for (const row of rows) if (ids.includes(row.id)) cache.set(row.id, { at: Date.now(), row })
-          while (cache.size > 500) cache.delete(cache.keys().next().value)
+          for (const row of rows) if (batch.delete(row.id)) cache.set(row.id, { at: Date.now(), row })
+          loaded = batch.size === 0
+          // Keep visible rows until hidden. Evicting them to make room for
+          // the next batch would continuously request the same IDs.
+          if (cache.size > 500) for (const id of cache.keys()) {
+            if (cache.size <= 500) break
+            if (!visible.has(id)) cache.delete(id)
+          }
           publish()
         } catch { /* Keep known amounts on a transient read failure; missing data remains —. */ }
-        finally { pending = false; if (!disposed && (generation !== stamp || [...visible.keys()].some(id => !ids.includes(id) && !cache.has(id)))) schedule() }
+        finally {
+          clearTimeout(deadline)
+          pending = false
+          // A failed first batch must not cause a 30 ms retry loop when
+          // more than 100 rows are visible. Wait for the next normal refresh.
+          if (!loaded) queue.clear()
+          if (!disposed && (generation !== stamp || queue.size)) schedule()
+        }
       }
       return {
         subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) }, snapshot: () => revision,
         row: id => cache.get(id)?.row,
-        show: id => { visible.set(id, (visible.get(id) ?? 0) + 1); schedule(); return () => { const count = visible.get(id) - 1; if (count > 0) visible.set(id, count); else visible.delete(id) } },
+        show(id) {
+          if ((pending || queue.size) && !visible.has(id) && (!cache.has(id) || Date.now() - cache.get(id).at >= 5000)) queue.add(id)
+          visible.set(id, (visible.get(id) ?? 0) + 1)
+          schedule()
+          return () => {
+            const count = visible.get(id) - 1
+            if (count > 0) visible.set(id, count)
+            else {
+              visible.delete(id)
+              queue.delete(id)
+              if (cache.size > 500) cache.delete(id)
+            }
+          }
+        },
         refresh: schedule,
-        invalidate: () => { generation++; cache.clear(); publish(); schedule() },
-        dispose: () => { disposed = true; generation++; clearTimeout(timer); visible.clear(); cache.clear(); listeners.clear() },
+        invalidate: () => { generation++; cache.clear(); queue.clear(); publish(); schedule() },
+        dispose: () => { disposed = true; generation++; clearTimeout(timer); clearTimeout(deadline); visible.clear(); cache.clear(); queue.clear(); listeners.clear() },
       }
     }
 
-    async function mount(ctx, source, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens }) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION), remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
+    async function mount(ctx, source, resolveLocale, { formatMoneyUsd, displayCostOf, formatTokens, mountRemote }) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
+      const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       const current = () => source.getSnapshot().state
       const reader = createBatchReader(async query => {
         const result = await remote.getSessionListCosts(query)

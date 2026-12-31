@@ -295,8 +295,8 @@ window.__ModuleLoader__.load({
             note(text('所选账号 ', 'Selected account ') + current[1]), quotaView(quotaFor(id), text, codingPlanWindowEntries, state.config),
             button(text('刷新所选账号额度', 'Refresh selected account usage'), () => change(() => readRuntime({ refresh: false, quotaAccountId: id })))) ))
     }
-    async function mount(ctx, store) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: CommandCode settings')
       const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter'), subscribers = new Set()
       const notifyAuth = () => { for (const fn of subscribers) fn() }

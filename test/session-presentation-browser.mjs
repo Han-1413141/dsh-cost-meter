@@ -18,7 +18,8 @@ const at = Date.parse('2026-12-22T00:00:00Z')
 const sessions = [
   { ...usage, id: 'session-parent', title: 'Updated title' },
   { ...usage, id: 'session-fallback', at },
-  { ...usage, id: 'group', title: 'Idle review', runs: [{ ...usage, at, id: 'run', workspace: '/work/one' }] },
+  { ...usage, id: 'group', title: 'Idle review', runs: Array.from({ length: 250 }, (_, i) =>
+    ({ ...usage, at: at + i, id: 'run-' + i, workspace: '/work/' + i })) },
 ]
 const day = { ...usage, date: '2026-12-22', sessions }
 const code = `import React from ${literal(req.resolve('react'))}
@@ -28,6 +29,8 @@ window.__ModuleLoader__ = {load: mod => window.ui = mod.factory(name => name==='
 ${main}
 window.__ModuleLoader__ = {load: mod => window.overview = mod.factory(() => React).mount()}
 ${readFileSync('lib/client.settings-overview.js', 'utf8')}
+window.__ModuleLoader__ = {load: mod => window.statistics = mod.factory(() => React)}
+${readFileSync('lib/client.statistics.js', 'utf8')}
 const state = ${literal({ config, today: day, history: [day] })}
 window.requests = []
 const api = {
@@ -52,6 +55,11 @@ function render(names) {
     ...names.map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
 }
 render(['TodaySessions','HistoryPanel','SessionRankPanel'])
+window.renderRanking = async () => {
+  const Page = await statistics.mount({get: name => name === 'remote' ? {$mount: async () => () => {}} : {}, effect() {}}, state, () => 'en')
+  const row = state.today.sessions.at(-1)
+  root.render(h('section', {id:'ranking'}, Page.billing.sessionLink(row, choice => { window.choice = choice.id }, (zh,en) => en, String)))
+}
 window.configure = patch => {
   state.config = { ...state.config, ...patch }
   render(['TurnCost'])
@@ -70,8 +78,12 @@ try {
   const today = page.locator('#TodaySessions')
   await today.getByText('Updated title').waitFor()
   assert.doesNotMatch(await today.innerText(), /session-fallback/)
-  await today.locator('summary').click()
-  await today.getByText('/work/one', { exact: false }).waitFor()
+  assert.equal(await today.locator('details div').count(), 0, 'collapsed runs do not build a hidden list')
+  await today.locator('summary').press('Enter')
+  await today.getByText('/work/249', { exact: false }).waitFor()
+  assert.equal(await today.locator('details div').count(), 250)
+  await today.locator('summary').press('Enter')
+  await today.locator('details div').first().waitFor({ state: 'detached' })
   for (const panel of ['#SessionRankPanel', '#HistoryPanel']) {
     const view = page.locator(panel)
     await view.locator('.cm-collapse-h').click()
@@ -79,6 +91,17 @@ try {
     await view.getByText('Updated title').waitFor()
     await view.getByText('Idle review', { exact: false }).waitFor()
   }
+  await page.evaluate(() => window.renderRanking())
+  const ranking = page.locator('#ranking')
+  await ranking.getByText('Idle review · 250 runs').waitFor()
+  assert.equal(await ranking.locator('button').count(), 0)
+  await ranking.locator('summary').click()
+  await ranking.getByText('/work/249', { exact: false }).waitFor()
+  assert.equal(await ranking.locator('button').count(), 250, 'all runs remain available on demand')
+  await ranking.locator('button').last().click()
+  assert.equal(await page.evaluate(() => window.choice), 'run-249')
+  await ranking.locator('summary').click()
+  await ranking.locator('button').first().waitFor({ state: 'detached' })
   // A turn only loads on intersection. Keep its viewport independent of
   // the expanded ranking and history fixtures and their font-dependent heights.
   await page.evaluate(() => window.configure({}))

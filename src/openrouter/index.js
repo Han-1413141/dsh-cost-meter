@@ -206,9 +206,9 @@ window.__ModuleLoader__.load({
         for (const [button, item] of owned) restore(button, item)
       }
     }
-    async function mount(ctx, source, resolveLocale) {
+    async function mount(ctx, source, resolveLocale, { mountRemote } = {}) {
       const getLocale = typeof source === 'function' ? source : () => source && resolveLocale ? resolveLocale(source.getSnapshot().state?.config ?? { activeLocale: source.getSnapshot().locale }) : ctx.get('locale')?.getSnapshot?.().active ?? 'en'
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: OpenRouter catalog contribution')
       // dsh-pocket 手机端适配(task-10):价格列表/表头窄屏换行、表格横向滚动;桌面端规则不变。
       const responsiveStyle = document.createElement('style')

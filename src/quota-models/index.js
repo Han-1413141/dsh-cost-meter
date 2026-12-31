@@ -16,8 +16,8 @@ window.__ModuleLoader__.load({
     /* QUOTA_MODEL_PANEL */
     const css = modelPanelCss + providerPickerCss + /* QUOTA_MODEL_EXTRA_CSS */ ''
     const sheet = defineStyles?.(() => css)
-    async function mount(ctx) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, _store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: model access from quotas')
       const remote = ctx.get('remote:' + service) ?? ctx.get('remote.' + service)
       const request = async body => {

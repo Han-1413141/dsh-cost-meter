@@ -143,8 +143,8 @@ window.__ModuleLoader__.load({
     }
 
     /** Load-time mount: register the auth RPC once, then expose the panel component. */
-    async function mount(ctx) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, _store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: SuperGrok auth contribution')
       return SuperGrokAuthPanel
     }

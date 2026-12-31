@@ -545,6 +545,14 @@ window.__ModuleLoader__.load({
       return [entry, entry.peak, entry.offPeak, entry.longContext, entry.cny, entry.cny?.longContext, entry.cny?.peak, entry.cny?.offPeak].every(zeroTier)
     }
 
+    // Keep the two formatters, never the rates: multipliers and peak tiers can change on any render.
+    const rateFormats = {}
+    function formatRate(rate, currency, en) {
+      const id = en ? 'en-US' : 'zh-CN'
+      const formatter = rateFormats[id] ??= new Intl.NumberFormat(id, { maximumFractionDigits: 8 })
+      return (currency === 'CNY' ? '¥' : '$') + formatter.format(Number(rate.toPrecision(8)))
+    }
+
     function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
       const en = uiMode(locale)
       const [template, setTemplate] = useState(null)
@@ -580,7 +588,10 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-custom-effective', role: 'status' },
           el('div', { className: 'cm-effective-heading' }, el('span', null, uiText(en, '实际单价', 'Effective prices')), el('small', null, uiText(en, '单价 × 倍率 / 百万 Token', 'Price × multiplier / 1M tokens'))),
           ...tiers.map(([tier, title]) => el('div', { key: tier, className: 'cm-effective-tier', 'data-effective-tier': tier }, tiers.length > 1 ? el('span', null, title) : null,
-            el('div', { className: 'cm-effective-grid' }, ...fields.slice(0, 3).map(([key, title]) => el('div', { key }, el('span', null, title), el('strong', null, (value.currency === 'CNY' ? '¥' : '$') + Number((rawRate(tier === 'base' ? value : value[tier], key) * priceFactor(value, tier + '.' + key)).toPrecision(8)).toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 8 })))))))),
+            el('div', { className: 'cm-effective-grid' }, ...fields.slice(0, 3).map(([key, title]) => {
+              const rate = rawRate(tier === 'base' ? value : value[tier], key) * priceFactor(value, tier + '.' + key)
+              return el('div', { key }, el('span', null, title), el('strong', null, formatRate(rate, value.currency, en)))
+            }))))),
         el('details', { className: 'cm-custom-more' }, el('summary', null, uiText(en, '更多计费项', 'More billing fields')),
           el('div', { className: 'cm-custom-grid' }, ...fields.slice(3).map(field)),
           el(LongContextEditor, { value, label, locale, onChange, t, priceEditor, fields }),
@@ -596,7 +607,7 @@ window.__ModuleLoader__.load({
       return el('span', { className: 'cm-rate-summary' }, ...fields.map(([key, alias, label]) => {
         const raw = local ? 0 : current?.unpriced ? null : current?.[key] ?? current?.[alias]
         const rate = raw == null ? null : raw * (priceEditor?.priceFactor?.(current ?? {}, 'base.' + key) ?? 1)
-        return el('span', { key, className: 'cm-rate-item' }, el('span', null, label), el('strong', null, rate === null ? '—' : (currency === 'CNY' ? '¥' : '$') + Number(rate.toPrecision(8)).toLocaleString(en ? 'en-US' : 'zh-CN', { maximumFractionDigits: 8 })))
+        return el('span', { key, className: 'cm-rate-item' }, el('span', null, label), el('strong', null, rate === null ? '—' : formatRate(rate, currency, en)))
       }))
     }
 
@@ -655,6 +666,19 @@ window.__ModuleLoader__.load({
           : (uiText(en, '仅调整此渠道下该模型的全部单价，包含峰谷时段。5 折填 0.5。', 'Applies to all rates for this model on this channel only. Use 0.5 for half price.'))))
     }
 
+    // Only the expanded price-table editor needs the full reference catalog.
+    function ReferencePriceSelect({ models, providers, defaultLabel, ...props }) {
+      const options = useMemo(() => [
+        { value: 'deepseek:__default__', label: defaultLabel },
+        // DeepSeek 目标必须带 'deepseek:' 前缀存储(issue #56):裸名会被按
+        // 「同渠道换名」解析,跨渠道映射(如 cephalon:x → deepseek-v4-flash)查无此价。
+        ...Object.keys(models ?? {}).map(id => ({ value: 'deepseek:' + id, label: 'DeepSeek · ' + id })),
+        ...Object.entries(providers ?? {}).flatMap(([p, table]) =>
+          Object.keys(table?.models ?? {}).map(id => ({ value: p + ':' + id, label: p + ' · ' + id }))),
+      ], [models, providers, defaultLabel])
+      return el(SearchPriceSelect, { ...props, options })
+    }
+
     function Matching({ state, draft, setDraft, t, locale, resolveClientPrice, prettyProviderKey, setField, priceEditor, priceTarget, setPriceTarget }) {
       const [query, setQuery] = useState(''), [limit, setLimit] = useState(24)
       const [expanded, setExpanded] = useState(null), [sourceModes, setSourceModes] = useState({})
@@ -705,14 +729,6 @@ window.__ModuleLoader__.load({
             editor.scrollIntoView({ block: 'start', inline: 'nearest' })
             editor.querySelector('input')?.focus({ preventScroll: true })
           }, [pricesNow, sourceModes])
-  const targetOptions = useMemo(() => [
-    { value: 'deepseek:__default__', label: t('overrideTargetDefault') },
-    // DeepSeek 目标必须带 'deepseek:' 前缀存储(issue #56):裸名会被按
-    // 「同渠道换名」解析,跨渠道映射(如 cephalon:x → deepseek-v4-flash)查无此价。
-    ...Object.keys(pricesNow.models ?? {}).map(id => ({ value: 'deepseek:' + id, label: 'DeepSeek · ' + id })),
-    ...Object.entries(pricesNow.providers ?? {}).flatMap(([p, table]) =>
-      Object.keys(table?.models ?? {}).map(id => ({ value: p + ':' + id, label: p + ' · ' + id }))),
-  ], [pricesNow.models, pricesNow.providers, locale, t])
           const setOverride = (key, value, multiplier) => {
             if (draft === null) return
             const next = { ...(draft.priceOverrides ?? {}) }
@@ -803,7 +819,8 @@ window.__ModuleLoader__.load({
                   ...[['auto', '自动匹配', 'Automatic'], ['catalog', '价格表', 'Price table'], ['custom', '自定义', 'Custom'], ['local', '本地', 'Local']].map(([id, zh, english]) => el('button', { key: id, type: 'button', className: 'cm-source-choice' + (mode === id ? ' active' : ''), 'aria-pressed': mode === id, onClick: () => choose(id) }, uiText(en, zh, english)))),
                 mode === 'catalog' ? el('div', { className: 'cm-model-source' },
                   el('span', null, uiText(en, '选择参考模型', 'Select a reference model')),
-                  el(SearchPriceSelect, { value: source && !source.startsWith('__') ? source : '', options: targetOptions, placeholder: uiText(en, '选择价格表条目', 'Choose a price table entry'), label, locale, onChange: value => { if (value) setOverride(key, value); else choose('auto') } }),
+                  el(ReferencePriceSelect, { models: pricesNow.models, providers: pricesNow.providers, defaultLabel: t('overrideTargetDefault'),
+                    value: source && !source.startsWith('__') ? source : '', placeholder: uiText(en, '选择价格表条目', 'Choose a price table entry'), label, locale, onChange: value => { if (value) setOverride(key, value); else choose('auto') } }),
                   !source || source.startsWith('__') ? el('p', { className: 'cm-note' }, uiText(en, '选定条目后生效，选择前仍使用原价格。', 'Current pricing stays in effect until you choose an entry.')) : null) : null,
                 mode === 'custom' && source === '__custom__' && pricesNow.custom?.[key] ? el(CustomPriceEditor, { value: pricesNow.custom[key], label, locale, t, priceEditor, templates: templates.filter(template => template.value !== key),
                   onChange: entry => setDraft({ ...draft, prices: { ...pricesNow, custom: { ...pricesNow.custom, [key]: entry } } }) }) : null,
@@ -1572,8 +1589,8 @@ window.__ModuleLoader__.load({
         onPrices ? el('button', { type: 'button', className: 'cm-btn small', onClick: onPrices }, text('查看并同步官方价表', 'Review and sync official prices')) : null)
     }
 
-    async function mount(ctx) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, _store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: pricing settings contribution')
       const service = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter')
       const rpc = async (method, ...args) => {

@@ -26,18 +26,26 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
     const measure = () => {
       const canvas = root.parentElement, gutter = canvas.offsetWidth - canvas.clientWidth
       if (canvas.style.getPropertyValue('--cm-preview-gutter') !== gutter + 'px') canvas.style.setProperty('--cm-preview-gutter', gutter + 'px')
-      const box = root.getBoundingClientRect()
-      for (const node of root.querySelectorAll('[data-display-part]')) { delete node.dataset.previewHidden; delete node.dataset.displayPart }
-      const next = [...root.querySelectorAll('[data-cm-display]')].slice(0, 32).map(node => {
-        node.dataset.previewHidden = String(visibility?.[node.dataset.cmDisplay] === false)
-        const rect = node.getBoundingClientRect()
-        return { key: node.dataset.cmDisplay, planId: node.dataset.cmPlan, sourceId: node.dataset.cmSource, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height }
-      }).filter(rect => rect.width > 0 && rect.height > 0)
+      // Finish all selector-affecting writes before reading any target geometry.
+      const stale = new Set(root.querySelectorAll('[data-display-part]'))
+      const entries = [...root.querySelectorAll('[data-cm-display]')].slice(0, 32).map(node => {
+        const { cmDisplay: key, cmPlan: planId, cmSource: sourceId } = node.dataset
+        return [node, { key, planId, sourceId }]
+      })
       for (const part of parts) for (const scope of root.querySelectorAll('[data-cm-display="' + part.key + '"]')) for (const node of scope.querySelectorAll(part.selector)) {
-        node.dataset.previewHidden = String(!part.on)
-        node.dataset.displayPart = part.part
+        stale.delete(node)
+        entries.push([node, part])
+      }
+      for (const node of stale) { delete node.dataset.previewHidden; delete node.dataset.displayPart }
+      for (const [node, target] of entries) {
+        const hidden = String(target.part ? !target.on : visibility?.[target.key] === false)
+        if (node.dataset.previewHidden !== hidden) node.dataset.previewHidden = hidden
+        if (target.part && node.dataset.displayPart !== target.part) node.dataset.displayPart = target.part
+      }
+      const box = root.getBoundingClientRect(), next = []
+      for (const [node, target] of entries) {
         const rect = node.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0) next.push({ ...part, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height })
+        if (rect.width > 0 && rect.height > 0) next.push({ ...target, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height })
       }
       setTargets(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
     }
