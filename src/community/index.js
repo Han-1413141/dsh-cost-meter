@@ -31,6 +31,8 @@ window.__ModuleLoader__.load({
     const { createElement: el, useState, useEffect } = React
     // Keep this key across releases: updating the plugin must not renew the notice.
     const SEEN_KEY = 'dsh-cost-meter:community-notice-seen'
+    // Star 入口只做导航：点击前不产生任何请求，因此不需要进 dshhub 网络白名单。
+    const STAR_URL = 'https://github.com/Han-1413141/dsh-cost-meter/stargazers'
     const listeners = new Set()
     let dismissed = false
     function hasSeen() {
@@ -54,7 +56,12 @@ window.__ModuleLoader__.load({
         return () => { listeners.delete(setSeen); window.removeEventListener('storage', sync) }
       }, [])
       const linkProps = { href: url, target: '_blank', rel: 'noopener noreferrer' }
-      if (footer) return seen ? el('footer', { className: 'cm-community-entry' }, el('a', linkProps, uiText(en, '交流与反馈 ↗', 'Community & feedback ↗'))) : null
+      const starProps = { href: STAR_URL, target: '_blank', rel: 'noopener noreferrer' }
+      // 页脚两个入口共用 .cm-community-copy 的 flex 与 gap，窄宽度自动换行，不再新增样式。
+      if (footer) return seen ? el('footer', { className: 'cm-community-entry' },
+        el('span', { className: 'cm-community-copy' },
+          el('a', linkProps, uiText(en, '交流与反馈 ↗', 'Community & feedback ↗')),
+          el('a', starProps, uiText(en, '点个 Star ↗', 'Star on GitHub ↗')))) : null
       if (seen) return null
       const icon = (size, d) => el('svg', {
         width: size, height: size, viewBox: '0 0 20 20', 'aria-hidden': true, fill: 'none',
