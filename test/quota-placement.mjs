@@ -69,9 +69,9 @@ for (const planAmounts of [true, false]) {
 }
 for (const direction of ['used', 'remaining']) {
   const config = sanitizeConfig({ locale: 'zh', barDirections: { plan: direction }, codingPlans: { anthropic: { enabled: true, showInComposer: true } } })
-  const state = { config, codingPlans: { anthropic: { status: 'ok', windows: { five_hour: { percent: 0.4 } } } } }
+  const state = { config, codingPlans: { anthropic: { status: 'ok', windows: { five_hour: { percent: 0.437 } } } } }
   const tree = ui.QuotaStrip({ useCost: () => ({ state }) })
-  const shown = direction === 'used' ? '0.4%' : '99.6%'
+  const shown = direction === 'used' ? '0.44%' : '99.56%'
   assert.ok(textOf(tree).includes(shown), textOf(tree))
   assert.ok(nodes(tree).some(node => String(node.props?.label ?? '').includes(shown)), 'tooltip and strip show the same direction')
 }
@@ -101,6 +101,6 @@ for (const locale of ['zh', 'en']) for (const direction of ['used', 'remaining']
   const rendered = ui.QuotaStrip({ useCost: () => ({ state }) })
   const labels = nodes(rendered).filter(node => node.props?.className === 'cm-qseg').map(textOf)
   assert.equal(labels.length, 3)
-  assert.deepEqual(labels, [25, 30, 40].map(used => ui.makeT(locale)(direction === 'used' ? 'quotaUsed' : 'quotaRemaining', { pct: direction === 'used' ? used : 100 - used })), 'budget, Go and Plan explicitly label the preserved used/remaining direction')
+  assert.deepEqual(labels, [25, 30, 40].map(used => ui.makeT(locale)(direction === 'used' ? 'quotaUsed' : 'quotaRemaining', { pct: (direction === 'used' ? used : 100 - used).toFixed(2) })), 'budget, Go and Plan explicitly label the preserved used/remaining direction')
 }
 console.log('[ok] quota placement: all location combinations, vendor isolation, wire/reload, legacy strip defaults, composer-only chips and optional balance source')

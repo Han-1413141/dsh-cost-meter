@@ -71,8 +71,8 @@ try {
   const fractional = (await meter.refreshCodingPlan('workbuddy')).state
   for (const state of [stateSchema.parse(fractional), codec.parse(JSON.parse(JSON.stringify(fractional)))]) {
     const plan = state.codingPlans.workbuddy
-    assert.equal(plan.windows.balance.text, '2,413')
-    assert.deepEqual(plan.accountQuotas.map(row => row.windows.balance.text).sort(), ['123', '2,290'])
+    assert.equal(plan.windows.balance.text, '2,413.44')
+    assert.deepEqual(plan.accountQuotas.map(row => row.windows.balance.text).sort(), ['123.45', '2,289.99'])
     assert.equal(plan.workbuddy.accounts.find(row => row.id === 'global:b').remaining, globalBalance)
   }
   await meter.updateConfig({ codingPlans: { workbuddy: { accountScope: 'selected', showAccountQuotas: false } } })

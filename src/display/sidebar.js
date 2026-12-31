@@ -12,7 +12,13 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
   const supplemental = examples && config.sidebarSimple === true && ['models', 'budget', 'go'].includes(selected)
   const focusPart = target => {
     select(target.key)
-    requestAnimationFrame(() => body.current?.closest('.cm-preview-workspace')?.querySelector(target.control)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => {
+      const control = body.current?.closest('.cm-preview-workspace')?.querySelector(target.control)
+      // The last selected field stays checked. Focus its label so the preview
+      // still points to it even though a disabled input cannot receive focus.
+      const destination = control?.disabled ? control.closest('label') : control
+      destination?.focus({ preventScroll: true })
+    })
   }
   React.useLayoutEffect(() => {
     const root = body.current
@@ -61,7 +67,8 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
           title: (target.label ?? labels[target.key] ?? target.key) + text(' · 点击调整', ' · Click to customize'),
           onPointerEnter: refreshPeakHint, onFocus: refreshPeakHint,
           style: { left: target.x, top: target.y, width: target.width, height: target.height }, onClick: () => target.part ? focusPart(target) : select(target.key, target.planId) },
-          el('span', { className: 'cm-display-item-tag' }, target.label ?? labels[target.key] ?? target.key))))),
+          target.key === 'today' && target.part ? null :
+            el('span', { className: 'cm-display-item-tag' }, target.label ?? labels[target.key] ?? target.key))))),
     el('div', { className: 'cm-preview-account', 'aria-hidden': true }, icon('IconUserOutlineRegular', 18), text('已登录 DeepSeek', 'Signed in to DeepSeek')),
     el('div', { className: 'cm-sidebar-unplaced' },
       el('p', null, text('预览中未出现 · 点击查看设置', 'Absent from preview · click to view settings')),

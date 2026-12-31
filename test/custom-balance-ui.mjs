@@ -27,9 +27,9 @@ function verifyCreditsUI() {
   const config = sanitizeConfig({ decimals: 4, exchangeRate: 100, customBalances: [entry], balance: { budgetCap: 10000, showProgressBar: true } })
   const live = { status: 'ok', unit: 'CREDITS', remaining: 0.125, spend: 1.875, maxBudget: 2, fetchedAt: 0 }
   const state = { config, today: { cost: 1000 }, customBalance: live }
-  assert.equal(ui.formatCustomBalanceMoney(live.remaining, config, live, entry), '0.125 Credits')
-  assert.equal(ui.customBalanceAmount(live, config, entry), '0.125 Credits / 2 Credits')
-  assert.equal(ui.customBalanceAmount({ ...live, maxBudget: null }, config, entry), '0.125 Credits')
+  assert.equal(ui.formatCustomBalanceMoney(live.remaining, config, live, entry), '0.13 Credits')
+  assert.equal(ui.customBalanceAmount(live, config, entry), '0.13 Credits / 2.00 Credits')
+  assert.equal(ui.customBalanceAmount({ ...live, maxBudget: null }, config, entry), '0.13 Credits')
   assert.equal(ui.customBalanceAmount(live, config, entry, { hidden: true }), '••••')
   const segments = ui.segmentsForCustomBalance(state, config, live, entry)
   assert.equal(segments.cap, 2, '积分上限来自接口，不借用全局货币预算')

@@ -91,7 +91,7 @@ window.__ModuleLoader__.load({
         if (!enabled) return null
         const row = reader.row(sessionId), en = uiMode(resolveLocale(config))
         const label = config.sessionListCostPeriod === 'today' ? (uiText(en, '今日', 'Today')) : (uiText(en, '累计', 'Total'))
-        const money = row?.found ? formatMoneyUsd(displayCostOf(row, config), config) : '—'
+        const money = row?.found ? formatMoneyUsd(displayCostOf(row, config), config, config.sessionMoneyPrecision === 'configured') : '—'
         const title = label + ' ' + money + (row?.found ? '\n' + (uiText(en, '输入 ', 'Input ')) + formatTokens(row.input) + ' · ' + (uiText(en, '缓存 ', 'Cache ')) + formatTokens(row.cacheRead + row.cacheWrite) + ' · ' + (uiText(en, '输出 ', 'Output ')) + formatTokens(row.output) : '')
         return el(detail ? 'div' : 'span', { ref: node, className: detail ? 'cm-session-list-detail' : 'cm-session-list-price', title, 'aria-label': title }, detail ? title : money)
       }

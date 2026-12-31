@@ -458,7 +458,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const data = live.workbuddy, rows = data?.accounts ?? [], scope = config.accountScope ?? 'current'
       const ids = new Set(config.accountIds ?? [])
       const selected = rows.filter(row => scope === 'all' || (scope === 'current' ? row.current : ids.has(row.id)))
-      const number = value => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—'
+      const number = value => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
       const sum = key => selected.length && selected.every(row => typeof row[key] === 'number') ? selected.reduce((sum, row) => sum + row[key], 0) : null
       const equiv = bucket => Object.entries(bucket?.byProviderModel ?? {}).reduce((sum, [key, row]) => /^(workbuddy|workbuddy-ai|workbuddy-global|workbuddy-subscription|xdpool|xdpool-global):/.test(key) ? sum + (row.cost ?? 0) : sum, 0)
       return el('section', { className: 'cm-workbuddy-accounts', style: { minWidth: 0 } },
@@ -491,7 +491,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const editions = Array.isArray(data?.editions) ? data.editions : []
       const scope = config.editionScope ?? 'auto'
       const numText = value => typeof value === 'number' && Number.isFinite(value)
-        ? (Math.round(value * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+        ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : '—'
       const equiv = bucket => Object.entries(bucket?.byProviderModel ?? {}).reduce((sum, [key, row]) => /^(trae|trae-cn|trae-global|trae-enterprise|dsh-connect-trae):/.test(key) ? sum + (row.cost ?? 0) : sum, 0)
       const panelLabel = panel => panel === 'cn' ? text('国内版 (CN)', 'CN') : panel === 'enterprise' ? text('企业版 (Enterprise)', 'Enterprise') : text('国际版 (AI)', 'International (AI)')
@@ -1129,7 +1129,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const preview = open ? [] : providerIds.flatMap(windowsOf)
         .filter(([, , win]) => Number.isFinite(win?.percent))
         .sort((a, b) => b[2].percent - a[2].percent).slice(0, 3)
-      const used = win => Math.round(win.percent * 10) / 10 + '%'
+      const used = win => win.percent.toFixed(2) + '%'
       const fmtMoney = usd => formatMoneyUsd(Number(usd) || 0, config ?? state?.config)
       const estTextOf = win => {
         if (win.method === 'none' || win.per1Tokens === null) return '—'

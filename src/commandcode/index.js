@@ -91,9 +91,9 @@ window.__ModuleLoader__.load({
       const names = { fiveHour: text('5 小时', '5 hours'), weekly: text('本周', 'Weekly'), monthly: text('本月', 'Monthly') }
       return el(Fragment, null, row.message && note(row.message),
         row.plan && note(text('套餐 ', 'Plan ') + row.plan),
-        Number.isFinite(row.credits) && note(text('剩余积分 ', 'Credits remaining ') + row.credits),
+        Number.isFinite(row.credits) && note(text('剩余积分 ', 'Credits remaining ') + row.credits.toFixed(2)),
         ...entries(row.windows ?? {}, 'commandcode', config).map(([key, win]) => el('p', { className: 'cm-note cm-num', key },
-          (names[key] || key) + ' · ' + (typeof win?.percent === 'number' ? win.percent + '% ' + text('已用', 'used') : win?.text || '—'),
+          (names[key] || key) + ' · ' + (typeof win?.percent === 'number' ? win.percent.toFixed(2) + '% ' + text('已用', 'used') : win?.text || '—'),
           win?.resetsAt ? ' · ' + text('重置 ', 'Resets ') + new Date(win.resetsAt).toLocaleString() : '')),
         row.fetchedAt > 0 && note(text('上次查询 ', 'Last checked ') + new Date(row.fetchedAt).toLocaleString()))
     }

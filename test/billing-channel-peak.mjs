@@ -205,7 +205,7 @@ try {
   const serviceState = await provided.costMeter.getState()
   assert.equal(serviceState.today.calls, 2)
   assert.equal(serviceState.codingPlans.qwen.windows.credits.text, '100 / 200,000 Credits (est.)', '真实服务只统计订阅渠道')
-  assert.equal(serviceState.codingPlans.qwen.windows.monthly.percent, 0.1)
+  assert.equal(serviceState.codingPlans.qwen.windows.monthly.percent, 0.05)
   await provided.costMeter.updateConfig({ planBilling: { models: { 'qwen-token-plan-cn:qwen3.8-flash': 'api' } } })
   const excluded = await provided.costMeter.getState()
   assert.equal(excluded.codingPlans.qwen.windows.credits.text, '0 / 200,000 Credits (est.)', '真实服务立即遵守显式 API 覆盖')

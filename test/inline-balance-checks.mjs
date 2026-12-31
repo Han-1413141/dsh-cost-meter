@@ -1,7 +1,62 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 
-export async function checkInlineBalance(page, output) {
+// #804: the label can drift between lines even when the whole card still fits.
+async function checkUnpairedToday(page, host, output, day) {
+  const examples = page.getByRole('checkbox', { name: '使用示例数据', exact: true })
+  const original = await examples.isChecked()
+  await examples.uncheck()
+  await page.evaluate(async day => {
+    await window.configure({ hideOfficialBalance: true, sidebarTodayMetric: 'both', sidebarTodayBalanceInline: true,
+      sidebarTodayFields: ['api', 'plan', 'tokens', 'rate'],
+      sidebarStyle: 'summary', sidebarSimple: false, decimals: 4, exchangeRate: 1 })
+    const usage = { ...day, calls: 80, input: 54377500, cost: 8.9665, apiCost: 0, costCny: 8.9665, apiCostCny: 0 }
+    window.setFixtureState({ today: { ...usage, byProviderModel: { 'qwen:pro': usage } } })
+  }, day)
+  const selector = '.cm-footer-stack:not(.cm-inline-ready) > [data-cm-display=today]'
+  const live = host.locator(selector)
+  const preview = page.locator('.cm-sidebar-live').locator(selector)
+  const measure = async (row, where) => {
+    const geometry = await row.evaluate(node => {
+      const card = node.getBoundingClientRect()
+      const rect = selector => {
+        const r = node.querySelector(selector).getBoundingClientRect()
+        return { left: r.left - card.left, right: r.right - card.left, y: (r.top + r.bottom) / 2 - card.top, bottom: r.bottom - card.top }
+      }
+      return { width: card.width, height: card.height, label: rect(':scope > span:first-child'), tokens: rect('[data-cm-today=tokens]'),
+        cost: rect('[data-cm-today=cost]'), unit: rect('[data-cm-unit-price]') }
+    })
+    const { label, tokens, cost, unit, height, width } = geometry
+    const context = where + ' ' + JSON.stringify(geometry)
+    assert.ok(Math.abs(label.y - cost.y) <= 1 && label.right < cost.left, 'today and total share the first line ' + context)
+    assert.ok(tokens.y > label.bottom && Math.abs(tokens.y - unit.y) <= 1 && tokens.right < unit.left, 'usage and unit rate share the second line ' + context)
+    assert.ok(Math.abs(label.left - tokens.left) <= 1 && Math.abs(cost.right - unit.right) <= 1, 'both edges align ' + context)
+    for (const box of [label, tokens, cost, unit]) {
+      assert.ok(box.left >= -1 && box.right <= width + 1 && box.bottom <= height + 1 && box.right > box.left, where + ' values fit')
+    }
+    return geometry
+  }
+  await live.getByText('Plan 等值 ¥8.97', { exact: true }).waitFor()
+  await preview.getByText('Plan 等值 ¥8.97', { exact: true }).waitFor()
+  const sample = await measure(preview, 'current-data preview')
+  const width = await preview.evaluate(row => row.parentElement.getBoundingClientRect().width)
+  await host.evaluate((node, width) => { node.style.width = width + 'px' }, width)
+  const liveSample = await measure(live, 'current sidebar')
+  assert.ok(Math.abs(liveSample.width - sample.width) <= 1, 'preview and sidebar use the same available width')
+  for (const key of ['label', 'tokens', 'cost', 'unit']) assert.ok(Math.abs(liveSample[key].y - sample[key].y) <= 1, key + ' matches the preview')
+  for (const mode of ['summary', 'standard', 'compact', 'simple']) {
+    await page.evaluate(mode => window.configure({ sidebarStyle: mode === 'simple' ? 'standard' : mode, sidebarSimple: mode === 'simple' }), mode)
+    for (const width of [220, 280, 320]) {
+      await host.evaluate((node, width) => { node.style.width = width + 'px' }, width)
+      await measure(live, mode + ' at ' + width)
+      if (mode === 'summary' && width === 220) await live.screenshot({ path: join(output, 'today-wrapped-804.png') })
+    }
+  }
+  await examples.setChecked(original)
+  await page.evaluate(day => window.setFixtureState({ today: day }), day)
+}
+
+export async function checkInlineBalance(page, output, day) {
   const initial = await page.evaluate(() => window.current())
   const host = page.locator('#actual-sidebar')
   const row = key => host.locator('[data-cm-display="' + key + '"]').first()
@@ -65,6 +120,9 @@ export async function checkInlineBalance(page, output) {
   await host.evaluate(n => { n.style.width = '311px' })
   await page.evaluate(() => window.configure({ sidebarStyle: 'summary', sidebarSimple: false }))
   await host.screenshot({ path: join(output, 'today-balance-inline.png') })
+  await checkUnpairedToday(page, host, output, day)
+  await page.evaluate(() => window.configure({ sidebarStyle: 'summary', sidebarSimple: false, hideOfficialBalance: false }))
+  await sameRow()
   await page.evaluate(() => window.configure({ hideTodayCost: true }))
   await page.waitForFunction(() => !document.querySelector('#actual-sidebar .cm-inline-ready'))
   await page.evaluate(() => window.configure({ hideTodayCost: false, hideOfficialBalance: true, customBalances: [{ enabled: true, label: '自定义服务余额', unit: 'CNY', display: 'sidebar', refreshMinutes: 15, request: { url: 'https://example.com/balance', method: 'GET' }, extract: { remaining: 'balance' } }] }))
@@ -75,7 +133,8 @@ export async function checkInlineBalance(page, output) {
   await page.getByRole('tab', { name: '显示', exact: true }).click()
   assert.equal(await inline.isChecked(), true, 'saved flag survives remount and schema round trip')
   await inline.uncheck()
-  await page.waitForFunction(() => !document.querySelector('#actual-sidebar .cm-inline-ready'))
+  await page.waitForFunction(() => !document.querySelector('#actual-sidebar :is(.cm-inline-ready,.cm-inline-today,.cm-inline-balance)'))
+  assert.equal(await host.locator('.cm-footer-stack').first().evaluate(node => node.style.getPropertyValue('--cm-inline-row')), '')
   await page.evaluate(async initial => {
     await window.configure(initial)
     window.setFixtureState({ balance: { status: 'error', message: 'Synthetic balance error' }, customBalances: [] })

@@ -87,14 +87,14 @@ try {
   for (const call of fetches) assert.equal(call.cookie, cookie, 'Cookie 须经请求头发出:' + call.url)
   const live = await meter.getState()
   const win = live.codingPlans.mimo.windows
-  assert.equal(win.plan.percent, 5.1, '套餐积分窗口已用%')
+  assert.equal(win.plan.percent, 5.050079, '套餐积分窗口已用%')
   assert.equal(win.plan.resetsAt, new Date('2026-10-18T23:59:59+08:00').toISOString(), '周期截止按北京时间')
   assert.equal(win.balance.text, '$25.51', '余额文本行')
   assert.equal(live.config.codingPlans.mimo.enabled, true, '刷新后 enable 仍为开')
   const codec = CLIENT_CONTRIBUTION.descriptors.find(d => d.method === 'getState').result.create()
   for (const decoded of [stateSchema.parse(live), codec.parse(JSON.parse(JSON.stringify(live)))]) {
     assert.equal(decoded.config.codingPlans.mimo.enabled, true)
-    assert.equal(decoded.codingPlans.mimo.windows.plan.percent, 5.1)
+    assert.equal(decoded.codingPlans.mimo.windows.plan.percent, 5.050079)
     assert.equal(decoded.config.codingPlans.mimo.apiKey, '')
   }
   assert.ok(!JSON.stringify(live).includes(cookie), 'credentials are not sent to the browser')

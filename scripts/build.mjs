@@ -297,7 +297,8 @@ let packedCss = compactCss
 const ranked = [...cssCandidates].map(phrase => {
   const bytes = Buffer.byteLength(phrase)
   const count = compactCss.split(phrase).length - 1
-  return { phrase, bytes, gain: count * (bytes - 2) - bytes - 1 }
+  // Prefer longer repeats before short prefixes split them into smaller pieces.
+  return { phrase, bytes, gain: (count * (bytes - 2) - bytes - 1) * bytes }
 }).filter(item => item.gain > 0).sort((a, b) => b.gain - a.gain)
 for (const { phrase, bytes } of ranked) {
   if (cssPhrases.length >= cssTokenCount) break
@@ -306,8 +307,20 @@ for (const { phrase, bytes } of ranked) {
   packedCss = parts.join(cssAsciiMarkers[cssPhrases.length] ?? String.fromCharCode(cssTokenBase + cssPhrases.length))
   cssPhrases.push(phrase)
 }
-assert.equal(packedCss.replace(new RegExp(cssTokenRange, 'g'), token => cssPhrases[cssTokenIndex(token)]), compactCss)
-src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(cssPhrases.join('~'))}.split("~");const css=${javascriptLiteral(packedCss)}.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)])`)
+// Long selectors in the dictionary itself share shorter entries. References
+// only point forward, so one reverse pass restores the table without recursion.
+const encodedCssPhrases = cssPhrases.map((phrase, i) => {
+  for (let j = i + 1; j < cssPhrases.length; j++) {
+    if (phrase.includes(cssPhrases[j])) phrase = phrase.replaceAll(cssPhrases[j], String.fromCharCode(cssTokenBase + j))
+  }
+  return phrase
+})
+const restoredCssPhrases = encodedCssPhrases.slice()
+const restoreCss = text => text.replace(new RegExp(cssTokenRange, 'g'), token => restoredCssPhrases[cssTokenIndex(token)])
+for (let i = restoredCssPhrases.length - 1; i >= 0; i--) restoredCssPhrases[i] = restoreCss(restoredCssPhrases[i])
+assert.deepEqual(restoredCssPhrases, cssPhrases)
+assert.equal(restoreCss(packedCss), compactCss)
+src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(encodedCssPhrases.join('~'))}.split("~");const restoreCss=text=>text.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)]);for(let i=cssPhrases.length-1;i>=0;i--)cssPhrases[i]=restoreCss(cssPhrases[i]);const css=restoreCss(${javascriptLiteral(packedCss)})`)
 const result = await transform(withClientRegistration(src), {
   minify: true,
   keepNames: false,

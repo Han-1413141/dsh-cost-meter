@@ -133,7 +133,7 @@ await test('querySuperGrokGatewayQuota maps a native success to one stable secre
     {
       id: 'weekly:0',
       label: 'weekly',
-      percent: 25.6,
+      percent: 25.56,
       resetsAt: '2026-12-13T00:00:00.000Z',
       periodHours: 168,
       scope: '',
@@ -276,7 +276,7 @@ await test('parseSubscriptionsWindows preserves monthly source labels and scoped
     {
       id: 'other:0',
       label: 'monthly',
-      percent: 12.3,
+      percent: 12.34,
       resetsAt: '2027-01-01T00:00:00.000Z',
       periodHours: null,
       scope: '',

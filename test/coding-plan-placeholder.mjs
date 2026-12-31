@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync, readdirSync } from 'node:fs'
 import { sanitizeConfig } from '../lib/store.js'
-import { parseKimiBalance, parseOllamaBalance, parseOpenKodoUsage, parseSiliconFlowInfo } from '../lib/coding-plans.js'
+import { parseKimiBalance, parseOllamaBalance, parseOpenKodoUsage, parseOpenRouterCredits, parseSiliconFlowInfo } from '../lib/coding-plans.js'
 
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort()
@@ -65,11 +65,20 @@ const stateWith = (id, live, locale = 'zh', entry = {}) => ({
 const unavailable = [undefined, { status: 'off', message: '未找到凭据' },
   { status: 'error', message: 'HTTP 503' }, { status: 'loading' }, { status: 'ok', windows: {} }]
 
+for (const [used, total, spent, remaining] of [[1, 3, '33.33%', '66.67%'], [12.34, 100, '12.34%', '87.66%']]) {
+  const windows = parseOpenRouterCredits({ total_usage: used, total_credits: total })
+  const state = stateWith('openrouter', { status: 'ok', windows })
+  for (const [plan, expected] of [['used', spent], ['remaining', remaining]]) {
+    const config = { ...state.config, barDirections: { plan } }
+    const card = cardOf(expanded(ui.renderSidebarFooter({ ...state, config }, true)))
+    assert.ok(text(card).includes(expected), text(card))
+  }
+}
 // A cached balance must re-render on a settings change without rounding the source.
 for (const [id, percent] of [['anthropic', 0.4], ['anthropic', 94.6], ['zai', 99.6]]) {
   const state = stateWith(id, { status: 'ok', windows: { five_hour: { percent } } })
   const card = cardOf(expanded(ui.renderSidebarFooter(state, true)))
-  assert.ok(text(card).includes(percent + '%'), text(card))
+  assert.ok(text(card).includes(percent.toFixed(2) + '%'), text(card))
   assert.ok(!nodes(card).some(n => /\bover\b/.test(n.props.className)), 'do not trigger the next threshold early')
 }
 const rawBalance = Object.freeze({ text: 'USD 1.441375044575', resetsAt: '' })
@@ -118,8 +127,20 @@ assert.equal(shown('kimi', parseKimiBalance({ balance: 49.58894 }), { planBalanc
 assert.equal(shown('siliconflow', parseSiliconFlowInfo({ balance: 12.345 }), { planBalanceDecimals: 3 }), '余额 ¥12.345')
 assert.equal(shown('ollama-cloud', parseOllamaBalance({ included: { balance_usd: 0.004, allowance_usd: 50 } }), cny, 'included_balance'), '¥0.03 / ¥360.00')
 assert.equal(shown('tokenplus', { tokenPlusEstimate: { text: 'USD 2.00 / USD 1,000.00 · remaining 0.2%' } },
-  cny, 'tokenPlusEstimate'), '¥14.40 / ¥7,200.00 · remaining 0.2%')
-for (const [id, value] of [['workbuddy', '1,011'], ['trae', '88.7'], ['qwen', '3 Credits'], ['mimo', 'XYZ 3.1234'], ['modelgo', '—']]) {
+  cny, 'tokenPlusEstimate'), '¥14.40 / ¥7,200.00 · remaining 0.20%')
+assert.match(shown('tokenplus', { tokenPlusEstimate: { text: 'USD 1.00 / USD 3.00 · 剩余 33.3%', amounts: [1, 3] } }, cny, 'tokenPlusEstimate'), /剩余 33\.33%$/)
+for (const [id, key, value, expected] of [
+  ['workbuddy', 'balance', '125.5', '125.50'],
+  ['workbuddy', 'balance', '1,011', '1,011.00'], ['trae', 'balance', '88.7', '88.70'],
+  ['qwen', 'credits', '3 Credits', '3.00 Credits'], ['qwen', 'addon', '剩余: 1.005 Credits', '剩余: 1.01 Credits'],
+  ['qwen', 'monthlyCredits', '本月剩余 4 / 45,000 Credits（估算）', '本月剩余 4.00 / 45,000.00 Credits（估算）'],
+  ['scnet', 'credits', '<0.01 / 60,000 Credits (est.)', '<0.01 / 60,000.00 Credits (est.)'],
+  ['scnet', 'credits', '— / 60,000 Credits (est.)', '— / 60,000.00 Credits (est.)'],
+  ['baidu-coding', 'usage', '1.345 / 200 积分', '1.35 / 200.00 积分'],
+  ['baidu-coding', 'usage', '123 / 456 Tokens', '123 / 456 Tokens'],
+  ['qwen', 'expiry', '到期时间: 2027-02-03', '到期时间: 2027-02-03'],
+]) assert.equal(shown(id, { [key]: { text: value } }, { ...cny, qwenQuotaUnit: 'both' }, key), expected)
+for (const [id, value] of [['mimo', 'XYZ 3.1234'], ['modelgo', '—']]) {
   assert.equal(shown(id, { balance: { text: value } }, cny), value)
 }
 
@@ -214,7 +235,7 @@ for (const id of ['minimax', 'zai']) {
   fulfill()
   await instance.flush()
   const success = expanded(instance.tree)
-  assert.match(text(success), /35%/, 'a successful retry replaces the placeholder with current quota')
+  assert.match(text(success), /35\.00%/, 'a successful retry replaces the placeholder with current quota')
   assert.doesNotMatch(text(success), /Quota not queried|Query failed/)
 }
 
@@ -225,8 +246,8 @@ const twoZai = stateWith('zai', { status: 'ok', accountLabel: 'Work', windows: a
 const refreshed = []
 const dualCards = nodes(expanded(ui.renderSidebarFooter(twoZai, true, { refreshCodingPlan: async id => { refreshed.push(id); return { ok: true } } }))).filter(n => n.props['data-cm-plan'] === 'zai')
 assert.equal(dualCards.length, 2)
-assert.match(text(dualCards[0]), /Work.*11%/)
-assert.match(text(dualCards[1]), /Personal.*22%/)
+assert.match(text(dualCards[0]), /Work.*11\.00%/)
+assert.match(text(dualCards[1]), /Personal.*22\.00%/)
 dualCards[1].props.onClick()
 await new Promise(done => setImmediate(done))
 assert.deepEqual(refreshed, ['zai@personal-02'])
@@ -238,7 +259,7 @@ twoZai.codingPlans.zai.accountQuotas[0] = {
 }
 const compactCards = nodes(expanded(ui.renderSidebarFooter(twoZai, true))).filter(n => n.props['data-cm-plan'] === 'zai')
 assert.equal(compactCards.length, 2)
-assert.match(text(compactCards[0]), /Work.*11%/)
+assert.match(text(compactCards[0]), /Work.*11\.00%/)
 assert.match(text(compactCards[1]), /Personal.*Query failed/)
 
 console.log('[ok] #477: enabled Coding Plan cards retain status, real errors, keyboard retry and successful quota updates')

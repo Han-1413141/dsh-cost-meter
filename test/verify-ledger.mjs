@@ -1541,7 +1541,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   assert.equal(scnet.status, 'ok', '本地计量恒为 ok(无网络)')
   const expectedUsed = (1_000_000 * glm.input + 1_000_000 * glm.output) / 1_000_000
   assert.equal(scnet.windows.credits.text.indexOf(`${Math.round(expectedUsed).toLocaleString('en-US')} / 60,000`), 0, 'credits 文本窗口按抵扣表折算')
-  assert.equal(scnet.windows.monthly.percent, Math.min(100, Math.round((expectedUsed / 60000) * 1000) / 10), 'monthly 已用百分比')
+  assert.equal(scnet.windows.monthly.percent, Math.min(100, Number((expectedUsed / 60000 * 100).toFixed(6))), 'monthly 已用百分比')
   assert.ok(scnet.windows.monthly.resetsAt.length > 0, 'monthly 携带周期重置时刻')
   // 手动刷新 RPC:provider='scnet' 走本地分支,不触网即返回 ok。
   const refreshed = await svc.refreshCodingPlan('scnet')
@@ -1802,7 +1802,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   assert.ok(src.includes("'/plugins/dsh-openai-codex/auth/status'"), 'issue #59: dsh-codex-connect 状态路由在册')
   assert.ok(src.includes('function parseCodexStatus(data)'), 'issue #59: auth/status 解析器存在')
   assert.ok(src.includes("data.status !== 'signed-in'") && src.includes('CODEX_WINDOWS[Number(win.windowSeconds)]'), 'issue #59: 仅接受已登录的 codex 5h/7d 窗口')
-  assert.ok(src.includes('100 - Number(win.remainingPercent)'), 'issue #59: remainingPercent 折算为已用口径(与 #57 一致)')
+  assert.ok(src.includes('100 - win.remainingPercent'), 'issue #59: remainingPercent 折算为已用口径(与 #57 一致)')
   assert.ok(src.includes('function CodexPlanBox(props)'), 'issue #59: Codex 侧边栏卡片组件存在')
   assert.ok(src.includes('!codexOn && !budgetOn'), 'issue #59: SidebarFooter 门控纳入 codexOn')
   assert.ok(src.includes("key: 'codex',"), 'issue #59: 额度横条 Codex chip 接线')
@@ -1921,7 +1921,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   const usageParsed = parseVolcengineUsage(usageDetailsData)
   assert.equal(usageParsed.fiveHour.percent, 25, 'UsageDetails FiveHour 300/1200=25%')
   assert.equal(usageParsed.weekly.percent, 10, 'UsageDetails Weekly 900/9000=10%')
-  assert.equal(usageParsed.monthly.percent, 16.7, 'UsageDetails Monthly (18000-15000)/18000≈16.7%')
+  assert.equal(usageParsed.monthly.percent, 16.666667, 'UsageDetails Monthly (18000-15000)/18000≈16.67%')
   // GetAFPUsage 的 AFPDaily 属于另一产品，不能混入 Coding Plan。
   const dailyData = {
     ResponseMetadata: {},
@@ -1945,7 +1945,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
     },
   }
   const codingPlanParsed = parseVolcengineUsage(codingPlanData)
-  assert.equal(codingPlanParsed.fiveHour.percent, 0.9, 'QuotaUsage Level=session → fiveHour(0.86%)')
+  assert.equal(codingPlanParsed.fiveHour.percent, 0.86, 'QuotaUsage Level=session → fiveHour(0.86%)')
   assert.equal(codingPlanParsed.weekly.percent, 24.4, 'QuotaUsage Level=weekly 直取 Percent')
   assert.equal(codingPlanParsed.monthly.percent, 62.2, 'QuotaUsage Level=monthly 直取 Percent')
   assert.equal(codingPlanParsed.fiveHour.resetsAt, new Date(1787827338 * 1000).toISOString(), 'ResetTimestamp unix 秒 → ISO')
@@ -2281,7 +2281,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   assert.ok(clientSrc.includes("function PlanStatsPanel"), 'PlanStatsPanel 组件存在')
   assert.ok(clientSrc.includes("el(PlanStatsPanel,"), '用量标签挂载 PlanStatsPanel')
   assert.ok(clientSrc.includes("planStatsBarTip") && clientSrc.includes("planStatsNote"), '曲线悬停与口径说明文案存在')
-  assert.ok(clientSrc.includes("cls: billingClassOfLocal(provider, model, config)"), '按模型统计行携带计费方式')
+  assert.ok(clientSrc.includes("cls: !summaryOnly && billingClassOfLocal(provider, model, config)"), '模型明细携带计费方式，Token 摘要不重复分类')
   assert.ok(clientSrc.includes("parsePlanStats"), '读侧 planStats 解析白名单')
   assert.ok(clientSrc.includes("planBilling:"), '读侧 planBilling 解析白名单')
   assert.ok(!/state\.today\.cost/.test(clientSrc), '客户端不再直接消费今日总额(全部走 moneyCostOf)')

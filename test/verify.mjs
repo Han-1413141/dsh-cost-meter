@@ -986,7 +986,7 @@ const zaiMonitor = parseZaiUsage({
   },
 })
 assert.ok(zaiMonitor !== null, 'GLM 监控形态解析出窗口')
-assert.equal(zaiMonitor.fiveHour.percent, 16, 'GLM 监控形态 5h 档按 percentage 取整一位')
+assert.equal(zaiMonitor.fiveHour.percent, 15.96, 'GLM 监控形态 5h 档保留原始 percentage')
 assert.equal(zaiMonitor.fiveHour.resetsAt, new Date(1770648402389).toISOString(), 'GLM 监控形态 5h 档重置时间毫秒归一')
 assert.equal(zaiMonitor.weekly.percent, 44, 'GLM 监控形态周档按 unit=6 分配')
 assert.ok(zaiMonitor.monthly === undefined && zaiMonitor.mcp === undefined, 'GLM 监控形态 TIME_LIMIT(MCP 月度)不计入')
@@ -1286,7 +1286,7 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.match(result.message, /缺少 SCNet 抵扣率/)
   delete days['2026-08-10'].byProviderModel['scnet:Not-In-Table']
   const complete = scnetTokenPlanWindows(days, { planCredits: 240000, planStart: '2026-08-05' }, nowMs)
-  assert.equal(complete.windows.monthly.percent, Math.min(100, Math.round((expectedUsed / 240000) * 1000) / 10), '费率齐全时显示已用百分比')
+  assert.equal(complete.windows.monthly.percent, Math.min(100, Number((expectedUsed / 240000 * 100).toFixed(6))), '费率齐全时显示已用百分比')
   assert.equal(scnetTokenPlanWindows(days, { planCredits: 0 }, nowMs), null, '非法 planCredits 返回 null')
 }
 
@@ -1375,7 +1375,8 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.equal(hiddenBudget.config.budget.amount, 75)
   assert.equal(stateSchema.shape.config.parse(hiddenBudget.config).hideBudget, true)
   assert.ok(applyConfigPatch(base, { hideBudget: 'yes' }).errors.length > 0)
-  assert.equal(base.sidebarTodayMetric, 'cost', '侧边栏默认显示费用')
+  assert.equal(base.sidebarTodayMetric, 'both', '新增配置默认显示费用和 Token')
+  assert.deepEqual(base.sidebarTodayFields, [], '未自定义时按原有显示方式展开各项')
   assert.equal(applyConfigPatch(base, { sidebarTodayMetric: 'tokens' }).config.sidebarTodayMetric, 'tokens', '可切换显示 Token')
   assert.ok(applyConfigPatch(base, { sidebarTodayMetric: 'unknown' }).errors.length > 0, '未知显示方式被拒绝')
   const patched = applyConfigPatch(base, { hideOfficialBalance: true, hideTodayCost: true })
@@ -1406,7 +1407,9 @@ assert.deepEqual(CODING_PLAN_PROVIDERS.scnet.credentialEnvs, [], 'scnet 不需�
   assert.ok(displaySource.includes('隐藏官方账户余额') && displaySource.includes('Hide official account balance') && displaySource.includes('隐藏今日消耗金额') && displaySource.includes('Hide today'), '独立显示页保留双语开关文案')
   assert.ok(clientSource.includes('hideOfficialBalance: v.hideOfficialBalance === true'), 'parseConfig 白名单含 hideOfficialBalance(读侧不剥离)')
   assert.ok(clientSource.includes('hideTodayCost: v.hideTodayCost === true'), 'parseConfig 白名单含 hideTodayCost(读侧不剥离)')
-  assert.ok(clientSource.includes("sidebarTodayMetric: ['tokens', 'both'].includes") && displaySource.includes("setField('sidebarTodayMetric'"), '今日指标双端接线')
+  assert.ok(clientSource.includes("sidebarTodayMetric: ['tokens', 'cost'].includes") && clientSource.includes('sidebarTodayFields: v.sidebarTodayFields')
+    && clientSource.includes('sidebarTokenUnit: v.sidebarTokenUnit')
+    && displaySource.includes('todayFieldOptions('), '今日指标兼容旧版并支持逐项选择')
   assert.ok(clientSource.includes('showSessionId: v.showSessionId === true'), 'parseConfig 白名单补齐 showSessionId(既有缺陷修复)')
   // v1.5.38 的隐私模式遮罩已整体移除。
   assert.ok(!clientSource.includes('hideAmounts'), '客户端不再含 hideAmounts 隐私遮罩')
@@ -2157,7 +2160,7 @@ assert.ok(CODING_PLAN_ENDPOINTS.zai.slice(2).some(u => u.includes('/v3/')), 'Z.a
   const parsed = parseKimiCodingUsage(sample)
   assert.equal(parsed.weekly.percent, 25, 'Kimi 订阅本周配额 used/limit → 已用%')
   assert.equal(parsed.weekly.resetsAt, new Date('2026-08-30T16:00:00.000Z').toISOString(), 'Kimi 订阅周窗重置时刻归一')
-  assert.equal(parsed['5h'].percent, 43.2, 'Kimi 订阅滚动窗口按 duration+timeUnit 命名(5h)')
+  assert.equal(parsed['5h'].percent, 43.21, 'Kimi 订阅滚动窗口按 duration+timeUnit 命名(5h)')
   assert.equal(parsed['1w'].percent, 10, 'remaining 兜底反推((limit-remaining)/limit)')
   // 非法/空形态安全。
   assert.equal(parseKimiCodingUsage({ usage: null, limits: [] }), null, 'Kimi 订阅无有效窗口返回 null')

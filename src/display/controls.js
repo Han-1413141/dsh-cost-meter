@@ -42,10 +42,44 @@ function turnCostPosition(text, config, change) {
       el('option', { value: 'actions' }, text('回复操作栏（紧凑）', 'Reply action bar (compact)'))))
 }
 
+// Older hosts only know cost, tokens and both. Keep their closest preset in
+// sync, while the preview and both editors use the exact same selection.
+function todayFieldOptions(config, text) {
+  const keys = ['api', 'plan', 'tokens', 'rate']
+  const explicit = keys.filter(key => Array.isArray(config.sidebarTodayFields) && config.sidebarTodayFields.includes(key))
+  const fields = explicit.length ? explicit : config.sidebarTodayMetric === 'tokens' ? ['tokens']
+    : config.sidebarTodayMetric === 'cost' ? ['api', 'plan'] : ['api', 'plan', 'tokens']
+  const labels = {
+    api: text('API 费用', 'API cost'), plan: text('Plan 等值', 'Plan equivalent'),
+    tokens: text('Token 用量', 'Token usage'),
+    rate: text('综合单价', 'Blended rate'),
+  }
+  return keys.map(key => {
+    const checked = fields.includes(key), disabled = checked && fields.length === 1
+    const option = 'today-' + (key === 'api' ? 'cost' : key)
+    const selector = key === 'rate' ? '[data-cm-unit-price]' : key === 'tokens' ? '[data-cm-today=tokens]' : '[data-cm-amount=' + key + ']'
+    const patch = enabled => {
+      const next = keys.filter(item => item === key ? enabled : fields.includes(item))
+      return { sidebarTodayFields: next, sidebarTodayMetric: !next.includes('tokens') ? 'cost' : next.length === 1 ? 'tokens' : 'both' }
+    }
+    return { option, label: labels[key], selector, checked, disabled, patch }
+  })
+}
+
+function sidebarTokenUnitControl(config, text, change) {
+  const label = text('Token 单位', 'Token units')
+  return el('label', { key: 'today-unit', className: 'cm-field', 'data-inspector-wide': true },
+    el('span', null, label),
+    el('select', { className: 'cm-input', 'aria-label': label, 'data-display-option': 'today-unit',
+      value: config.sidebarTokenUnit ?? 'compact', onChange: event => change(event.target.value) },
+      el('option', { value: 'compact' }, text('英文 K / M / B', 'K / M / B')),
+      el('option', { value: 'chinese' }, text('中文 万 / 亿', 'Chinese 万 / 亿'))))
+}
+
 function DisplayInspector({ props, config, set, selected, selectedPlan, selectPlan, openQuota, openBalance, select, labels, registry, text, region, general = false, examples, previewData, stylesOpen = false, setStylesOpen, currencyChoices, balanceCurrencies = currencyChoices, currencyPatch }) {
   const { t, numInput, displayOptions, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, USAGE_POSITION_SWITCHABLE } = props
   const nested = (key, patch) => set({ [key]: { ...config[key], ...patch } })
-  const check = (label, value, change, extra = {}) => el('label', { className: 'cm-check cm-display-switch', key: label },
+  const check = (label, value, change, extra = {}) => el('label', { className: 'cm-check cm-display-switch', key: label, tabIndex: extra.disabled ? -1 : undefined },
     el('span', null, label), el('input', { type: 'checkbox', role: 'switch', 'aria-label': label, checked: value, onChange: e => change(e.target.checked), ...extra }))
   const field = (label, control) => el('label', { className: 'cm-field', key: label }, el('span', null, label), React.cloneElement(control, { 'aria-label': label }))
   const choice = (label, value, options, change) => field(label, el('select', { className: 'cm-input', value, onChange: e => change(e.target.value) },
@@ -54,10 +88,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   const direction = (kind, label = t('barDirectionsTitle')) => React.cloneElement(choice(label, config.barDirections?.[kind] ?? (kind === 'balance' ? 'remaining' : 'used'),
     [['used', t('barDirectionUsed')], ['remaining', t('barDirectionRemaining')]], value => nested('barDirections', { [kind]: value })), { 'data-inspector-wide': true })
   const display = key => field(text('显示位置', 'Placement'), el('select', { className: 'cm-input', value: config[key]?.display === 'off' ? 'sidebar' : config[key]?.display ?? 'both', onChange: e => set({ [key]: { ...config[key], display: e.target.value }, ...(key === 'balance' ? { hideOfficialBalance: false } : {}) }) }, ...displayOptions(t).filter(option => option.props.value !== 'off')))
-  const todayControls = () => ['cost', 'tokens'].map(kind => {
-    const mode = config.sidebarTodayMetric ?? 'cost', other = kind === 'cost' ? 'tokens' : 'cost'
-    return check(kind === 'cost' ? t('sidebarTodayCost') : t('sidebarTodayTokens'), mode !== other, enabled => set({ sidebarTodayMetric: enabled ? mode === other ? 'both' : kind : other }), { 'data-display-option': 'today-' + kind, disabled: mode === kind })
-  })
+  const todayPreset = mode => config.sidebarTodayFields?.length ? {} : { sidebarTodayMetric: mode }
   const sessionUnit = () => choice(text('会话与每轮消耗单位', 'Session and turn unit'), config.sessionCostUnit ?? 'money',
     [['money', text('金额', 'Money')], ['credits', text('千问 Credits（估算）', 'Qwen Credits (estimated)')]], value => set({ sessionCostUnit: value }))
   const qwenQuotaUnit = () => choice(text('千问套餐显示口径', 'Qwen quota display'), config.qwenQuotaUnit ?? 'both',
@@ -83,7 +114,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   ]
   const sessionControls = () => [
     sessionUnit(),
-    choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'configured',
+    choice(text('会话金额小数位', 'Session amount precision'), config.sessionMoneyPrecision ?? 'two',
       [['configured', text('跟随货币设置', 'Currency setting')], ['two', text('两位', 'Two decimals')]], value => set({ sessionMoneyPrecision: value })),
     choice(t('positionLabel'), config.position === 'off' ? (region === 'conversation' ? 'header' : 'dock') : config.position ?? 'dock', [['dock', t('positionDock')], ['header', t('positionHeader')]], value => set({ position: value })),
     check(t('sessionCostCompact'), config.sessionCostCompact === true, value => set({ sessionCostCompact: value })),
@@ -94,7 +125,11 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
   if (selected === 'budget') controls = [
     config.budget?.enabled !== true && !examples ? el('p', { className: 'cm-inspector-note' }, text('先在“概览”中设置预算，启用后会在这里显示。', 'Set up a budget in Overview to show it here.')) : null,
     check(t('budgetDetailLabel'), config.budget?.detail !== false, value => nested('budget', { detail: value }), { 'data-display-option': 'budget-detail' }), direction('budget')]
-  if (selected === 'today') controls = todayControls()
+  if (selected === 'today') controls = [
+    ...todayFieldOptions(config, text).map(({ option, label, checked, disabled, patch }) =>
+      check(label, checked, enabled => set(patch(enabled)), { 'data-display-option': option, disabled })),
+    sidebarTokenUnitControl(config, text, sidebarTokenUnit => set({ sidebarTokenUnit })),
+  ]
   if (selected === 'localSavings') {
     const cfg = { providerPrefix: 'local', referenceModel: 'deepseek-flash', priceTier: 'offPeak', ...config.localSavings }
     const models = [...new Set([cfg.referenceModel, ...Object.keys(config.prices?.models ?? {})])].sort()
@@ -264,7 +299,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
       status ? el('p', { className: 'cm-inspector-note cm-inspector-state' }, status) : null, ...controls) : null,
     region === 'sidebar' ? el('div', { className: 'cm-inspector-global' },
       el('h3', null, text('侧栏全局设置', 'Sidebar-wide settings')),
-      check(text('今日消费与余额同行', 'Today and balance on one line'), config.sidebarTodayBalanceInline === true, value => set({ sidebarTodayBalanceInline: value, ...(value ? { sidebarTodayMetric: 'cost' } : {}) }), { 'data-display-option': 'today-balance-inline' }),
+      check(text('今日消费与余额同行', 'Today and balance on one line'), config.sidebarTodayBalanceInline === true, value => set({ sidebarTodayBalanceInline: value, ...(value ? todayPreset('cost') : {}) }), { 'data-display-option': 'today-balance-inline' }),
       check(text('额度卡跟随当前会话供应商', 'Quota card follows the session provider'), config.sidebarFocusProvider !== false, value => set({ sidebarFocusProvider: value }), { 'data-display-option': 'sidebar-focus-provider' }),
       check(text('入口浮层显示全部 Magpie 供应商', 'Show all Magpie providers in the entry popover'), config.sidebarMagpieOverview === true, value => set({ sidebarMagpieOverview: value }), { 'data-display-option': 'sidebar-magpie-overview' }),
       check(text('隐藏进度条，仅显示紧凑文本', 'Hide progress bars, show compact text'), config.sidebarTextOnly === true, value => set({ sidebarTextOnly: value }), { 'data-display-option': 'sidebar-text-only' }),
@@ -274,7 +309,7 @@ function DisplayInspector({ props, config, set, selected, selectedPlan, selectPl
       ...[['icons', text('图标', 'Icons')], ['entry', text('入口', 'Button')], ['summary', text('合并卡片', 'Combined card')], ['simple', text('简洁', 'Simple')], ['standard', text('标准', 'Standard')], ['compact', text('紧凑', 'Compact')]].map(([value, label]) =>
         el('div', { key: value, role: 'button', tabIndex: 0, 'aria-pressed': mode === value,
           onKeyDown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click() } },
-          onClick: () => set({ sidebarSimple: value === 'simple', sidebarSimplePromptSeen: true, ...(value === 'simple' ? {} : { sidebarStyle: value }), ...(value === 'summary' ? { ...(Object.hasOwn(config, 'sidebarSummaryPromptSeen') ? { sidebarSummaryPromptSeen: true } : {}), sidebarTodayMetric: 'both', peakStyle: 'progress', ...(Object.hasOwn(config, 'sidebarOrder') ? { sidebarOrder: ['today', 'balance', 'peak', ...(config.sidebarOrder ?? []).filter(key => !['today', 'balance', 'peak'].includes(key))] } : {}) } : {}) }) },
+          onClick: () => set({ sidebarSimple: value === 'simple', sidebarSimplePromptSeen: true, ...(value === 'simple' ? {} : { sidebarStyle: value }), ...(value === 'summary' ? { ...(Object.hasOwn(config, 'sidebarSummaryPromptSeen') ? { sidebarSummaryPromptSeen: true } : {}), ...todayPreset('both'), peakStyle: 'progress', ...(Object.hasOwn(config, 'sidebarOrder') ? { sidebarOrder: ['today', 'balance', 'peak', ...(config.sidebarOrder ?? []).filter(key => !['today', 'balance', 'peak'].includes(key))] } : {}) } : {}) }) },
           el(SidebarStyleSample, { render: props.renderStyleSample, config: previewData.config, data: previewData.state, examples, mode: value }), el('span', { className: 'cm-style-caption' }, label)))) : null,
     el(DisplayInspector, { props, config, set, selected: 'general', text, general: true, currencyChoices, currencyPatch }))
 }

@@ -29,7 +29,7 @@ export async function checkQuotaDetails(page, output) {
   const box = await chip.boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   const detail = page.locator('#quota-fixture .cm-quota-detail')
   await detail.waitFor({ state: 'visible' })
-  assert.match(await detail.innerText(), /12%[\s\S]*50%[\s\S]*70%/)
+  assert.match(await detail.innerText(), /12\.00%[\s\S]*50\.00%[\s\S]*70\.00%/)
   assert.match(await detail.innerText(), /2026/)
   const rect = await detail.boundingBox(); assert.ok(rect.x >= 0 && rect.x + rect.width <= 390)
   assert.equal(await page.evaluate(() => window.goRefreshes || 0), 0, 'opening details does not issue a refresh')

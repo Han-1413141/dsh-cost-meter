@@ -58,7 +58,7 @@ try {
   for (const target of ['cn', 'global']) {
     region = target
     const result = await queryCodingPlan('workbuddy', key, 'en', text)
-    assert.equal(result.windows.balance.text, '126', 'use the existing WorkBuddy balance formatter')
+    assert.equal(result.windows.balance.text, '125.5', 'preserve the fractional WorkBuddy balance from the published connector')
     if (!result.workbuddy) {
       assert.equal(result.windows.cycleReset.resetsAt, '2030-01-01T00:00:00.000Z')
       assert.ok(result.endpoint.endsWith('?region=' + target))

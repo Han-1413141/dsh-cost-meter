@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
           const used = window?.usedPercent
           if (!key || typeof used !== 'number' || !Number.isFinite(used) || used < 0 || used > 100) continue
           const reset = new Date(typeof window.resetsAt === 'number' && window.resetsAt > 0 ? window.resetsAt * 1000 : NaN)
-          out[key] = { percent: Math.round(used * 10) / 10, resetsAt: Number.isFinite(reset.getTime()) ? reset.toISOString() : '' }
+          out[key] = { percent: used, resetsAt: Number.isFinite(reset.getTime()) ? reset.toISOString() : '' }
         }
         return out
       } catch { return null }
@@ -426,7 +426,7 @@ window.__ModuleLoader__.load({
         if (!win) continue
         const name = key === 'five' ? '5h' : t('codingPlanRemain7d')
         const time = info.resets[key]
-        lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
+        lines.push(name + ': ' + t('quotaRemaining', { pct: (100 - win.percent).toFixed(2) })
           + (time ? ' · ' + t('goResetAt', { time }) : ''))
       }
       return [...lines, info.advice, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched }), forecastView?.tip].filter(Boolean).join('\n')

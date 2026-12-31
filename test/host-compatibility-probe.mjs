@@ -61,7 +61,7 @@ export async function apply(ctx) {
     writeFileSync(snapshotPath, JSON.stringify({ used: 24338.72, total: 60000, fetchedAt: captured,
       resetsAt: new Date(Date.now() + 86400000).toISOString() }))
     const snapshot = await ctx.costMeter.getState()
-    assert.equal(snapshot.codingPlans.scnet.windows.monthly.percent, 40.6)
+    assert.equal(snapshot.codingPlans.scnet.windows.monthly.percent, 40.564533)
     assert.equal(snapshot.codingPlans.scnet.fetchedAt, captured)
     assert.deepEqual(snapshot.today, after.today, '外部快照不改变本地用量')
     writeFileSync(snapshotPath, '{invalid')
