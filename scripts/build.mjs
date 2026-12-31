@@ -79,7 +79,7 @@ const workerCatalogs = {
   },
 }
 
-// Worker threads have no DSH module resolver. Ship their dependency graph in
+// The ledger subprocess has no DSH module resolver. Ship its dependency graph in
 // one file, including the pure home-path helper, rather than importing host peers.
 await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), charset: 'utf8',
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',

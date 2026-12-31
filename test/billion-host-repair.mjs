@@ -80,7 +80,9 @@ for (const provider of ['fixture', 'codex']) await fixture(async h => {
   h.ledger.config = sanitizeConfig({ ...h.ledger.config, exchangeRate: 8, fxRates: { CNY: 8, EUR: 1 },
     prices: { providers: { [provider]: { models: { main: { cacheMiss: 100, cacheHit: 10, output: 200 } } } } } })
   h.ledger.scheduleWrite()
+  void h.ledger.flushAsync()
   const stats = await repairBillionHostLedger(h.ledger)
+  assert.equal(h.ledger.backgroundWrite, null, 'billing repair waits for an active save')
   assert.equal(stats.repaired, 2); assert.equal(stats.skipped, 0); assert.equal(stats.input, phantom.inputTokens * 2)
   assert.equal(h.ledger.sumDays().input, real.inputTokens * 2); assert.equal(h.ledger.sumDays().calls, 2)
   close(h.ledger.sumDays().cost, .00208); close(h.ledger.sumDays().costCny, .01456)

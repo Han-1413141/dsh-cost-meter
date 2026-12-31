@@ -1326,6 +1326,19 @@ window.__ModuleLoader__.load({
             icon(16, 'M3.5 3.5l9 9m0-9-9 9'))))
     }
 
+    // Older hosts assign p1, p2, ... in list order. Only persist stable,
+    // account-bound host ids, 'local' or '' (all projects).
+    const projectScopeKey = 'dsh-cost-meter:overview-project-scope'
+    function persistentScope(value) {
+      return value === 'local' || /^s[0-9a-f]{32}$/.test(value) ? value : ''
+    }
+    function readProjectScope() {
+      try { return persistentScope(window.localStorage?.getItem(projectScopeKey)) } catch { return '' }
+    }
+    function rememberProjectScope(value) {
+      try { window.localStorage?.setItem(projectScopeKey, persistentScope(value)) } catch { /* Storage is optional. */ }
+    }
+
     // The scope belongs only to the three overview cards. Never substitute a
     // Platform total into the local ledger, sessions, budget or sidebar.
     function ProjectScope({ state, api, resolveLocale, project, setProject }) {
@@ -1349,12 +1362,12 @@ window.__ModuleLoader__.load({
           if (reserved.has(name || unnamed)) duplicates.add(name || unnamed)
           reserved.add(name || unnamed)
         }
-        for (const { id, name } of rows) {
+        for (const [index, { id, name }] of rows.entries()) {
           if (!id) continue
           let title = name || unnamed
           if (duplicates.has(title)) {
             // Put the local ordinal first so it survives truncation in the trigger.
-            do { title = '#' + id.slice(1) + ' ' + title } while (reserved.has(title))
+            do { title = '#' + index + ' ' + title } while (reserved.has(title))
             reserved.add(title)
           }
           names.set(id, title)
@@ -1365,7 +1378,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         let mounted = true, loading = false
         const parent = root.current.ownerDocument
-        const discard = prev => prev?.selected ? { selected: prev.selected } : null
+        const discard = prev => persistentScope(prev?.selected) ? { selected: prev.selected } : null
         async function refresh() {
           if (loading || parent.visibilityState === 'hidden') return
           loading = true
@@ -1373,9 +1386,13 @@ window.__ModuleLoader__.load({
             const data = await api.deepseekProjects()
             if (!mounted || parent.visibilityState === 'hidden') return
             setStatus(data.status)
-            setProject(prev => data.status === 'ready' && data.validUntil > Date.now()
-              ? { ...data, selected: prev?.selected === 'local' || data.rows.some(row => row.id === prev?.selected) ? prev.selected : '' }
-              : discard(prev))
+            setProject(prev => {
+              if (!(data.status === 'ready' && data.validUntil > Date.now())) return discard(prev)
+              // A remount has no previous selection; restore the last choice only
+              // while the platform still offers that project (or it is local).
+              const wanted = prev?.selected ?? readProjectScope()
+              return { ...data, selected: wanted === 'local' || data.rows.some(row => row.id === wanted) ? wanted : '' }
+            })
           } catch {
             if (mounted) { setProject(discard); setStatus('unavailable') }
           } finally { loading = false }
@@ -1426,7 +1443,10 @@ window.__ModuleLoader__.load({
         type: 'button', role: 'menuitemradio', key: value, className: 'cm-scope-option',
         'aria-checked': value === selected, 'data-local': value === 'local' ? '' : undefined,
         onClick: () => {
-          if (rows) setProject(prev => prev && ({ ...prev, selected: value }))
+          if (rows) {
+            setProject(prev => prev && ({ ...prev, selected: value }))
+            rememberProjectScope(value)
+          }
           close()
         },
       }, name)

@@ -1,4 +1,4 @@
-// Desktop workers do not inherit the DSH resolver. Use a directory with no
+// Desktop helpers do not inherit the DSH resolver. Use a directory with no
 // node_modules and exercise the shipped worker, failure and disposal paths.
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,8 +24,17 @@ const make = (name, options, writer = (payload, receive) => startLedgerWrite(pay
 try {
   const worker = join(work, 'worker.mjs')
   copyFileSync(new URL('../lib/ledger-writer-worker.js', import.meta.url), worker)
-  const isolated = make('isolated', { workerUrl: pathToFileURL(worker) })
-  await isolated.flushAsync()
+  const entry = join(work, 'entry.mjs'), identity = join(work, 'identity.json')
+  writeFileSync(entry, `import { writeFileSync } from 'node:fs'
+    writeFileSync(${JSON.stringify(identity)}, JSON.stringify({ pid: process.pid, leaked: !!process.env.CM_TEST_SECRET }))
+    await import('./worker.mjs')`)
+  const isolated = make('isolated', { workerUrl: pathToFileURL(entry) })
+  process.env.CM_TEST_SECRET = 'fixture'
+  try { await isolated.flushAsync() } finally { delete process.env.CM_TEST_SECRET }
+  const helper = JSON.parse(readFileSync(identity))
+  assert.notEqual(helper.pid, process.pid, 'a V8 fatal error in a writer thread would still kill the host')
+  assert.equal(helper.leaked, false)
+  assert.equal(isolated.backgroundWriteDisabled, false)
   assert.equal(isolated.pendingWrite, false, 'shipped worker runs without host peers or a module loader')
   assert.equal(calls(isolated.path), 1)
 
@@ -77,8 +86,7 @@ try {
   assert.equal(warnings.length, warningCount + 1)
 
   const busy = join(work, 'busy.mjs')
-  writeFileSync(busy, `import { workerData } from 'node:worker_threads';
-    workerData.port.postMessage({ error: { code: 'EBUSY', message: 'Ledger busy' } }); workerData.port.close()`)
+  writeFileSync(busy, `process.send({ error: { code: 'EBUSY', message: 'Ledger busy' } })`)
   let busyAttempts = 0
   const contended = make('contended', undefined, (payload, receive) => startLedgerWrite(payload, receive, {
     workerUrl: pathToFileURL(busyAttempts++ === 0 ? busy : worker),
@@ -110,18 +118,23 @@ try {
   assert.equal(calls(timed.path), 1, 'bounded failure preserves the pending transaction once')
   assert.equal(timed.pendingWrite, false, 'timeout falls back without requiring shutdown')
   const locked = join(work, 'locked.mjs')
-  writeFileSync(locked, `import { workerData } from 'node:worker_threads';
+  writeFileSync(locked, `import { once } from 'node:events'
     import { withLedgerLock } from ${JSON.stringify(new URL('../lib/ledger-persistence.js', import.meta.url).href)};
+    process.send({ ready: true })
+    const [workerData] = await once(process, 'message')
     withLedgerLock(workerData.path, () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000), 5000, workerData.lockId)`)
-  const killed = make('killed-with-lock', { workerUrl: pathToFileURL(locked), timeoutMs: 500 })
+  let lockAttempts = 0
+  const killed = make('killed-with-lock', undefined, (payload, receive) => startLedgerWrite(payload, receive,
+    lockAttempts++ === 0 ? { workerUrl: pathToFileURL(locked), timeoutMs: 1000 } : {}))
   const lockedStart = performance.now()
   killed.flushAsync()
   while (!existsSync(killed.path + '.lock') && performance.now() - lockedStart < 2000) await new Promise(resolve => setTimeout(resolve, 5))
   assert.ok(existsSync(killed.path + '.lock'), 'fixture worker really owns the ledger lock')
   await killed.close()
+  assert.equal(lockAttempts, 2, 'an interrupted transaction is retried outside the host during close')
   assert.equal(existsSync(killed.path + '.lock'), false, 'termination releases only the stopped worker lock')
   assert.equal(calls(killed.path), 1, 'lock recovery permits the final write without dropping usage')
-  console.log('[ok] standalone worker; failed import/startup/timeout falls back once; scheduled saves, lock contention and responsive close retain all usage')
+  console.log('[ok] #800: separate writer PID, startup failure, timeout, retry, lock contention and responsive close retain all usage')
 } finally {
   for (const ledger of ledgers) await ledger.close()
   console.warn = warn

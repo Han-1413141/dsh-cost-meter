@@ -407,9 +407,12 @@ try {
   for (const locale of ['en', 'zh']) {
     await page.evaluate(locale => demo.reset(locale, 'fresh'), locale)
     await search.click()
-    for (const width of [320, 390, 660, 1024]) {
+    for (const [width, lines] of [[320, 2], [390, 2], [660, 1], [1024, 1]]) {
       await page.setViewportSize({ width, height: 880 })
       await search.fill('')
+      // ResizeObserver can still leave the previous locale's wide rail in place at 320px.
+      await page.waitForFunction(count =>
+        document.querySelectorAll('.cm-app-rail:not([data-searching]) .cm-app-line').length === count, lines)
       await sound()
       await search.fill('Model Go')
       await checkPair()
