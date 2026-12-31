@@ -130,6 +130,7 @@ assert.equal(shown('tokenplus', { tokenPlusEstimate: { text: 'USD 2.00 / USD 1,0
   cny, 'tokenPlusEstimate'), '¥14.40 / ¥7,200.00 · remaining 0.20%')
 assert.match(shown('tokenplus', { tokenPlusEstimate: { text: 'USD 1.00 / USD 3.00 · 剩余 33.3%', amounts: [1, 3] } }, cny, 'tokenPlusEstimate'), /剩余 33\.33%$/)
 for (const [id, key, value, expected] of [
+  ['workbuddy', 'balance', '125.5', '125.50'],
   ['workbuddy', 'balance', '1,011', '1,011.00'], ['trae', 'balance', '88.7', '88.70'],
   ['qwen', 'credits', '3 Credits', '3.00 Credits'], ['qwen', 'addon', '剩余: 1.005 Credits', '剩余: 1.01 Credits'],
   ['qwen', 'monthlyCredits', '本月剩余 4 / 45,000 Credits（估算）', '本月剩余 4.00 / 45,000.00 Credits（估算）'],
