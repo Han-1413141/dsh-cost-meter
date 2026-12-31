@@ -138,17 +138,18 @@
       const unitPrice = n => formatMoneyUsd(n, { ...config, decimals: Math.max(8, config.decimals ?? 2) })
       const kinds = { model: uiText(en, '模型调用', 'Model call'), compaction: uiText(en, '上下文压缩', 'Context compaction'), search: uiText(en, '原生搜索', 'Native search'), fetch: uiText(en, '网页抓取', 'Web fetch') }
       const rowView = (row, i) => el('div', { key: i, style: { marginBottom: 4, overflowWrap: 'anywhere' } },
-        prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (uiText(en, '抓取请求', 'Fetch requests')) : (uiText(en, '搜索请求', 'Search requests')))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (uiText(en, ' 次', ' requests')) : row.tokens.toLocaleString()) + ' × ' + (row.priced ? unitPrice(row.rate) : '?') + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + (row.priced ? money(row.cost) : '?'),
+        prettyProviderKey(row.provider + ':' + row.model) + ' · ' + (names[row.bucket] || (row.bucket === 'fetchRequests' ? (uiText(en, '抓取请求', 'Fetch requests')) : (uiText(en, '搜索请求', 'Search requests')))) + (row.plan ? ' (Plan)' : '') + ': ' + (row.requests ? row.requests + (uiText(en, ' 次', ' requests')) : row.tokens.toLocaleString()),
+        row.priced && ' × ' + unitPrice(row.rate) + (row.requests ? ' ≈ ' : ' / 1,000,000 ≈ ') + money(row.cost),
         !row.priced ? (uiText(en, '（未配置价格）', ' (price unavailable)')) : row.bucket === 'reasoning' && row.rate === 0 ? (uiText(en, '（不单独收费）', ' (no separate charge)')) : '')
       const title = uiText(en, '本轮按会话日志估算，可含安装前的调用。', 'This turn can include logged calls before installation.') + ' ' + makeT(resolveLocale(config))('todayCostTitle')
       const unknownOnly = value?.attempts?.unknown && !value.calls.length && !value.cost
       const agents = config.includeSubagentCost && extras?.agents
       const found = value?.found || !!agents
       const total = found && displayCostOf(value, config) + (agents ? displayCostOf(agents, config) : 0)
-      const amount = unknownOnly && !agents ? (uiText(en, ' · 费用未知', ' · cost unknown'))
-        : found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(agents ? { rows: value.rows.concat(agents.rows) } : value, config)
+      // Credits have their own rates, independent of missing currency prices.
+      const amount = found && config.sessionCostUnit === 'credits' ? ' · ' + sessionCreditsText(agents ? { rows: value.rows.concat(agents.rows) } : value, config)
+        : !total && (unknownOnly || value?.rows?.some(r => !r.priced) || agents?.rows?.some(r => !r.priced)) ? ' · —'
         : found ? ' ≈ ' + (config.sessionMoneyPrecision === 'two' ? sessionMoney(total, config) : money(total))
-          + (value.rows.some(r => !r.priced) || agents && agents.rows.some(r => !r.priced) ? (uiText(en, ' + 未定价用量', ' + unpriced usage')) : '')
         : value?.inherited ? (uiText(en, ' · 继承历史', ' · inherited history')) : error ? ' ⚠' : ''
       const label = uiText(en, '本轮费用', 'Turn cost')
       const summary = amount + (unknownOnly && agents ? ' ⚠' : '')

@@ -10,7 +10,7 @@ import { stateSchema } from '../lib/typert.host.js'
 // 执行真实组件和事件回调，再经过服务端清洗与客户端读取；不向发布产物暴露接口。
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
-const code = source.replace('exports.apply = apply', 'exports.test = { TurnCost, PlanQuotaCard, CostSection, parseConfig, makeT, codingPlanWindowLabel, codingPlanWindowEntries, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions }; exports.apply = apply')
+const code = source.replace('exports.apply = apply', 'exports.test = { TurnCost, PlanQuotaCard, CostSection, ModelStatsPanel, BillingStatistics, parseConfig, makeT, codingPlanWindowLabel, codingPlanWindowEntries, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions }; exports.apply = apply')
 let active, pricing, display
 const react = {
   Component: class {},
@@ -469,6 +469,53 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
  options_().find(n => textOf(n) === options[2].label).props.onClick(); tree = select()
  assert.deepEqual(writes, [options[2].value], 're-picking the same value does not write again')
 }
+// Mount from a ready snapshot in one pass without sharing mutable draft objects.
+{
+  const day = zeroDay('2026-10-16')
+  const state = { config: roundTrip({ locale: 'zh' }), today: day, month: day, total: day, history: [] }
+  let renders = 0, routerLoads = 0
+  const api = { loadOpenRouter: async () => { routerLoads++; return () => null } }
+  const section = renderer(ui.CostSection, () => {
+    renders++
+    return { useCost: () => ({ state, status: 'ready' }), api }
+  })
+  const tree = section()
+  assert.equal(renders, 1)
+  const draft = nodes(tree).find(node => node.props.draft).props.draft
+  assert.notEqual(draft.prices, state.config.prices)
+  assert.equal(JSON.stringify(draft), JSON.stringify(state.config))
+  button(tree, ui.makeT('zh')('tabPricing')).props.onFocus()
+  assert.equal(routerLoads, 0, 'the model pricing tab does not request the optional OpenRouter tool')
+
+  let scans = 0
+  const today = { ...day, get byProviderModel() { scans++; return { 'sample:one': { calls: 1, input: 50 } } } }
+  const panel = renderer(ui.ModelStatsPanel, () => ({ state: { ...state, today }, config: state.config, t: ui.makeT('zh') }))
+  const closed = panel()
+  assert.equal(scans, 0, 'a collapsed panel skips model aggregation')
+  nodes(closed).find(node => node.props.className === 'cm-collapse-h').props.onClick()
+  panel()
+  assert.ok(scans > 0, 'expansion reads current usage')
+}
+
+// A failed lazy module remains retryable. A later mount uses the module with live props.
+{
+  let loads = 0
+  const load = async () => {
+    if (++loads === 1) throw Error('offline')
+    return ({ state }) => react.createElement('span', null, state.label)
+  }
+  const mount = label => renderer(ui.BillingStatistics, () => ({ load, state: { label } }))
+  const first = mount('initial')
+  first()
+  await Promise.resolve()
+  button(first(), '↻').props.onClick()
+  first()
+  await Promise.resolve()
+  assert.equal(textOf(first()), 'initial')
+  assert.equal(textOf(mount('updated')()), 'updated')
+  assert.equal(loads, 2)
+}
+
 // A slow first write must not overtake or erase the next setting.
 {
  timers.clear()

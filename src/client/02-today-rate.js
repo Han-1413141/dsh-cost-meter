@@ -52,11 +52,11 @@
       const partial = unattributed > 0 || missing.has(undefined) || (basis === 'total' ? missing.size > 0 : missing.has(basis))
       const unit = !partial && tokens > 0 && usd > 0 ? usd / tokens * 1e6 : null
       const price = unit > 0 && Number.isFinite(unit) ? preciseMoney(unit, { ...config, decimals: Math.max(4, config.decimals ?? 0) }) : '—'
-      const amount = partial && !usd ? '—' : preciseMoney(usd, config) + (partial ? ' + ?' : '')
+      const amount = partial && !usd ? '—' : preciseMoney(usd, config)
       const label = basis === 'plan' ? 'Plan' : mixed && basis === 'api' ? 'API' : uiText(lang, '综合单价', 'Blended rate')
       const hint = tokens == null ? uiText(lang, '明细不足，无法拆分 API 和 Plan 的 Token。', 'Not enough detail to split API and Plan tokens.')
         : uiText(lang, '按同一计费口径的费用和 Token 用量折算，含按次费用。', 'Based on costs and tokens under the same billing method, including per-request charges.')
-      return { basis, mixed, tokens, count: formatRateTokens(tokens, locale), label, price, amount, hint }
+      return { basis, mixed, partial, tokens, count: formatRateTokens(tokens, locale), label, price, amount, hint }
     }
 
     function TodayCard({ day, config, title, sub }) {

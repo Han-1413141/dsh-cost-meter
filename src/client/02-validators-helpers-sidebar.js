@@ -1077,9 +1077,7 @@
       const scaled = x => x >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10)
       if (v < 1000) return String(Math.round(v))
       // ≥999500 提前进 M 档:否则 999500 会四舍五入成「1000K」的错误边界值。
-      if (v >= 999500) return scaled(v / 1000000) + 'M'
-      if (v < 1000000) return scaled(v / 1000) + 'K'
-      return scaled(v / 1000000) + 'M'
+      return v >= 999500 ? scaled(v / 1000000) + 'M' : scaled(v / 1000) + 'K'
     }
     /**
      * 模型名归一化(与 lib/pricing.js 的 canonModelId 同逻辑;bundle 无法导入,修改时两处同步):
@@ -1108,18 +1106,23 @@
       return text.replace(/[-_./:@]latest$/, '')
     }
 
+    // Normalize catalog IDs once per table. Always enumerate the current keys
+    // and resolve current entries so edits and alias collisions take effect immediately.
+    const catalogNames = new WeakMap()
     // Keep ambiguity and match rank so another catalog cannot hide a conflicting alias.
-    function modelIdMatch(modelId, candidates, exactId = modelId, snapshotTags = true, shortSnapshotTags = true) {
+    function modelIdMatch(modelId, candidates, exactId = modelId, snapshotTags = true, shortSnapshotTags = true, table) {
       if (typeof modelId !== 'string' || modelId.length === 0) return null
       const list = Array.isArray(candidates) ? candidates.filter(c => typeof c === 'string' && c.length > 0) : []
       const exact = list.find(c => c === exactId)
       if (exact !== undefined) return { id: exact, rank: 3 }
+      let names = catalogNames.get(table)
+      if (!names && table && typeof table === 'object') catalogNames.set(table, names = Object.create(null))
       let target = modelId.normalize('NFKC').trim()
       let rank = 2
       for (;;) {
         const canon = canonModelIdLocal(target)
         if (canon.length === 0) return null
-        const hits = list.filter(c => canonModelIdLocal(c) === canon)
+        const hits = list.filter(id => (names ? names[id] ??= canonModelIdLocal(id) : canonModelIdLocal(id)) === canon)
         if (hits.length > 0) return { id: hits.length === 1 ? hits[0] : null, rank }
         if (/[:(（]\s*(?:free|online)\b/i.test(target)) return null
         const stripped = stripIdDecor(target, snapshotTags, shortSnapshotTags)
@@ -1177,7 +1180,7 @@
         else if (Object.hasOwn(MODEL_VENDOR_PREFIXES, vendor)) return null
       }
       // Formatting a request must not create a literal hit that bypasses alias collisions.
-      return modelIdMatch(target, Object.keys(models), modelId, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false)
+      return modelIdMatch(target, Object.keys(models), modelId, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false, models)
     }
     function priceModelHit(modelId, models, provider, mode, prices) {
       return priceModelMatch(modelId, models, provider, mode, prices)?.id ?? null
