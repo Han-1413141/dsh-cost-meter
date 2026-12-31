@@ -128,8 +128,8 @@ The Magpie gateway can group credits by provider across accounts and show only t
 
 ## Feature overview
 
-- **[Add a quota provider](docs/custom-balance-sources.en.md)** — Use the switch on a card for quota checks or click **Add quota provider** to add a balance endpoint. Enter the quota key and the plugin will look for common balance fields.
-- **[Quick model setup](docs/quota-models.md)** — Click **Add models** on a provider card or at the top right. Paste an API key to fetch the provider’s model list. Press Enter to save the key in DSH and add the selected models. You can also enter model IDs manually or use the standalone [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect) plugin.
+- **[Add a quota provider](docs/custom-balance-sources.en.md)** — Find a plan in Quotas, click its icon and follow the sign-in or setup prompt. Existing credentials can be reused. Use **Add API** or **Record manually** for unlisted providers.
+- **[Quick model setup](docs/quota-models.en.md)** — After a successful check, eligible accounts can select a model and click **Add selected model**. Codex supports DSH’s native pi-ai sign-in. For other routes use **Add models** to choose a region and enter an inference key, or use the standalone [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect) plugin.
 
 - **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
 - **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.

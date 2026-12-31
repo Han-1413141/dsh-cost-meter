@@ -159,6 +159,7 @@
   "files": [
     "docs/quota-model-catalog.md",
     "docs/quota-models.md",
+    "docs/quota-models.en.md",
     "docs/query-accounts.md",
     "docs/minimax-quota-endpoint.md",
     "docs/token-plan-stats.md",

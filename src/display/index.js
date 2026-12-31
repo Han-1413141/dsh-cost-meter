@@ -445,8 +445,7 @@ window.__ModuleLoader__.load({
                   },
                 },
                 el('option', { value: 'remaining' }, t('barDirectionRemaining')),
-                el('option', { value: 'used' }, t('barDirectionUsed'))))),
-              el('span', { className: 'cm-hint' }, text('各组进度条可独立选择填充方向:「剩余方向」满条起步、随消耗递减;「已用方向」空条起步、随消耗填满。', 'Each group of bars can independently choose its fill direction: "Remaining" starts full and drains with usage; "Used" starts empty and fills up.'))),
+                el('option', { value: 'used' }, t('barDirectionUsed')))))),
             el('div', { className: 'cm-field' },
               el('label', null, t('customBalanceDisplayLabel')),
               el('select', {

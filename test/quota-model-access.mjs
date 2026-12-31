@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createQuotaModelAccess } from '../lib/quota-model-access.js'
+import { codexModelAccess } from '../lib/codex-model-access.js'
 import { QUOTA_MODEL_CATALOG } from '../lib/quota-model-catalog.js'
 import { validModelResult, validModelId } from '../lib/quota-model-wire.js'
 import { billingClassOf, planProviderIdOf } from '../lib/plan-billing.js'
@@ -64,6 +65,57 @@ function fixture() {
     },
   }
   return f
+}
+
+{
+  const f = fixture(), provider = 'openai-codex'
+  assert.equal(billingClassOf(provider, 'gpt-5.4', {}, new Set()), 'plan')
+  assert.equal(billingClassOf('openai', 'gpt-5.4', {}, new Set()), 'api')
+  assert.equal(billingClassOf(provider, 'gpt-5.4', { providers: { codex: 'api' } }, new Set()), 'api')
+  assert.equal(billingClassOf(provider, 'gpt-5.4', { models: { 'openai-codex:gpt-5.4': 'api' } }, new Set()), 'api')
+  const llm = f.ctx.get('llm')
+  let verified = true, grant = true
+  const spec = { provider, declared: false, settingsNs: 'llm-pi-ai', settingsPath: ['providers', provider] }
+  llm.listConfigurableProviders = () => [spec]
+  llm.discoverModels = async (ns, body) => {
+    assert.equal(ns, 'llm-pi-ai')
+    assert.deepEqual(body, { provider })
+    return [{ id: 'first' }, { id: 'second' }, { id: '../unsafe' }]
+  }
+  f.credentials.describeRecord = async () => ({ configured: true, kind: grant ? 'grant' : 'api-key' })
+  const run = async (action, extra) => {
+    const result = await codexModelAccess(f.ctx, call(action, { preset: provider, ...extra }), () => verified)
+    assert.ok(validModelResult(result))
+    return result
+  }
+  const addOne = (id, extra) => run('connect', { models: [id], ...extra })
+  assert.deepEqual((await run('status')).models, ['first', 'second'])
+  for (const extra of [{ apiKey: secret }, { accountId: 'work-account' }]) assert.equal((await addOne('first', extra)).status, 'invalid')
+  assert.equal((await addOne('unknown')).status, 'unsupported')
+  assert.equal((await run('clear')).status, 'invalid')
+  verified = false
+  assert.equal((await addOne('first')).status, 'stale')
+  verified = true; grant = false
+  assert.equal((await addOne('first')).status, 'stale')
+  grant = true; spec.declared = true
+  assert.equal((await addOne('first')).status, 'conflict')
+  spec.declared = false
+  assert.equal(f.settings.revision, 23)
+  assert.equal((await addOne('first')).added, 1)
+  assert.deepEqual(f.providers, { [provider]: { models: [{ id: 'first' }] } })
+  assert.equal((await addOne('first')).added, 0)
+  f.providers[provider].models[0].name = 'Original'
+  assert.equal((await addOne('second')).added, 1)
+  assert.equal(f.providers[provider].models[0].name, 'Original')
+  f.providers[provider] = {}
+  assert.deepEqual((await run('status')).installed, ['first', 'second'])
+  assert.equal((await addOne('first')).added, 0)
+  for (const custom of [{ baseURL: 'https://other.example' }, { apiKeyEnv: 'OTHER' }, { headers: { test: 'v' } }]) {
+    f.providers[provider] = custom
+    assert.equal((await addOne('first')).status, 'conflict')
+  }
+  assert.equal(f.settings.revision, 25)
+  assert.deepEqual([f.writes, f.requests], [[], []])
 }
 
 assert.equal(new Set(QUOTA_MODEL_CATALOG.map(p => p.id)).size, QUOTA_MODEL_CATALOG.length)

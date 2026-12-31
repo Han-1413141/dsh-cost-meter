@@ -14,7 +14,7 @@ expose.push('CostSection', 'MiniMaxPlanCard', 'useProjectionRefresh')
 expose.push('AccountCredentialLauncher', 'miniMaxRow', 'miniMaxResetText', 'GATEWAY_PROVIDER_LABELS', 'displayOptions')
 expose.push('quotaPlacementValue', 'quotaPlacementPatch', 'quotaPlacementOptions')
 expose.push('BalancePanel', 'CredentialField', 'parseBalance', 'miniMaxWindowsOf', 'barDirectionOf', 'quotaWindowRow', 'codingPlanWindowLabel', 'codingPlanWindowEntries', 'numInput', 'resolveLocale', 'formatMoneyUsd')
-const element = (type, props, ...children) => type?.name === 'QuotaEditor' ? type(props)
+const element = (type, props, ...children) => type?.name === 'QuotaEditor' ? type({ ...props, children: children[0] })
     : ({ type, props: props ?? {}, children })
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
 const textOf = value => Array.isArray(value) ? value.map(textOf).join(' ') : value && typeof value === 'object' ? textOf(value.children) : typeof value === 'string' || typeof value === 'number' ? String(value) : ''
@@ -396,7 +396,7 @@ assert.equal(writes, 0, '显示和排序不写配置')
 }
 {
   const changes = []
-  const connection = sponsor.tree.props.configNode.children[0]
+  const connection = nodes(sponsor.tree.props.configNode).find(node => node.props.planId === 'modelgo' && node.props.setPlan)
   const editor = e.mount(connection.type, { ...connection.props, setPlan: (...args) => changes.push(args) })
   const tenantInput = () => nodes(editor.tree).find(n => n.type === 'input' && n.props.type === 'text')
   tenantInput().props.onChange({ target: { value: 'team/bad' } })
@@ -550,7 +550,8 @@ for (const locale of ['en', 'zh']) {
   assert.equal(saved.goQuota.enabled, true)
   assert.ok(nodes(connected).some(n => n.type === 'a' && n.props.href.startsWith('https://opencode.ai/docs/')))
   assert.match(textOf(connected), /Extra Usage/)
-  assert.match(textOf(render({})), locale === 'en' ? /add a Go provider/ : /添加 Go 提供商/)
+  assert.match(textOf(render({})), locale === 'en' ? /Get a personal Go key/ : /获取 Go 个人密钥/)
+  assert.doesNotMatch(textOf(render({})), /add a Go provider|添加 Go 提供商/)
   assert.match(textOf(e.ui.quotaWindowRow(e.ui.makeT(locale), 'weekly', { percent: 95, status: 'rate-limited' }, 'used', true)), locale === 'en' ? /Limit reached/ : /已达限额/)
 }
 for (const select of nodes(goSettings).filter(n => n.type === 'select')) {

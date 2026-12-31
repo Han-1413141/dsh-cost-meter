@@ -174,6 +174,21 @@ if (!baseline) for (const id of ['modelgo-cn', 'modelgo']) {
   } finally { view.close() }
 }
 
+{
+  const view = await fixture()
+  try {
+    const gate = view.blockRead(), polling = view.api.reload()
+    await settle()
+    const before = view.counts().reads
+    await view.update(true)
+    await view.api.reload({ quota: true })
+    await view.api.reload({ quota: true })
+    assert.equal(view.counts().reads, before)
+    gate.resolve(); await polling; await settle()
+    assert.equal(view.counts().reads, before + 1, 'first quota readings coalesce behind a stale poll')
+    assert.equal(view.enabled(), true)
+  } finally { view.close() }
+}
 for (const initial of [false, true]) {
   const view = await fixture({ initial })
   try {

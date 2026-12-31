@@ -72,6 +72,19 @@ try {
     assert.equal(subResult.status, 'ok'); assert.equal(subResult.windows.weekly.percent, 17)
     assert.ok(!JSON.stringify(subResult).includes(subAccess))
     const currentService = host.get('costMeter')
+    if (cycle === 0) {
+      const status = () => currentService.quotaModelAccess({ action: 'status', preset: 'openai-codex', accountId: 'default' })
+      const swap = expires => host.credentials.modifyRecord(credentialKey('llm-pi-ai', 'openai-codex'),
+        () => ({ kind: 'grant', payload: { type: 'oauth', access: 'SYNTHETIC_CHANGED_GRANT', expires } }))
+      assert.notEqual((await status()).status, 'stale', 'initial quota check is current')
+      await swap(1)
+      assert.equal((await status()).status, 'stale', 'host credential event revokes the previous account immediately')
+      assert.equal((await invoke()).status, 'error', 'expired replacement login cannot be used')
+      await swap(Date.now() + 60000)
+      assert.equal((await status()).status, 'stale')
+      assert.equal((await invoke()).status, 'ok')
+      assert.notEqual((await status()).status, 'stale', 'fresh quota check reopens model setup')
+    }
     const ready = new Promise(resolve => { started = resolve }); mode = 'pending'
     const pending = currentService.getPiAiCodexQuota()
     await ready

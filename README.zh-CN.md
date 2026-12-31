@@ -142,8 +142,8 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.150
 
 ## 功能总览
 
-- **[添加额度服务商](docs/custom-balance-sources.md)**　在「额度」页，卡片左侧开关控制额度查询。未收录的服务商可从右上角添加，填写余额查询接口和查询密钥，常用余额字段自动识别。
-- **[快捷接入模型](docs/quota-models.md)**　点卡片右侧或页面右上角的「接入模型」，粘贴 API Key 后自动获取模型列表，按回车即可将密钥保存到 DSH 凭据库并接入所选模型。也可手填模型 ID，或单独使用 [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect)。
+- **[添加额度服务商](docs/custom-balance-sources.md)**　在「额度」页搜索套餐，点图标，按提示启用查询或登录。已配置的凭据可直接使用。未收录的服务商可用「添加接口」或「手动记录」。
+- **[快捷接入模型](docs/quota-models.md)**　查到额度后，支持的账号可直接选择模型并点击「接入所选模型」。Codex 支持 DSH 原生 pi-ai 登录。其他线路可点「接入模型」选择站点、填写模型密钥，或单独使用 [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect)。
 - **费用明细**：输入区、标题栏和每轮回复显示费用；展开查看单价、Token、输入内容及工具结果。支持父子代理费用归属。
 - **费用统计**：按日期、渠道和模型筛选，查看趋势、模型排行、缓存命中率与 Token 热图；导出单个或全部会话记录；单独查看本地模型的 API 等值费用。
 - **套餐额度**：支持 Codex / ChatGPT、OpenCode Go、MiniMax、Claude、GLM、Kimi、千问、MiMo、OpenDesign 等；提供 CLIProxyAPI 多账号额度及自定义 HTTP 余额查询。

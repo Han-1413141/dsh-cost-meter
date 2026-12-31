@@ -196,6 +196,8 @@ jobs:
           node test/query-accounts-browser.mjs
           node test/quota-model-panel-browser.mjs
           node test/quota-finder-browser.mjs
+          node test/quota-setup-browser.mjs
+          node test/supergrok-auth-browser.mjs
           node test/project-scope-persistence-browser.mjs
           node test/commandcode-settings-browser.mjs
           node test/display-settings-browser.mjs --quick-hide-only
@@ -560,6 +562,7 @@ jobs:
           node test/go-quota-host.mjs
           node scripts/fetch-injector-fixture.mjs
           DSH_TEST_INJECTOR_SOURCE="$PWD/.tmp-injector-fixture/index.ts" node test/pi-ai-codex-host.mjs
+          node test/codex-model-host.mjs
           node test/market-hot-install.mjs
           node test/codex-compat-http.mjs
           node test/plugin-compatibility-watch.mjs

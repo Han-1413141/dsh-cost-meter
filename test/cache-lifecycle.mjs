@@ -99,6 +99,46 @@ await check('本地显示设置保存不等待无关的冷额度请求', async (
   })
 })
 
+await check('启用新套餐后首次读取复用在途查询，不等已有套餐的后台刷新', async () => {
+  const warm = deferred(), cold = deferred()
+  let warmCalls = 0, coldCalls = 0
+  await fixture({ codingPlans: { anthropic: { enabled: true, refreshMinutes: 1 } } }, async url => {
+    if (new URL(url).hostname === 'api.anthropic.com') {
+      if (++warmCalls > 1) await warm.promise
+      return Response.json({ five_hour: { utilization: 30 } })
+    }
+    assert.equal(new URL(url).hostname, 'openrouter.ai')
+    coldCalls++
+    await cold.promise
+    return Response.json({ data: { total_credits: 100, total_usage: 42 } })
+  }, async api => {
+    const first = await api.getState()
+    assert.equal(first.codingPlans.anthropic.status, 'ok')
+    const now = Date.now
+    let saved, refreshed
+    try {
+      Date.now = () => now() + 120_000
+      const saving = api.updateConfig({ codingPlans: { openrouter: { enabled: true } } }).then(state => { saved = state })
+      await until(() => saved && warmCalls >= 2 && coldCalls)
+      await saving
+      const reading = api.getStateSince(saved.pricesRev).then(state => { refreshed = state })
+      await api.getLocalState()
+      assert.ok(!refreshed, '普通读取要等新套餐首次结果')
+      cold.resolve()
+      await until(() => refreshed)
+      await reading
+      assert.equal(refreshed.codingPlans.openrouter.windows.credits.percent, 42)
+      assert.equal(refreshed.codingPlans.anthropic.fetchedAt, first.codingPlans.anthropic.fetchedAt)
+      assert.equal(coldCalls, 1)
+      assert.equal(warmCalls, 2)
+    } finally {
+      Date.now = now
+      warm.resolve()
+      cold.resolve()
+    }
+  })
+})
+
 await check('网关缓存复用与失败时保留上次成功额度', () => {
   let calls = 0, fail = false
   return fixture(gatewayConfig, async url => { calls++; return fail ? new Response('', { status: 401 }) : gatewayResponse(url, 42) }, async api => {

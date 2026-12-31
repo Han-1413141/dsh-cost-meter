@@ -1161,7 +1161,7 @@ window.__ModuleLoader__.load({
         setNewModel(''); setVendor('deepseek'); setQuery(id); setOpen(value => ({ ...value, deepseek: true })); setEditing('deepseek:' + id)
       }
       return el('div', { className: 'cm-reference-prices' },
-        el('p', { className: 'cm-note' }, uiText(en, '列表展示含倍率的基础单价。点开模型可编辑币种、单价和峰谷档位。', 'Base rates include multipliers. Open a model to edit rates, currencies and peak/off-peak tiers.')),
+        el('p', { className: 'cm-note' }, uiText(en, '基础单价已计入倍率。', 'Base rates include multipliers.')),
         el('div', { className: 'cm-catalog-toolbar' },
           el('input', { type: 'search', className: 'cm-input', value: query, 'aria-label': uiText(en, '搜索已挂载价格', 'Search mounted prices'), placeholder: uiText(en, '搜索模型或厂商…', 'Search models or providers…'), onChange: event => changeQuery(event.target.value), onKeyDown: event => { if (event.key === 'Escape') { changeQuery(''); event.stopPropagation() } } }),
           el('select', { className: 'cm-input', value: vendor, 'aria-label': uiText(en, '筛选价格厂商', 'Filter price provider'), onChange: event => { setVendor(event.target.value); setLimits({}); setOpen({}) } }, el('option', { value: '' }, uiText(en, '全部厂商', 'All providers')), ...vendors.map(id => el('option', { key: id, value: id }, CATALOG_VENDOR_LABELS[id] ?? id))),

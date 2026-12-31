@@ -1,4 +1,4 @@
-// Mounted only after the user asks for model access. The UI never receives
+// Mounted for model setup or an eligible quota's local status check. The UI never receives
 // credential values, a raw settings section, or server diagnostics.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.quota-models.js',

@@ -1657,6 +1657,7 @@
       if (planId === null) return 'api'
       const route = routedPlanProviderLocal(provider, modelId)
       const subscriptionProvider = modelRouteBase(String(route?.id === planId ? route.provider : provider).trim())
+      if (planId === 'codex' && /^(?:llm-)?openai-codex$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'go' && /^(?:llm-)?(?:dsh-opencode-go|opencode-go(?:-plus)?)$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'trae' && /^(?:llm-)?(?:trae(?:-cn|-global|-enterprise)?|dsh-connect-trae)$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'kimi' && /^(?:llm-)?kimi-coding(?:-plan|-global)?$/i.test(subscriptionProvider)) return 'plan'
