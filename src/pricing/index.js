@@ -438,6 +438,10 @@ window.__ModuleLoader__.load({
       const row = tier === 'base' ? value : value[tier], number = rawRate(row, field), path = tier + '.' + field
       const optional = field === 'cacheWrite' || field === 'reasoning', factor = priceEditor.priceFactor(value, path)
       const commit = (number, factor) => {
+        if (number === rawRate(row, field)) {
+          if (factor !== undefined) onChange(withRateFactors(value, tier, [field], factor))
+          return
+        }
         const nextRow = { ...row }
         if (number === null) delete nextRow[field]; else nextRow[field] = number
         if (field === 'cacheMiss') delete nextRow.input
@@ -509,7 +513,8 @@ window.__ModuleLoader__.load({
       const save = () => {
         const next = Number(text)
         if (!text.trim() || !Number.isSafeInteger(next) || next <= 0) { setInvalid(true); return }
-        setInvalid(false); onChange(next)
+        setInvalid(false)
+        if (next !== value) onChange(next)
       }
       const label = uiText(locale, '输入 Token 阈值', 'Input Token threshold')
       return el('label', { className: 'cm-field' }, label, el('input', { className: 'cm-input', type: 'number', min: 1, step: 1,
@@ -556,8 +561,23 @@ window.__ModuleLoader__.load({
     function CustomPriceEditor({ value: saved, label, locale, onChange: save, t, priceEditor, templates }) {
       const en = uiMode(locale)
       const [template, setTemplate] = useState(null)
-      const value = template?.price ?? saved
-      const onChange = price => template ? setTemplate({ ...template, price }) : save(price)
+      const raw = template?.price ?? saved
+      const value = raw.rateHistory?.length ? editablePrice(raw, priceEditor.priceAt) : raw
+      const onChange = next => {
+        // Only a manual price edit replaces scheduled rates. Keep the original
+        // timeline when adjusting a multiplier or the peak calendar alone.
+        let price = next
+        if (value !== raw && [...rateFields, 'currency', 'peak', 'offPeak', 'longContext'].every(key =>
+          next[key] === value[key] || JSON.stringify(next[key]) === JSON.stringify(value[key]))) {
+          price = { ...raw, ...priceEditor.priceMultiplierSettings(next) }
+          for (const key of ['billingMode', 'peakWindows', 'peakSchedule', 'peakHolidays']) {
+            if (next[key] === undefined) delete price[key]
+            else price[key] = next[key]
+          }
+        }
+        if (template) setTemplate({ ...template, price })
+        else save(price)
+      }
       const { priceFactor } = priceEditor
       const fields = [['cacheMiss', uiText(en, '输入 · 未命中缓存', 'Input · cache miss')], ['cacheHit', uiText(en, '缓存读取', 'Cached input')], ['output', uiText(en, '输出', 'Output')], ['cacheWrite', uiText(en, '缓存写入', 'Cache write')], ['reasoning', uiText(en, '单独推理费用', 'Separate reasoning')]]
       const field = ([key, title]) => el(RateField, { key, value, field: key, title, label: label + ' · ' + title, locale, currency: value.currency, priceEditor, t, onChange })
@@ -909,10 +929,10 @@ window.__ModuleLoader__.load({
         el('span', { title: t(entry.separateMultipliers ? 'priceMultiplySingle' : 'priceMultiplyAll') }, t('priceMultiplyHint')))
     }
 
-    function editablePrice(raw, priceAt) {
-      const next = { ...priceAt(raw) }
+    function editablePrice(raw, priceAt, now = Date.now()) {
+      const next = { ...priceAt(raw, now) }
       if (Array.isArray(raw.rateHistory)) {
-        const past = raw.rateHistory.filter(period => Date.parse(period.before) <= Date.now())
+        const past = raw.rateHistory.filter(period => Date.parse(period.before) <= now)
         if (past.length > 0) next.rateHistory = past
         else delete next.rateHistory
       }

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getTurnCost } from '../lib/turn-cost.js'
 import { readBillingStatistics } from '../lib/billing-statistics.js'
-import { todaySessionRows, conversationRows, refreshSessionTitles } from '../lib/session-tree.js'
+import { todaySessionRows, conversationRows, refreshSessionTitles, readSessionHeaders } from '../lib/session-tree.js'
 import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
 import { turnCostSchema, billingStatisticsSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
@@ -98,6 +98,38 @@ const priorDays = { [past.date]: past, [childDay.date]: childDay }
 const coldCtx = { get: key => key === 'sessionQuery' ? { listSessions: () => [headers.get('sub')] } : undefined }
 const attributed = await todaySessionRows(childDay, { ...config, backgroundTaskRules: 'par=Scheduled' }, coldCtx, priorDays)
 assert.deepEqual(attributed.map(r => [r.id, r.title, r.cost]), [['parent', 'Archived parent', 1]])
+// The daily view follows ancestors only. A live reparenting must take effect on
+// the next read, and disappear without changing the shared persisted directory.
+{
+  const child = (id, parentSession) => ({ id, origin: 'subagent', parentSession })
+  const chain = Array.from({ length: 128 }, (_, i) => child('node' + i, i ? 'node' + (i - 1) : 'lead'))
+  const directory = [
+    ...Array.from({ length: 512 }, (_, i) => ({ id: 'other' + i, title: 'Same' })),
+    { id: 'lead', title: 'Same' }, { id: 'peer', title: 'Same' }, ...chain,
+    child('cycle-a', 'cycle-b'), child('cycle-b', 'cycle-a'),
+    child('nested-run', 'daily-run'), child('daily-run', 'sample-owner-daily'),
+  ]
+  let lists = 0, live = []
+  const query = { listSessions: () => { lists++; return directory } }
+  const active = { list: () => live }
+  const host = { get: key => key === 'sessionQuery' ? query : key === 'sessions' ? active : undefined }
+  const ids = ['node127', 'peer', 'cycle-a', 'cycle-b', 'nested-run']
+  const day = { date: today.date, sessions: ids.map(id => ({ id, cost: 1, calls: 1 })) }
+  const read = () => todaySessionRows(day, config, host, { [day.date]: day })
+  const scoped = await readSessionHeaders(host, false, false, ids)
+  assert.equal(scoped.length, chain.length + 6, 'unrelated cached headers stay outside daily indexes')
+  const initial = await read()
+  assert.deepEqual(initial.map(row => row.id), ['lead', 'peer', 'cycle-a', 'cycle-b', 'background:sample-owner-'])
+  assert.deepEqual(initial.slice(0, 2).map(row => row.title), ['Same', 'Same'])
+  assert.equal(initial.at(-1).runs[0].id, 'daily-run')
+  live = [child('node0', 'peer'), { id: 'peer', title: 'Updated' }]
+  const moved = await read()
+  assert.deepEqual([moved[0].id, moved[0].title, moved[0].calls], ['peer', 'Updated', 2])
+  live = []
+  assert.deepEqual(await read(), initial)
+  assert.deepEqual(await readSessionHeaders(host), directory)
+  assert.equal(lists, 1)
+}
 const off = { days: { [today.date]: today }, config: { ...config, includeSubagentCost: false } }
 const drill = sessionId => readBillingStatistics(off, ctx, { sessionId, from: today.date, to: today.date })
 assert.equal((await drill('b')).totals.cost, 2, 'a background run still contains its nested calls')

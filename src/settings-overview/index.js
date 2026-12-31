@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.settings-overview.js',
   factory: (require, defineStyles) => {
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
-    const { createElement: el, Fragment, useState, useRef, useEffect, memo } = require('react')
+    const { createElement: el, Fragment, useState, useRef, useMemo, useEffect, memo } = require('react')
     const usageStyles = 'USAGE_STYLE_SOURCE'
     const sheet = defineStyles?.(() => usageStyles)
 
@@ -426,6 +426,110 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+    function ModelStatsPanel(props) {
+      const { state, config, t, initialTab, draft, setDraft, UsageHeader, ModelSummary } = props
+      const { modelStatsRows, div, formatTokens, formatMoneyUsd, ledgerMoney, resolveLocale, planProviderLabelOf, planProviderIdOfLocal, PLAN_PROVIDER_IDS_LOCAL } = props.helpers
+      const [selected, setTab] = useState(initialTab)
+      const [open, setOpen] = useState(false)
+      // 仅在今日为空且没有手选时段时读取历史。切换明细时才计算完整的费用排行。
+      const [tab, rows] = useMemo(() => {
+        const read = period => {
+          const rows = modelStatsRows(state, config, t, period, !open)
+          if (!open) return rows
+          // 费用排行包含套餐等值。性价比仍按原始美元金额计算。
+          const total = { ...config, showTotalWithPlan: true }
+          for (const row of rows) row.rankCost = props.helpers.displayCostOf(row, total)
+          return rows.sort((a, b) => b.rankCost - a.rankCost || b.tokens - a.tokens)
+        }
+        if (selected) return [selected, read(selected)]
+        const today = read('today')
+        const history = today.length ? [] : read('history')
+        return history.length ? ['history', history] : ['today', today]
+      }, [state, config, selected, open, t('modelStatsLegacy')])
+      const pct = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%'
+      const maxCost = open ? rows.reduce((m, r) => Math.max(m, r.rankCost), 0) : 0
+      const maxTokens = rows.reduce((m, r) => Math.max(m, r.tokens), 0)
+      const maxPerUsd = rows.reduce((m, r) => Math.max(m, r.perUsd ?? 0), 0)
+      const tabBtn = (key, label) => el('button', {
+        type: 'button', className: 'cm-mstats-tab' + (tab === key ? ' active' : ''), 'aria-pressed': tab === key,
+        onClick: () => setTab(key),
+      }, label)
+      // 计费方式标记(issue #64):Plan 行附「Plan 订阅」小标签(费用为等值口径)。
+      const classChip = r => r.cls === 'plan'
+        ? el('span', { className: 'cm-plan-tag', title: t('billingClassLabel') + ' · ' + (planProviderLabelOf(planProviderIdOfLocal(r.provider, config, r.model), t) || t('billingClassPlan')) }, t('billingClassPlan'))
+        : null
+      const classSelect = r => el('select', { className: 'cm-input', title: t('billingClassLabel'), 'aria-label': r.label + ' · ' + t('billingClassLabel'),
+        value: config.planBilling?.models?.[r.key] === 'plan' && config.planBilling?.modelPlans?.[r.key] ? 'plan:' + config.planBilling.modelPlans[r.key] : config.planBilling?.models?.[r.key] ?? 'auto', disabled: draft === null,
+        onChange: event => {
+          const models = { ...(draft.planBilling?.models ?? {}) }
+          const modelPlans = { ...(draft.planBilling?.modelPlans ?? {}) }
+          const value = event.target.value
+          delete modelPlans[r.key]
+          if (value.startsWith('plan:')) { models[r.key] = 'plan'; modelPlans[r.key] = value.slice(5) }
+          else models[r.key] = value // Send 'auto' explicitly so a merged patch can remove the saved override.
+          setDraft({ ...draft, planBilling: { ...draft.planBilling, models, modelPlans } })
+        } },
+        el('option', { value: 'auto' }, t('billingClassAuto')),
+        el('option', { value: 'plan' }, t('billingClassPlan')),
+        el('option', { value: 'api' }, t('billingClassApi')),
+        PLAN_PROVIDER_IDS_LOCAL.map(id => el('option', { key: id, value: 'plan:' + id }, t('billingClassPlan') + ' · ' + planProviderLabelOf(id, t))))
+      const barRow = (name, frac, barClass, valueText, tagNode) => div('cm-mstats-row',
+        tagNode ? div('cm-mstats-label',
+          el('span', { className: 'cm-mstats-name', title: name }, name), tagNode)
+          : el('span', { className: 'cm-mstats-name', title: name }, name),
+        div('cm-mstats-barbg',
+          el('div', { className: 'cm-mstats-bar ' + barClass, style: { width: pct(frac) } })),
+        el('span', { className: 'cm-mstats-val' }, valueText))
+      const title = t('modelStatsTitle'), locale = resolveLocale(config)
+      return el('section', { className: 'cm-budget cm-use-models' },
+        el(UsageHeader, { kind: 'model', title, open, onClick: () => setOpen(!open), t,
+          label: locale.id ? title : uiText(locale, '按模型统计', 'By model') },
+          (open || rows.length || selected) ? div('cm-mstats-tabs',
+            tabBtn('today', t('modelStatsToday')), tabBtn('history', t('modelStatsHistory'))) : null),
+        !open && rows.length ? el(ModelSummary, { rows, formatTokens, config, ledgerMoney }) : null,
+        !open && selected && !rows.length ? el('p', { className: 'cm-note' }, t('modelStatsEmpty')) : null,
+        open ? div('cm-collapse-body',
+        rows.length === 0
+          ? el('p', { className: 'cm-note' }, t('modelStatsEmpty'))
+          : el(Fragment, null,
+            // 1) 费用排行(降序,橙色条;Plan 行附计费方式标记)。
+            div('cm-mstats-h', t('modelStatsCostH')),
+            rows.map(r => el(Fragment, { key: 'c:' + r.key },
+              barRow(r.label, maxCost > 0 ? r.rankCost / maxCost : 0, 'cost', formatMoneyUsd(r.rankCost, config),
+                el(Fragment, null,
+                  classChip(r),
+                  classSelect(r),
+                  r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null)))),
+            // 2) Token 消耗(堆叠:输入/缓存/输出)。
+            div('cm-mstats-h', t('modelStatsTokensH')),
+            div('cm-mstats-legend',
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: 'var(--dsw-alias-state-business-primary)' } }), t('modelStatsInput')),
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#ff9800' } }), t('modelStatsCache')),
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#34a853' } }), t('modelStatsOutput'))),
+            [...rows].sort((a, b) => b.tokens - a.tokens).map(r => el('div', { className: 'cm-mstats-row', key: 't:' + r.key },
+              el('span', { className: 'cm-mstats-name', title: r.label }, r.label),
+              div('cm-mstats-barbg',
+                el('div', { className: 'cm-mstats-seg in', style: { width: pct(maxTokens > 0 ? r.input / maxTokens : 0) } }),
+                el('div', { className: 'cm-mstats-seg cache', style: { width: pct(maxTokens > 0 ? (r.cacheRead + r.cacheWrite) / maxTokens : 0) } }),
+                el('div', { className: 'cm-mstats-seg out', style: { width: pct(maxTokens > 0 ? r.output / maxTokens : 0) } })),
+              el('span', { className: 'cm-mstats-val' }, formatTokens(r.tokens)))),
+            // 3) 缓存命中率(绿条;无缓存流量的模型显示—;疑似未上报(issue #65
+            // 中转链路)显示「未上报?」并附说明——此时金额按全未命中价计,为上界)。
+            div('cm-mstats-h', t('modelStatsHitH')),
+            [...rows].sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1)).map(r => el(Fragment, { key: 'h:' + r.key },
+              barRow(r.label, r.hitRate ?? 0, 'hit',
+                r.cacheUnreported ? t('modelStatsHitUnreported')
+                  : r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(1) + '%',
+                r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null))),
+            // 4) 性价比:每美元 token 数(紫条),右侧附综合单价。
+            div('cm-mstats-h', t('modelStatsValueH')),
+            [...rows].sort((a, b) => (b.perUsd ?? -1) - (a.perUsd ?? -1)).map(r => el(Fragment, { key: 'v:' + r.key },
+              barRow(r.label, maxPerUsd > 0 ? (r.perUsd ?? 0) / maxPerUsd : 0, 'value',
+                r.perUsd === null ? '—' : formatTokens(r.perUsd) + ' tok/$' + (r.blended !== null ? ' · ' + t('modelStatsBlended', { price: '$' + r.blended.toFixed(2) }) : '')))),
+             el('p', { className: 'cm-mstats-note' }, t('modelStatsNote'))))
+        : null)
+    }
+
     function TurnExtras({ config, extras, en, money, rowView }) {
       const { agents, background, until, live, unavailable, incomplete } = extras
       const text = (zh, english) => uiText(en, zh, english)
@@ -451,7 +555,7 @@ window.__ModuleLoader__.load({
 
     function SettingsOverview(props) {
       if (props.view === 'panels') return el('div', { className: 'cm-usage-panels' },
-        !sheet?.managed && el('style', { ref: sheet?.track }, usageStyles), props.children(UsageHeader, ModelSummary))
+        !sheet?.managed && el('style', { ref: sheet?.ref() }, usageStyles), props.children(UsageHeader, ModelSummary, ModelStatsPanel))
       if (props.view === 'usage') return el(UsagePanel, props)
       if (props.view === 'extras') return el(TurnExtras, props)
       const Page = props.view === 'history' ? HistoryPanel : props.view === 'rank' ? SessionRankPanel : Overview

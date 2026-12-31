@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { usageModelPanel } from './fixtures/usage-model-panel.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
 import { parseAntigravityQuota } from '../lib/gateway-quota-adapters.js'
@@ -10,12 +11,13 @@ import { stateSchema } from '../lib/typert.host.js'
 // 执行真实组件和事件回调，再经过服务端清洗与客户端读取；不向发布产物暴露接口。
 const dir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(dir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, dir), 'utf8')).join('')
-const code = source.replace('exports.apply = apply', 'exports.test = { TurnCost, PlanQuotaCard, CostSection, ModelStatsPanel, BillingStatistics, parseConfig, makeT, codingPlanWindowLabel, codingPlanWindowEntries, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions }; exports.apply = apply')
+const code = source.replace('exports.apply = apply', 'exports.test = { TurnCost, PlanQuotaCard, CostSection, modelPanelHelpers, BillingStatistics, parseConfig, makeT, codingPlanWindowLabel, codingPlanWindowEntries, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, numInput, CredentialField, QuotaCard, resolveLocale, formatMoneyUsd, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions }; exports.apply = apply')
 let active, pricing, display
 const react = {
   Component: class {},
   useMemo: fn => fn(),
-  createElement: (type, props, ...children) => type?.name === 'BillingStatistics' && props?.mode === 'matching'
+  createElement: (type, props, ...children) => type?.name === 'QuotaEditor' ? type(props)
+    : type?.name === 'BillingStatistics' && props?.mode === 'matching'
     ? pricing.Matching(props) : type?.name === 'BillingStatistics' && props?.displayOptions
       ? display.DetailedSettings(props) : ({ type, props: props ?? {}, children: children.flat(Infinity) }),
   Fragment: 'fragment',
@@ -516,12 +518,36 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
   assert.equal(JSON.stringify(draft), JSON.stringify(state.config))
   button(tree, ui.makeT('zh')('tabPricing')).props.onFocus()
   assert.equal(routerLoads, 0, 'the model pricing tab does not request the optional OpenRouter tool')
+  let attempts = 0, finish
+  api.loadDisplay = () => {
+    attempts++
+    if (attempts === 1) throw Error('offline')
+    return new Promise(resolve => { finish = resolve })
+  }
+  const target = button(tree, ui.makeT('zh')('tabDisplay')).props
+  const initialTimers = timers.size
+  target.onMouseEnter()
+  assert.equal(timers.size, initialTimers + 1)
+  target.onMouseLeave()
+  target.onPointerDown({ button: 2, pointerType: 'mouse' })
+  assert.equal(timers.size, initialTimers)
+  assert.equal(attempts, 0, 'a passing pointer never starts the display loader')
+  target.onFocus()
+  assert.equal(attempts, 1, 'keyboard focus starts the load and tolerates a synchronous failure')
+  target.onPointerDown({ button: 0, pointerType: 'touch' })
+  target.onFocus()
+  assert.equal(attempts, 2, 'focus and pointer share a pending chunk')
+  finish(() => null)
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+  target.onFocus()
+  assert.equal(attempts, 2, 'the loaded page is reused')
+  assert.equal(button(section(), ui.makeT('zh')('tabOverview')).props['aria-selected'], 'true')
 
   let costReads = 0, historyReads = 0
   const today = { ...day, byProviderModel: { 'sample:one': { calls: 1, input: 50, get apiCost() { costReads++; return 1 } } } }
   const snapshot = { ...state, today, get history() { historyReads++; return [] } }
   const config = { ...state.config, planBilling: { models: { 'sample:one': 'plan' } } }
-  const panel = renderer(ui.ModelStatsPanel, () => ({ state: snapshot, config, t: ui.makeT('zh'),
+  const panel = renderer(usageModelPanel(react, ui.modelPanelHelpers), () => ({ state: snapshot, config, t: ui.makeT('zh'),
     UsageHeader: 'usage-header', ModelSummary: 'model-summary' }))
   const closed = panel()
   const summaryRow = nodes(closed).find(node => node.type === 'model-summary').props.rows[0]
@@ -534,6 +560,32 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
     'expanded rows classify the selected Plan and display its badge')
   assert.ok(costReads > 0, 'expansion reads current costs')
   assert.equal(historyReads, 0, 'today’s data avoids a 90-day scan')
+}
+
+// The ranking uses recorded equivalents, even when the sidebar shows API only.
+{
+  const t = ui.makeT('zh')
+  const config = roundTrip({ currency: 'CNY', symbol: '¥', exchangeRate: 8, decimals: 2,
+    showTotalWithPlan: false, planBilling: { models: { 'MyRoute:one': 'plan' }, modelPlans: { 'MyRoute:one': 'go' } } })
+  const today = { date: '2026-12-30', byProviderModel: {
+    'MyRoute:one': { input: 1000, cost: 1, costCny: 6, costEur: 0.9, apiCost: 0, apiCostCny: 0, apiCostEur: 0 },
+    'other:two': { input: 1000, cost: 0.95, costCny: 7, costEur: 0.8, apiCost: 0.95, apiCostCny: 7, apiCostEur: 0.8 },
+  } }
+  const older = { date: '2026-12-29', byProviderModel: { 'MyRoute:one': { input: 500, cost: 0.5, apiCost: 0 } } }
+  const state = { today, history: [older, today], meta: { dayKey: today.date } }
+  const panel = renderer(usageModelPanel(react, ui.modelPanelHelpers), () => ({ state, config, t, UsageHeader: 'usage-header' }))
+  nodes(panel()).find(node => node.type === 'usage-header').props.onClick()
+  const costs = () => nodes(panel()).filter(node => node.props.className === 'cm-mstats-val').slice(0, 2).map(textOf)
+  assert.deepEqual(costs(), ['¥7.00', '¥6.00'])
+  assert.deepEqual(nodes(panel()).filter(node => node.props.className === 'cm-mstats-bar cost').map(node => node.props.style.width), ['100.0%', '85.7%'])
+  const tag = nodes(panel()).find(node => node.props.className === 'cm-plan-tag')
+  assert.ok(tag.props.title.includes(ui.modelPanelHelpers.planProviderLabelOf('go', t)))
+  button(panel(), t('modelStatsHistory')).props.onClick()
+  assert.deepEqual(costs(), ['¥10.00', '¥7.00'], 'only the missing legacy amount uses the latest exchange rate')
+  Object.assign(config, { currency: 'EUR', symbol: '€', exchangeRate: 1.2 })
+  assert.deepEqual(costs(), ['€1.50', '€0.80'])
+  Object.assign(config, { currency: 'USD', symbol: '$', exchangeRate: 1 })
+  assert.deepEqual(costs(), ['$1.50', '$0.95'])
 }
 
 // A failed lazy module remains retryable. A later mount uses the module with live props.
@@ -660,6 +712,8 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
     for (let i = 0; i < 8; i++) await Promise.resolve()
   }
   await edit({ decimals: 3 })
+  tree = section()
+  assert.equal(editor().draft.decimals, 3, 'acknowledging a save before a new snapshot must not restore the previous config')
   assert.deepEqual(Object.keys(writes[0]), ['decimals'])
   assert.equal(reads - first, 0, 'unchanged catalog reads after ten polls and one display edit')
   const prices = editor().draft.prices
@@ -721,6 +775,138 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
  timers.clear()
 }
 console.log('[ok] #282 channel-price filtering and serialized autosave races')
+
+// Exercise the same ordering as the host: publish the new store before the RPC resolves.
+{
+  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+  const mount = () => {
+    timers.clear()
+    const day = zeroDay('2026-12-31'), writes = []
+    let current = { config: roundTrip({ locale: 'zh' }), today: day, month: day, total: day, history: [] }
+    let finishSync, fail = false
+    const publish = patch => {
+      const update = applyConfigPatch(current.config, patch)
+      assert.deepEqual(update.errors, [])
+      current = { ...current, config: roundTrip(update.config) }
+      render()
+      return current
+    }
+    const api = {
+      updateConfig: async patch => {
+        writes.push(patch)
+        if (await fail) throw Error('offline')
+        return publish(patch)
+      },
+      fetchPrices: () => new Promise(resolve => {
+        finishSync = () => {
+          const prices = current.config.prices
+          const state = publish({ prices: { ...prices, default: { ...prices.default, output: 123 } } })
+          resolve({ ok: true, state })
+        }
+      }),
+    }
+    const render = renderer(ui.CostSection, () => ({ useCost: () => ({ state: current, status: 'ready' }), api }))
+    render()
+    const instance = active
+    const editor = () => nodes(render()).find(n => n.props.draft && n.props.setDraft).props
+    return {
+      writes, publish, render, finishSync: () => finishSync(), offline: value => { fail = value },
+      get config() { return current.config },
+      get draft() { return editor().draft },
+      click: label => button(render(), label).props.onClick(),
+      toggle: checked => {
+        const row = nodes(render()).find(n => n.props.className === 'cm-cards-toggle')
+        nodes(row).find(n => n.type === 'input').props.onChange({ target: { checked } })
+        render()
+      },
+      enable: id => {
+        const { draft, setDraft } = editor()
+        setDraft({ ...draft, codingPlans: { ...draft.codingPlans, [id]: { ...draft.codingPlans[id], enabled: true } } })
+        render()
+      },
+      flush: async () => {
+        for (const [id, fn] of [...timers]) { timers.delete(id); fn() }
+        await settle()
+        render()
+      },
+      close: async () => { for (const slot of instance.slots) slot?.cleanup?.(); await settle() },
+    }
+  }
+  const t = ui.makeT('zh')
+  const sync = mount()
+  sync.click(t('tabPricing'))
+  sync.click('同步与规则')
+  sync.click(t('syncFromDocs'))
+  const pending = sync.click(t('apply'))
+  sync.click(t('tabOverview'))
+  sync.toggle(true)
+  sync.finishSync()
+  await pending
+  assert.equal(sync.draft.showTotalWithPlan, true, 'price sync keeps a later edit in another tab')
+  await sync.flush()
+  assert.equal(sync.config.showTotalWithPlan, true)
+  assert.deepEqual(Object.keys(sync.writes[0]), ['showTotalWithPlan'])
+  assert.equal(sync.draft.prices.default.output, 123, 'the synced catalog appears after saving')
+
+  const undo = mount()
+  undo.click(t('tabPricing'))
+  undo.click('同步与规则')
+  undo.click(t('syncFromDocs'))
+  const syncing = undo.click(t('apply'))
+  undo.click(t('tabOverview'))
+  undo.toggle(true)
+  undo.finishSync()
+  await syncing
+  undo.toggle(false)
+  await undo.flush()
+  assert.equal(undo.writes.length, 0, 'undo during a price sync needs no additional write')
+  assert.equal(undo.draft.prices.default.output, 123, 'undo restores the latest catalog, not the initial draft')
+
+  const plans = mount()
+  plans.enable('opendesign')
+  plans.publish({ codingPlans: { qwen: { enabled: true } } })
+  await plans.flush()
+  assert.deepEqual(Object.keys(plans.writes[0].codingPlans), ['opendesign'])
+  assert.equal(plans.config.codingPlans.qwen.enabled, true, 'keep the other window’s provider')
+  assert.equal(plans.draft.codingPlans.qwen.enabled, true)
+  plans.enable('minimax')
+  await plans.flush()
+  assert.deepEqual(Object.keys(plans.writes[1].codingPlans), ['minimax'])
+
+  const closing = mount()
+  closing.toggle(true)
+  await closing.close()
+  assert.equal(closing.writes.length, 1, 'flush a pending debounce on exit')
+  const failure = mount()
+  failure.offline(true)
+  failure.toggle(true)
+  await failure.flush()
+  assert.match(textOf(failure.render()), /offline/)
+  await failure.close()
+  assert.equal(failure.writes.length, 1, 'never retry a rejected write when leaving')
+  const inFlight = mount()
+  let rejectWrite
+  inFlight.offline(new Promise(resolve => { rejectWrite = () => resolve(true) }))
+  inFlight.toggle(true)
+  await inFlight.flush()
+  assert.equal(inFlight.writes.length, 1)
+  await inFlight.close()
+  rejectWrite()
+  await settle()
+  assert.equal(inFlight.writes.length, 1, 'closing during a request cannot enqueue a second attempt')
+  const retry = mount()
+  retry.offline(true)
+  retry.toggle(true)
+  await retry.flush()
+  retry.toggle(false)
+  assert.doesNotMatch(textOf(retry.render()), /offline/, 'undo clears the obsolete error')
+  retry.offline(false)
+  retry.toggle(true)
+  await retry.flush()
+  assert.equal(retry.config.showTotalWithPlan, true, 'a fresh edit can retry')
+  assert.equal(retry.writes.length, 2)
+}
+console.log('[ok] price sync, independent provider updates, debounce flush and failed saves')
 
 // Optional Codex settings follow detected installation, including removal while open.
 {

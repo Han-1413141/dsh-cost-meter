@@ -58,7 +58,8 @@ const api={loadCommunity:async()=>()=>null,loadCodex,loadDisplay:async()=>Displa
 loadOpenRouter:async()=>()=>null,getTopSessions:async()=>[],getDaySessions:async()=>[],
 loadPricing:()=>pricingPage??=chunks['client.pricing.js'].mount({effect(){},get:name=>name==='remote'?{$mount:async()=>()=>{}}:{getRepricingHistory:async()=>({ok:true,value:[]})}}),
 loadStatistics:async()=>props=>el(stats.Statistics,{...props,api}),
-getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtureWrites++;state={...state,config:{...state.config,...patch}};for(const [scope,raw]of Object.entries(rawAggregates))state[scope]=modelStatisticsAggregate(raw,state.config,scope==='today'?'today':'summary');state.budgetUsed=modelStatisticsAggregate(rawAggregates.month,state.config,'budget').apiCost;listeners.forEach(fn=>fn(state));return state},
+getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtureWrites++;state={...state,config:{...state.config,...patch,
+  codingPlans:{...state.config.codingPlans,...patch.codingPlans}}};for(const [scope,raw]of Object.entries(rawAggregates))state[scope]=modelStatisticsAggregate(raw,state.config,scope==='today'?'today':'summary');state.budgetUsed=modelStatisticsAggregate(rawAggregates.month,state.config,'budget').apiCost;listeners.forEach(fn=>fn(state));return state},
 applyCodexCompatHistory:async()=>{},dismissCodexCompat:async()=>{},getContextCosts:async()=>null};
 function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{listeners.add(setValue);return()=>listeners.delete(setValue)},[]);return{status:'ready',state:value}}
 const mount=createRoot(document.getElementById('root'));let generation=0;

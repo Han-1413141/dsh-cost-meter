@@ -8,8 +8,13 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
     return () => root.removeEventListener('cost-meter:sidebar-reorder', change)
   }, [onOrder])
   const preview = React.useMemo(() => examples ? sidebarPreviewConfig(config, selected) : config, [config, selected, examples])
-  const parts = sidebarPreviewParts(displayConfig, selected, text)
+  const parts = React.useMemo(() => sidebarPreviewParts(displayConfig, selected, text), [displayConfig, selected, text])
   const supplemental = examples && config.sidebarSimple === true && ['models', 'budget', 'go'].includes(selected)
+  // Updating the hit regions after layout must not rebuild the real footer.
+  const footer = React.useMemo(() => renderSidebar(preview), [renderSidebar, preview])
+  const child = React.useMemo(() => supplemental ? renderSidebar(sidebarChildSample(preview, selected)) : null,
+    [renderSidebar, supplemental, preview, selected])
+  const measureRef = React.useRef(null)
   const focusPart = target => {
     select(target.key)
     requestAnimationFrame(() => {
@@ -22,7 +27,6 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
   }
   React.useLayoutEffect(() => {
     const root = body.current
-    let frame = 0
     const measure = () => {
       const canvas = root.parentElement, gutter = canvas.offsetWidth - canvas.clientWidth
       if (canvas.style.getPropertyValue('--cm-preview-gutter') !== gutter + 'px') canvas.style.setProperty('--cm-preview-gutter', gutter + 'px')
@@ -49,11 +53,15 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
       }
       setTargets(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
     }
+    measureRef.current = measure
     measure()
-    const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) })
-    observer.observe(root)
+  }, [footer, child, visibility, parts, appearance])
+  React.useLayoutEffect(() => {
+    let frame = 0
+    const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => measureRef.current()) })
+    observer.observe(body.current)
     return () => { observer.disconnect(); cancelAnimationFrame(frame) }
-  }, [preview, visibility, displayConfig, selected])
+  }, [])
   const available = new Set(targets.map(target => target.key))
   const refreshPeakHint = event => {
     if (event.currentTarget.dataset.display !== 'peak') return
@@ -65,9 +73,9 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
     el('div', { className: 'cm-preview-history', 'aria-hidden': true }, icon('IconFolderCloseRegular'), text('工作区', 'Workspace'), el('span', null, '···')),
     listPreview,
     el('div', { className: 'cm-sidebar-canvas' },
-      el('div', { ref: body, className: 'cm-sidebar-live', inert: '' }, renderSidebar(preview),
+      el('div', { ref: body, className: 'cm-sidebar-live', inert: '' }, footer,
         supplemental ? el('div', { className: 'cm-preview-supplement', 'data-preview-hidden': true },
-          el('p', null, text('内嵌内容 · 当前简洁布局未显示', 'Nested content · hidden in Simple layout')), renderSidebar(sidebarChildSample(preview, selected))) : null),
+          el('p', null, text('内嵌内容 · 当前简洁布局未显示', 'Nested content · hidden in Simple layout')), child) : null),
       el('div', { ref: selection, className: 'cm-sidebar-selection', 'data-cm-order': JSON.stringify(displayConfig.sidebarOrder ?? []) }, ...targets.map((target, index) =>
         el('button', { key: target.key + index, type: 'button', className: 'cm-sidebar-target', 'data-display': target.key, 'data-display-part': target.part,
           ...(!target.part ? { draggable: true, 'data-cm-order-key': target.key === 'plan' ? 'plan:' + target.planId : target.key === 'gateway' ? 'gateway:' + target.sourceId : target.key } : {}),

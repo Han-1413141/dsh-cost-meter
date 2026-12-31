@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
         return { status: 'transport' }
       }
       return props => el(Fragment, null,
-        !sheet?.managed && el('style', { ref: sheet?.track }, css),
+        !sheet?.managed && el('style', { ref: sheet?.ref() }, css),
         el(ModelPanel, { ...props, request }))
     }
     /* QUOTA_MODEL_CLIENT */

@@ -132,7 +132,8 @@ try {
 
 // Exercise the real client card/config parser and pricing mirror with no browser or network.
 let factory
-const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
+const element = (type, props, ...children) => type?.name === 'QuotaEditor' ? type(props)
+    : ({ type, props: props ?? {}, children })
 const React = { createElement: element, Fragment: 'fragment', useState: value => [typeof value === 'function' ? value() : value, () => {}],
   useRef: value => ({ current: value }), useEffect() {}, useMemo: fn => fn(), useCallback: fn => fn }
 const source = readdirSync(new URL('../src/client/', import.meta.url)).filter(name => name.endsWith('.js')).sort()

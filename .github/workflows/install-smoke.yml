@@ -189,6 +189,10 @@ jobs:
           node test/billing-export-browser.mjs
           node test/statistics-trend-browser.mjs
           node test/session-presentation-browser.mjs
+          node test/session-turn-recovery-browser.mjs
+          node test/bot-footer-browser.mjs
+          node test/dated-custom-prices-browser.mjs
+          node test/display-settings-browser.mjs --preview-reuse-only
           node test/query-accounts-browser.mjs
           node test/quota-model-panel-browser.mjs
           node test/quota-finder-browser.mjs

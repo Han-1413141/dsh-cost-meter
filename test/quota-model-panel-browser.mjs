@@ -121,7 +121,12 @@ window.testPlugins = async () => {
           window.keepHidden = state.config.hideCustomBalance
           window.quotaCards = state.config.customBalances
           render()
-        } else window.quotaUpdates.push([patch.codingPlans?.siliconflow?.enabled, patch.codingPlans?.modelgo?.enabled])
+        } else {
+          const codingPlans = { ...state.config.codingPlans, ...patch.codingPlans }
+          state = { ...state, config: { ...state.config, ...patch, codingPlans } }
+          window.quotaUpdates.push([codingPlans.siliconflow.enabled, codingPlans.modelgo.enabled])
+          render()
+        }
         return state
       } }
     const render = () => root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
