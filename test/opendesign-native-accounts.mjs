@@ -7,11 +7,14 @@ import { join, dirname, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../lib/index.js'
 import { stateSchema } from '../lib/typert.host.js'
+import { Ledger } from '../lib/store.js'
+import { commitBeforeReply } from './fixtures/delayed-ledger-reply.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-opendesign-native-accounts-'))
 const envNames = ['DSH_HOME', 'USERPROFILE', 'HOME', 'XDG_CONFIG_HOME', 'OPENDESIGN_CONTROL_KEY', 'VELA_CONTROL_KEY', 'OPENDESIGN_COOKIE']
 const savedEnv = Object.fromEntries(envNames.map(name => [name, process.env[name]]))
 const originalFetch = globalThis.fetch
+const originalOpen = Ledger.open
 const disposers = [], requests = [], secrets = new Map()
 const defaultKey = 'SYNTHETIC_OD_DEFAULT_CONTROL_KEY', namedKey = 'SYNTHETIC_OD_NAMED_CONTROL_KEY'
 const namedId = 'acct-open-design-2'
@@ -60,6 +63,8 @@ try {
       ] },
     })
   }
+  const ledger = Ledger.open()
+  Ledger.open = () => ledger
   apply({
     get: name => name === 'credentials' ? {
       resolve: async ref => secrets.has(String(ref)) ? { value: secrets.get(String(ref)) } : undefined,
@@ -73,6 +78,7 @@ try {
       else if (typeof cleanup === 'function') disposers.push(cleanup)
     },
   })
+  Ledger.open = originalOpen
   secrets.set('OPENDESIGN_CONTROL_KEY', defaultKey)
   secrets.set(namedSlot, namedKey)
   await service.updateConfig({
@@ -126,19 +132,17 @@ try {
   assert.equal(state.config.codingPlans.opendesign.workspaceId, defaultWorkspace, 'the shared workspace setting stays attached to the default account')
   for (const value of [defaultKey, namedKey]) assert.ok(!JSON.stringify(state).includes(value), 'no key reaches the client snapshot')
 
-  // A sibling host writes the selected account directly to the shared ledger.
-  // The existing service must not reuse the previous account's still-fresh card.
-  const deadline = Date.now() + 10000
-  const readDisk = () => JSON.parse(readFileSync(path, 'utf8'))
-  while (readDisk().config.queryAccounts?.['codingPlans.opendesign']?.selected !== namedId) {
-    assert.ok(Date.now() < deadline, 'timed out waiting for the named account selection to persist')
-    await new Promise(done => setTimeout(done, 20))
-  }
-  const disk = readDisk()
+  // A sibling switches accounts before the writer's acknowledgement arrives.
+  // The first snapshot must already contain the new account and both cards.
+  await commitBeforeReply(ledger)
+  const disk = JSON.parse(readFileSync(path, 'utf8'))
+  assert.equal(disk.config.queryAccounts['codingPlans.opendesign'].selected, namedId)
   disk.config.queryAccounts['codingPlans.opendesign'].selected = 'default'
   writeFileSync(path, JSON.stringify(disk))
+  assert.ok(ledger.backgroundWrite)
   ;({ state, plan } = await readPlan())
   assert.equal(state.config.queryAccounts['codingPlans.opendesign'].selected, 'default')
+  assert.equal(ledger.backgroundWrite, null)
   assert.equal(plan.status, 'ok', plan.message)
   assert.equal(plan.windows.fiveHour.percent, 25)
   assert.equal(plan.accountQuotas.find(row => row.accountId === namedId)?.windows.fiveHour.percent, 40)
@@ -163,7 +167,35 @@ try {
   assert.equal(switched.config.queryAccounts['codingPlans.opendesign'].selected, namedId)
   assert.equal(switched.codingPlans.opendesign.windows.fiveHour?.percent, 40, 'a mid-query switch returns a complete card for the new account')
   assert.equal(switched.codingPlans.opendesign.accountQuotas.find(row => row.accountId === 'default')?.windows.fiveHour.percent, 65)
+
+  // A busy writer must not let an explicit refresh query the old account
+  // while the peer's switch is waiting for reconciliation.
+  const writer = ledger.startWrite
+  let attempts = 0
+  ledger.startWrite = (_payload, receive) => {
+    attempts++
+    return { wait: () => false, promise: Promise.resolve().then(() => receive({ error: { code: 'EBUSY' } })) }
+  }
+  ledger.scheduleWrite()
+  await ledger.flushAsync()
+  disk.config.queryAccounts['codingPlans.opendesign'].selected = 'default'
+  writeFileSync(path, JSON.stringify(disk))
+  const requestCount = requests.length
+  const retry = await service.refreshCodingPlan('opendesign')
+  assert.equal(retry.ok, false)
+  assert.match(retry.message, /try again/i)
+  await assert.rejects(service.getOpenDesignState(), { code: 'EBUSY' })
+  await assert.rejects(service.getState(), { code: 'EBUSY' })
+  await assert.rejects(service.getBillingExport({ format: 'json' }), { code: 'EBUSY' })
+  assert.equal(requests.length, requestCount, 'no stale quota queries while the merge is pending')
+  assert.equal(attempts, 1, 'reads leave the retry deadline intact')
+  ledger.startWrite = writer
+  await ledger.flushAsync()
+  const recovered = await service.getOpenDesignState()
+  assert.equal(recovered.config.queryAccounts['codingPlans.opendesign'].selected, 'default')
+  assert.equal(recovered.codingPlans.opendesign.windows.fiveHour.percent, 65)
 } finally {
+  Ledger.open = originalOpen
   globalThis.fetch = originalFetch
   for (const [name, value] of Object.entries(savedEnv)) value === undefined ? delete process.env[name] : process.env[name] = value
   for (const cleanup of disposers.reverse()) { try { await cleanup() } catch {} }
