@@ -23,7 +23,7 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   let config = sanitizeConfig({ locale: 'en', followSkinTransparency: initialSkin, hideOfficialBalance: true, goQuota: { enabled: false },
     codingPlans: { opendesign: { enabled: initial, workspaceId: 'workspace-1' } } })
   const plans = {}
-  const snapshot = () => ({ config: copy(config), codingPlans: copy(plans), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
+  const snapshot = () => ({ pricesRev: 'test:1', config: copy(config), codingPlans: copy(plans), today: zeroDay(), month: zeroDay(), total: zeroDay(), history: [] })
   let now = Date.now(), poll
   let factory, nextRead, pendingRead, nextWrite, reads = 0, writes = 0
   const startupRead = deferStartup ? deferred() : null
@@ -36,11 +36,12 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
   }
   const rpc = {
     getLocalState: readState,
-    getState: async () => {
-      if (startupRead) { const value = snapshot(); await startupRead.promise; return { ok: true, value } }
+    getState: readState,
+    getStateSince: async rev => {
+      assert.equal(rev, 'test:1')
+      if (startupRead && reads === 1) nextRead = startupRead
       return readState()
     },
-    getStateSince: readState,
     updateConfig: async patch => {
       writes++
       const gate = nextWrite; nextWrite = null
@@ -82,6 +83,23 @@ async function fixture({ initial = false, deferStartup = false, initialSkin = fa
     counts: () => ({ reads, writes }), pendingRead: () => pendingRead,
     close: () => { for (const dispose of disposers.reverse()) dispose() },
   }
+}
+
+if (!baseline) {
+  const view = await fixture({ deferStartup: true })
+  try {
+    const local = view.store.getSnapshot()
+    assert.ok(local.state)
+    view.startupRead.reject(Error('transport failure for /api/costMeter/getStateSince: HTTP 503'))
+    await settle()
+    assert.equal(view.store.getSnapshot(), local, 'the first remote failure keeps the local snapshot')
+    const before = view.counts().reads
+    await view.tick()
+    assert.equal(view.counts().reads, before)
+    await view.tick()
+    assert.equal(view.counts().reads, before + 1)
+    assert.equal(view.store.getSnapshot().status, 'ready')
+  } finally { view.close() }
 }
 
 if (!baseline) for (const id of ['modelgo-cn', 'modelgo']) {

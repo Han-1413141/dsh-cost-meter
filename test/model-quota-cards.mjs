@@ -10,7 +10,7 @@ import { sanitizeConfig, applyConfigPatch, Ledger } from '../lib/store.js'
 const sourceDir = new URL('../src/client/', import.meta.url)
 const source = withCustomBalanceEditor(readdirSync(sourceDir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, sourceDir), 'utf8')).join(''))
 const expose = ['SidebarModelCosts', 'sidebarModelRows', 'modelStatsRows', 'MODEL_SIDEBAR_DEFAULTS', 'MODEL_OPEN_KEY', 'QuotaCard', 'useQuotaRefresh', 'QuotasSection', 'PlanQuotaCard', 'GoQuotaCard', 'GoQuotaSettings', 'CustomBalanceEntryPanel', 'SidebarFooter', 'CornerChips', 'parseConfig', 'makeT', 'CODING_PLAN_ROWS']
-expose.push('CostSection', 'MiniMaxPlanCard')
+expose.push('CostSection', 'MiniMaxPlanCard', 'useProjectionRefresh')
 expose.push('AccountCredentialLauncher', 'miniMaxRow', 'miniMaxResetText', 'GATEWAY_PROVIDER_LABELS', 'displayOptions')
 expose.push('quotaPlacementValue', 'quotaPlacementPatch', 'quotaPlacementOptions')
 expose.push('BalancePanel', 'CredentialField', 'parseBalance', 'miniMaxWindowsOf', 'barDirectionOf', 'quotaWindowRow', 'codingPlanWindowLabel', 'codingPlanWindowEntries', 'numInput', 'resolveLocale', 'formatMoneyUsd')
@@ -73,9 +73,6 @@ function environment(fetchImpl = async () => ({ ok: false })) {
         assert.ok(loops++ < 20, 'hook harness 不应产生同步渲染循环')
         owner.cursor = 0; owner.effects = []; owner.dirty = false
         current = owner; owner.tree = render(owner.props); current = null
-        for (const tab of nodes(owner.tree).filter(n => n.props?.role === 'tab' && n.props.ref)) {
-          tab.props.ref.current = { ownerDocument: doc, getClientRects: () => doc.hidden ? [] : [{}] }
-        }
         for (const effect of owner.effects) effect()
       } while (owner.dirty)
       return owner.tree
@@ -248,31 +245,27 @@ for (const position of ['first', 'afterBalance', 'last']) {
     : ['BalanceRowContent', 'BudgetBoxContent', 'SidebarModelCosts'])
 }
 
-// 首次打开费用设置只提示一次，不写插件配置。没打开额度就关闭也不再提示。
-for (const visit of [true, false]) {
+// 额度标签不再提示，首次打开不写已读标记，升级保留原值。
+for (const seen of [undefined, '1']) {
   const env = environment()
+  const key = 'dsh-cost-meter:modelgo-quota-seen'
+  if (seen) env.storage.set(key, seen)
   const snapshot = { state: null }
   const props = { useCost: () => snapshot, api: { updateConfig: () => assert.fail('unexpected config write') } }
   const page = env.mount(env.ui.CostSection, props)
   const hinted = tree => nodes(tree).filter(n => n.props?.['data-cm-quota-hint'] !== undefined)
-  assert.equal(env.storage.size, 0)
   snapshot.state = { ...state, config: base }
   page.render()
-  assert.deepEqual(hinted(page.tree).map(n => textOf(n)), [t('tabQuotas')])
-  snapshot.state = { ...snapshot.state }
-  page.render()
-  assert.equal(hinted(page.tree).length, 1)
-  if (visit) {
-    btn(page.tree, t('tabQuotas')).props.onClick()
+  assert.equal(hinted(page.tree).length, 0)
+  for (const label of [t('tabQuotas'), t('tabOverview')]) {
+    btn(page.tree, label).props.onClick()
     await env.flush()
-    assert.equal(hinted(page.tree).length, 0)
-    btn(page.tree, t('tabOverview')).props.onClick()
-    await env.flush()
+    assert.equal(btn(page.tree, label).props['aria-selected'], 'true')
     assert.equal(hinted(page.tree).length, 0)
   }
   page.dispose()
   assert.equal(hinted(env.mount(env.ui.CostSection, props).tree).length, 0)
-  assert.equal(env.storage.get('dsh-cost-meter:modelgo-quota-seen'), '1')
+  assert.equal(env.storage.get(key), seen)
   assert.equal(env.requests.length, 0)
   env.dispose()
 }
@@ -541,6 +534,25 @@ for (const settings of [goSettings, planRows.tree.props.configNode]) {
     [['sidebar', t('balanceSidebar')], ['settings', t('balanceSettings')], ['both', t('quotaSidebarSettings')], ['composer', t('quotaComposer')], ['sidebar-composer', t('quotaSidebarComposer')], ['settings-composer', t('quotaSettingsComposer')], ['all', t('quotaAllPositions')], ['off', t('off')]], 'Go 和各家套餐均包含输入框上方及组合位置')
 }
 
+// Usage updates in a hidden window must not wake the host.
+{
+  const env = environment()
+  let reads = 0
+  const props = { api: { reload() { reads++ } } }
+  const projection = env.mount(input => env.ui.useProjectionRefresh(props, { input }), 0)
+  projection.render(1)
+  env.doc.hidden = true
+  await env.tick(800)
+  for (let i = 2; i < 12; i++) { projection.render(i); await env.tick(800) }
+  assert.equal(reads, 0)
+  env.doc.hidden = false
+  projection.render(12)
+  projection.render(13)
+  await env.tick(800)
+  assert.equal(reads, 1, 'visible usage updates still debounce')
+  env.dispose()
+}
+
 // 实际 activate API：共享快照计时器、隐藏页面门控、slot 注册和 RPC 返回传播。
 const activation = environment(), registered = new Map(), cleanups = []
 let getCalls = 0, remoteResult = { ok: true, value: { ok: true, message: 'done' } }, remoteArgs
@@ -597,7 +609,7 @@ assert.equal(activation.timers.size, 0, '卸载清理轮询')
 // #154: first RPC can race hot installation. Real client apply/store + fake clock.
 const startup = environment(), startupCleanups = [], startupSlots = new Map(), startupEvents = new Map()
 let startupCalls = 0, pending, available = false
-const startupState = { ...live, config: base }
+const startupState = { ...live, config: base, pricesRev: 'current' }
 const startupRemote = { getState: async () => {
   startupCalls++
   if (pending) return pending.promise
@@ -653,6 +665,62 @@ startup.doc.hidden = true; startup.setNow(elapsed + 60000); await startup.tick(1
 assert.equal(startupCalls, inFlightCalls + 1, 'hidden page skips polling')
 startup.doc.hidden = false; await startup.tick(1000)
 assert.equal(startupCalls, inFlightCalls + 2)
+// getStateSince can fail during a host restart after local data already loaded.
+{
+  const failure = 'client api: costMeter/getStateSince failed: transport failure for /api/costMeter/getStateSince: HTTP 503'
+  let attempts = 0, writes = 0
+  startupRemote.updateConfig = async patch => {
+    writes++
+    assert.deepEqual(Object.keys(patch), ['sidebar'])
+    startupState.config = { ...startupState.config, ...patch }
+    return { ok: true, value: startupState }
+  }
+  startupRemote.getStateSince = async rev => {
+    assert.equal(rev, 'current')
+    attempts++
+    if (attempts === 1) throw Error(failure)
+    if (attempts === 2) return { ok: false, error: { message: failure } }
+    return { ok: true, value: { ...startupState, config: { ...startupState.config, prices: undefined } } }
+  }
+  btn(panel.tree, t('tabDisplay')).props.onClick()
+  await startup.flush()
+  const display = nodes(panel.tree).find(n => n.props?.draft && n.props.setDraft).props
+  display.setDraft({ ...display.draft, sidebar: !base.sidebar })
+  await startup.flush()
+  await startup.tick(120)
+  panel.render()
+  assert.equal(writes, 1)
+  const cached = startupStore.getSnapshot(), reads = startupCalls
+  const advance = async ms => { elapsed += ms; startup.setNow(elapsed); await startup.tick(1000); panel.render() }
+  elapsed += 60000
+  await startupApi.reload()
+  assert.equal(startupStore.getSnapshot(), cached, 'one 503 keeps the last good snapshot without a red error')
+  await advance(1999)
+  assert.equal(attempts, 1)
+  await advance(1)
+  assert.equal(attempts, 2)
+  assert.match(textOf(panel.tree), /503/, 'repeated failures disclose stale data')
+  assert.doesNotMatch(textOf(panel.tree), /transport failure/)
+  await advance(3999)
+  assert.equal(attempts, 2)
+  startup.doc.hidden = true
+  await advance(1)
+  assert.equal(attempts, 2)
+  startup.doc.hidden = false
+  await advance(1)
+  assert.equal(attempts, 3)
+  assert.equal(startupStore.getSnapshot().state.config.prices, cached.state.config.prices)
+  assert.equal(startupStore.getSnapshot().status, 'ready')
+  assert.doesNotMatch(textOf(panel.tree), /503/, 'successful refresh removes the error while Display stays open')
+  assert.equal(btn(panel.tree, t('tabDisplay')).props['aria-selected'], 'true')
+  await advance(59999)
+  assert.equal(attempts, 3, 'normal polling resumes after recovery')
+  assert.equal(startupCalls, reads, 'no extra full snapshot requests')
+  assert.equal(writes, 1, 'read retries never repeat the autosave')
+  assert.equal(startupStore.getSnapshot().state.config.sidebar, !base.sidebar)
+  assert.match(textOf(panel.tree), /Auto-saved|已自动保存/)
+  delete startupRemote.getStateSince
+}
 pending = deferred()
 const lateReload = startupApi.reload(), snapshot = startupStore.getSnapshot()
 stopStartup(); for (const cleanup of startupCleanups.reverse()) cleanup()

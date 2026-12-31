@@ -528,6 +528,44 @@ console.log('[ok] #275: hidden price editors, on-demand catalog and model restor
   assert.equal(loads, 2)
 }
 
+// Incremental polls carry the same prices object. Neither those polls nor a
+// display-only save should traverse the catalog again. A real edit must still save.
+{
+  timers.clear()
+  const config = roundTrip({ locale: 'zh' })
+  let reads = 0
+  const models = config.prices.models
+  Object.defineProperty(config.prices, 'models', { enumerable: true, get() { reads++; return models } })
+  const day = zeroDay('2026-10-16'), writes = []
+  let current = { config, today: day, month: day, total: day, history: [] }
+  const api = { updateConfig: async patch => { writes.push(patch) } }
+  const section = renderer(ui.CostSection, () => ({ useCost: () => ({ state: current, status: 'ready' }), api }))
+  let tree = section()
+  const editor = () => nodes(tree).find(node => node.props.draft && node.props.setDraft).props
+  const first = reads
+  assert.ok(first > 0)
+  for (let i = 0; i < 10; i++) {
+    current = { ...current, config: { ...config } }
+    tree = section()
+  }
+  const edit = async patch => {
+    editor().setDraft({ ...editor().draft, ...patch })
+    tree = section()
+    for (const fn of [...timers.values()]) fn()
+    timers.clear()
+    for (let i = 0; i < 8; i++) await Promise.resolve()
+  }
+  await edit({ decimals: 3 })
+  assert.deepEqual(Object.keys(writes[0]), ['decimals'])
+  assert.equal(reads - first, 0, 'unchanged catalog reads after ten polls and one display edit')
+  const prices = editor().draft.prices
+  const changed = { ...prices, default: { ...prices.default, output: 123 } }
+  await edit({ prices: changed })
+  assert.deepEqual(Object.keys(writes[1]), ['prices'])
+  assert.equal(writes[1].prices.default.output, 123)
+  assert.notEqual(config.prices.default.output, 123)
+}
+
 // A slow first write must not overtake or erase the next setting.
 {
  timers.clear()
