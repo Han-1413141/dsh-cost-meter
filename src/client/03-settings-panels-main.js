@@ -1449,7 +1449,10 @@
           }
           // activeLocale 只属于本客户端快照,持久化配置始终保留 auto。
         } catch (error) {
-          if (!current()) return
+          if (!current()) {
+            quotaRead ||= firstCheck
+            return
+          }
           const message = error?.message ?? String(error)
           const unavailable = /\bHTTP\s+503\b/i.test(message)
           const latest = store.getSnapshot()
