@@ -107,6 +107,28 @@ try {
   assert.equal(expected.own.input, 800)
   assert.equal(expected.own.output, 160)
 
+  // The first poll on an existing Desktop profile must not force a synchronous write.
+  const previousHome = process.env.DSH_HOME
+  try {
+    process.env.DSH_HOME = join(root, 'existing-profile')
+    const seed = Ledger.open()
+    account(seed, 'past')
+    await seed.close()
+    const existing = Ledger.open()
+    ledgers.push(existing)
+    const original = readFileSync(existing.path)
+    account(existing, 'new')
+    existing.refresh()
+    assert.ok(existing.pendingWrite)
+    assert.deepEqual(readFileSync(existing.path), original)
+    await existing.flushAsync()
+    assert.equal(existing.pendingWrite, false)
+    assert.equal(Object.values(read(existing).days)[0].calls, 2)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+  }
+
   const closing = fresh('close')
   account(closing, 'close-before-deadline')
   closing.refresh()

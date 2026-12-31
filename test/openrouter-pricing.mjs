@@ -63,12 +63,15 @@ try {
     return response([row('vendor/live', price), row('vendor/edited', price), row('vendor/free:free', '0', '0')])
   } })
   ledger.config.prices.providers.openrouter.models['vendor/edited'] = { input: 42, output: 42, billingMode: 'flat' }
+  ledger.scheduleWrite()
+  void ledger.flushAsync()
   hold = deferred()
   const first = controller.refresh(), same = controller.refresh()
   assert.equal(first, same, 'startup/hourly/manual calls share one request')
   ledger.config.locale = 'en'
   hold.resolve(); hold = null
   assert.equal((await first).count, 2, 'custom price is skipped')
+  assert.equal(ledger.backgroundWrite, null, 'the catalog update joins the previous save')
   assert.equal(calls, 1)
   assert.equal(ledger.config.locale, 'en', 'concurrent settings preserved')
   assert.equal(ledger.config.prices.providers.openrouter.models['vendor/edited'].input, 42)

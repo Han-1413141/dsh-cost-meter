@@ -109,7 +109,9 @@ try {
   ledger.account(tokens, 'model', 'missing-log', now, 'fixture')
   const missingCost = ledger.days[localDayKey(now)].sessions.find(row => row.id === 'missing-log').cost
   const fingerprint = pricingHistoryFingerprint(ledger.config)
+  void ledger.flushAsync()
   const changed = await recomputeLedgerPricingBasis(ledger, sessions, undefined, null, true)
+  assert.equal(ledger.backgroundWrite, null, 'explicit repricing waits for the previous save')
   assert.equal(changed.recostedSessions, 2)
   assert.equal(changed.skippedSessions, 1)
   near(detail(oldRecords).cost, original.cost * 10)

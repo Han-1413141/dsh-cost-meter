@@ -20,6 +20,8 @@
 
 Host-reported usage enters the billing service and is recorded by provider, model and the price rules applicable at call time. Conversation entries read host usage and ledger amounts; call details use saved price versions. API costs and Plan equivalents remain separate, and subagents retain their own ownership.
 
+Routine saves run in a separate Node process with a credential-free snapshot. Under the ledger lock, the writer checks the disk revision. If the last confirmed price catalogs are unchanged, it copies their bytes in 64 KiB chunks using offsets kept only in memory. If another process has updated the ledger, the writer releases the lock, requests the baseline and reacquires the lock to merge. If the writer exits before replying, the host checks the transaction receipt before retrying pending records. Hosts unable to start the helper can still save synchronously.
+
 The browser uses Typert RPC to read state, update configuration, query quotas and open details. Statistics, pricing and other pages load separately from the main interface. The build checks each client file against the host size limit.
 
 Official balances prioritize dedicated balance credentials. Signed-in host accounts can use the host wallet service; other configurations resolve model credentials. Plan and custom-balance queries read their enabled sources. See [credential sources and priority](balance-credentials.md).
