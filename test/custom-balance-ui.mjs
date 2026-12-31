@@ -14,7 +14,7 @@ let slots = []
 let cursor = 0
 const react = {
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }),
-  Fragment: 'fragment',
+  Fragment: 'fragment', useMemo: create => create(),
   useState: initial => {
     const i = cursor++
     if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial

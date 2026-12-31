@@ -368,6 +368,16 @@ try {
   await page.evaluate(() => demo.reset('zh', 'fresh'))
   await page.setViewportSize({ width: 320, height: 510 })
   await search.fill('a')
+  const results = page.locator('.cm-app-results')
+  const firstHit = await results.locator('[data-qf-id]').first().elementHandle()
+  assert.ok(await results.evaluate(async node => {
+    node.scrollTop = node.scrollHeight
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return node.scrollTop > 0
+  }))
+  await search.fill('A')
+  assert.equal(await firstHit.evaluate(node => node.isConnected), true, 'matching shortcuts stay mounted across queries')
+  assert.equal(await results.evaluate(node => node.scrollTop), 0, 'each query starts at the top')
   await pick('plan-zai')
   assert.ok((await finder.boundingBox()).y + 35 < 510)
   await back()
@@ -437,6 +447,31 @@ try {
       await back()
     }
   }
+  // Search should not rescan prices, even as the enabled card is hidden and shown.
+  await page.evaluate(() => {
+    demo.reset('zh', 'sponsor')
+    demo.scans = 0
+    const priceOverrides = new Proxy({ 'modelgo:starter': {} }, {
+      ownKeys(target) { demo.scans++; return Reflect.ownKeys(target) },
+    })
+    demo.setDraft({ ...demo.current(), priceOverrides })
+  })
+  await ad.locator('.cm-rate-model').waitFor()
+  const scans = await page.evaluate(() => demo.scans)
+  assert.ok(scans > 0)
+  await search.fill('qwen')
+  assert.equal(await ad.isVisible(), false)
+  await search.fill('modelgo')
+  assert.equal(await ad.isVisible(), true)
+  assert.equal(await page.evaluate(() => demo.scans), scans)
+  await page.evaluate(() => demo.select('modelgo', 'current'))
+  const menu = ad.locator('select.cm-rate-model')
+  assert.equal(await menu.inputValue(), 'modelgo:current')
+  assert.deepEqual(await menu.locator('option').evaluateAll(nodes => nodes.map(n => n.value)), ['modelgo:current', 'modelgo:starter'])
+  await page.evaluate(() => demo.setDraft({ ...demo.current(), priceOverrides: { 'modelgo:updated': {} } }))
+  await menu.locator('option[value="modelgo:updated"]').waitFor({ state: 'attached' })
+  assert.equal(await menu.locator('option[value="modelgo:starter"]').count(), 0)
+  await sound()
   console.log('[ok] Finder: icon grid, search, credential paths, placements, error recovery, hidden cards, custom sources, bilingual layouts, offline')
 } finally {
   await browser.close()

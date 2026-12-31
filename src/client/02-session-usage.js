@@ -40,6 +40,7 @@
       const [snapshot, setSnapshot] = useState(null)
       const sessionId = props.sessionId
       const include = config?.includeSubagentCost === true
+      const matches = row => row?.id === sessionId && row?.include === include
       const visible = props.entryPosition === 'header' || config?.hideSessionCostDock !== true
       const canRead = visible && !!sessionId && typeof props.api?.getSessionCost === 'function'
       const refreshRef = useRef(null)
@@ -51,13 +52,16 @@
       // outstanding read. Only a change of session or scope invalidates it.
       useEffect(() => {
         if (!ready || !canRead) return
-        let active = true, inFlight = false, queued = false, deadline
+        const doc = globalThis.document
+        let active = true, inFlight = false, queued = false, deadline, fallback, timer
         const refresh = async () => {
-          if (!active || (typeof document !== 'undefined' && document.hidden)) return
-          if (inFlight) {
+          clearTimeout(fallback)
+          if (!active) return
+          if (doc?.hidden || inFlight) {
             queued = true
             return
           }
+          queued = false
           inFlight = true
           try {
             const value = await Promise.race([
@@ -67,31 +71,37 @@
             if (active) setSnapshot({ id: sessionId, include, value })
           } catch {
             // A timeout or unsupported RPC must not leave the first read pending.
-            if (active) setSnapshot(previous => previous?.id === sessionId && previous.include === include
-              ? previous : { id: sessionId, include, value: null })
+            if (active) setSnapshot(previous => matches(previous) ? previous : { id: sessionId, include, value: null })
           } finally {
             clearTimeout(deadline)
             inFlight = false
-            if (active && queued) {
-              queued = false
-              void refresh()
-            }
+            if (active && queued) void refresh()
           }
         }
         refreshRef.current = refresh
-        const timer = include ? setInterval(refresh, 10000) : null
-        const onVisible = () => { if (!document.hidden) void refresh() }
-        if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', onVisible)
+        // The main store refreshes on resume. Its snapshot or any new projection
+        // reads the ledger immediately and cancels this fallback for a slow host.
+        const visibility = event => {
+          clearInterval(timer)
+          clearTimeout(fallback)
+          if (doc?.hidden) return
+          if (include) timer = setInterval(refresh, 10000)
+          if (queued) void refresh()
+          else if (event) fallback = setTimeout(refresh, 200)
+        }
+        visibility()
+        doc?.addEventListener?.('visibilitychange', visibility)
         return () => {
           active = false
           refreshRef.current = null
+          clearTimeout(fallback)
           clearTimeout(deadline)
-          if (timer !== null) clearInterval(timer)
-          if (typeof document !== 'undefined') document.removeEventListener?.('visibilitychange', onVisible)
+          clearInterval(timer)
+          doc?.removeEventListener?.('visibilitychange', visibility)
         }
       }, [ready, canRead, sessionId, include])
       useEffect(() => { void refreshRef.current?.() }, [ready, canRead, sessionId, include, state?.meta?.now, projectionRevision])
-      const current = snapshot?.id === sessionId && snapshot?.include === include ? snapshot : null
+      const current = matches(snapshot) ? snapshot : null
       const saved = current?.value
       const includesMembers = saved?.subagentCount > 0
       return { usage: mergeSessionUsage(projection, saved, config?.includeSubagentCost || includesMembers, config), config, includesMembers,

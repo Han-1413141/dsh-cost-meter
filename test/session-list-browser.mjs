@@ -17,10 +17,22 @@ ${readFileSync('lib/client.js','utf8')}
 ${readFileSync('lib/client.ui.js','utf8')}
 ${readFileSync('lib/client.session-list.js','utf8')}
 let state=${JSON.stringify(state)},source,root,wide=true;const entries=new Map(),cleanups=[];window.requests=[];
+let hidden=false;
+Object.defineProperty(document,'hidden',{get:()=>hidden});
+window.resume=(reset=false)=>{
+  hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+  state={...state,total:reset?{...state.total,calls:0,cost:0,apiCost:0}:{...state.total,calls:state.total.calls+1}};
+  hidden=false;document.dispatchEvent(new Event('visibilitychange'));
+};
 const services={remote:{$mount:async()=>()=>{}},'remote.costMeter':{
 getLocalState:async()=>({ok:true,value:state}),getState:async()=>({ok:true,value:state}),
 updateConfig:async patch=>{state={...state,config:{...state.config,...patch}};return{ok:true,value:state}},
-getSessionListCosts:async query=>{window.requests.push(query);return{ok:true,value:query.sessionIds.map(id=>({id,found:id!=='missing',input:1000,output:200,cacheRead:500,cacheWrite:0,calls:1,cost:query.period==='today'?1:2,apiCost:query.period==='today'?1:2,costCny:query.period==='today'?7.0034:14,apiCostCny:query.period==='today'?7.0034:14}))}}}};
+getSessionListCosts:async query=>{
+  window.requests.push(query);
+  if(window.holdRows) await new Promise((resolve,reject)=>{
+    window.finishRows=ok=>{delete window.finishRows;ok?resolve():reject(Error('Offline'))}
+  });
+  return{ok:true,value:query.sessionIds.map(id=>({id,found:id!=='missing',input:1000,output:200,cacheRead:500,cacheWrite:0,calls:1,cost:query.period==='today'?1:2,apiCost:query.period==='today'?1:2,costCny:query.period==='today'?7.0034:14,apiCostCny:query.period==='today'?7.0034:14}))}}}};
 const context={remote:services.remote,fiber:{uid:1},get:name=>services[name],on:()=>()=>{},inject:(names,fn)=>{if(names.every(name=>services[name]))fn(context)},effect:fn=>{const cleanup=fn();if(typeof cleanup==='function')cleanups.push(cleanup)}};
 services.slots={entries:()=>[],inject:(slot,fn)=>slot==='sidebar.session.row.trailing'?undefined:fn(),register:(options,component)=>{entries.set(options.name+':'+options.id,{options,component});if(root)render();return()=>entries.delete(options.name+':'+options.id)}};
 await modules['client.js'].apply(context);await new Promise(r=>setTimeout(r,0));
@@ -45,13 +57,36 @@ try{
  assert.equal(await page.locator('.cm-session-list-price').nth(2).innerText(),'—')
  for(const width of [200,280,324]){await page.setViewportSize({width,height:600});await page.mouse.move(0,550);assert.ok(await page.locator('.cm-session-list-price').first().isVisible());assert.equal(await page.locator('.host-row').first().evaluate(n=>n.scrollWidth<=n.clientWidth),true)}
  assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'),/输入 1K.*缓存 500.*输出 200/)
- await page.evaluate(()=>configure({sessionListCostPeriod:'today'}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7.00')
+ const amount=page.locator('.cm-session-list-price').first()
+ await page.evaluate(()=>{window.holdRows=true;resume()})
+ await page.waitForFunction(()=>!!window.finishRows)
+ assert.equal(await amount.innerText(),'¥14.00','background usage expires the cache without blanking the list')
+ await page.evaluate(()=>configure({currency:'USD',symbol:'$',exchangeRate:1}))
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='$2.00')
+ await page.evaluate(()=>configure({currency:'CNY',symbol:'¥',exchangeRate:7}))
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥14.00')
+ await page.evaluate(()=>finishRows(false))
+ assert.equal(await amount.innerText(),'¥14.00','a failed batch retains the previous amount')
+ await page.evaluate(()=>resume())
+ await page.waitForFunction(()=>!!window.finishRows)
+ await page.evaluate(()=>configure({sessionListCostPeriod:'today'}))
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='—')
+ await page.evaluate(()=>finishRows(true))
+ await page.waitForFunction(()=>!!window.finishRows&&requests.at(-1).period==='today')
+ assert.equal(await amount.innerText(),'—','an old total response cannot fill the new daily scope')
+ await page.evaluate(()=>{window.holdRows=false;finishRows(true)})
+ await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7.00')
  await page.evaluate(()=>configure({sessionMoneyPrecision:'configured',decimals:4,exchangeRate:7.1234}))
  await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='¥7.0034')
  assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'), /¥7\.0034/)
  await page.evaluate(()=>configure({locale:'en',currency:'USD',symbol:'$',exchangeRate:1,sessionMoneyPrecision:'two'}));await page.waitForFunction(()=>document.querySelector('.cm-session-list-price')?.textContent==='$1.00')
  assert.match(await page.locator('.cm-session-list-price').first().getAttribute('title'),/Today.*\nInput/)
  mkdirSync('.tmp-session-list-browser',{recursive:true});await page.screenshot({path:'.tmp-session-list-browser/session-list.png'})
+ await page.evaluate(()=>{window.holdRows=true;resume(true)})
+ await page.waitForFunction(()=>!!window.finishRows)
+ assert.equal(await amount.innerText(),'—','clearing the ledger immediately drops the last daily amount')
+ await page.evaluate(()=>{window.holdRows=false;finishRows(false)})
+ assert.equal(await amount.innerText(),'—','a failed read cannot restore cleared history')
  await page.evaluate(()=>configure({sessionListCosts:false}));await page.waitForFunction(()=>!document.querySelector('.cm-session-list-price'));const count=await page.evaluate(()=>window.requests.length)
  await page.evaluate(()=>rail());assert.equal(await page.locator('.cm-session-list-price').count(),0);assert.equal(await page.evaluate(()=>window.requests.length),count)
  assert.deepEqual(errors,[]);await page.evaluate(()=>dispose());console.log('[ok] #332 shipped main/lazy chunk: defaults, batch RPC, 200/280/324px rows, tokens, periods, currency, language, disable and rail')

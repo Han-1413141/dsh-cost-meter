@@ -1,5 +1,6 @@
 // Real cost aggregation and real React/browser interaction, using synthetic local events.
 import assert from 'node:assert/strict'
+import { disclosureState } from './disclosure-checks.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
@@ -52,14 +53,14 @@ ${client}
 window.callRequests=[];
 const api={getSessionTrajectory:async query=>window.costViews.parseTrajectory(await (await fetch('/trajectory?query='+encodeURIComponent(JSON.stringify(query)))).json()),getCallInspection:async query=>{window.callRequests.push(query);const marker=query.sessionId+':'+query.seq;return {found:true,kind:'model',input:'输入 '+marker,injected:'',skills:'',precedingTools:'',output:'输出 '+marker,reasoning:'推理 '+marker,truncated:false,totalTools:1,offset:0,tools:[{seq:query.seq,step:1,name:'pwsh',callId:'call-'+marker,atMs:query.atMs,durationMs:12,arguments:'参数 '+marker,result:'结果 '+marker,truncated:false,status:'background'}]}}};
 const root=createRoot(document.getElementById('root'));
-window.queries=[];window.basis='total';window.version=0;
-window.render=()=>root.render(React.createElement('div',{className:'cm-stat'},React.createElement('style',null,window.costViews.css),React.createElement(window.costViews.StepCosts,{api,sessionId:'root',basis:window.basis,revision:window.basis+':'+window.version,detailed:true,text:(zh,en)=>zh,money:value=>'¥'+(value*7.2).toFixed(8)})));
+window.queries=[];window.basis='total';window.version=0;window.formats=0;
+window.render=()=>root.render(React.createElement('div',{className:'cm-stat'},React.createElement('style',null,window.costViews.css),React.createElement(window.costViews.StepCosts,{api,sessionId:'root',basis:window.basis,revision:window.basis+':'+window.version,detailed:true,text:(zh,en)=>zh,money:value=>(window.formats++, '¥'+(value*7.2).toFixed(8))})));
 window.chooseBasis=value=>{window.basis=value;window.render()};window.refreshCosts=()=>{window.version++;window.render()};window.render();
 `
 const compiled = await build({ stdin: { contents: code, resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, platform: 'browser', format: 'iife' })
 const html = '<!doctype html><html><head><meta charset="utf-8"><style>:root{--dsw-alias-bg-base:#fff;--dsw-alias-bg-layer-1:#f7f8fa;--dsw-alias-bg-layer-2:#fff;--dsw-alias-label-primary:#25262b;--dsw-alias-label-tertiary:#858a94;--dsw-alias-border-l3:#e5e7eb;--dsw-alias-state-business-primary:#4d6bfe;--dsw-alias-interactive-bg-hover:#f0f1f4}html[data-theme=dark]{color-scheme:dark;--dsw-alias-bg-base:#202022;--dsw-alias-bg-layer-1:#29292c;--dsw-alias-bg-layer-2:#29292c;--dsw-alias-label-primary:#ececee;--dsw-alias-label-tertiary:#a6a6ad;--dsw-alias-border-l3:#38383c;--dsw-alias-interactive-bg-hover:#38383c}body{margin:0;padding:14px;background:var(--dsw-alias-bg-base);font:13px/1.5 system-ui}#root{max-width:1100px;margin:auto}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>'
 const requests = [], sizes = [], errors = [], external = []
-let delayOperation = ''
+let delayOperation = '', mapGate, provisional = false
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost')
@@ -67,8 +68,14 @@ const server = createServer(async (request, response) => {
     else if (url.pathname === '/trajectory') {
       const query = trajectoryQuerySchema.parse(JSON.parse(url.searchParams.get('query')))
       requests.push(query)
+      if (query.detail === 'map') await mapGate
       if (delayOperation && query.operation === delayOperation && !query.stepKey) await new Promise(resolve => setTimeout(resolve, 400))
-      const data = trajectorySchema.parse(await getSessionTrajectory(ledger, ctx, query)), json = JSON.stringify(data)
+      const data = trajectorySchema.parse(await getSessionTrajectory(ledger, ctx, query))
+      if (provisional && query.detail === 'map' && query.offset === 0) {
+        data.refreshing = true
+        data.steps[1] = { ...data.steps[1], cost: .2, apiCost: .2 }
+      }
+      const json = JSON.stringify(data)
       assert.doesNotMatch(json, /PRIVATE-BODY/)
       sizes.push(Buffer.byteLength(json)); response.setHeader('content-type', 'application/json'); response.end(json)
     } else { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(html) }
@@ -145,6 +152,21 @@ try {
   await popup.locator('.cm-fee-popup-step').first().waitFor()
   const readRows = await getSessionTrajectory(ledger, ctx, { sessionId: 'root', basis: 'total', order: 'cost', operation: 'read' })
   await assertStepInspection(readRows.steps[0])
+  await page.setViewportSize({ width: 520, height: 460 })
+  const detailList = popup.locator('.cm-fee-popup-list')
+  const dialogBody = popup.locator('.cm-fee-dialog-body')
+  await dialogBody.evaluate(node => { node.scrollTop = 0 })
+  await detailList.evaluate(node => { node.scrollTop = 0 })
+  const backgroundY = await page.evaluate(() => window.scrollY)
+  await detailList.hover()
+  await page.mouse.wheel(0, 80)
+  await page.waitForFunction(() => document.querySelector('.cm-fee-popup-list').scrollTop > 0)
+  assert.equal(await dialogBody.evaluate(node => node.scrollTop), 0)
+  await detailList.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await page.mouse.wheel(0, 80)
+  await page.waitForFunction(() => document.querySelector('.cm-fee-dialog-body').scrollTop > 0)
+  assert.equal(await page.evaluate(() => window.scrollY), backgroundY, 'scroll stays inside fee details')
+  await page.setViewportSize({ width: 1180, height: 900 })
   delayOperation = ''
   assert.ok(requests.some(query => query.operation === 'read' && !query.stepKey))
   await closePopup()
@@ -184,8 +206,12 @@ try {
   await chart.getByRole('button', { name: '父子归属', exact: true }).click()
   const tree = page.locator('.cm-fee-tree')
   assert.equal(await tree.locator('[data-fee-agent="child-b"]').count(), 0, 'descendant is hidden while its parent is collapsed')
-  await tree.locator('[data-fee-agent="child-a"] .cm-fee-tree-toggle').click()
+  const branch = tree.locator('[data-fee-agent="child-a"] .cm-fee-tree-toggle')
+  const caret = branch.locator('.cm-stat-chevron')
+  assert.equal((await disclosureState(caret, null)).angle, -45)
+  await branch.click()
   await tree.locator('[data-fee-agent="child-b"]').waitFor()
+  assert.equal((await disclosureState(caret, null)).angle, 45)
   assert.ok(await tree.evaluate(node => node.getBoundingClientRect().width / node.closest('.cm-step-costs,.cm-step-cards').getBoundingClientRect().width) > .9, 'ownership tree uses the full available chart width')
   await tree.locator('[data-fee-agent="child-a"] .cm-fee-link').click()
   await popup.locator('.cm-fee-popup-step').first().waitFor()
@@ -236,7 +262,38 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.cm-step-cell').length > 800)
   await page.waitForFunction(() => document.querySelectorAll('.cm-step-cell:disabled').length === 0)
   assert.ok(requests.some(query => query.detail === 'map' && query.offset === 400), 'a wide viewport loads the middle metadata page too')
+  const firstCell = grid.locator('[data-grid-index="0"]')
+  await firstCell.focus()
+  await page.evaluate(() => { window.formats = 0 })
+  await firstCell.press('ArrowRight')
+  const nextCell = grid.locator('[data-grid-index="1"]')
+  assert.equal(await nextCell.evaluate(node => document.activeElement === node), true)
+  const status = await grid.locator('.cm-fee-map-status').innerText()
+  assert.ok(status && (await nextCell.getAttribute('title')).startsWith(status), 'arrow navigation updates the focused fee')
+  assert.ok(await page.evaluate(() => window.formats < 10), 'focus changes do not format hundreds of unchanged step cells')
   await page.evaluate(() => { document.getElementById('root').style.maxWidth = '' })
+  await page.setViewportSize({ width: 1180, height: 900 })
+  // A refresh can change the step under keyboard focus. Leaving a provisional
+  // page before its timer fires must not turn it into a final cached page.
+  await page.setViewportSize({ width: 390, height: 700 })
+  await page.mouse.move(0, 0)
+  await nextCell.focus()
+  const original = await nextCell.getAttribute('title')
+  provisional = true
+  await page.evaluate(() => window.refreshCosts())
+  await page.waitForFunction(old => {
+    const focused = document.querySelector('[data-grid-index="1"]')
+    return focused === document.activeElement && focused.title !== old
+  }, original)
+  const current = await grid.locator('.cm-fee-map-status').innerText()
+  assert.ok(current && current !== status && (await nextCell.getAttribute('title')).startsWith(current))
+  const scrollGrid = grid.locator('.cm-grid-viewport')
+  await scrollGrid.evaluate(node => { node.scrollTop = node.scrollHeight })
+  await grid.locator('[data-grid-index="869"][data-grid-step]').waitFor()
+  assert.equal(await grid.locator('.cm-fee-map-status').innerText(), '')
+  provisional = false
+  await scrollGrid.evaluate(node => { node.scrollTop = 0 })
+  await page.waitForFunction(expected => document.querySelector('[data-grid-index="1"]')?.title === expected, original)
   await page.setViewportSize({ width: 1180, height: 900 })
   const timeRows = (await getSessionTrajectory(ledger, ctx, { sessionId: 'root', detail: 'map', offset: 400 })).steps
   await grid.getByRole('spinbutton', { name: '定位步骤序号', exact: true }).fill('450')
@@ -256,11 +313,34 @@ try {
   await assertStepInspection(timeRows[49])
   await closePopup()
   assert.equal(await lateCell.evaluate(node => document.activeElement === node), true, 'closing step details restores the selected cell focus')
+  const visibleGrid = () => grid.locator('.cm-grid-viewport').evaluate(node => ({
+    top: node.scrollTop,
+    keys: [...node.querySelectorAll('[data-grid-step]')].map(cell => cell.dataset.gridStep),
+  }))
+  const previousGrid = await visibleGrid()
+  assert.ok(previousGrid.top > 0 && previousGrid.keys.length > 0)
+  let releaseMap
+  mapGate = new Promise(resolve => { releaseMap = resolve })
+  const newMap = page.waitForRequest(request => {
+    const query = new URL(request.url()).searchParams.get('query')
+    return query && JSON.parse(query).detail === 'map'
+  })
+  try {
+    await page.evaluate(() => window.refreshCosts())
+    await newMap
+    assert.deepEqual(await visibleGrid(), previousGrid, 'a ledger refresh keeps the current cells and scroll position')
+  } finally {
+    releaseMap()
+    mapGate = null
+  }
   await grid.getByRole('combobox', { name: '热力图排序', exact: true }).selectOption('cost')
   await page.waitForFunction(key => document.querySelector('[data-grid-index="0"]')?.dataset.gridStep === key, initial.steps[0].key)
+  assert.equal((await visibleGrid()).top, 0, 'a new sort order starts at the top even with a pending refresh')
   assert.ok(requests.some(query => query.detail === 'map' && query.order === 'cost'))
   await grid.getByRole('combobox', { name: '步骤类别', exact: true }).selectOption('read')
   await page.waitForFunction(count => document.querySelector('.cm-grid-caption')?.textContent.includes(count + ' 步'), initial.operations.find(row => row.key === 'read').steps)
+  assert.ok(await grid.locator('.cm-grid-viewport').evaluate(node => node.clientHeight === node.scrollHeight),
+    'a short heatmap does not scroll its own padding')
   await grid.getByRole('combobox', { name: '步骤代理', exact: true }).selectOption('child-a')
   await page.waitForFunction(count => document.querySelector('.cm-grid-caption')?.textContent.includes(count + ' 步'), ownRead.steps)
   const filteredCells = await grid.locator('[data-grid-step]').evaluateAll(nodes => nodes.map(node => ({ key: node.dataset.gridStep, label: node.getAttribute('aria-label') })))

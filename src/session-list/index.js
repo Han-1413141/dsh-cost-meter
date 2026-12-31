@@ -33,6 +33,10 @@ window.__ModuleLoader__.load({
       let revision = 0, generation = 0, timer, deadline, pending = false, disposed = false
       const publish = () => { revision++; for (const listener of [...listeners]) listener() }
       const schedule = () => { if (!disposed && !timer) timer = setTimeout(flush, 30) }
+      const expired = (id, cutoff) => {
+        const entry = cache.get(id)
+        return entry?.generation !== generation || entry.at <= cutoff
+      }
       async function flush() {
         timer = null
         const state = current()
@@ -41,7 +45,7 @@ window.__ModuleLoader__.load({
         // five-second TTL, early rows must not jump ahead of the remaining IDs.
         if (!queue.size) {
           const cutoff = Date.now() - 5000
-          for (const id of visible.keys()) if (!cache.has(id) || cache.get(id).at <= cutoff) queue.add(id)
+          for (const id of visible.keys()) if (expired(id, cutoff)) queue.add(id)
         }
         const ids = []
         for (const id of queue) {
@@ -59,7 +63,7 @@ window.__ModuleLoader__.load({
             new Promise((_, reject) => { deadline = setTimeout(() => reject(Error('Session list timed out')), 15000) }),
           ]))
           if (disposed || generation !== stamp) return
-          for (const row of rows) if (batch.delete(row.id)) cache.set(row.id, { at: Date.now(), row })
+          for (const row of rows) if (batch.delete(row.id)) cache.set(row.id, { at: Date.now(), generation, row })
           loaded = batch.size === 0
           // Keep visible rows until hidden. Evicting them to make room for
           // the next batch would continuously request the same IDs.
@@ -82,7 +86,7 @@ window.__ModuleLoader__.load({
         subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) }, snapshot: () => revision,
         row: id => cache.get(id)?.row,
         show(id) {
-          if ((pending || queue.size) && !visible.has(id) && (!cache.has(id) || Date.now() - cache.get(id).at >= 5000)) queue.add(id)
+          if ((pending || queue.size) && !visible.has(id) && expired(id, Date.now() - 5000)) queue.add(id)
           visible.set(id, (visible.get(id) ?? 0) + 1)
           schedule()
           return () => {
@@ -96,7 +100,14 @@ window.__ModuleLoader__.load({
           }
         },
         refresh: schedule,
-        invalidate: () => { generation++; cache.clear(); queue.clear(); publish(); schedule() },
+        invalidate(keepRows = false) {
+          // A ledger update expires the TTL and any outstanding reply. Only a
+          // different scope or a cleared ledger must drop confirmed amounts.
+          generation++
+          queue.clear()
+          if (!keepRows) { cache.clear(); publish() }
+          schedule()
+        },
         dispose: () => { disposed = true; generation++; clearTimeout(timer); clearTimeout(deadline); visible.clear(); cache.clear(); queue.clear(); listeners.clear() },
       }
     }
@@ -147,10 +158,16 @@ window.__ModuleLoader__.load({
         disposers.push(slots.inject(name, () => register(name, false)))
       }
       disposers.push(slots.inject('sidebar.session.row.hover', () => register('sidebar.session.row.hover', true)))
-      let key
+      let scope, ledger
       const sync = () => {
-        const state = current(), next = JSON.stringify([state?.config?.sessionListCosts, state?.config?.sessionListCostPeriod, state?.config?.includeSubagentCost, state?.meta?.dayKey, state?.total?.calls, state?.total?.cost])
-        if (next !== key) { key = next; reader.invalidate() }
+        const state = current(), config = state?.config, total = state?.total
+        const nextScope = JSON.stringify([config?.sessionListCosts, config?.sessionListCostPeriod, config?.includeSubagentCost, state?.meta?.dayKey])
+        const nextLedger = JSON.stringify([total?.calls, total?.cost, total?.apiCost])
+        if (nextScope === scope && nextLedger === ledger) return
+        const keepRows = nextScope === scope && (total?.calls > 0 || total?.cost > 0 || total?.apiCost > 0)
+        scope = nextScope
+        ledger = nextLedger
+        reader.invalidate(keepRows)
       }
       sync()
       const stop = source.subscribe(sync), interval = setInterval(reader.refresh, 10000)

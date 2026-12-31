@@ -58,14 +58,14 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-card .cm-quota-name{min-width:min(156px,100%);max-width:100%;line-height:1.45;overflow-wrap:anywhere}
       .cm-quota-label{min-width:0;text-wrap:balance}
       .cm-quota-arrow{display:grid;place-items:center;color:var(--quota-accent)}
-      .cm-quota-arrow::before{
+      .cm-quota-arrow::before,.cm-model-toggle::after{
         content:"";box-sizing:content-box;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;
         transform:translateX(-1px) rotate(-45deg);transition:transform .16s ease
       }
-      .cm-collapse-h:dir(rtl) .cm-quota-arrow::before{transform:translateX(1px) rotate(135deg)}
-      .cm-quota-name [aria-expanded=true] .cm-quota-arrow::before{transform:translateY(-1.5px) rotate(45deg)}
+      .cm-quota-arrow:dir(rtl)::before,.cm-model-toggle:dir(rtl)::after{transform:translateX(1px) rotate(135deg)}
+      .cm-quota-name [aria-expanded=true] .cm-quota-arrow::before,.cm-model-toggle[aria-expanded=true]::after{transform:translateY(-1.5px) rotate(45deg)}
       .cm-quota-name .cm-collapse-h:focus-visible,.cm-quota-toggle input:focus-visible{outline:2px solid var(--quota-accent);outline-offset:2px}
-      @media(prefers-reduced-motion:reduce){.cm-quota-arrow::before{transition:none}}
+      @media(prefers-reduced-motion:reduce){.cm-quota-arrow::before,.cm-model-toggle::after{transition:none}}
       @media(forced-colors:active){
         .cm-quota-toggle input[role=switch]{appearance:auto}
         .cm-quota-toggle input[role=switch]::before{display:none}
@@ -79,8 +79,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-actions .cm-btn{white-space:nowrap}
       .cm-quota-tools .cm-btn.small{min-height:27px;padding-inline:8px;color:color-mix(in srgb,var(--dsw-alias-label-primary) 76%,var(--dsw-alias-label-secondary))}
       .cm-model-toggle{display:inline-flex;align-items:center;gap:6px;font-weight:400}
-      .cm-model-toggle::after{content:"";width:6px;height:6px;margin-top:1px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
-      .cm-model-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+      .cm-model-toggle::after{flex:none;border-width:0 1.5px 1.5px 0}
       .cm-model-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
       @container cm-quotas (max-width:620px){
         .cm-quota-card{padding-inline:12px}

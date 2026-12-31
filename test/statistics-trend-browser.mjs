@@ -1,5 +1,6 @@
 // DSH_TEST_UI_MODULES points to React + ReactDOM. CM_STAT_PREVIEW optionally saves screenshots.
 import assert from 'node:assert/strict'
+import { disclosureState } from './disclosure-checks.mjs'
 import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
@@ -204,7 +205,10 @@ try {
   await page.waitForFunction(() => document.activeElement?.title === 'deepseek:v4-flash')
   assert.equal(await $('.cm-stat-chip').count(), 0)
 
-  await $('.cm-stat-filter-toggle').click()
+  const filterToggle = $('.cm-stat-filter-toggle')
+  assert.deepEqual(await disclosureState(filterToggle), { angle: -45, duration: '0.16s' })
+  await filterToggle.press('Enter')
+  assert.equal((await disclosureState(filterToggle)).angle, 45)
   const filters = $('.cm-stat-filters select')
   await filters.nth(1).selectOption('deepseek')
   await filters.nth(2).locator('option[value=v4-flash]').waitFor({ state: 'attached' })
@@ -214,7 +218,10 @@ try {
   await bars.nth(4).hover()
   await expectInfo(12, 14, /¥21/)
   assert.deepEqual([requests.at(-1).provider, requests.at(-1).model, requests.at(-1).basis], ['deepseek', 'v4-flash', 'plan'])
-  await $('.cm-stat-filter-toggle').click()
+  await filterToggle.press('Escape')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.deepEqual(await disclosureState(filterToggle), { angle: -45, duration: '0s' })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await $('.cm-stat-chip').first().waitFor()
   await layout(840)
   await shot('statistics-filtered')

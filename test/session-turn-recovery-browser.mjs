@@ -30,11 +30,14 @@ window.merged = (a, b) => ui.mergeSessionUsage(null, { own: a, subagents: b, sub
 window.model = ui.modelCostDetail(merged(ledger.own, ledger.subagents), state.config)
 const root = createRoot(document.querySelector('main')), h = React.createElement
 window.turns = []; window.docks = []
+let hidden = false
+Object.defineProperty(document, 'hidden', { get: () => hidden })
+window.setHidden = value => { hidden = value; document.dispatchEvent(new Event('visibilitychange')) }
 const group = cost => ({ cost, apiCost: cost, count: 1, calls: 1, rows: [] })
 const result = cost => ({ found: true, rows: [], calls: [], cost, apiCost: cost, extras: { agents: group(1), background: group(20) } })
 const api = {
   loadSettingsOverview: async () => () => null,
-  getSessionCost: async id => { docks.push(id); return ledger },
+  getSessionCost: async id => { docks.push(id); if (window.failRead) throw Error('Offline'); return ledger },
   getTurnCost: async (id, start, end, detail = false) => {
     turns.push([id, start, detail])
     if (id === 'B' && !window.online) throw Error('Offline')
@@ -64,6 +67,24 @@ try {
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
   const turn = page.locator('summary').first()
   await page.getByText(/This session ¥21.00/).waitFor()
+  await page.evaluate(() => {
+    setHidden(true); setHidden(false)
+    show('A') // The main store returned a fresh snapshot for this resume.
+  })
+  await page.waitForFunction(() => docks.length >= 2)
+  await page.waitForTimeout(300)
+  assert.deepEqual(await page.evaluate(() => docks), ['A', 'A'], 'the main snapshot cancels the resume fallback')
+  await page.evaluate(() => { window.failRead = true; setHidden(true); setHidden(false) })
+  await page.waitForFunction(() => docks.length >= 3)
+  assert.match(await page.locator('.cm-dp').innerText(), /This session ¥21.00/, 'fallback failure retains the amount')
+  await page.evaluate(() => {
+    window.failRead = false
+    setHidden(true); setHidden(false); setHidden(true)
+  })
+  await page.waitForTimeout(300)
+  assert.equal(await page.evaluate(() => docks.length), 3, 're-hiding cancels a pending fallback')
+  await page.evaluate(() => { setHidden(false); show('A') })
+  await page.waitForFunction(() => docks.length >= 4)
   assert.equal(await page.evaluate(() => window.model), 'demo:chat ¥21')
   assert.deepEqual(await page.evaluate(() => {
     const old = { cost: 1, apiCost: 1, costEur: 0, apiCostEur: 0 }, current = { cost: 2, apiCost: 2, costEur: 2.2, apiCostEur: 2.2 }
@@ -94,7 +115,7 @@ try {
   await page.evaluate(() => { late(); show('C', 1, 'header') })
   await page.locator('.cm-dp').waitFor()
   assert.equal(await turn.innerText(), 'Turn cost ≈ ¥35.00')
-  assert.deepEqual(await page.evaluate(() => docks), ['A', 'C'], 'hidden dock is idle, header resumes reads')
+  assert.deepEqual(await page.evaluate(() => docks), ['A', 'A', 'A', 'A', 'C'], 'hidden dock is idle, header resumes reads')
   assert.deepEqual(errors, [])
   console.log('[ok] mixed frozen FX, turn isolation, recovery, late receipts and hidden dock')
 } finally {

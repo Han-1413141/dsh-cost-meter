@@ -184,7 +184,7 @@ window.__ModuleLoader__.load({
           dialog.cm-fee-dialog{padding:0;border:1px solid var(--cm-border);border-radius:14px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--cm-bg)) r g b / 1);color:var(--cm-label);width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 96px);margin:auto;box-shadow:0 18px 70px #0003;overflow:hidden;font:13px/1.5 var(--ds-font-family-sans,system-ui);container-type:inline-size}
           dialog.cm-fee-dialog[open]{display:flex;flex-direction:column}dialog.cm-fee-dialog.cm-export-dialog{width:min(540px,calc(100vw - 24px))}dialog.cm-fee-dialog::backdrop{background:#0005}
           .cm-fee-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid var(--cm-border);flex:none}.cm-fee-dialog-head h3{font-size:15px;font-weight:600;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog-head .cm-stat-btn{padding:0;width:30px;height:30px;border:0;font-size:23px;line-height:1;background:transparent;color:var(--cm-muted);flex:none}.cm-fee-dialog-head .cm-stat-btn:hover{background:var(--cm-surface);color:var(--cm-label)}
-          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
+          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior-x:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
           @container(max-width:700px){.cm-fee-popup-columns{grid-template-columns:1fr;gap:14px}.cm-fee-popup-list{max-height:160px;border-right:0;border-bottom:1px solid var(--cm-border);padding:0 0 8px}.cm-fee-dialog-body{padding:12px}.cm-fee-dialog-head{padding:12px}.cm-fee-dialog .cm-call-tool-parts{grid-template-columns:1fr}}
         `
     const css = `
@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
       .cm-stat-table{width:100%;border-collapse:collapse;font-size:12px}.cm-stat-table th,.cm-stat-table td{padding:11px 9px;border-bottom:1px solid var(--dsw-alias-border-l1,#e0e5ed);text-align:right;font-variant-numeric:tabular-nums}.cm-stat-table th{font-weight:500;color:var(--cm-muted)}.cm-stat-table th:first-child,.cm-stat-table td:first-child{text-align:left}.cm-stat-table button{color:var(--cm-accent);border:0;background:transparent;text-align:left;padding:0;max-width:300px;overflow-wrap:anywhere}.cm-stat-scroll{overflow:auto}
       .cm-stat-page{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:14px}.cm-stat-note{padding:10px 12px;background:var(--dsw-alias-bg-layer-2,#f5f7fa);border-radius:8px;margin:12px 0!important;font-size:12px;color:var(--cm-muted)}.cm-stat-error{color:var(--dsw-alias-state-error-primary,#c75040);white-space:pre-wrap}.cm-stat-empty{padding:30px;text-align:center;color:var(--cm-muted)}.cm-stat-call{padding:11px 0;border-bottom:1px solid var(--dsw-alias-border-l1,#dce3ec)}.cm-stat-call summary{cursor:pointer;overflow-wrap:anywhere}.cm-stat-call p{overflow-wrap:anywhere;margin-top:6px}
       .cm-stat summary{cursor:pointer}.cm-stat-help{font-size:12px;color:var(--cm-muted);margin:10px 0}.cm-stat-help>p{margin-top:8px}.cm-stat-shares{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:20px 0}.cm-stat-share-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:11px}.cm-stat-share-head{display:flex;justify-content:space-between;gap:12px;font-size:12px}.cm-stat-share-head>span:first-child{min-width:0;overflow-wrap:anywhere}.cm-stat-share-value{white-space:nowrap;font-variant-numeric:tabular-nums}.cm-stat-share-track{height:6px;background:var(--cm-surface);border-radius:99px;overflow:hidden;margin-top:5px}.cm-stat-share-fill{display:block;height:100%;background:var(--cm-accent);border-radius:99px;opacity:.68}.cm-stat-share-list li:nth-child(even) .cm-stat-share-fill{opacity:.42}.cm-stat-share-list li[data-other=true] .cm-stat-share-fill{background:var(--cm-plan)}
-      .cm-stat-breakdown{padding-block:18px;border-block:1px solid var(--cm-border);margin-block:18px}.cm-stat-turns{margin-top:24px}.cm-stat-turn{border-top:1px solid var(--cm-border)}.cm-stat-turn-toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;padding:12px 4px;background:transparent;border:0}.cm-stat-turn-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,#f5f6f8)}.cm-stat-turn-toggle>span:first-child{font-weight:500}.cm-stat-turn-toggle>span:last-child{color:var(--cm-muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}.cm-stat-inspection{background:var(--cm-surface);padding:16px;border-radius:10px;margin:0 0 12px}.cm-stat-inspection h4{font-size:12px;font-weight:500;margin:0 0 8px}.cm-stat-pre{font:12px/1.6 var(--ds-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:8px 0 16px;padding:12px;border:1px solid var(--cm-border);background:var(--dsw-alias-bg-base,#fff);border-radius:8px}.cm-stat-tool{border-top:1px solid var(--cm-border);padding:10px 0}.cm-stat-tool summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}.cm-stat-tool summary::before{content:'›';color:var(--cm-muted)}.cm-stat-tool[open] summary::before{content:'⌄'}.cm-stat-tool .cm-stat-sub{margin-left:auto}.cm-stat-truncated{color:var(--cm-muted);font-size:12px}.cm-stat-step-list{columns:2;column-gap:28px}.cm-stat-step-list li{break-inside:avoid;margin-bottom:12px}.cm-stat-step-list.cm-stat-share-list{display:block}
+      .cm-stat-breakdown{padding-block:18px;border-block:1px solid var(--cm-border);margin-block:18px}.cm-stat-turns{margin-top:24px}.cm-stat-turn{border-top:1px solid var(--cm-border)}.cm-stat-turn-toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;padding:12px 4px;background:transparent;border:0}.cm-stat-turn-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,#f5f6f8)}.cm-stat-turn-toggle>span:first-child{font-weight:500}.cm-stat-turn-toggle>span:last-child{color:var(--cm-muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}.cm-stat-inspection{background:var(--cm-surface);padding:16px;border-radius:10px;margin:0 0 12px}.cm-stat-inspection h4{font-size:12px;font-weight:500;margin:0 0 8px}.cm-stat-pre{font:12px/1.6 var(--ds-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:8px 0 16px;padding:12px;border:1px solid var(--cm-border);background:var(--dsw-alias-bg-base,#fff);border-radius:8px}.cm-stat-tool{border-top:1px solid var(--cm-border);padding:10px 0}.cm-stat-tool>summary{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;padding-inline-start:14px;overflow-wrap:anywhere}.cm-stat-tool>summary::before{content:'';position:absolute;inset-inline-start:2px;inset-block-start:calc(.5lh - 3px);color:var(--cm-muted)}.cm-stat-tool .cm-stat-sub{margin-inline-start:auto}.cm-stat-truncated{color:var(--cm-muted);font-size:12px}.cm-stat-step-list{columns:2;column-gap:28px}.cm-stat-step-list li{break-inside:avoid;margin-bottom:12px}.cm-stat-step-list.cm-stat-share-list{display:block}
       .cm-stat-dialog{border-color:var(--dsw-alias-border-l3,#e9eaed);box-shadow:var(--dsw-elevation-prominent,0 20px 90px #0002)}.cm-stat-dialog-head>.cm-btn{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:28px;width:32px;height:32px;padding:0}.cm-stat-dialog-head>.cm-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f1f4)}.cm-stat-dialog-head>.cm-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-session-options{margin-top:8px;border-top:1px solid var(--cm-border);padding-top:8px}.cm-session-options>summary{color:var(--cm-muted);font-size:12px}.cm-stat-session>.cm-stat-panel{border:0;padding:0;margin:0}.cm-stat-session .cm-stat-metrics{margin-top:0}.cm-stat-session .cm-plan{margin:20px 0}
       @container(max-width:700px){.cm-stat-shares{grid-template-columns:1fr;gap:20px}.cm-stat-step-list{columns:1}.cm-stat-turn-toggle{align-items:flex-start}.cm-stat-turn-toggle>span:last-child{max-width:60%}.cm-stat-metric,.cm-stat-metric:first-child{padding:10px}.cm-stat-metric:nth-child(2){border:0}.cm-stat-page{gap:8px}}
       @container(max-width:700px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid{grid-template-columns:1fr}.cm-stat-panel{padding:12px}.cm-stat-controls label{flex:1}.cm-stat input,.cm-stat select{max-width:100%;width:100%}.cm-stat-value{font-size:23px}}
@@ -221,8 +221,12 @@ window.__ModuleLoader__.load({
       .cm-stat-toolbar .cm-stat-btn,.cm-stat-nav .cm-stat-btn{min-height:28px;padding:3px 7px;font-size:12px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
       .cm-stat-toolbar .cm-stat-periods .cm-stat-btn{color:var(--cm-stat-hint)}
       .cm-stat-toolbar .cm-stat-periods .cm-stat-btn[aria-pressed=true],.cm-stat-filter-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--cm-accent) 12%,var(--cm-bg));color:color-mix(in srgb,var(--cm-accent) 75%,var(--cm-label));border-color:transparent;font-weight:600;box-shadow:none}
-      .cm-stat-filter-toggle::after{content:'';display:inline-block;vertical-align:3px;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-inline:7px 1px}
-      .cm-stat-filter-toggle[aria-expanded=true]::after{transform:rotate(225deg);vertical-align:0}
+      .cm-stat-filter-toggle::after{content:'';margin-inline:7px 1px}
+      .cm-stat-turn-toggle .cm-stat-chevron{margin-inline-end:6px}
+      .cm-stat-filter-toggle::after,.cm-stat-chevron,.cm-stat-tool>summary::before{display:inline-block;flex:none;box-sizing:content-box;vertical-align:middle;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateX(-1px) rotate(-45deg);transition:transform .16s ease}
+      .cm-stat-filter-toggle:dir(rtl)::after,.cm-stat-chevron:dir(rtl),.cm-stat-tool>summary:dir(rtl)::before{transform:translateX(1px) rotate(135deg)}
+      .cm-stat-filter-toggle[aria-expanded=true]::after,button[aria-expanded=true] .cm-stat-chevron,.cm-stat-tool[open]>summary::before{transform:translateY(-1.5px) rotate(45deg)}
+      @media(prefers-reduced-motion:reduce){.cm-stat-filter-toggle::after,.cm-stat-chevron,.cm-stat-tool>summary::before{transition:none}}
       .cm-stat-dates,.cm-stat-filters:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 8px;align-items:flex-end;margin-top:8px}
       .cm-stat-dates{order:1;flex-basis:100%;margin-top:0}
       :is(.cm-stat-filters,.cm-stat-dates)>label{display:grid;flex:1 1 100px;gap:2px;min-width:0;font-size:11px;color:var(--cm-stat-hint);overflow-wrap:anywhere}
@@ -1109,7 +1113,8 @@ window.__ModuleLoader__.load({
         el('tbody', null, ...rows.map(row => el('tr', { key: row.key, 'data-fee-agent': row.actor ? row.id : undefined },
           el('td', null, el('div', { className: 'cm-fee-tree-name', style: { paddingInlineStart: inline ? Math.min(row.depth, 4) * 10 : Math.min(row.depth, 8) * 18 } },
             row.actor ? el('button', { type: 'button', className: 'cm-fee-tree-toggle', 'aria-label': row.label, 'aria-expanded': row.id === main.id || open.includes(row.id), disabled: row.id === main.id,
-              onClick: () => setOpen(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id]) }, row.id === main.id || open.includes(row.id) ? '⌄' : '›') : el('span', { className: 'cm-fee-tree-toggle' }),
+              onClick: () => setOpen(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id]) },
+              el('span', { className: 'cm-stat-chevron', 'aria-hidden': true })) : el('span', { className: 'cm-fee-tree-toggle' }),
             el('i', { className: 'cm-plan-dot', style: { background: row.color } }), el('button', { type: 'button', className: 'cm-fee-link', title: row.label, onClick: () => onSelect(row.filter, row.label) }, row.label))),
           el('td', null, row.steps.toLocaleString()), el('td', null, row.calls.toLocaleString()),
           el('td', null, displayFee(amount(row, basis), row.unpriced, money, text)),
@@ -1171,10 +1176,10 @@ window.__ModuleLoader__.load({
     /** Fixed-size cells keep the smallest billed step visible; only visible metadata pages are read. */
     function StepFeeGrid({ api, sessionId, basis, revision, value, colors, actorName, money, text, onInspect, inline = false }) {
       const [order, setOrder] = useState('time'), [operation, setOperation] = useState(''), [agent, setAgent] = useState(''), [retry, setRetry] = useState(0)
-      const [width, setWidth] = useState(720), [scroll, setScroll] = useState(0), [hovered, setHovered] = useState(null)
+      const [width, setWidth] = useState(720), [scroll, setScroll] = useState(0), [activeIndex, setActiveIndex] = useState(null)
       const [pages, setPages] = useState({}), [error, setError] = useState(''), [total, setTotal] = useState(value.totalSteps), [target, setTarget] = useState('')
       const viewport = useRef(null), focusIndex = useRef(null), generation = String(revision).slice(0, 96)
-      const identity = JSON.stringify([sessionId, basis, revision, order, operation, agent, retry]), current = useRef(identity), memory = useRef(new Map())
+      const identity = JSON.stringify([sessionId, basis, order, operation, agent]), current = useRef(identity), memory = useRef(new Map())
       const [panelHeight, setPanelHeight] = useState(100)
       // Balance short histories across the card. Long ones scroll in the same
       // viewport, with the row pitch shared by painting, paging and keyboard jumps.
@@ -1185,78 +1190,105 @@ window.__ModuleLoader__.load({
         : Math.max(8, Math.floor(available / 20))
       const pitch = available / columns
       const cell = inline ? Math.min(pitch, Math.max(16, height / Math.max(1, Math.ceil(total / columns)))) : pitch
+      // Use the same whole-pixel height for the scroll range and the short grid.
+      const gridHeight = Math.round(Math.ceil(total / columns) * cell)
       const start = Math.max(0, Math.floor(scroll / cell) - 2) * columns, end = Math.min(total, (Math.ceil((scroll + height) / cell) + 2) * columns)
       const first = Math.floor(start / 400) * 400, last = Math.floor(Math.max(start, end - 1) / 400) * 400
       useEffect(() => {
-        const resize = () => {
+        const resize = entries => {
           const node = viewport.current
           if (!node?.clientWidth) return
           setWidth(Math.max(190, node.clientWidth))
-          if (inline) setPanelHeight(Math.max(40, node.clientHeight - 4))
+          // A fractional overflow can consume the first wheel tick even when clientHeight matches.
+          if (inline) setPanelHeight(Math.max(36, Math.floor(entries?.[0]?.contentRect?.height ?? node.clientHeight - 4)))
         }
         resize(); const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
         if (viewport.current) observer?.observe(viewport.current)
         return () => observer?.disconnect()
       }, [])
       useEffect(() => {
-        current.current = identity; memory.current = new Map(); setPages({}); setScroll(0); setHovered(null); setError(''); setTotal(value.totalSteps)
+        current.current = identity; focusIndex.current = null
+        setPages({}); setScroll(0); setActiveIndex(null); setTotal(value.totalSteps)
         if (viewport.current) viewport.current.scrollTop = 0
       }, [identity])
+      // New ledger data invalidates cached reads, not the user's filter or scroll position.
+      useEffect(() => { memory.current.clear(); setError('') }, [api, identity, revision, retry])
       useEffect(() => {
         let active = true, timer
-        const load = async force => {
+        const load = async () => {
           try {
-            await Promise.all(Array.from({ length: (last - first) / 400 + 1 }, (_, i) => first + i * 400).map(async offset => {
-              if (!force && memory.current.has(offset)) return
-              const data = await readRequest(api, 'getSessionTrajectory', { sessionId, basis, order, operation, agent, ownOnly: true, detail: 'map', offset, background: true, generation }, revision + ':grid:' + retry, force)
-              if (!active || current.current !== identity) return
-              memory.current.set(offset, data.steps)
-              // Retain neighbouring windows for scrolling back without another request.
-              while (memory.current.size > 6) { const key = [...memory.current.keys()].sort((a, b) => Math.abs(b - first) - Math.abs(a - first))[0]; memory.current.delete(key) }
-              setPages(Object.fromEntries(memory.current)); setTotal(data.matchingSteps); setError('')
-              if (data.refreshing && !timer) timer = setTimeout(() => { timer = null; load(true) }, 900)
-            }))
+            const offsets = []
+            for (let offset = first; offset <= last; offset += 400) {
+              const cached = memory.current.get(offset)
+              if (!cached || cached.refreshing) offsets.push(offset)
+            }
+            if (!offsets.length) return
+            const results = await Promise.all(offsets.map(offset => readRequest(api, 'getSessionTrajectory', {
+              sessionId, basis, order, operation, agent, ownOnly: true, detail: 'map', offset, background: true, generation,
+            }, revision + ':grid:' + retry, memory.current.get(offset)?.refreshing)))
+            if (!active || current.current !== identity) return
+            // Swap the visible pages together so a slower neighbour never flashes empty.
+            results.forEach(({ steps, refreshing }, i) => memory.current.set(offsets[i], { steps, refreshing }))
+            while (memory.current.size > 6) {
+              const key = [...memory.current.keys()].sort((a, b) => Math.abs(b - first) - Math.abs(a - first))[0]
+              memory.current.delete(key)
+            }
+            setPages(Object.fromEntries(memory.current)); setTotal(results[0].matchingSteps); setError('')
+            if (results.some(data => data.refreshing)) timer = setTimeout(load, 900)
           } catch (err) { if (active) setError(String(err?.message ?? err)) }
         }
-        load(false)
+        load()
         return () => { active = false; clearTimeout(timer) }
-      }, [api, identity, first, last])
-      const locate = index => {
+      }, [api, identity, revision, retry, first, last])
+      const locate = React.useCallback(index => {
         const bounded = Math.max(0, Math.min(total - 1, index)), top = Math.floor(bounded / columns) * cell
         if (viewport.current) {
           focusIndex.current = bounded; viewport.current.scrollTop = top; setScroll(viewport.current.scrollTop)
           const node = viewport.current.querySelector('[data-grid-index="' + bounded + '"]')
           if (node && !node.disabled) { node.focus({ preventScroll: true }); focusIndex.current = null }
         }
-      }
+      }, [total, columns, cell])
       useEffect(() => {
         if (focusIndex.current == null) return
         const node = viewport.current?.querySelector('[data-grid-index="' + focusIndex.current + '"]')
         if (node && !node.disabled) { node.focus({ preventScroll: true }); focusIndex.current = null }
       }, [pages, scroll])
-      const kinds = feeKinds(text), max = Math.max(...value.shares.filter(row => !row.other).map(row => amount(row, basis)), 0)
-      const label = row => actorName(row.sessionId) + ' · ' + (row.turn == null ? kinds[row.kind] || row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step)) + ' · ' + (row.tools.join(' + ') || kinds[row.operationKey] || kinds[row.kind] || row.kind)
-      const cells = []
-      for (let i = start; i < end; i++) {
-        const row = current.current === identity ? pages[Math.floor(i / 400) * 400]?.[i % 400] : null, cost = row ? amount(row, basis) : 0
-        const color = row ? colors.get(feeColorKey(value.operations?.find(group => group.key === row.operationKey) ?? { kind: row.kind, tools: [] })) || '#627bff' : 'var(--cm-border)'
-        const opacity = cost > 0 && max > 0 ? 30 + 70 * Math.sqrt(Math.min(1, cost / max)) : 0
-        const title = row ? label(row) + ' · ' + displayFee(cost, row.unpriced, money, text) + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
-        cells.push(el('button', { key: i, type: 'button', className: 'cm-step-cell', disabled: !row, 'data-grid-index': i, 'data-grid-step': row?.key, 'aria-label': title, title,
-          'aria-haspopup': inline ? undefined : 'dialog', 'data-unpriced': row?.unpriced || undefined,
-          style: { position: 'absolute', left: 8 + i % columns * pitch, top: Math.floor(i / columns) * cell, width: pitch - 3, height: cell - 3, background: row ? `color-mix(in srgb, ${color} ${opacity}%, var(--cm-bg))` : 'var(--cm-surface)', borderColor: row && !cost ? color : 'transparent' },
-          onMouseEnter: () => row && setHovered({ ...row, label: label(row) }), onFocus: () => row && setHovered({ ...row, label: label(row) }), onBlur: () => setHovered(null),
-          onClick: () => row && onInspect({ ...row, label: label(row) }),
-          onKeyDown: event => {
-            const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key]
-            if (!shift) return
-            event.preventDefault(); const next = Math.max(0, Math.min(total - 1, i + shift))
-            const node = viewport.current?.querySelector('[data-grid-index="' + next + '"]')
-            if (node && !node.disabled) node.focus(); else locate(next)
-          } }))
-      }
+      const kinds = React.useMemo(() => feeKinds(text), [text])
+      const visiblePages = current.current === identity ? pages : null
+      const stepAt = React.useCallback(i => visiblePages?.[Math.floor(i / 400) * 400]?.steps[i % 400], [visiblePages])
+      const label = React.useCallback(row => actorName(row.sessionId) + ' · ' + (row.turn == null ? kinds[row.kind] || row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step)) + ' · ' + (row.tools.join(' + ') || kinds[row.operationKey] || kinds[row.kind] || row.kind), [actorName, kinds, text])
+      const activeStep = activeIndex != null && activeIndex >= start && activeIndex < end ? stepAt(activeIndex) : null
+      useEffect(() => {
+        if (activeIndex != null && !activeStep) setActiveIndex(null)
+      }, [activeIndex, activeStep])
+      // Moving between cells only changes the status line. Reuse the visible
+      // layer until its metadata, layout, labels or interaction handlers change.
+      const layer = React.useMemo(() => {
+        const max = Math.max(...value.shares.filter(row => !row.other).map(row => amount(row, basis)), 0)
+        const cells = []
+        for (let i = start; i < end; i++) {
+          const row = stepAt(i), cost = row ? amount(row, basis) : 0
+          const color = row ? colors.get(feeColorKey(value.operations?.find(group => group.key === row.operationKey) ?? { kind: row.kind, tools: [] })) || '#627bff' : 'var(--cm-border)'
+          const opacity = cost > 0 && max > 0 ? 30 + 70 * Math.sqrt(Math.min(1, cost / max)) : 0
+          const name = row ? label(row) : ''
+          const title = row ? name + ' · ' + displayFee(cost, row.unpriced, money, text) + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
+          cells.push(el('button', { key: i, type: 'button', className: 'cm-step-cell', disabled: !row, 'data-grid-index': i, 'data-grid-step': row?.key, 'aria-label': title, title,
+            'aria-haspopup': inline ? undefined : 'dialog', 'data-unpriced': row?.unpriced || undefined,
+            style: { position: 'absolute', left: 8 + i % columns * pitch, top: Math.floor(i / columns) * cell, width: pitch - 3, height: cell - 3, background: row ? `color-mix(in srgb, ${color} ${opacity}%, var(--cm-bg))` : 'var(--cm-surface)', borderColor: row && !cost ? color : 'transparent' },
+            onMouseEnter: () => row && setActiveIndex(i), onFocus: () => row && setActiveIndex(i), onBlur: () => setActiveIndex(null),
+            onClick: () => row && onInspect({ ...row, label: name }),
+            onKeyDown: event => {
+              const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key]
+              if (!shift) return
+              event.preventDefault(); const next = Math.max(0, Math.min(total - 1, i + shift))
+              const node = viewport.current?.querySelector('[data-grid-index="' + next + '"]')
+              if (node && !node.disabled) node.focus(); else locate(next)
+            } }))
+        }
+        return el('div', { style: { position: 'relative', height: gridHeight } }, ...cells)
+      }, [stepAt, label, start, end, total, gridHeight, columns, pitch, cell, inline, value, basis, colors, money, text, onInspect, locate])
       const stepCount = total.toLocaleString() + text(' 步', ' steps')
-      const hoverLabel = hovered ? hovered.label + ' · ' + displayFee(amount(hovered, basis), hovered.unpriced, money, text) : ''
+      const hoverLabel = activeStep ? label(activeStep) + ' · ' + displayFee(amount(activeStep, basis), activeStep.unpriced, money, text) : ''
       return el('div', { className: 'cm-step-grid' },
         el('div', { className: 'cm-grid-controls' },
           el('select', { value: operation, onChange: event => setOperation(event.target.value), 'aria-label': text('步骤类别', 'Step category') }, el('option', { value: '' }, text('全部用途', 'All activities')), ...(value.operations ?? []).map(row => el('option', { key: row.key, value: row.key }, kinds[row.kind] || row.kind))),
@@ -1265,8 +1297,8 @@ window.__ModuleLoader__.load({
           (!inline || value.totalSteps > 60) && el('form', { onSubmit: event => { event.preventDefault(); if (Number.isSafeInteger(Number(target)) && Number(target) > 0) locate(Number(target) - 1) } }, el('input', { type: 'number', min: 1, max: Math.max(1, total), value: target, onChange: event => setTarget(event.target.value), placeholder: text('序号', 'Index'), 'aria-label': text('定位步骤序号', 'Locate step index') }), button(text('定位', 'Go'), undefined, { type: 'submit' }))),
         !inline && el('div', { className: 'cm-grid-caption' }, el('span', null, text('每格一步 · 颜色区分类别，深浅表示费用', 'One cell per step · hue = activity, shade = cost')), el('span', null, stepCount)),
         error ? el('div', null, errorNotice(error), button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : null,
-        el('div', { className: 'cm-grid-viewport', ref: viewport, style: inline ? undefined : { height: Math.min(height, Math.max(60, Math.ceil(total / columns) * cell)) }, onScroll: event => setScroll(event.currentTarget.scrollTop), onMouseLeave: () => setHovered(null), role: 'group', 'aria-label': text('逐步费用热力图', 'Step cost heatmap') },
-          el('div', { style: { position: 'relative', height: Math.ceil(total / columns) * cell, minHeight: inline ? 0 : 60 } }, ...cells), total === 0 ? el('p', { className: 'cm-stat-empty' }, text('没有符合条件的步骤', 'No matching steps')) : null),
+        el('div', { className: 'cm-grid-viewport', ref: viewport, style: inline ? undefined : { boxSizing: 'content-box', height: Math.min(height, Math.max(60, gridHeight)) }, onScroll: event => setScroll(event.currentTarget.scrollTop), onMouseLeave: () => setActiveIndex(null), role: 'group', 'aria-label': text('逐步费用热力图', 'Step cost heatmap') },
+          total === 0 ? el('p', { className: 'cm-stat-empty' }, text('没有符合条件的步骤', 'No matching steps')) : layer),
         el('div', { className: 'cm-fee-map-status', role: 'status' }, inline
           ? el(Fragment, null, el('span', { title: hoverLabel }, hoverLabel || text('每格一步，颜色越深费用越高', 'One step per cell · darker = higher cost')),
             el('span', null, stepCount))
@@ -1275,8 +1307,9 @@ window.__ModuleLoader__.load({
     }
 
     const feeViewCss = `
-      .cm-fee-tree .cm-fee-link{border:0;padding:3px 0;border-radius:0;background:transparent}.cm-fee-tree .cm-fee-link:hover{color:var(--cm-accent);background:transparent}.cm-fee-tree .cm-fee-tree-toggle{border:0;padding:0;background:transparent;width:18px;height:24px}.cm-fee-tree .cm-stat-table th:first-child{width:48%}.cm-fee-tree .cm-stat-table th:not(:first-child),.cm-fee-tree .cm-stat-table td:not(:first-child){text-align:right}
-      .cm-fee-grouping{display:flex;gap:2px;margin-left:auto}.cm-fee-grouping .cm-stat-btn{padding:2px 7px;font-size:11px;border-color:transparent}.cm-fee-map-summary{flex-wrap:wrap}.cm-grid-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cm-grid-controls select{font-size:11px;padding:4px 6px;max-width:175px}.cm-grid-controls form{display:flex;gap:4px;margin-left:auto}.cm-grid-controls input{width:70px;padding:3px 6px;font-size:11px}.cm-grid-controls button{padding:3px 7px;font-size:11px}.cm-grid-caption{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--cm-muted);margin:9px 0}.cm-grid-viewport{overflow:auto;overscroll-behavior:contain;border:1px solid var(--cm-border);border-radius:8px;padding-top:5px;background:var(--cm-bg);scrollbar-gutter:stable}.cm-step-cell{border:1px solid transparent;border-radius:3px;padding:0;cursor:pointer}.cm-step-cell:hover{box-shadow:0 0 0 2px var(--cm-accent);z-index:1}.cm-step-cell[aria-pressed=true]{box-shadow:0 0 0 2px var(--cm-label);z-index:1}.cm-step-cell[data-unpriced=true]{background-image:repeating-linear-gradient(135deg,transparent 0 3px,var(--cm-muted) 3px 4px)!important}.cm-grid-inspector{border-top:1px solid var(--cm-border);margin-top:12px;padding-top:10px}.cm-grid-inspector>.cm-fee-toolbar{gap:6px;margin-bottom:4px}.cm-grid-inspector>.cm-fee-toolbar>span{flex:1;min-width:150px;font-size:12px}.cm-grid-inspector>.cm-fee-toolbar>b{font-variant-numeric:tabular-nums;font-weight:500}.cm-grid-inspector>.cm-fee-toolbar>button{border:0;font-size:18px;padding:0 6px}.cm-grid-inspector .cm-stat-table td,.cm-grid-inspector .cm-stat-table th{padding:5px 7px}.cm-fee-view-tabs{flex-wrap:wrap}
+      .cm-grid-viewport>.cm-stat-empty{margin:0;padding:6px}
+      .cm-fee-tree .cm-fee-link{border:0;padding:3px 0;border-radius:0;background:transparent}.cm-fee-tree .cm-fee-link:hover{color:var(--cm-accent);background:transparent}.cm-fee-tree .cm-fee-tree-toggle{display:grid;place-items:center;border:0;padding:0;background:transparent;width:18px;height:24px}.cm-fee-tree .cm-stat-table th:first-child{width:48%}.cm-fee-tree .cm-stat-table th:not(:first-child),.cm-fee-tree .cm-stat-table td:not(:first-child){text-align:right}
+      .cm-fee-grouping{display:flex;gap:2px;margin-left:auto}.cm-fee-grouping .cm-stat-btn{padding:2px 7px;font-size:11px;border-color:transparent}.cm-fee-map-summary{flex-wrap:wrap}.cm-grid-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cm-grid-controls select{font-size:11px;padding:4px 6px;max-width:175px}.cm-grid-controls form{display:flex;gap:4px;margin-left:auto}.cm-grid-controls input{width:70px;padding:3px 6px;font-size:11px}.cm-grid-controls button{padding:3px 7px;font-size:11px}.cm-grid-caption{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--cm-muted);margin:9px 0}.cm-grid-viewport{overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--cm-border);border-radius:8px;padding-top:5px;background:var(--cm-bg);scrollbar-gutter:stable}.cm-step-cell{border:1px solid transparent;border-radius:3px;padding:0;cursor:pointer}.cm-step-cell:hover{box-shadow:0 0 0 2px var(--cm-accent);z-index:1}.cm-step-cell[aria-pressed=true]{box-shadow:0 0 0 2px var(--cm-label);z-index:1}.cm-step-cell[data-unpriced=true]{background-image:repeating-linear-gradient(135deg,transparent 0 3px,var(--cm-muted) 3px 4px)!important}.cm-grid-inspector{border-top:1px solid var(--cm-border);margin-top:12px;padding-top:10px}.cm-grid-inspector>.cm-fee-toolbar{gap:6px;margin-bottom:4px}.cm-grid-inspector>.cm-fee-toolbar>span{flex:1;min-width:150px;font-size:12px}.cm-grid-inspector>.cm-fee-toolbar>b{font-variant-numeric:tabular-nums;font-weight:500}.cm-grid-inspector>.cm-fee-toolbar>button{border:0;font-size:18px;padding:0 6px}.cm-grid-inspector .cm-stat-table td,.cm-grid-inspector .cm-stat-table th{padding:5px 7px}.cm-fee-view-tabs{flex-wrap:wrap}
       .cm-fee-wide{grid-column:1/-1}.cm-stat-session .cm-step-costs{margin:10px 0}.cm-fee-components{padding:8px 0;border-bottom:1px solid var(--cm-border)}.cm-fee-components>summary{cursor:pointer;color:var(--cm-muted);font-size:12px}.cm-fee-components .cm-cost-card{margin:8px 0}.cm-fee-placeholder{display:flex;gap:6px;min-height:100px;align-items:center;justify-content:center}.cm-fee-placeholder i{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#9da3ae);opacity:.4}.cm-fee-updating{font-size:10px;font-weight:400;color:var(--cm-muted);margin-left:9px}
       .cm-fee-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}.cm-fee-overview-grid>*{min-width:0}@media(max-width:780px){.cm-fee-overview-grid{grid-template-columns:1fr}}
       .cm-stat-session .cm-fee-overview-grid{gap:16px}.cm-stat-session .cm-spend-card{padding:16px}.cm-stat-session .cm-cost-legend{row-gap:6px}.cm-stat-session .cm-cost-key{padding:5px 6px}.cm-stat-session .cm-cost-key-amount{margin-top:3px;line-height:1.45}.cm-stat-session .cm-fee-components[open]{padding:10px 0}.cm-stat-session .cm-fee-components[open]>summary{line-height:1.6}.cm-stat-session .cm-fee-views>.cm-stat-note{padding:8px 10px;line-height:1.6}
@@ -1516,7 +1549,7 @@ window.__ModuleLoader__.load({
           detail.turns.map(row => el('div', { key: turnKey(row), className: 'cm-stat-turn' },
             el('button', { type: 'button', className: 'cm-stat-turn-toggle', disabled: row.turn == null, 'aria-expanded': row.turn != null && expandedTurn === turnKey(row),
               onClick: () => setExpandedTurn(n => n === turnKey(row) ? null : turnKey(row)) },
-              el('span', null, (row.turn == null ? '' : expandedTurn === turnKey(row) ? '⌄ ' : '› ') + turnLabel(row)),
+              el('span', null, row.turn != null && el('span', { className: 'cm-stat-chevron', 'aria-hidden': true }), turnLabel(row)),
               el('span', null, row.calls + text(' 次调用', ' calls') + ' · ' + formatTokens(tokens(row)) + ' tok · ' + displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + pct(amount(row, basis), cost))),
             row.turn != null && expandedTurn === turnKey(row) ? el(TurnInspection, { key: turnKey(row), api, sessionId: row.sessionId || query.sessionId, turn: row.turn, revision, text }) : null))),
         el(Pager, { offset: turnOffset, count: detail.totalTurns, size: 25, onChange: n => { setTurnOffset(n); setExpandedTurn(null) }, text })) : null,

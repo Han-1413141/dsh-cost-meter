@@ -339,7 +339,7 @@
       const [pressedKey, setPressedKey] = useState(null)
       const [category, setCategory] = useState('all')
       const [sort, setSort] = useState('combined')
-      const rows = finderRows(items, text)
+      const rows = React.useMemo(() => finderRows(items, text), [items, en])
       const searching = !!query.trim()
       const filtered = rows.filter(row => {
         if (category === 'hidden') return row.item?.config?.settingsHidden
@@ -381,6 +381,12 @@
       const [expanded, setExpanded] = useState(false)
       const root = useRef(null)
       const slots = useFinderCapacity(root)
+      // Keep matching buttons mounted, but start each new query at the top.
+      const scrolled = useRef(null)
+      useLayoutEffect(() => {
+        if (scrolled.current) scrolled.current.scrollTo(0, 0)
+        scrolled.current = null
+      }, [query])
       const categories = [
         ['all', text('全部', 'All')], ['plan', text('套餐', 'Plans')], ['balance', text('余额', 'Balance')],
         ['gateway', text('网关', 'Gateway')], ['enabled', text('已启用', 'Enabled')], ['hidden', text('已隐藏', 'Hidden')],
@@ -470,7 +476,7 @@
         : balanced ? Math.round(buttons.length * firstSlots / capacity) : firstSlots
       const first = split(lineEnd) ? lineEnd + 1 : lineEnd
       const line = (children, full, controls) => el('div', { className: 'cm-app-line', 'data-full': !searching && full || undefined },
-        controls, searching ? el('div', { className: 'cm-app-results', key: query }, ...children) : children)
+        controls, searching ? el('div', { className: 'cm-app-results', onScroll: e => { scrolled.current = e.currentTarget } }, ...children) : children)
       return el('section', { ref: root, className: 'cm-apps', 'aria-label': text('查找额度', 'Find quota') },
         el('div', { className: 'cm-app-rail', 'data-searching': searching || undefined },
           el('span', { className: 'cm-app-ruler', 'aria-hidden': true }),

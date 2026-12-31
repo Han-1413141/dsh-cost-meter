@@ -169,37 +169,67 @@ window.__ModuleLoader__.load({
         const view = document.defaultView ?? globalThis
         let drag = null
         const alignTodayBalance = root => {
-          const cards = [...root.children].filter(node => node.dataset.cmDisplay)
+          const children = [...root.children]
+          const cards = children.filter(node => node.dataset.cmDisplay)
           const today = cards.find(node => node.dataset.cmDisplay === 'today')
           const balance = cards.find(node => node.dataset.cmDisplay === 'balance') ?? cards.find(node => node.dataset.cmDisplay.startsWith('customBalance'))
           const enabled = watching && root.classList.contains('same-line') && !root.classList.contains('rail') && today && balance
           const toggle = (node, name, on) => { if (node.classList.contains(name) !== on) node.classList.toggle(name, on) }
           toggle(root, 'cm-inline-ready', !!enabled)
-          for (const node of cards) {
+          for (const node of children) {
             toggle(node, 'cm-inline-today', !!enabled && node === today)
             toggle(node, 'cm-inline-balance', !!enabled && node === balance)
           }
           if (enabled) root.style.setProperty('--cm-inline-row', Math.min(cards.indexOf(today), cards.indexOf(balance)) + 1)
           else root.style.removeProperty('--cm-inline-row')
         }
-        let frame = 0, stopped = false, watching = false
+        const pendingRoots = new Set()
+        let frame = 0, stopped = false, watching = false, scanAll = false
         const arrange = () => {
           frame = 0
           if (stopped) return
           // When the setting is turned off React can already have replaced
           // the root className, leaving the old flags on reused children.
-          const selector = watching ? '.cm-footer-stack.same-line,.cm-footer-stack.cm-inline-ready' : '.cm-footer-stack'
-          for (const root of document.querySelectorAll(selector)) alignTodayBalance(root)
+          const roots = scanAll ? document.querySelectorAll('.cm-footer-stack') : pendingRoots
+          for (const root of roots) {
+            if (root.isConnected && root.ownerDocument === document && root.classList.contains('cm-footer-stack')) alignTodayBalance(root)
+          }
+          pendingRoots.clear()
+          scanAll = false
+          // The synchronous pass only toggles our own inline classes. Do not
+          // schedule another layout pass in response to those writes.
+          observer.takeRecords()
         }
         const schedule = () => { if (!frame && !stopped) frame = view.requestAnimationFrame(arrange) }
         const observer = new view.MutationObserver(records => {
-          if (records.some(record => record.target.closest?.('.cm-footer-stack') || [...record.addedNodes].some(node => node.nodeType === 1 && (node.matches('.cm-footer-stack') || node.querySelector('.cm-footer-stack'))))) schedule()
+          if (scanAll) return
+          for (const record of records) {
+            const { target } = record
+            // Only the stack and its direct cards determine the row. React may
+            // replace a card's className without changing its children.
+            if (target.classList.contains('cm-footer-stack')) pendingRoots.add(target)
+            if (record.type === 'attributes') {
+              if ((record.attributeName === 'data-cm-display' || target.hasAttribute('data-cm-display'))
+                && target.parentElement?.classList.contains('cm-footer-stack')) pendingRoots.add(target.parentElement)
+              continue
+            }
+            // An icons popover can introduce another stack inside a card.
+            for (const node of record.addedNodes) {
+              if (node.nodeType !== 1) continue
+              if (node.classList.contains('cm-footer-stack')) pendingRoots.add(node)
+              if (node.firstElementChild) {
+                for (const root of node.querySelectorAll('.cm-footer-stack')) pendingRoots.add(root)
+              }
+            }
+          }
+          if (pendingRoots.size) schedule()
         })
         const refresh = () => {
           const enabled = store?.getSnapshot().state?.config?.sidebarTodayBalanceInline === true
           if (enabled === watching) return
           watching = enabled; observer.disconnect()
-          if (enabled) observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+          if (enabled) observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-cm-display'] })
+          scanAll = true
           schedule()
         }
         const unsubscribe = store?.subscribe(refresh)
@@ -261,6 +291,7 @@ window.__ModuleLoader__.load({
           stopped = true
           unsubscribe?.()
           observer.disconnect()
+          pendingRoots.clear()
           view.cancelAnimationFrame(frame)
           clear()
           for (const [name, handler] of Object.entries(events)) document.removeEventListener(name, handler, true)

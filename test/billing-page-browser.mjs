@@ -528,6 +528,22 @@ try {
   const agentSelect = panel.getByRole('combobox', { name: '步骤代理' })
   const waitCells = count => page.waitForFunction(n =>
     document.querySelectorAll('.cm-bill-breakdown [data-grid-step]').length === n, count)
+  const viewport = page.viewportSize()
+  await view(1180, 680)
+  await waitCells(36)
+  const bill = $('.cm-bill')
+  await bill.evaluate(node => { node.scrollTop = 0 })
+  await cells.nth(17).hover()
+  await page.waitForFunction(() => {
+    const grid = document.querySelector('.cm-bill .cm-grid-viewport')
+    return grid && grid.scrollHeight <= grid.clientHeight
+  })
+  const scroll = await bill.evaluate(node => node.scrollTop)
+  assert.ok(await bill.evaluate(node => node.scrollTop < node.scrollHeight - node.clientHeight))
+  await page.mouse.wheel(0, 60)
+  await page.waitForFunction(top => document.querySelector('.cm-bill').scrollTop > top, scroll)
+  await bill.evaluate(node => { node.scrollTop = 0 })
+  await view(viewport.width, viewport.height)
   await agentSelect.selectOption('review')
   await waitCells(8)
   await cells.first().click()

@@ -52,6 +52,7 @@ window.__projectCalls = 0
 window.scopeApi = {
   deepseekProjects: async () => {
     window.__projectCalls++
+    if (window.holdRead) return new Promise(resolve => { window.completeRead = resolve })
     const now = Date.now()
     return { status: 'ready', validUntil: window.expired ? 0 : now + 60000, fetchedAt: now, rows: window.scopeRows, currencies: ['CNY'] }
   },
@@ -113,6 +114,63 @@ async function pick(page, name) {
   assert.equal(await title(page), name)
 }
 
+async function checkResume(page) {
+  const before = await page.evaluate(() => {
+    window.holdRead = true
+    window.visibility = state => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    return window.__projectCalls
+  })
+  await page.locator('.cm-scope-trigger').click()
+  await page.evaluate(() => window.visibility('hidden'))
+  await page.locator('.cm-scope-list').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => window.__projectCalls), before, 'no hidden reads')
+  await page.evaluate(() => window.visibility('visible'))
+  assert.equal(await title(page), 'Beta', 'do not switch to local totals while resuming')
+  const trigger = page.locator('.cm-scope-trigger')
+  assert.ok(await trigger.isDisabled())
+  await trigger.evaluate(button => button.click())
+  assert.equal(await page.locator('.cm-scope-list').count(), 0, 'do not expose cached options while revalidating')
+  await page.evaluate(() => {
+    for (let n = 0; n < 3; n++) {
+      window.visibility('hidden')
+      window.visibility('visible')
+    }
+  })
+  assert.equal(await page.evaluate(() => window.__projectCalls), before + 1, 'no parallel reads')
+  await page.evaluate(() => window.completeRead({ status: 'local' }))
+  await page.waitForFunction(n => window.__projectCalls === n + 2, before)
+  assert.equal(await title(page), 'Beta', 'ignore interrupted responses and coalesce pending refreshes')
+  await page.evaluate(() => window.completeRead({ status: 'unavailable' }))
+  await page.waitForFunction(() => document.querySelector('.cm-scope-trigger').title.includes('项目用量暂不可用'))
+  assert.equal(await title(page), '本机 DSH', 'a confirmed failure still falls back to local')
+  await page.evaluate(() => {
+    window.holdRead = false
+    window.visibility('hidden')
+    window.visibility('visible')
+    delete document.visibilityState
+  })
+  await page.locator('.cm-scope-trigger').filter({ hasText: 'Beta' }).waitFor()
+  assert.ok(await trigger.isEnabled())
+
+  await page.evaluate(() => {
+    window.holdRead = true
+    window.visibility('hidden')
+    window.visibility('visible')
+  })
+  await page.waitForFunction(() => document.querySelector('.cm-scope-trigger').ariaDisabled === 'true')
+  await page.evaluate(data => {
+    window.holdRead = false
+    window.completeRead({ status: 'ready', rows: data, currencies: ['CNY'], validUntil: Date.now() + 60000, fetchedAt: Date.now() })
+    delete document.visibilityState
+  }, await hostRows('account-b', ['Alpha', 'Beta']))
+  await trigger.filter({ hasText: '全部项目' }).waitFor()
+  assert.ok(await trigger.isEnabled(), 're-enable the menu only after checking the new account')
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), KEY), rows[2].id)
+}
+
 try {
   const { context, page } = await open()
   await mount(page)
@@ -134,6 +192,8 @@ try {
 
   await pick(page, 'Beta')
   assert.equal(await page.evaluate(key => localStorage.getItem(key), KEY), rows[2].id)
+  await checkResume(page)
+  console.log('[ok] Minimize and restore preserve the current project while revalidating with one active request')
   await unmount(page)
   await mount(page)
   assert.equal(await title(page), 'Beta', 'a chosen project must be restored by id')

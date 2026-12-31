@@ -51,15 +51,18 @@
   flex: none;
   width: 6px;
   height: 6px;
-  margin: -3px 3px 0;
+  margin: 0 3px;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
+  transform: translateX(-1px) rotate(-45deg);
+  transition: transform .16s ease;
+}
+.cm-use-action:dir(rtl)::after, .cm-use-data summary:dir(rtl)::after {
+  transform: translateX(1px) rotate(135deg);
 }
 .cm-use-data summary::after { margin-inline-start: auto; color: var(--use-muted) }
 .cm-use-data[open] summary::after, .cm-usage-panels [aria-expanded=true] .cm-use-action::after {
-  transform: rotate(225deg);
-  margin-top: 4px;
+  transform: translateY(-1.5px) rotate(45deg);
 }
 .cm-usage-panels .cm-collapse-h:hover, .cm-usage-panels .cm-collapse-h:hover .cm-use-action,
 .cm-use-data summary:hover, .cm-use-date:hover { color: var(--use-accent) }
@@ -151,6 +154,21 @@
 .cm-use-sessions .cm-table :is(th,td) { padding-inline: 6px }
 .cm-use-sessions .cm-table td:nth-child(3) { font-weight: 600 }
 .cm-use-date { padding: 0; font: inherit; color: inherit; border: 0; background: none; cursor: pointer }
+.cm-use-date::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: 5px;
+  border-inline: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transform: rotate(-90deg);
+  transition: transform .16s ease;
+}
+.cm-use-date:dir(rtl)::before { transform: rotate(90deg) }
+.cm-use-date[aria-expanded=true]::before { transform: rotate(0) }
+@media (prefers-reduced-motion: reduce) {
+  .cm-use-action::after, .cm-use-data summary::after, .cm-use-date::before { transition: none }
+}
 .cm-usage-panels .cm-input { max-width: 100%; min-width: 0 }
 .cm-use-storage .cm-field { display: flex; flex-flow: row wrap; justify-content: space-between; align-items: center }
 .cm-use-files { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 8px }
