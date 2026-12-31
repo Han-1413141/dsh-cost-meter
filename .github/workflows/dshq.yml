@@ -12,10 +12,10 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Install the verified dshq CLI
@@ -30,7 +30,7 @@ jobs:
         run: |
           node "$RUNNER_TEMP/dshq-tools/node_modules/@dshq/cli/dist/index.js" doctor --plugin . --no-runtime --allow-untested --json --out "$RUNNER_TEMP/dshq-report.json"
           node -e 'const report = require(process.argv[1]); console.log(`dshq static score: ${report.score} (${report.badge})`); if (report.badge === "broken") process.exitCode = 1' "$RUNNER_TEMP/dshq-report.json" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: dshq-report
