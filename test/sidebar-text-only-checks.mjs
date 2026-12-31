@@ -124,6 +124,16 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
       } else {
         assert.equal(await go.locator('.cm-mm-row').count(), 3)
         assert.equal(await windowLines(go), 1, `${theme}/${sidebarStyle}/${width} OpenCode Go windows share one line`)
+        if (width === 220 && sidebarStyle === 'summary') {
+          // Emulate wider fallback digits on hosts where the default font fits.
+          await go.evaluate(node => { node.style.letterSpacing = '0.8px' })
+          assert.equal(await windowLines(go), 1, 'wide digits keep the three narrow Go readings together')
+          assert.ok(await go.locator('.cm-mm-row :is(.cm-bbox-label,.cm-bbox-pct)').evaluateAll(nodes =>
+            nodes.length === 6 && nodes.every(n => n.clientWidth >= n.scrollWidth - 1 && parseFloat(getComputedStyle(n).fontSize) >= 11)),
+            'all three labels and amounts fit without clipping or tiny text')
+          await go.evaluate(node => node.style.removeProperty('letter-spacing'))
+          await go.screenshot({ path: join(output, 'go-narrow-' + theme + '.png') })
+        }
       }
       assert.match(await host.locator('[data-cm-display=peak]').innerText(), /平价|峰时|周末|假日/)
       scenes++

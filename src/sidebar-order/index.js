@@ -43,6 +43,12 @@ window.__ModuleLoader__.load({
         .cm-footer-stack.text-only:not(.rail) .cm-mm-row:not(.cm-mm-title){gap:4px;padding:0;min-width:0;max-width:100%}
         .cm-footer-stack.text-only:not(.rail,.simple) .cm-go-vertical .cm-mm-row{flex-basis:100%}
         .cm-footer-stack.text-only .cm-mm-row .cm-bbox-label{min-width:0;max-width:115px;flex:0 1 auto}.cm-footer-stack.text-only .cm-mm-row .cm-bbox-pct{min-width:0}
+        /* 三个横排窗口共用的是卡片内宽。为窄栏的两位小数和较宽的系统字体预留空间。 */
+        .cm-footer-stack.text-only:not(.rail,.simple) .cm-go-card:not(.cm-go-vertical)>summary{container:cm-go-windows / inline-size}
+        @container cm-go-windows (max-width:216px){
+          .cm-footer-stack.text-only:not(.rail) .cm-go-card .cm-mm-row:not(.cm-mm-title){gap:2px}
+          .cm-go-card .cm-mm-row :is(.cm-bbox-label,.cm-bbox-pct){font-size:11px}
+        }
         /* 只在标准独立行中缩小余额，避免改变今日费用和余额并排时的字号与基线。 */
         .cm-footer-stack:not(.same-line,.simple,.text-only):has(.cm-go-card:not(.rail)) .cm-foot[data-cm-display="balance"]{height:26px;font-size:11px;color:var(--dsw-alias-label-tertiary)}
         .cm-today-values{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 8px;min-width:0;max-width:100%}.cm-today-values[data-both=true]>[data-cm-today=tokens]{font-size:11px;color:var(--dsw-alias-label-secondary)}
