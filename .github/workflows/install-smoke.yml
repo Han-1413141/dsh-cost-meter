@@ -207,6 +207,7 @@ jobs:
           node test/query-accounts-browser.mjs
           node test/quota-model-panel-browser.mjs
           node test/quota-finder-browser.mjs
+          node test/project-scope-persistence-browser.mjs
           node test/commandcode-settings-browser.mjs
           node test/display-settings-browser.mjs --quick-hide-only
           node test/display-settings-browser.mjs --plan-amounts-only
