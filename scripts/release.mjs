@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * dsh-cost-meter 发版流水线(零依赖,Node 18+)。
+ * dsh-cost-meter GitHub 发版流程(零依赖,Node 18+)。
+ * npm 单独运行 npm run release:npm 预检，再加 -- --publish 发布。
  *
  * 用法:
  *   node scripts/release.mjs --dry          干跑:只做检查与预览,不改任何东西
@@ -165,4 +166,5 @@ const verifyRaw = sh('gh', ['release', 'view', TAG, '--json', 'tagName,isDraft,p
 if (!verifyRaw) { console.error('× 无法读取 release 校验信息(gh 未安装或网络失败?)'); process.exit(1) }
 const verify = JSON.parse(verifyRaw)
 if (verify.tagName !== TAG || verify.isDraft) { console.error('× Release 校验失败:' + JSON.stringify(verify)); process.exit(1) }
-log(`\n✅ 发版完成:${TAG} @ ${verify.publishedAt}(isDraft=${verify.isDraft})`)
+log(`\n✅ GitHub Release 已发布 ${TAG} @ ${verify.publishedAt}(isDraft=${verify.isDraft})`)
+log('npm 尚需单独核验。请运行 npm run release:npm 预检，获授权后用 npm run release:npm -- --publish 发布。')

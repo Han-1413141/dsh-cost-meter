@@ -436,6 +436,11 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node test/verify.mjs",
+    "test:release": "node test/npm-release.mjs && node test/readme-contributors.mjs",
+    "contributors:update": "node scripts/update-contributors.mjs",
+    "contributors:check": "node scripts/update-contributors.mjs --check",
+    "release:npm": "node scripts/release-npm.mjs",
+    "prepublishOnly": "node -e \"console.error('请改用 npm run release:npm 核验 gitHead'); process.exit(1)\"",
     "build:connect": "node scripts/build-model-connect.mjs"
   },
   "devDependencies": {

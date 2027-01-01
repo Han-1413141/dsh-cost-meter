@@ -709,6 +709,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Verify npm metadata in a linked worktree (loopback) and README contributor lists
+        run: npm run test:release
       - name: Install DeepSeek Harness
         shell: bash
         # Pin the tested host graph to an in-range 0.2.x host: the fixture installs

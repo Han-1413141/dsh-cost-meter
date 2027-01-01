@@ -78,6 +78,8 @@ DSH 的 `SlotOutlet` 会添加 `<div data-slot="sidebar.footer.action" style="di
 
 仓库首页 `README.md` 默认显示简体中文。修改时请同步保留旧链接的 `README.zh-CN.md` 和英文版 `README.en.md`。也欢迎改进 `docs/` 下的适配文档、更新历史和发布说明。
 
+维护者合入新贡献者的改动时，请用已登录的 GitHub CLI 运行 `npm run contributors:update`，检查三个首页的个人头像、机器人和主页链接，再运行 `npm run contributors:check`。准备合并或统计延迟时，可在两条命令后加 `-- --pr 816`，将编号换成对应的 PR。多个 PR 可重复指定 `--pr`。问题报告、复现和建议请在 PR 正文中另行注明来源及贡献。
+
 功能说明按语言拆在两个文件里：中文为 `docs/xxx.md`，英文为 `docs/xxx.en.md`；改功能或改截图时两份都要同步。README 只保留主要功能、安装命令与文档索引，细节写进对应的 `docs/` 页面。
 
 ## 许可
@@ -90,6 +92,7 @@ DSH 的 `SlotOutlet` 会添加 `<div data-slot="sidebar.footer.action" style="di
 
 Thanks for contributing to **dsh-cost-meter**!
 
+- When merging a first contribution, maintainers run `npm run contributors:update` and `npm run contributors:check` with GitHub CLI signed in. Review all three READMEs, including the bot links. Append `-- --pr 816` with the relevant PR number to both commands for pending merges or delayed GitHub statistics. Credit reports, reproductions and suggestions separately in the PR description.
 - **Bug reports**: include environment (plugin/dsh/Node version, OS), minimal repro steps, expected vs actual, logs/screenshots, and all other installed DSH plugin package names, versions and relevant settings (or `None`). For UI issues include browser version, password-manager/autofill extensions and same-browser plugin/extension A/B results, or state that these are untested. Do not clear sessions, the ledger or browser storage to reproduce.
 - **PRs**: discuss big changes in an issue first; branch off latest `master`; after editing `src/client/`, run `npm run build` and include the generated `lib/client.js`. Run `node --check` on touched files and the full regression `node test/verify.mjs` before submitting.
 - **Gotchas**: keep the strict codec consistent (new config keys must pass `applyConfigPatch` + `sanitizeConfig` + `typert.host.js` schema; new state fields go into `stateSchema`); keep server RPC and client `CONTRIBUTION.descriptors` in sync; verify `npm pack` output if you change `files`; add both zh/en strings; keep third-party endpoints within the whitelist assertions.

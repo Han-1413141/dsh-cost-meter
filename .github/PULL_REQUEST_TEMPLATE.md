@@ -32,5 +32,6 @@
 - [ ] 新增默认端点在官方白名单内；MiniMax 自定义 origin 保持 HTTPS 校验、单域名回退及重定向拒绝
 - [ ] 改到 `package.json` `files` 或发布范围:`npm pack --dry-run` 核对过产物
 - [ ] 更新 [CHANGELOG.md](CHANGELOG.md)(`[Unreleased]` 段)
+- [ ] 有新贡献者时，维护者已同步三个 README 的贡献者名单，含机器人，并运行 `npm run contributors:check`
 
 > 以上清单对应 [CONTRIBUTING.md](CONTRIBUTING.md) 中「这个项目的几个坑」,逐项勾选可显著加快 review。
