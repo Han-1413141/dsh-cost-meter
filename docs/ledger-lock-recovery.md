@@ -20,7 +20,8 @@ A previously failed loader entry is not necessarily retried when an unrelated co
 
 ### What changes
 
-- Owner filenames retain their original `PID-UUID` format. Linux records the boot ID, PID namespace and process start ticks. Windows records the Node startup time in milliseconds and also reads older native timestamps. macOS records startup time in milliseconds and probes foreign PIDs with `/bin/ps -o lstart=` (UTC), normalizing `.local` mDNS hostname suffixes and recovering legacy `v1` `identity: null` locks older than the current process start time.
+- Owner filenames retain their original `PID-UUID` format. Linux records the boot ID, PID namespace and process start ticks. Windows records the Node startup time in milliseconds and also reads older native timestamps.
+- On macOS, the meter compares a recorded startup time with the UTC time reported by [Darwin ps](https://github.com/apple-oss-distributions/adv_cmds/blob/main/ps/print.c). A local hostname may gain or lose its `.local` suffix. For a reused PID, the previous startup time must precede the new one by more than two seconds. For a legacy v1 record with a local hostname and `identity: null`, the same margin applies to the file modification time. Desktop and Web query the process asynchronously during startup. A failed check or an incomplete record leaves the lock in place.
 - On Windows a recycled PID may belong to a protected process that denies the liveness check or hides `StartTime` ([#749](https://github.com/Han-1413141/dsh-cost-meter/issues/749)). If `StartTime` is unavailable, the plugin checks [Win32_Process.CreationDate](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process). Since [CIM timestamps](https://learn.microsoft.com/en-us/windows/win32/wmisdk/cim-datetime) have lower precision, this fallback requires the new process to have started more than two seconds after the recorded start. Both checks share a two-second timeout. Desktop and Web check asynchronously while waiting for the first snapshot.
 - A lock is recovered when its process has exited, or when a comparable native identity confirms PID reuse. Linux locks with identity records from another host or PID namespace are not treated as local owners.
 - Earlier versions wrote empty owner files. These are recovered only when the file predates the identified process's start, with a two-second margin for timestamp precision. The current process also has an uptime-based fallback. A lock is not expired just because it is old.
@@ -50,7 +51,8 @@ Issue [#237](https://github.com/Han-1413141/dsh-cost-meter/issues/237) 报告启
 
 ### 修复规则
 
-- 锁文件名沿用 `PID-UUID` 格式。Linux 保存系统启动 ID、PID 命名空间和进程启动计数。Windows 以毫秒记录 Node 启动时间，兼容旧版原生时间戳。macOS 以毫秒记录启动时间，并通过 `/bin/ps -o lstart=`（UTC）校验其他 PID 的启动时间，同时忽略 `.local` 主机名后缀抖动，并按进程启动时间回收旧版 `v1` 的 `identity: null` 遗留锁。
+- 锁文件名沿用 `PID-UUID` 格式。Linux 保存系统启动 ID、PID 命名空间和进程启动计数。Windows 以毫秒记录 Node 启动时间，兼容旧版原生时间戳。
+- macOS 通过 `/bin/ps` 读取进程的 UTC 启动时间，允许本机名称增减 `.local` 后缀。当前进程的启动时间比锁内记录晚超过两秒时，才判定进程号已被复用。对于带本机名称且 `identity: null` 的旧版 v1 锁，改用文件修改时间比较，同样要求相差超过两秒。Desktop 和 Web 在启动等待期间异步查询进程。查询失败或记录不完整时保留锁。
 - Windows 上，接手旧 PID 的受保护进程可能拒绝存活检查，也可能读不到 `StartTime`（[#749](https://github.com/Han-1413141/dsh-cost-meter/issues/749)）。读不到时，插件改查 [Win32_Process.CreationDate](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process)。考虑到 [CIM 的时间精度](https://learn.microsoft.com/en-us/windows/win32/wmisdk/cim-datetime)，只有新进程比锁记录的启动时间晚超过两秒才据此回收。两种查询共用两秒超时。桌面端和 Web 端等待首次加载时异步查询。
 - 进程已经退出，或原生启动身份能确认 PID 被复用时，回收旧锁。对于有身份记录的 Linux 锁，不会把其他主机或 PID 命名空间中的持有者误当成本机进程。
 - 兼容旧版空锁文件。只有文件早于对应进程启动时间，并留出两秒精度余量时，才认定失效；当前进程还可用运行时长推算启动时间。锁的存放时间长短不是独立回收依据。
