@@ -172,132 +172,119 @@ window.__ModuleLoader__.load({
         max-height: var(--dsh-conversation-viewport-height, 100dvh);
       }`
 
-    // Qoder 积分面板专用渲染（侧栏与设置页共用）：只依赖传入的账号与文案函数，不访问其它状态。
-    globalThis.__cmQoder = (() => {
-      const ALL = '__all__'
-      const number = value => {
+    // Keep the optional panel in the entry chunk, outside the host's size-limited UI bundle.
+    // The same renderer is passed to the sidebar, quota editor and overview at activation.
+    const qoder = (() => {
+      const number = (value, words, compact = false) => {
         if (!Number.isFinite(value)) return '—'
-        const abs = Math.abs(value)
-        if (abs >= 1e8) return (value / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '亿'
-        if (abs >= 1e5) return (value / 1e4).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '万'
-        return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
-      }
-      const region = realm => {
-        const raw = String(realm ?? '').trim()
-        const key = raw.toLowerCase()
-        if (key === 'cn' || key === 'china' || key === 'mainland') return 'China'
-        if (key === 'intl' || key === 'international' || key === 'global' || key === 'overseas') return 'Global'
-        return raw
-      }
-      const view = account => {
-        const windows = Array.isArray(account?.windows) ? account.windows : []
-        const total = windows.find(w => w.id === 'qoder-credits')
-        if (!total || total.creditLimit == null || total.creditRemaining == null) return null
-        const used = w => w.creditUsed ?? Math.max(0, w.creditLimit - w.creditRemaining)
-        const pools = windows
-          .filter(w => (w.id.startsWith('qoder-pool-') || w.id === 'qoder-shared') && w.creditLimit != null && w.creditRemaining != null)
-          .map(w => ({ id: w.id, label: w.label || '', limit: w.creditLimit, remaining: w.creditRemaining, used: used(w) }))
-        return {
-          total: { limit: total.creditLimit, remaining: total.creditRemaining, used: used(total), percent: total.percent },
-          pools,
+        const locale = words('zh-CN', 'en-US')
+        const full = value.toLocaleString(locale, { maximumFractionDigits: 2 })
+        if (compact && full.length > 6) {
+          if (Math.abs(value) >= 1e15) return value.toExponential(1)
+          return value.toLocaleString(locale, { notation: 'compact', maximumSignificantDigits: 3 })
         }
+        return Math.abs(value) >= 1e5 ? value.toLocaleString(locale, { notation: 'compact', maximumSignificantDigits: 4 }) : full
       }
-      const summaryRow = (limit, remaining, words) => {
+      const messages = new Map([
+        ['账号已停用', 'Account disabled'], ['暂无额度数据', 'No credit data'],
+        ['额度刷新失败', 'Refresh failed'], ['额度刷新失败，显示上次快照', 'Refresh failed. Showing the last snapshot.'],
+      ])
+      const message = (value, words) => String(value || '').split('；').map(part => {
+        const english = messages.get(part) ?? part.replace(/^仅显示前 (\d+) 个账号$/, 'First $1 accounts only')
+          .replace(/^(每个账号)?仅显示前 (\d+) 个个人积分池$/, 'First $2 personal pools per account only')
+        return words(part, english)
+      }).join(words('；', '. '))
+      const info = account => {
+        const raw = account.realm || ''
+        const where = /^(cn|china|mainland)$/i.test(raw) ? 'China'
+          : /^(intl|international|global|overseas)$/i.test(raw) ? 'Global' : raw
+        return [account.label || account.id, where].filter(Boolean).join(' · ')
+      }
+      const poolName = (pool, words) => {
+        const label = pool.label || ''
+        return words(label, label.replace(/^基础额度/, 'Base').replace(/^资源包/, 'Pack')
+          .replace(/^共享池$/, 'Shared').replace(/^积分包/, 'Pack '))
+      }
+      const personal = account => account.windows?.find(w => w.id === 'qoder-credits' &&
+        Number.isFinite(w.creditLimit) && Number.isFinite(w.creditRemaining))
+      const pools = account => (account.windows ?? []).filter(w => w.id === 'qoder-shared' || w.id.startsWith('qoder-pool-'))
+      const note = value => value ? require('react').createElement('div', { className: 'cm-qnote' }, value) : null
+      const summary = (total, words) => {
         const { createElement: el } = require('react')
         return el('div', { className: 'cm-qs' },
-          el('div', { className: 'cm-qs1' },
-            el('span', { className: 'cm-qsl' }, words('合计额度', 'Total quota')),
-            el('span', { className: 'cm-qsv' }, number(limit))),
-          el('div', { className: 'cm-qs1' },
-            el('span', { className: 'cm-qsl' }, words('剩余额度', 'Remaining')),
-            el('span', { className: 'cm-qsv' }, number(remaining))))
+          el('span', null, words('合计额度', 'Total quota')),
+          el('span', { className: 'cm-qsv' }, number(total?.creditLimit, words)),
+          el('span', null, words('剩余额度', 'Remaining')),
+          el('span', { className: 'cm-qsv' }, number(total?.creditRemaining, words)))
       }
-      const grid = (v, words) => {
+      const counts = (pool, words, compact) => pool.reading === '∞' ? ['∞', '∞', '—']
+        : [pool.creditLimit, pool.creditRemaining, pool.creditUsed].map(value => number(value, words, compact))
+      const grid = (rows, words, compact) => {
         const { createElement: el } = require('react')
-        const cols = [['原本', 'Original'], ['剩余', 'Remaining'], ['消耗', 'Used']]
-        const cells = [el('span', { className: 'cm-qp cm-qh' }, '')]
-        cols.forEach(([zh, en], i) => cells.push(el('span', { key: 'h' + i, className: 'cm-qc cm-qh' }, words(zh, en))))
-        v.pools.forEach((pool, i) => {
-          cells.push(
-            el('span', { key: 'p' + i, className: 'cm-qp' }, pool.label),
-            el('span', { key: 'v' + i + '0', className: 'cm-qv' }, number(pool.limit)),
-            el('span', { key: 'v' + i + '1', className: 'cm-qv' }, number(pool.remaining)),
-            el('span', { key: 'v' + i + '2', className: 'cm-qv' }, number(pool.used)),
-          )
-        })
-        return el('div', { className: 'cm-qt' }, cells)
+        const cell = (className, value, key, title = value) => el('span', { key, className, title }, value)
+        return el('div', { className: 'cm-qt' },
+          el('span', null), cell('cm-qc', words('原本', 'Total')), cell('cm-qc', words('剩余', 'Left')), cell('cm-qc', words('消耗', 'Used')),
+          ...rows.flatMap(pool => [
+            cell('cm-qp', poolName(pool, words), pool.id),
+            ...counts(pool, words, compact).map((value, index) =>
+              cell('cm-qv', value, pool.id + ':' + index, [pool.creditLimit, pool.creditRemaining, pool.creditUsed][index])),
+          ]))
       }
-      const table = (v, words) => {
+      const table = (account, words, sidebar = false) => {
         const { createElement: el, Fragment } = require('react')
-        return el(Fragment, null, summaryRow(v.total.limit, v.total.remaining, words), v.pools.length ? grid(v, words) : null)
+        const total = personal(account), rows = pools(account)
+        const showTotal = total && (!sidebar || !rows.some(row => row.id !== 'qoder-shared'))
+        const empty = !total && !rows.length ? words('暂无额度数据', 'No credit data') : ''
+        return el(Fragment, null, showTotal ? summary(total, words) : null, rows.length ? grid(rows, words, sidebar) : null,
+          note(message(account.message, words) || empty))
       }
-      const pageOf = (accounts, id) => {
-        const i = Array.isArray(accounts) ? accounts.findIndex(a => a.id === id) : -1
-        return i >= 0 ? i + 1 : 0
-      }
-      const infoOf = account => {
-        const name = account?.label || account?.id || ''
-        const prefixed = String(account?.plan ?? '').split('·')
-        const fromPlan = prefixed.length > 1 && /^(cn|china|mainland|intl|international|global|overseas)$/i.test(prefixed[0].trim()) ? prefixed[0].trim() : ''
-        const where = region(account?.realm) || region(fromPlan)
-        return where ? name + ' · ' + where : name
-      }
-      const aggregate = accounts => {
-        let limit = 0, remaining = 0, used = 0, any = false
-        for (const account of accounts || []) {
-          const v = view(account)
-          if (!v) continue
-          any = true
-          limit += v.total.limit
-          remaining += v.total.remaining
-          used += v.total.used
-        }
-        return any ? { total: { limit, remaining, used, percent: limit > 0 ? used / limit * 100 : 0 }, pools: [] } : null
-      }
-      const box = (snapshot, manualId, source, direction, words) => {
-        if (source?.type !== 'qoder') return null
-        const list = Array.isArray(snapshot?.accounts) ? snapshot.accounts : []
+      const box = (snapshot, selectedId, direction, words) => {
+        const list = snapshot.accounts
         if (!list.length) return null
-        let stored = ''
-        if (!manualId) {
-          try { stored = globalThis.window?.localStorage?.getItem?.('cm.gw.' + source.id) || '' } catch {}
+        const page = list.findIndex(a => a.id === selectedId) + 1
+        const account = list[page - 1]
+        const details = []
+        let total, body
+        if (!account) {
+          // Organization credits can appear on several accounts. Never sum those balances.
+          const totals = list.map(personal).filter(Boolean)
+          if (totals.length) {
+            const sum = key => totals.reduce((n, w) => n + w[key], 0)
+            total = { creditLimit: sum('creditLimit'), creditRemaining: sum('creditRemaining'), creditUsed: sum('creditUsed') }
+          }
+          const notes = []
+          if (totals.length !== list.length) notes.push(words('含个人额度的账号 ', 'Accounts with personal credits ') + totals.length + '/' + list.length)
+          if (list.some(a => pools(a).some(w => w.id === 'qoder-shared'))) notes.push(words('共享池另列', 'Shared pools excluded'))
+          if (list.some(a => a.status === 'stale')) notes.push(words('含上次快照', 'Includes stale data'))
+          if (snapshot.message) notes.push(message(snapshot.message, words))
+          const { createElement: el, Fragment } = require('react')
+          body = el(Fragment, null, summary(total, words), note(notes.join(' · ')))
+          details.push(words('当前账号数 ', 'Accounts ') + list.length, ...notes)
+        } else {
+          total = personal(account)
+          const { createElement: el, Fragment } = require('react')
+          body = el(Fragment, null, note(info(account)), table(account, words, true))
+          details.push(info(account))
+          for (const pool of pools(account)) details.push(poolName(pool, words) + ' ' + counts(pool, words).join(' / '))
+          if (account.message) details.push(message(account.message, words))
         }
-        const selectedId = manualId || stored
-        const total = list.length + 1
-        const page = pageOf(list, selectedId)
-        const account = page > 0 ? list[page - 1] : null
-        const v = page > 0 ? view(account) : aggregate(list)
-        const pct = v ? (Number.isFinite(v.total.percent) ? v.total.percent : (v.total.limit > 0 ? Math.max(0, Math.min(100, v.total.used / v.total.limit * 100)) : 0)) : 0
-        const detail = []
-        const mode = source.countDisplay === 'remaining' || source.countDisplay === 'used' ? source.countDisplay : direction
-        const lv = !v ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
-        const r = v ? (mode === 'remaining' ? 100 - pct : pct).toFixed(2) + '%' : '—'
-        const base = { sw: (page + 1) + '/' + total + ' ⇄', next: page + 1 < total ? list[page].id : ALL, lv, r }
-        if (page === 0) {
-          detail.push(words('所有账号', 'All accounts') + ' · ' + list.length)
-          if (v) detail.push(words('合计额度', 'Total quota') + ' ' + number(v.total.limit) + ' · ' + words('剩余额度', 'Remaining') + ' ' + number(v.total.remaining))
-          return { ...base, d: detail, b: summaryRow(v?.total.limit, v?.total.remaining, words) }
+        if (total) details.push(words('合计额度', 'Total quota') + ' ' + number(total.creditLimit, words) + ' · ' +
+          words('剩余额度', 'Remaining') + ' ' + number(total.creditRemaining, words))
+        const used = total?.creditUsed ?? (total && total.creditLimit - total.creditRemaining)
+        const percent = total?.creditLimit > 0 ? Math.max(0, Math.min(100, used / total.creditLimit * 100)) : null
+        return {
+          page: (page + 1) + '/' + (list.length + 1) + ' ⇄', next: list[page]?.id ?? '__all__', details, body,
+          level: percent >= 100 ? 'over' : percent >= 80 ? 'warn' : 'ok',
+          rail: percent === null ? '—' : (direction === 'remaining' ? 100 - percent : percent).toFixed(2) + '%',
         }
-        const info = infoOf(account)
-        detail.push(info)
-        if (v) {
-          detail.push(words('合计额度', 'Total quota') + ' ' + number(v.total.limit) + ' · ' + words('剩余额度', 'Remaining') + ' ' + number(v.total.remaining))
-          for (const pool of v.pools) detail.push(pool.label + ' ' + number(pool.limit) + ' / ' + number(pool.remaining) + ' / ' + number(pool.used))
-        }
-        if (account.message) detail.push(account.message)
-        const { createElement: el, Fragment } = require('react')
-        const empty = account.message || words('暂无额度数据', 'No credit data')
-        const sub = el('div', { className: 'cm-gw-sub' }, info)
-        const body = v ? grid(v, words) : el('div', { className: 'cm-gw-sub' }, empty)
-        return { ...base, d: detail, b: el(Fragment, null, sub, body) }
       }
-      return { view, number, table, box }
+      return { info, message, table, box }
     })()
 
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
       if (!canMount(ctx)) return
-      return ui.apply(ctx, registerBillingView.bind(null, ctx))
+      return ui.apply(ctx, registerBillingView.bind(null, ctx), qoder)
     }
     return { inject, apply }
   },

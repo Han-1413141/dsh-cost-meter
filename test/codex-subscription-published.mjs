@@ -283,6 +283,29 @@ const makeReader = (overrides = {}) => upstream.createCodexUsageReader({
   readCredential: async () => credential('a'), now: () => NOW,
   fetch: unexpectedFetch, ...overrides,
 })
+// 3.7.4 observes account details internally. The public usage response must
+// still contain only quota data, and a cache hit must not notify twice.
+if (pkg.version === '3.7.4') {
+  const observations = []
+  const expires = (NOW + 60_000) / 1000
+  const reader = makeReader({
+    onObserved: event => observations.push(event),
+    fetch: async () => Response.json({
+      ...quota(25), credits: { has_credits: true, unlimited: false, balance: '20', expires_at: expires },
+    }),
+  })
+  const usage = upstream.createSubscriptionRpcHandler({ usageReader: reader })
+  const result = await usage('usage', {}, signal)
+  assert.equal(result.ok, true)
+  assert.equal(result.value.credits.expiresAt, expires * 1000, 'credit expiry uses the supplied clock')
+  assert.equal(result.value.rateLimits[0].windows[0].remainingPercent, 75)
+  assert.doesNotMatch(JSON.stringify(result), /fixture-|accountId|access|authorization/i)
+  assert.deepEqual(await usage('usage', {}, signal), result)
+  assert.equal(observations.length, 1)
+  assert.equal(observations[0].accountId, credential('a').accountId)
+  assert.equal(observations[0].access, credential('a').access)
+  assert.deepEqual(plain(observations[0].usage), plain(result.value))
+}
 if (usesFedrampHeaders) {
   const claims = { 'https://api.openai.com/auth': { chatgpt_account_is_fedramp: true } }
   const access = 'fixture.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.fixture'

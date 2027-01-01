@@ -64,7 +64,7 @@
       for (const item of items) {
         const source = item.config
         if (source?.settingsHidden || !item.enabled || !(item.kind === 'custom'
-          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'qoder', 'antigravity-manager'].includes(source.type)
+          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'antigravity-manager'].includes(source.type)
           || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) continue
         const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
         const saved = item.kind === 'custom' ? config.customBalances?.[id]

@@ -105,8 +105,11 @@
       if (['workbuddy', 'trae', 'scnet', 'manual-quota'].includes(id)) return connection()
       if (item.kind === 'gateway') {
         if (['agy-link', 'antigravity-acp', 'subscriptions', 'supergrok'].includes(id) || id === 'magpie' && !cfg.baseURL) return connection()
-        const port = { cliproxyapi: 8317, 'antigravity-manager': 8045 }[id]
+        const port = { cliproxyapi: 8317, 'antigravity-manager': 8045, qoder: 8790 }[id]
         if (!port || !saved?.keyVar || saved.type !== id || cfg.baseURL !== 'http://127.0.0.1:' + port || cfg.baseURL !== saved.baseURL) return null
+        if (id === 'qoder') return connection([variable(saved.keyVar, text('面板密码', 'Panel password'))], {
+          note: text('面板密码仅发往 ', 'Panel password sent only to ') + cfg.baseURL,
+        })
         return connection([variable(saved.keyVar, text('管理密钥', 'Management key'))], { note: cfg.baseURL })
       }
       if (item.kind === 'custom') {
@@ -186,7 +189,10 @@
         if (writing.current || blocked || busy) return
         if (!fields.length) return enable()
         const form = event.currentTarget
-        const pending = fields.map(field => ({ ...field, value: form.elements.namedItem('qf-' + field.target).value.trim() }))
+        const pending = fields.map(field => {
+          const value = form.elements.namedItem('qf-' + field.target).value
+          return { ...field, value: id === 'qoder' ? value : value.trim() }
+        })
         const missing = pending.find(field => !field.optional && !field.value)
         if (missing) {
           form.elements.namedItem('qf-' + missing.target).focus()
