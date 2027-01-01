@@ -150,6 +150,11 @@ window.__ModuleLoader__.load({
         }
         cards.push(section('gateway-' + source.id, source.label || source.id, status(live,
           live?.accounts?.length ? live.accounts.map((account, i) => {
+            const qoderView = source.type === 'qoder' ? globalThis.__cmQoder?.view(account) : null
+            if (qoderView) return el('div', { key: account.id || i },
+              el('h4', { className: 'cm-h' }, account.label || account.provider),
+              account.message ? note(account.message) : null,
+              globalThis.__cmQoder.table(qoderView, text))
             const credits = h.gatewayCredits(account, source, config, t)
             return el('div', { key: account.id || i },
             el('h4', { className: 'cm-h' }, account.label || account.provider),

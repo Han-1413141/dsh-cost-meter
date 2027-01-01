@@ -172,6 +172,128 @@ window.__ModuleLoader__.load({
         max-height: var(--dsh-conversation-viewport-height, 100dvh);
       }`
 
+    // Qoder 积分面板专用渲染（侧栏与设置页共用）：只依赖传入的账号与文案函数，不访问其它状态。
+    globalThis.__cmQoder = (() => {
+      const ALL = '__all__'
+      const number = value => {
+        if (!Number.isFinite(value)) return '—'
+        const abs = Math.abs(value)
+        if (abs >= 1e8) return (value / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '亿'
+        if (abs >= 1e5) return (value / 1e4).toLocaleString(undefined, { maximumFractionDigits: 2 }) + '万'
+        return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+      }
+      const region = realm => {
+        const raw = String(realm ?? '').trim()
+        const key = raw.toLowerCase()
+        if (key === 'cn' || key === 'china' || key === 'mainland') return 'China'
+        if (key === 'intl' || key === 'international' || key === 'global' || key === 'overseas') return 'Global'
+        return raw
+      }
+      const view = account => {
+        const windows = Array.isArray(account?.windows) ? account.windows : []
+        const total = windows.find(w => w.id === 'qoder-credits')
+        if (!total || total.creditLimit == null || total.creditRemaining == null) return null
+        const used = w => w.creditUsed ?? Math.max(0, w.creditLimit - w.creditRemaining)
+        const pools = windows
+          .filter(w => (w.id.startsWith('qoder-pool-') || w.id === 'qoder-shared') && w.creditLimit != null && w.creditRemaining != null)
+          .map(w => ({ id: w.id, label: w.label || '', limit: w.creditLimit, remaining: w.creditRemaining, used: used(w) }))
+        return {
+          total: { limit: total.creditLimit, remaining: total.creditRemaining, used: used(total), percent: total.percent },
+          pools,
+        }
+      }
+      const summaryRow = (limit, remaining, words) => {
+        const { createElement: el } = require('react')
+        return el('div', { className: 'cm-qs' },
+          el('div', { className: 'cm-qs1' },
+            el('span', { className: 'cm-qsl' }, words('合计额度', 'Total quota')),
+            el('span', { className: 'cm-qsv' }, number(limit))),
+          el('div', { className: 'cm-qs1' },
+            el('span', { className: 'cm-qsl' }, words('剩余额度', 'Remaining')),
+            el('span', { className: 'cm-qsv' }, number(remaining))))
+      }
+      const grid = (v, words) => {
+        const { createElement: el } = require('react')
+        const cols = [['原本', 'Original'], ['剩余', 'Remaining'], ['消耗', 'Used']]
+        const cells = [el('span', { className: 'cm-qp cm-qh' }, '')]
+        cols.forEach(([zh, en], i) => cells.push(el('span', { key: 'h' + i, className: 'cm-qc cm-qh' }, words(zh, en))))
+        v.pools.forEach((pool, i) => {
+          cells.push(
+            el('span', { key: 'p' + i, className: 'cm-qp' }, pool.label),
+            el('span', { key: 'v' + i + '0', className: 'cm-qv' }, number(pool.limit)),
+            el('span', { key: 'v' + i + '1', className: 'cm-qv' }, number(pool.remaining)),
+            el('span', { key: 'v' + i + '2', className: 'cm-qv' }, number(pool.used)),
+          )
+        })
+        return el('div', { className: 'cm-qt' }, cells)
+      }
+      const table = (v, words) => {
+        const { createElement: el, Fragment } = require('react')
+        return el(Fragment, null, summaryRow(v.total.limit, v.total.remaining, words), v.pools.length ? grid(v, words) : null)
+      }
+      const pageOf = (accounts, id) => {
+        const i = Array.isArray(accounts) ? accounts.findIndex(a => a.id === id) : -1
+        return i >= 0 ? i + 1 : 0
+      }
+      const infoOf = account => {
+        const name = account?.label || account?.id || ''
+        const prefixed = String(account?.plan ?? '').split('·')
+        const fromPlan = prefixed.length > 1 && /^(cn|china|mainland|intl|international|global|overseas)$/i.test(prefixed[0].trim()) ? prefixed[0].trim() : ''
+        const where = region(account?.realm) || region(fromPlan)
+        return where ? name + ' · ' + where : name
+      }
+      const aggregate = accounts => {
+        let limit = 0, remaining = 0, used = 0, any = false
+        for (const account of accounts || []) {
+          const v = view(account)
+          if (!v) continue
+          any = true
+          limit += v.total.limit
+          remaining += v.total.remaining
+          used += v.total.used
+        }
+        return any ? { total: { limit, remaining, used, percent: limit > 0 ? used / limit * 100 : 0 }, pools: [] } : null
+      }
+      const box = (snapshot, manualId, source, direction, words) => {
+        if (source?.type !== 'qoder') return null
+        const list = Array.isArray(snapshot?.accounts) ? snapshot.accounts : []
+        if (!list.length) return null
+        let stored = ''
+        if (!manualId) {
+          try { stored = globalThis.window?.localStorage?.getItem?.('cm.gw.' + source.id) || '' } catch {}
+        }
+        const selectedId = manualId || stored
+        const total = list.length + 1
+        const page = pageOf(list, selectedId)
+        const account = page > 0 ? list[page - 1] : null
+        const v = page > 0 ? view(account) : aggregate(list)
+        const pct = v ? (Number.isFinite(v.total.percent) ? v.total.percent : (v.total.limit > 0 ? Math.max(0, Math.min(100, v.total.used / v.total.limit * 100)) : 0)) : 0
+        const detail = []
+        const mode = source.countDisplay === 'remaining' || source.countDisplay === 'used' ? source.countDisplay : direction
+        const lv = !v ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
+        const r = v ? (mode === 'remaining' ? 100 - pct : pct).toFixed(2) + '%' : '—'
+        const base = { sw: (page + 1) + '/' + total + ' ⇄', next: page + 1 < total ? list[page].id : ALL, lv, r }
+        if (page === 0) {
+          detail.push(words('所有账号', 'All accounts') + ' · ' + list.length)
+          if (v) detail.push(words('合计额度', 'Total quota') + ' ' + number(v.total.limit) + ' · ' + words('剩余额度', 'Remaining') + ' ' + number(v.total.remaining))
+          return { ...base, d: detail, b: summaryRow(v?.total.limit, v?.total.remaining, words) }
+        }
+        const info = infoOf(account)
+        detail.push(info)
+        if (v) {
+          detail.push(words('合计额度', 'Total quota') + ' ' + number(v.total.limit) + ' · ' + words('剩余额度', 'Remaining') + ' ' + number(v.total.remaining))
+          for (const pool of v.pools) detail.push(pool.label + ' ' + number(pool.limit) + ' / ' + number(pool.remaining) + ' / ' + number(pool.used))
+        }
+        if (account.message) detail.push(account.message)
+        const { createElement: el, Fragment } = require('react')
+        const empty = account.message || words('暂无额度数据', 'No credit data')
+        const sub = el('div', { className: 'cm-gw-sub' }, info)
+        const body = v ? grid(v, words) : el('div', { className: 'cm-gw-sub' }, empty)
+        return { ...base, d: detail, b: el(Fragment, null, sub, body) }
+      }
+      return { view, number, table, box }
+    })()
+
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
       if (!canMount(ctx)) return
