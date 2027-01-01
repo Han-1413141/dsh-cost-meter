@@ -72,16 +72,22 @@ for (const budget of [false, true]) for (const today of [false, true]) for (cons
   assert.equal(tree === null, !budget && !today && !peak, 'all hidden leaves no empty footer')
   combinations++
 }
-let stopped = 0
-const box = render(ui.BalanceBox({ state, wide: true }))
-const link = nodes(box).find(n => n.type === 'a')
-assert.equal(link.props.href, 'https://platform.deepseek.com/usage')
-assert.equal(link.props.target, '_blank')
-assert.ok(nodes(link).some(n => n.type === 'svg'), '充值链接使用矢量图标且保留无障碍名称')
-assert.ok(link.props['aria-label'])
-link.props.onClick({ stopPropagation: () => { stopped++ } })
-link.props.onKeyDown({ stopPropagation: () => { stopped++ } })
-assert.equal(stopped, 2, '充值链接不触发外层余额刷新')
+
+const balanceState = { ...state, config: sanitizeConfig({ balance: { display: 'sidebar' } }) }
+for (const view of [ui.BalanceRowContent, ui.BalanceBox]) {
+  const tree = render(view({ state: balanceState, wide: true }))
+  const links = nodes(tree).filter(n => n.type === 'a' && hasClass(n, 'cm-bal-link'))
+  assert.equal(links.length, 1, `#59 ${view.name} 应有一个充值链接`)
+  const [link] = links
+  assert.equal(link.props.href, 'https://platform.deepseek.com/usage')
+  assert.equal(link.props.target, '_blank')
+  assert.ok(nodes(link).some(n => n.type === 'svg'), '充值链接使用矢量图标且保留无障碍名称')
+  assert.ok(link.props['aria-label'])
+  let stopped = 0
+  link.props.onClick({ stopPropagation: () => { stopped++ } })
+  link.props.onKeyDown({ stopPropagation: () => { stopped++ } })
+  assert.equal(stopped, 2, '充值链接不触发外层余额刷新')
+}
 
 // A subscription can generate all the tokens while official tools are the only API expenses.
 {

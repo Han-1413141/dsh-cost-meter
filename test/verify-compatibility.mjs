@@ -958,7 +958,9 @@ export async function verifyCompatibility({ trackFixtureEffect, removeFixture, t
   assert.ok(CODING_PLAN_PROVIDERS.qwen !== undefined && Array.isArray(CODING_PLAN_PROVIDERS.qwen.credentialEnvs) && CODING_PLAN_PROVIDERS.qwen.credentialEnvs.length === 0, 'qwen 无凭据(本地计量)')
   assert.deepEqual(CODING_PLAN_ENDPOINTS.qwen, [], 'qwen 无网络端点(本地计量)')
   const pkg13 = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-  assert.ok(pkg13.dshhub.permissions.network.includes('https://platform.qianwenai.com'), '域名白名单含千问控制台域')
+  const network13 = pkg13.dshhub.permissions.network
+  assert.ok(Array.isArray(network13), '网络权限必须是域名数组')
+  assert.ok(network13.some(origin => origin === 'https://platform.qianwenai.com'), '域名白名单含千问控制台域')
   const client13 = readClientSource()
   assert.ok(client13.includes("id: 'qwen', labelKey: 'codingPlanQwen'"), '设置页 qwen 卡接线')
   assert.ok(client13.includes('qwenPlanCreditsLabel') && client13.includes('qwenLocalNote'), 'qwen 设置项双语文案存在')
