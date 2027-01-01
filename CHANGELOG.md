@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-- **设置 → 费用**页脚在「交流与反馈」旁新增「点个 Star」入口，只做跳转，不影响任何功能。
+## [1.9.152] - 2027-01-01
+
+- **费用设置**关闭顶部交流群提示后，页脚的「交流与反馈」旁会出现「点个 Star」。链接在新标签页打开 GitHub，是否加星由你决定。支持 30 种界面语言，窄屏换行时为键盘焦点留出间距。感谢 [@kevindawn11-hash](https://github.com/kevindawn11-hash) 在 [#816](https://github.com/Han-1413141/dsh-cost-meter/pull/816) 提供入口和测试。
+- **自动检查**合入 [#815](https://github.com/Han-1413141/dsh-cost-meter/pull/815) 的 dshq 工作流更新。固定阿里云代金券测试的查询时间，修复 MiniMax 额度设置测试过早读取按钮状态的问题。详见[更新说明](docs/release-notes/v1.9.152.md)。
 
 ## [1.9.151] - 2026-12-31
 
