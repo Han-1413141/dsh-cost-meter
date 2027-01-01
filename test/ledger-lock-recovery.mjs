@@ -47,7 +47,7 @@ if (process.argv[2] === '--holder') {
     withLedgerLock(path, () => {
       const owner = join(`${path}.lock`, readdirSync(`${path}.lock`)[0])
       record = JSON.parse(readFileSync(owner, 'utf8'))
-      assert.equal(record.version, process.platform === 'win32' ? 2 : 1)
+      assert.equal(record.version, process.platform === 'win32' || process.platform === 'darwin' ? 2 : 1)
       utimesSync(owner, oldTime, oldTime)
       assert.throws(() => withLedgerLock(path, () => assert.fail('must not enter'), 25), /Ledger is busy/)
       assert.equal(existsSync(owner), true, 'old mtime never expires a matching native identity')
