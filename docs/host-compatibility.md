@@ -1,5 +1,14 @@
 # 宿主兼容验证
 
+## DSH 0.4.1-alpha.2
+
+[官方 Alpha 2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.2) 要求 Node.js `^24.22.3 || >=26.13.1`。插件的安装范围不变。新版 Cordis 将 `fiber.inject` 改为只读，费用插件使用静态依赖和 `ctx.inject()`，无需改写依赖声明。宿主在写入前运行 `session/before-append` 校验，插件继续从写入后的 `session/event` 读取会话事件。
+
+- [图片搜索](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.1-alpha.2/packages/web/web-deepseek-api/src/search.ts) 和文本搜索共用 Search API。用官方 Web 服务和搜索提供方接收本地模拟响应，直接调用两次 `web.searchImages()`，再从工具内调用一次。每次返回两张图，共计三笔请求费、0.015 元、零模型 Token。另一次请求的原始结果非空，但缺少图片地址，DSH 未展示图片，仍按[官方计费规则](https://api-docs.deepseek.com/zh-cn/guides/search/)记一笔。空结果、HTTP 429 和自定义网关均未增加费用。
+- [JSONL 会话删除](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.1-alpha.2/packages/session/session-persistence-jsonl/src/deletion.ts) 先重命名目录，再清理文件。历史扫描按原始目录名跳过带 `~deleting-` 的残留目录，保留名称中含 `~007Edeleting-` 的正常会话。已有账本不随会话删除而清空。
+
+在 Windows 上使用 Node.js 24.23.0 和官方 npm 包验证了宿主准入、JSONL 与 SQLite 会话分叉及恢复、上下文费用、重试选模、桌面端解包加载、费用 RPC 和 Chromium 的四种脚本与样式隔离组合。使用合成用量和本地响应，未调用付费模型或启动完整 Electron 应用。
+
 ## DSH 0.4.0-rc.2 与 0.4.1-alpha.1
 
 [RC.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.0-rc.2) 修复了部分已完成或已停止轮次的分叉入口。[0.4.1-alpha.1](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1) 是预发布版，更新了 Cordis 插件生命周期和子代理模型选择。两版宿主均要求 Node.js `^24.22.3 || >=26.13.1`。
