@@ -436,6 +436,20 @@ function deferred() {
   resetQoderPanelSessions()
 }
 
+// 在异步派生索引时清除凭据，旧请求不得继续发送登录请求。
+{
+  const pending = read(routed(), { keepSession: true })
+  // 等凭据读取的微任务完成，在工作线程回传结果前失效。
+  await new Promise(resolve => process.nextTick(resolve))
+  resetQoderPanelSessions(source.baseURL)
+  const { result, calls } = await pending
+  assert.equal(result.status, 'error')
+  assert.equal(calls.logins, 0)
+  assert.equal(calls.gets.length, 0)
+  assert.equal((await read(routed(), { keepSession: true })).calls.logins, 1)
+  resetQoderPanelSessions()
+}
+
 // 走发布端的真实凭据写入与状态查询路径，仅替换凭据库和网络，隔离宿主目录。
 {
   const home = mkdtempSync(join(tmpdir(), 'cm-qoder-'))
