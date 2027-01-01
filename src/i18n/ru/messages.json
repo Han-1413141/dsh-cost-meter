@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Интервал обновления (минут)",
   "gatewaySourceAllowlist": "Список разрешённых учётных данных (host:port через запятую)",
   "gatewaySourceCredential": "Ключ управления (только запись)",
+  "qoderCredential": "Пароль панели (только запись, используется для /panel/login)",
   "gatewaySourceStatus": "Состояние",
   "gatewaySourceUnsupported": "Неподдерживаемые провайдеры",
   "gatewaySourceUnknown": "Неизвестно",

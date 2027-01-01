@@ -453,9 +453,9 @@
     const gatewaySourceStatuses = new Set(['off', 'loading', 'ok', 'partial', 'stale', 'error'])
     // 六家网关 Provider 白名单与展示名(与服务端 lib/store.js 的 GATEWAY_PROVIDER_IDS 一致);
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
-    const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
+    const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'qoder', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
-    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy' }
+    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy', qoder: 'Qoder' }
     function parseGatewayQuota(v, path) {
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)

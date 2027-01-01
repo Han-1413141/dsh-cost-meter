@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Odstęp między odświeżeniami (min)",
   "gatewaySourceAllowlist": "Lista adresów dozwolonych dla poświadczeń (host:port, oddziel przecinkami)",
   "gatewaySourceCredential": "Management Key (tylko do zapisu)",
+  "qoderCredential": "Hasło panelu (tylko do zapisu, używane przez /panel/login)",
   "gatewaySourceStatus": "Stan",
   "gatewaySourceUnsupported": "Nieobsługiwany dostawca",
   "gatewaySourceUnknown": "Nieznany",

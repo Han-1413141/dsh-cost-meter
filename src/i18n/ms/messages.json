@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Sela penyegaran (minit)",
   "gatewaySourceAllowlist": "Senarai hos yang dibenarkan untuk kelayakan (hos:port, pisahkan dengan koma)",
   "gatewaySourceCredential": "Management Key (tulis sahaja)",
+  "qoderCredential": "Kata laluan panel (tulis sahaja, digunakan untuk /panel/login)",
   "gatewaySourceStatus": "Status",
   "gatewaySourceUnsupported": "Penyedia tidak disokong",
   "gatewaySourceUnknown": "Tidak diketahui",

@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Interval pembaruan (menit)",
   "gatewaySourceAllowlist": "Daftar izin kredensial (host:port, pisahkan dengan koma)",
   "gatewaySourceCredential": "Management Key (hanya dapat ditulis)",
+  "qoderCredential": "Kata sandi panel (hanya dapat ditulis, dipakai untuk /panel/login)",
   "gatewaySourceStatus": "Status",
   "gatewaySourceUnsupported": "Penyedia tidak didukung",
   "gatewaySourceUnknown": "Tidak diketahui",

@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "الفاصل بين التحديثات (بالدقائق)",
   "gatewaySourceAllowlist": "قائمة السماح لبيانات الاعتماد (المضيف:المنفذ، مفصولة بفواصل)",
   "gatewaySourceCredential": "مفتاح الإدارة (للكتابة فقط)",
+  "qoderCredential": "كلمة مرور اللوحة (للكتابة فقط، تُستخدم لتسجيل الدخول عبر /panel/login)",
   "gatewaySourceStatus": "الحالة",
   "gatewaySourceUnsupported": "مزوّد غير مدعوم",
   "gatewaySourceUnknown": "غير معروف",

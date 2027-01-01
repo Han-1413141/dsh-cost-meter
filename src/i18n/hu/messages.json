@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Frissítési időköz (perc)",
   "gatewaySourceAllowlist": "Hitelesítő adatokhoz engedélyezett címek (gépnév:port, vesszővel elválasztva)",
   "gatewaySourceCredential": "Management Key (csak írható)",
+  "qoderCredential": "Panel jelszó (csak írható, a /panel/login-hez használható)",
   "gatewaySourceStatus": "Állapot",
   "gatewaySourceUnsupported": "Nem támogatott szolgáltató",
   "gatewaySourceUnknown": "Ismeretlen",

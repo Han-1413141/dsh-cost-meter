@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "Vernieuwingsinterval (minuten)",
   "gatewaySourceAllowlist": "Toegestane adressen voor inloggegevens (host:poort, kommagescheiden)",
   "gatewaySourceCredential": "Management Key (alleen schrijven)",
+  "qoderCredential": "Paneelwachtwoord (alleen schrijven, gebruikt voor /panel/login)",
   "gatewaySourceStatus": "Status",
   "gatewaySourceUnsupported": "Niet-ondersteunde aanbieder",
   "gatewaySourceUnknown": "Onbekend",

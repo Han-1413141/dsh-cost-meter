@@ -153,7 +153,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
       if (['magpie', 'antigravity-manager'].includes(source?.type)) return null
       const stem = String(source?.id ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'GATEWAY'
-      const prefix = 'CLIPROXYAPI_MANAGEMENT_KEY_' + stem
+      // 前缀必须与 lib/gateway-quotas.js managementKeyVarOf 一致，否则凭据写到
+      // 错误的变量名下，查询永远报未配置。qoder 用独立前缀（面板密码）。
+      const prefix = (source?.type === 'qoder' ? 'QODER_GATEWAY_KEY_' : 'CLIPROXYAPI_MANAGEMENT_KEY_') + stem
       return Object.keys(status ?? {}).find(name => name === prefix || name.startsWith(prefix + '_')) ?? prefix
     }
     /** 单张网关来源卡片(可多实例:标题行有开关与删除,其余配置收在展开区)。 */
@@ -332,7 +334,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           ((!clientOnly && s.type !== 'magpie') || agyAcp) && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
             el('span', null, t('gatewayOnlyGemini')))),
-          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
+          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'qoder' ? 'qoderCredential' : s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
             el('legend', null, uiText(resolveLocale(config), '显示的额度账号', 'Visible quota accounts')),
             el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },

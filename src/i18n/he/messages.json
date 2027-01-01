@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "מרווח רענון (דקות)",
   "gatewaySourceAllowlist": "רשימת יעדים מורשים לשליחת פרטי גישה (מארח:יציאה, בהפרדת פסיקים)",
   "gatewaySourceCredential": "מפתח ניהול (לכתיבה בלבד)",
+  "qoderCredential": "סיסמת פאנל (לכתיבה בלבד, משמשת ל-/panel/login)",
   "gatewaySourceStatus": "מצב",
   "gatewaySourceUnsupported": "ספק לא נתמך",
   "gatewaySourceUnknown": "לא ידוע",

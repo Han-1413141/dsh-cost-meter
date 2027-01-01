@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "تازہ کرنے کا وقفہ (منٹ)",
   "gatewaySourceAllowlist": "اسناد کے لیے اجازت یافتہ پتے (میزبان:پورٹ، کوما سے الگ کریں)",
   "gatewaySourceCredential": "Management Key (صرف درج کر سکتے ہیں)",
+  "qoderCredential": "پینل پاس ورڈ (صرف درج کر سکتے ہیں، /panel/login کے لیے)",
   "gatewaySourceStatus": "حالت",
   "gatewaySourceUnsupported": "اس فراہم کنندہ کی سہولت دستیاب نہیں",
   "gatewaySourceUnknown": "نامعلوم",

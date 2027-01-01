@@ -226,6 +226,7 @@
   "gatewaySourceRefreshInterval": "रीफ़्रेश का अंतराल (मिनट)",
   "gatewaySourceAllowlist": "क्रेडेंशियल की अनुमति सूची (होस्ट:पोर्ट, कॉमा से अलग करें)",
   "gatewaySourceCredential": "Management Key (केवल लिखने के लिए)",
+  "qoderCredential": "पैनल पासवर्ड (केवल लिखने के लिए, /panel/login के लिए उपयोग होता है)",
   "gatewaySourceStatus": "स्थिति",
   "gatewaySourceUnsupported": "यह प्रदाता समर्थित नहीं है",
   "gatewaySourceUnknown": "अज्ञात",
