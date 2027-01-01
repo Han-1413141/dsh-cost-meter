@@ -359,6 +359,32 @@ for (const statuses of [[401, 503], [503, 401]]) {
   resetQoderPanelSessions()
 }
 
+// 不同凭据不能共享同一网关的登录任务或已缓存会话。
+{
+  resetQoderPanelSessions()
+  let logins = 0
+  const issued = new Map()
+  const query = value => queryGatewayQuota({ get: () => ({ resolve: async () => ({ value, source: 'store' }) }) }, source, {
+    fetchImpl: async (url, init) => {
+      if (String(url) === PANEL_LOGIN) {
+        const token = freshToken()
+        logins++
+        issued.set(JSON.parse(init.body).password, token)
+        return Response.json({ ok: true, token })
+      }
+      assert.equal(new Headers(init.headers).get('x-panel-token'), issued.get(value))
+      return Response.json({ accounts: [] })
+    },
+  })
+  for (let round = 0; round < 2; round++) {
+    const results = await Promise.all([query(panelPassword), query(panelPassword.trim())])
+    assert.ok(results.every(result => result.status === 'ok'))
+    assert.equal(logins, 2)
+    assert.equal(issued.size, 2)
+  }
+  resetQoderPanelSessions()
+}
+
 // 并发初次登录和并发 401 均只登录一次。
 {
   const expired = freshToken()
