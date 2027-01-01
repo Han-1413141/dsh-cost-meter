@@ -10,6 +10,8 @@
 
 - 修复或实现他人提出的 issue、讨论或代码建议时，在 PR 正文注明其 GitHub 账号、原始链接和具体贡献；不能只写 `Fixes #编号`。
 - 按实际情况区分问题报告、需求建议、复现、定位和代码贡献，不虚构署名或贡献。
+- **有新贡献者就同步到 README 首页**。合入 PR 时核对 GitHub 关联的提交作者，包括机器人。运行 `npm run contributors:update`，将个人头像、机器人名称和各自的主页链接同步到 `README.md`、`README.zh-CN.md` 和 `README.en.md`。保留顶部入口，机器人单列。
+- 准备合并的 PR 或 GitHub 统计尚未更新时，运行 `npm run contributors:update -- --pr 816`（换成实际编号，可重复指定 `--pr`）。核对变更并用相同参数运行 `npm run contributors:check`，随相应改动一并提交。发版前再核对一次。遇到账号消失或提交未关联 GitHub 账号时，先查原始记录，避免漏署名、猜测身份或误删。
 
 ## npm 发布令牌的位置
 
@@ -25,17 +27,19 @@
 
 ## npm 发布流程（dsh-cost-meter）
 
-1. 更新 `package.json` 版本号 + CHANGELOG；推送 master 并打 tag（安装链 install.ps1 / 双语 README 引用的 tag 需同步，参考既有 release commit）；
-2. `npm pack --dry-run` 核对包内容后直接 `npm publish --access public`；
-3. 认证失败（E401/E403）时按序检查：
-   - PowerShell 执行 `[Environment]::GetEnvironmentVariable('NPM_TOKEN','User')` 确认变量存在且有效；
-   - 失效则用新令牌重跑 `setx NPM_TOKEN <令牌>` 后重启终端再试。
+仅在用户授权发版时执行。先确认目标分支、工作树、远端提交、标签和 npm 已发布版本，保留已有的本地改动。
+
+1. 按下方约定更新版本与发布说明，完成构建、测试及评审。在干净的发布分支上运行 `npm run release:npm`，检查文件清单、完整提交号和 SHA-512。默认只在临时目录打包。
+2. 合入 master 后，在与官方仓库同步的干净 master 上运行 `node scripts/release.mjs --dry` 核对版本引用。按仓库流程推送对应标签并发布 GitHub Release。对最终提交重新运行 npm 预检，合并提交的 SHA 与分支可能不同。GitHub Release 与 npm 分别验收。
+3. 用 `npm run release:npm -- --publish` 发布。脚本要求官方仓库 master、版本标签和当前提交一致，并检查 npm 账号。只上传在临时副本中写入并校验过 `gitHead` 的同一个压缩包。不要从源码目录直接 `npm publish`，也不要用 `--ignore-scripts` 绕过拦截或自行上传普通 `npm pack` 生成的包。
+4. 以 npm 读回的版本、`gitHead`、`dist.integrity` 和 `latest` 为准。注册表可能延迟数分钟可见。超时、断线或状态不明时，在原发布提交、相同 npm 版本下运行 `npm run release:npm -- --verify` 只读复查。已存在的版本即使缺字段也不重发。
+5. 认证失败时用 `-not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('NPM_TOKEN','User'))` 只检查是否配置，再核对 `npm whoami` 与包权限。通过安全的凭据管理方式更新令牌，避免写入命令行、日志或历史记录。
 
 ## 版本号约定（用户要求，2026-10-18 起）
 
 - 发版默认**只递增补丁号（第三位）**：如 `1.8.36 → 1.8.37`、`1.9.0 → 1.9.1`。新增功能、新插件适配、UI 改动等一律按补丁号发布。
 - **不要**默认升次版本号（`1.x.0`）或主版本号（`2.0.0`）；只有用户明确要求，或存在无法向后兼容的破坏性变更（且已先询问用户）时才升位。
-- 版本仍需按既有流程五处对齐：`package.json`、`install.ps1`、`README.md`、`README.zh-CN.md`，并同步更新 `CHANGELOG.md` 与 `docs/UPDATE-HISTORY.md`。
+- 对齐 `package.json`、`install.ps1`、`README.md`、`README.zh-CN.md` 和 `README.en.md` 中的版本号，同步更新 `CHANGELOG.md` 与 `docs/UPDATE-HISTORY.md`。
 - 参考：v1.9.0（多插件兼容大更新）是此约定之前发布的最后一例大版本；此后不再主动升次/主版本号。
 
 ## DSH 宿主兼容范围

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **npm 发布**在普通仓库和关联工作树中都从 Git 读取提交号，上传前校验压缩包，发布后核对 `gitHead`、包完整性和 `latest`。
+- **项目首页**在顶部导航增加贡献者入口，头像直接链接到 GitHub 个人主页，自动化贡献者单列并链接到相应的 GitHub App。
+
 ## [1.9.152] - 2027-01-01
 
 - **费用设置**关闭顶部交流群提示后，页脚的「交流与反馈」旁会出现「点个 Star」。链接在新标签页打开 GitHub，是否加星由你决定。支持 30 种界面语言，窄屏换行时为键盘焦点留出间距。感谢 [@kevindawn11-hash](https://github.com/kevindawn11-hash) 在 [#816](https://github.com/Han-1413141/dsh-cost-meter/pull/816) 提供入口和测试。
