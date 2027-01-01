@@ -378,6 +378,8 @@ jobs:
             node: 24.22.3
           - host: 0.4.1-alpha.1
             node: 24.22.3
+          - host: 0.4.1-alpha.2
+            node: 24.22.3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -432,7 +434,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.2, 0.4.0-rc.1, 0.4.0-rc.2, 0.4.1-alpha.1]
+        host: [0.2.3-alpha.2, 0.2.3-alpha.3, 0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.2, 0.4.0-rc.1, 0.4.0-rc.2, 0.4.1-alpha.1, 0.4.1-alpha.2]
     env:
       DSH_TEST_HOST_VERSION: ${{ matrix.host }}
     steps:
@@ -457,6 +459,11 @@ jobs:
           node test/next-host-install.mjs ".tmp-dsh-alpha/$archive"
           zod3=$(npm pack zod@3.25.76 --ignore-scripts --silent --pack-destination .tmp-dsh-alpha)
           node test/typert-unpacked-profile.mjs ".tmp-dsh-alpha/$archive" ".tmp-dsh-alpha/$zod3"
+      - name: Verify image search fees and deletion residue with DSH 0.4.1 Alpha 2
+        if: matrix.host == '0.4.1-alpha.2'
+        run: |
+          DSH_TEST_NODE_MODULES="$PWD/.tmp-dsh-alpha/node_modules" node test/image-search-host.mjs
+          node test/versioned-session-logs.mjs
       - name: Check out the 0.4.0-alpha.1 source against the RC dependency set
         if: matrix.host == '0.3.0-rc.5'
         uses: actions/checkout@v7

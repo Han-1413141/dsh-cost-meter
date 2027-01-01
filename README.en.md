@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.153-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.154-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -77,7 +77,7 @@ Thanks to [@chanyuenpang](https://github.com/chanyuenpang) for proposing and imp
 
 If the enabled plugin shows “Not running” with a version warning, [update the affected profile](docs/install.en.md#repair-an-incompatible-installation). Desktop and Web have separate installations.
 
-The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5) require Node.js `^24.22.3 || >=26.13.1`. DSH 0.4.0-alpha.2, 0.4.0-rc.1, 0.4.0-rc.2 and the 0.4.1-alpha.1 prerelease have the same Node.js requirement. See the [DSH 0.4 compatibility notes](docs/host-compatibility.md).
+The plugin requires **Node.js ≥ 20** and pnpm available to DSH. The plugin sets no DSH version restrictions. The tested 0.3 builds (0.3.0-alpha.1, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4 and 0.3.0-rc.5) require Node.js `^24.22.3 || >=26.13.1`. DSH 0.4.0-alpha.2, 0.4.0-rc.1, 0.4.0-rc.2, 0.4.1-alpha.1 and 0.4.1-alpha.2 have the same Node.js requirement. See the [DSH 0.4 compatibility notes](docs/host-compatibility.md).
 
 Search for `Kimi K3.2Flash` under **Pricing → Price tables** to see USD and CNY rates. Search for TokenRiver to review retail rates or select a negotiated discount. See the [December model coverage and pricing notes](docs/provider-pricing-2026-12.md) for sources and billing units.
 
@@ -93,20 +93,20 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.153/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.154/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.153
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.154
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.153**: [release notes](docs/release-notes/v1.9.153.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.154**: [release notes](docs/release-notes/v1.9.154.md) · [troubleshooting](docs/install-troubleshooting.md)
 
 The Cost interface now offers [30 languages](docs/display-settings.md#界面语言--interface-language). Open **Settings → Cost → Display** and expand **General · appearance, currency and language**. Under **Language**, choose **Follow DSH (auto)** or select a language manually.
 
@@ -171,24 +171,24 @@ Thanks to everyone who contributes reports, ideas, documentation and code. [View
 <a href="https://github.com/chanyuenpang" title="@chanyuenpang"><img src="https://avatars.githubusercontent.com/u/700662?s=96" alt="@chanyuenpang" width="48" height="48"></a>
 <a href="https://github.com/yyc001" title="@yyc001"><img src="https://avatars.githubusercontent.com/u/37399792?s=96" alt="@yyc001" width="48" height="48"></a>
 <a href="https://github.com/kongxiangyiren" title="@kongxiangyiren"><img src="https://avatars.githubusercontent.com/u/72970235?s=96" alt="@kongxiangyiren" width="48" height="48"></a>
-<a href="https://github.com/abworks-dev" title="@abworks-dev"><img src="https://avatars.githubusercontent.com/u/100452806?s=96" alt="@abworks-dev" width="48" height="48"></a>
 <a href="https://github.com/kevindawn11-hash" title="@kevindawn11-hash"><img src="https://avatars.githubusercontent.com/u/230747029?s=96" alt="@kevindawn11-hash" width="48" height="48"></a>
-<a href="https://github.com/LetterXbox" title="@LetterXbox"><img src="https://avatars.githubusercontent.com/u/82464405?s=96" alt="@LetterXbox" width="48" height="48"></a>
-<a href="https://github.com/gongfpp" title="@gongfpp"><img src="https://avatars.githubusercontent.com/u/22683417?s=96" alt="@gongfpp" width="48" height="48"></a>
-<a href="https://github.com/YiHui-Liu" title="@YiHui-Liu"><img src="https://avatars.githubusercontent.com/u/30190271?s=96" alt="@YiHui-Liu" width="48" height="48"></a>
-<a href="https://github.com/OMSociety" title="@OMSociety"><img src="https://avatars.githubusercontent.com/u/85862362?s=96" alt="@OMSociety" width="48" height="48"></a>
-<a href="https://github.com/GnaneshKunal" title="@GnaneshKunal"><img src="https://avatars.githubusercontent.com/u/20211167?s=96" alt="@GnaneshKunal" width="48" height="48"></a>
-<a href="https://github.com/Naposonic" title="@Naposonic"><img src="https://avatars.githubusercontent.com/u/28785442?s=96" alt="@Naposonic" width="48" height="48"></a>
-<a href="https://github.com/Rutarosha" title="@Rutarosha"><img src="https://avatars.githubusercontent.com/u/156592805?s=96" alt="@Rutarosha" width="48" height="48"></a>
-<a href="https://github.com/ideascf" title="@ideascf"><img src="https://avatars.githubusercontent.com/u/5330706?s=96" alt="@ideascf" width="48" height="48"></a>
-<a href="https://github.com/yanzhaohui1999" title="@yanzhaohui1999"><img src="https://avatars.githubusercontent.com/u/64406210?s=96" alt="@yanzhaohui1999" width="48" height="48"></a>
-<a href="https://github.com/SternChiri" title="@SternChiri"><img src="https://avatars.githubusercontent.com/u/103919801?s=96" alt="@SternChiri" width="48" height="48"></a>
-<a href="https://github.com/wegret" title="@wegret"><img src="https://avatars.githubusercontent.com/u/72203526?s=96" alt="@wegret" width="48" height="48"></a>
-<a href="https://github.com/hi-wenw" title="@hi-wenw"><img src="https://avatars.githubusercontent.com/u/136070013?s=96" alt="@hi-wenw" width="48" height="48"></a>
-<a href="https://github.com/liooil" title="@liooil"><img src="https://avatars.githubusercontent.com/u/11557619?s=96" alt="@liooil" width="48" height="48"></a>
+<a href="https://github.com/abworks-dev" title="@abworks-dev"><img src="https://avatars.githubusercontent.com/u/100452806?s=96" alt="@abworks-dev" width="48" height="48"></a>
 <a href="https://github.com/WinterXMQ" title="@WinterXMQ"><img src="https://avatars.githubusercontent.com/u/3694982?s=96" alt="@WinterXMQ" width="48" height="48"></a>
-<a href="https://github.com/zqcing678" title="@zqcing678"><img src="https://avatars.githubusercontent.com/u/62373482?s=96" alt="@zqcing678" width="48" height="48"></a>
+<a href="https://github.com/LetterXbox" title="@LetterXbox"><img src="https://avatars.githubusercontent.com/u/82464405?s=96" alt="@LetterXbox" width="48" height="48"></a>
+<a href="https://github.com/OMSociety" title="@OMSociety"><img src="https://avatars.githubusercontent.com/u/85862362?s=96" alt="@OMSociety" width="48" height="48"></a>
+<a href="https://github.com/YiHui-Liu" title="@YiHui-Liu"><img src="https://avatars.githubusercontent.com/u/30190271?s=96" alt="@YiHui-Liu" width="48" height="48"></a>
+<a href="https://github.com/gongfpp" title="@gongfpp"><img src="https://avatars.githubusercontent.com/u/22683417?s=96" alt="@gongfpp" width="48" height="48"></a>
+<a href="https://github.com/SternChiri" title="@SternChiri"><img src="https://avatars.githubusercontent.com/u/103919801?s=96" alt="@SternChiri" width="48" height="48"></a>
+<a href="https://github.com/yanzhaohui1999" title="@yanzhaohui1999"><img src="https://avatars.githubusercontent.com/u/64406210?s=96" alt="@yanzhaohui1999" width="48" height="48"></a>
+<a href="https://github.com/ideascf" title="@ideascf"><img src="https://avatars.githubusercontent.com/u/5330706?s=96" alt="@ideascf" width="48" height="48"></a>
+<a href="https://github.com/Rutarosha" title="@Rutarosha"><img src="https://avatars.githubusercontent.com/u/156592805?s=96" alt="@Rutarosha" width="48" height="48"></a>
+<a href="https://github.com/Naposonic" title="@Naposonic"><img src="https://avatars.githubusercontent.com/u/28785442?s=96" alt="@Naposonic" width="48" height="48"></a>
+<a href="https://github.com/GnaneshKunal" title="@GnaneshKunal"><img src="https://avatars.githubusercontent.com/u/20211167?s=96" alt="@GnaneshKunal" width="48" height="48"></a>
 <a href="https://github.com/CDeZT" title="@CDeZT"><img src="https://avatars.githubusercontent.com/u/219222753?s=96" alt="@CDeZT" width="48" height="48"></a>
+<a href="https://github.com/zqcing678" title="@zqcing678"><img src="https://avatars.githubusercontent.com/u/62373482?s=96" alt="@zqcing678" width="48" height="48"></a>
+<a href="https://github.com/liooil" title="@liooil"><img src="https://avatars.githubusercontent.com/u/11557619?s=96" alt="@liooil" width="48" height="48"></a>
+<a href="https://github.com/hi-wenw" title="@hi-wenw"><img src="https://avatars.githubusercontent.com/u/136070013?s=96" alt="@hi-wenw" width="48" height="48"></a>
+<a href="https://github.com/wegret" title="@wegret"><img src="https://avatars.githubusercontent.com/u/72203526?s=96" alt="@wegret" width="48" height="48"></a>
 <a href="https://github.com/ZhanRuiXin" title="@ZhanRuiXin"><img src="https://avatars.githubusercontent.com/u/274984484?s=96" alt="@ZhanRuiXin" width="48" height="48"></a>
 <a href="https://github.com/aaronlei" title="@aaronlei"><img src="https://avatars.githubusercontent.com/u/16218247?s=96" alt="@aaronlei" width="48" height="48"></a>
 <a href="https://github.com/abworks" title="@abworks"><img src="https://avatars.githubusercontent.com/u/7550337?s=96" alt="@abworks" width="48" height="48"></a>

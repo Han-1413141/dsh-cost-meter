@@ -4,7 +4,7 @@ import { join, basename, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import * as zlib from 'node:zlib'
 import { listSessionLogs, importLegacyHistory, backfillLegacyLedger, recomputeLedgerPricingBasis, repairForkSeed } from '../lib/backfill.js'
-import { sessionLogGeneration } from '../lib/session-log-files.js'
+import { listSessionLogFiles, sessionLogGeneration } from '../lib/session-log-files.js'
 import { Ledger, sanitizeConfig, localDayKey } from '../lib/store.js'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-generations-'))
@@ -38,6 +38,10 @@ try {
   if (typeof zlib.zstdCompressSync === 'function') selected = save('multiple', 'session.v10.jsonl.zstd', rows('multiple', 100))
   const plain = save('plain', 'session.v3.jsonl', rows('plain', 30))
   const legacy = save('legacy', 'session.jsonl', rows('legacy', 5))
+  const residue = 'removed~deleting-012345abcdef'
+  save(residue, 'session.jsonl', rows('removed', 500))
+  save(residue, 'session.v4.jsonl', rows('removed', 600))
+  assert.deepEqual(listSessionLogFiles(root, new Set([residue]), true, true), [], 'repair skips all generations of a deleted session')
   const snapshot = readFileSync(selected)
   assert.deepEqual(new Set(listSessionLogs(root)), new Set([selected, plain, legacy]))
   assert.deepEqual(listSessionLogs(root, new Set(['multiple'])), [selected])
@@ -65,6 +69,9 @@ try {
   assert.equal((await repairForkSeed(fork, root)).sessions, 1)
   assert.equal(fork.days[date].calls, 0, 'fork seed cleanup sees the new filename too')
   assert.deepEqual(readFileSync(selected), snapshot, 'all billing paths keep host logs read-only')
+  const escaped = 'kept~007Edeleting-012345abcdef'
+  const live = save(escaped, 'session.v4.jsonl', rows('kept~deleting-012345abcdef', 1))
+  assert.deepEqual(listSessionLogs(root, new Set([escaped])), [live], 'a literal tilde in a live ID is escaped on disk')
   console.log('版本化会话日志：数值代际选择、编码优先级、四条历史路径与幂等回归通过')
 } finally {
   assert.equal(dirname(root), tmpdir())
