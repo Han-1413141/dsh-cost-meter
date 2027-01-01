@@ -6,6 +6,6 @@
 
 你也可以通过报告问题、完善文档或提交代码来支持项目。
 
-<img src="./wechat-pay.jpg" alt="微信支付收款二维码" width="360" />
+<img src="./wechat-appreciation.jpg" alt="微信赞赏码" width="360" />
 
-[查看原图](./wechat-pay.jpg)
+[查看原图](./wechat-appreciation.jpg)
