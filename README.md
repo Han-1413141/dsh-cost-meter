@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.155-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.156-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -105,20 +105,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.155/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.156/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.155
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.156
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.155**：[更新说明](docs/release-notes/v1.9.155.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.156**：[更新说明](docs/release-notes/v1.9.156.md) · [安装排障](docs/install-troubleshooting.md)
 
 费用界面现可选择 [30 种语言](docs/display-settings.md#界面语言--interface-language)。打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。
 
@@ -240,6 +240,7 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.155
 <a href="https://github.com/JanEickholt" title="@JanEickholt"><img src="https://avatars.githubusercontent.com/u/98643940?s=96" alt="@JanEickholt" width="48" height="48"></a>
 <a href="https://github.com/CNO335" title="@CNO335"><img src="https://avatars.githubusercontent.com/u/158484502?s=96" alt="@CNO335" width="48" height="48"></a>
 <a href="https://github.com/Aaryan-Thakur" title="@Aaryan-Thakur"><img src="https://avatars.githubusercontent.com/u/49814390?s=96" alt="@Aaryan-Thakur" width="48" height="48"></a>
+<a href="https://github.com/yzxq1" title="@yzxq1"><img src="https://avatars.githubusercontent.com/u/106797409?s=96" alt="@yzxq1" width="48" height="48"></a>
 </p>
 
 **自动化贡献者**

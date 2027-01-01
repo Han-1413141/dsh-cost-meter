@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.9.156] - 2027-01-01
+
+- **macOS 账本恢复** 修复 DSH 异常退出后，旧进程号被复用导致账本持续提示 `EBUSY` 的问题。感谢 @yzxq1 在 [#829](https://github.com/Han-1413141/dsh-cost-meter/pull/829) 提交 macOS 进程校验、旧锁兼容和回归测试。
+- **界面响应** Desktop 和 Web 等待账本时异步查询 macOS 进程。无法确认原进程已经退出时保留锁。详见[更新说明](docs/release-notes/v1.9.156.md)。
+
 ## [1.9.155] - 2027-01-01
 
 - **并发搜索** 修复自定义工具提前退出后，仍在运行的图片搜索和网页抓取成功却漏记费用的问题。感谢 @kapelame 在 [#827](https://github.com/Han-1413141/dsh-cost-meter/issues/827) 提供复现、定位和对照测试。

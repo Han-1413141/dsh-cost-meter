@@ -47,7 +47,7 @@ if (process.argv[2] === '--holder') {
     withLedgerLock(path, () => {
       const owner = join(`${path}.lock`, readdirSync(`${path}.lock`)[0])
       record = JSON.parse(readFileSync(owner, 'utf8'))
-      assert.equal(record.version, process.platform === 'win32' ? 2 : 1)
+      assert.equal(record.version, process.platform === 'win32' || process.platform === 'darwin' ? 2 : 1)
       utimesSync(owner, oldTime, oldTime)
       assert.throws(() => withLedgerLock(path, () => assert.fail('must not enter'), 25), /Ledger is busy/)
       assert.equal(existsSync(owner), true, 'old mtime never expires a matching native identity')
@@ -71,12 +71,14 @@ if (process.argv[2] === '--holder') {
 
     // A different real process holds the lock; its age is irrelevant.
     const childPath = join(root, 'child.json')
+    const beforeFork = Date.now()
     child = fork(filename, ['--holder', childPath], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], windowsHide: true })
     stopped = new Promise(resolve => child.once('exit', resolve))
     await new Promise((resolve, reject) => {
       child.once('message', resolve); child.once('error', reject)
       child.once('exit', () => reject(new Error('holder exited before ready')))
     })
+    const holderReady = Date.now()
     const childOwner = join(`${childPath}.lock`, readdirSync(`${childPath}.lock`)[0])
     const childText = readFileSync(childOwner, 'utf8')
     utimesSync(childOwner, oldTime, oldTime)
@@ -93,6 +95,16 @@ if (process.argv[2] === '--holder') {
       // the owner; a known native identity must detect the earlier birth.
       const identities = new Map()
       assert.equal(staleLedgerLockOwner(foreignOwner, child.pid, identities), Boolean(identities.get(child.pid)))
+      if (process.platform === 'darwin') {
+        const queried = identities.get(child.pid)
+        assert.ok(queried, 'macOS ps must identify the live child, even outside UTC')
+        // ps truncates to seconds. Node initialization can lag behind the fork.
+        for (const start of [queried.startedAtMs, foreign.identity.startedAtMs]) {
+          assert.ok(start >= beforeFork - 1000 && start <= holderReady, 'process start falls inside the observed launch window')
+        }
+        const legacyMac = plant(join(root, 'mac-v1.json'), child.pid, JSON.stringify({ version: 1, host: foreign.host, identity: null }))
+        assert.equal(staleLedgerLockOwner(legacyMac, child.pid, identities), true)
+      }
       assert.equal(readFileSync(foreignOwner, 'utf8'), JSON.stringify(foreign), 'probing never removes the owner')
       // Always verify PID reuse with the identity supplied by the real child,
       // independently of PowerShell startup load on Windows CI runners.

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
@@ -122,20 +124,30 @@ try {
     server.closeAllConnections()
     await new Promise(done => server.close(done))
   }
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' || process.platform === 'darwin') {
     // #749: no model call is required to recover a reused PID on Desktop.
     for (const dispose of effects.splice(0).reverse()) await dispose()
     const previous = JSON.parse(ledgerLockOwner())
     previous.identity.startedAtMs -= 60000
     previous.identity.start = String(Math.round(previous.identity.startedAtMs))
     mkdirSync(lock)
-    const oldOwner = join(lock, `${process.pid}-${randomUUID()}`)
-    writeFileSync(oldOwner, JSON.stringify(previous))
-    await apply(ctx)
-    const first = services.get('costMeter').getLocalState()
-    assert.equal(existsSync(oldOwner), true, 'the first zero-wait request does not probe a live PID')
-    await first
-    assert.equal(existsSync(oldOwner), false, 'GUI retries clear a proven stale owner')
+    // On macOS, use a real foreign PID so the bundled GUI has to run ps.
+    const child = process.platform === 'darwin' ? spawn(process.execPath, ['-e', 'process.stdin.resume()']) : null
+    if (child) await once(child, 'spawn')
+    const stopped = child && once(child, 'exit')
+    try {
+      const oldOwner = join(lock, `${child?.pid ?? process.pid}-${randomUUID()}`)
+      writeFileSync(oldOwner, JSON.stringify(previous))
+      await apply(ctx)
+      const first = services.get('costMeter').getLocalState()
+      assert.equal(existsSync(oldOwner), true, 'the first zero-wait request does not probe a live PID')
+      await first
+      assert.equal(existsSync(oldOwner), false, 'GUI retries clear a proven stale owner')
+      if (child) assert.deepEqual([child.exitCode, child.signalCode], [null, null], 'the reused PID is still live')
+    } finally {
+      child?.stdin.end()
+      await stopped
+    }
   }
   // #751: bundles identify Web on hosts without a loader. A patched-out
   // Web runtime or a standalone HTTP server must not defer CLI accounting.

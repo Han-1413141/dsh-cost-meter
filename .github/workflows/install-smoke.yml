@@ -423,6 +423,8 @@ jobs:
         run: |
           npm install -g pnpm
           pnpm install --frozen-lockfile
+          TZ=America/Los_Angeles node test/ledger-lock-recovery.mjs
+          node test/ledger-lock-compatibility.mjs
           node test/gui-startup.mjs
           npm install --prefix .tmp-mac-host --no-audit --no-fund "@deepseek-ai/dsh@$DSH_TEST_HOST_VERSION"
           export DSH_TEST_NODE_MODULES="$PWD/.tmp-mac-host/node_modules"

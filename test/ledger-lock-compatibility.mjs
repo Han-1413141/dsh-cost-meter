@@ -130,6 +130,88 @@ if (process.argv[2] === '--holder') {
   assert.equal(gui.probes(), 0, 'GUI retries never synchronously wait on PowerShell')
   console.log('[ok] #749: Windows protected PID reuse, CIM precision, failed probes and nonblocking GUI owner replacement')
 
+  // macOS (darwin): ps -o lstart= identity, EPERM protected PID reuse,
+  // legacy v1 identity:null recovery, and .local mDNS hostname normalization.
+  const loadDarwin = (code, options = {}) => {
+    const pid = 321, foreign = 654, start = 1700000000000
+    const lstart = new Date(start).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+) ([\d:]+) GMT$/, '$1 $3 $2 $5 $4')
+    let text = '', probes = 0
+    const context = {
+      process: { platform: 'darwin', pid, env: {}, uptime: () => 50,
+        kill: () => {
+          if (options.dead || options.killError) throw Object.assign(new Error(), { code: options.killError ?? 'ESRCH' })
+        } },
+      Date: class extends Date { static now() { return start + 50000 + (options.clockOffset ?? 0) } },
+      performance: { timeOrigin: start },
+      hostname: () => options.host ?? 'test-host.local', join,
+      readFileSync: () => text, statSync: () => ({ mtimeMs: options.mtimeMs ?? start - 60000 }),
+      execFileSync: () => { probes++; if (options.unavailable) throw new Error('unavailable'); return options.output ?? lstart },
+      execFile: options.execFile,
+    }
+    const exports = new vm.Script(code.replace(/^import .*\n/gm, '').replace(/export function /g, 'function ')
+      + '\n;({ledgerLockOwner, staleLedgerLockOwner})').runInNewContext(context)
+    return { ...exports, pid, foreign, start, lstart, probes: () => probes,
+      probe: (record, ownerPid = pid, identities, tryOnly = false, guiProbe, path = 'owner') => {
+        text = typeof record === 'string' ? record : JSON.stringify(record)
+        return exports.staleLedgerLockOwner(path, ownerPid, identities, undefined, tryOnly, guiProbe)
+      } }
+  }
+  const mac = loadDarwin(source)
+  const macRecord = JSON.parse(mac.ledgerLockOwner())
+  assert.equal(macRecord.version, 2)
+  assert.equal(macRecord.identity.platform, 'darwin')
+  assert.equal(macRecord.identity.unit, 'ms')
+  assert.equal(mac.probes(), 0, 'normal macOS owner writes never spawn ps')
+  assert.equal(mac.probe(macRecord), false)
+  const macEarlier = { ...macRecord, identity: { ...macRecord.identity, start: String(mac.start - 60000) } }
+  assert.equal(mac.probe(macEarlier), true, 'macOS self PID reuse detected via ms start time')
+  assert.equal(mac.probe(macEarlier, mac.foreign), true, 'macOS foreign PID reuse detected via ps -o lstart=')
+  assert.equal(mac.probe(macRecord, mac.foreign), false, 'macOS live foreign owner preserved')
+  assert.equal(mac.probe({ ...macEarlier, host: 'test-host' }, mac.foreign), true, 'macOS .local suffix toggle still matches same host')
+  assert.equal(mac.probe({ ...macEarlier, host: 'other-host.local' }, mac.foreign), false, 'different host is preserved')
+  assert.equal(mac.probe({ version: 1, host: 'test-host.local', identity: null }, mac.foreign), true, 'legacy darwin v1 identity:null older than PID start recovers')
+  assert.equal(loadDarwin(source, { mtimeMs: mac.start + 1000 }).probe({ version: 1, host: 'test-host.local', identity: null }, mac.foreign), false, 'recent legacy darwin v1 identity:null is preserved')
+  assert.equal(mac.probe('{incomplete', mac.foreign), false, 'malformed JSON never expires on macOS')
+  assert.equal(loadDarwin(source, { killError: 'EPERM' }).probe(macEarlier, mac.foreign), true, 'macOS EPERM protected PID reuse detected via ps')
+  assert.equal(loadDarwin(source, { killError: 'EPERM', unavailable: true }).probe(macEarlier, mac.foreign), false, 'macOS failed ps probe preserves lock')
+  assert.equal(loadDarwin(source, { dead: true }).probe(macRecord), true, 'macOS dead PID recovers')
+  assert.equal(loadDarwin(source, { clockOffset: -60000 }).probe(macRecord), false)
+  assert.equal(JSON.parse(loadDarwin(source, { clockOffset: 60000 }).ledgerLockOwner()).identity.start, String(mac.start))
+  const legacyMac = { version: 1, host: 'TEST-HOST', identity: null }
+  for (const [offset, stale] of [[-2001, true], [-2000, false], [-1000, false]]) {
+    const host = loadDarwin(source, { mtimeMs: mac.start + offset, killError: 'EACCES' })
+    assert.equal(host.probe(legacyMac, mac.foreign), stale)
+    assert.equal(host.probe({ ...macRecord, identity: { ...macRecord.identity, start: String(mac.start + offset) } }, mac.foreign), stale)
+  }
+  for (const invalid of ['{incomplete', { version: 1, identity: null }, { ...legacyMac, host: 1 }, { ...legacyMac, host: '' },
+    { ...macEarlier, version: 3 }, { ...macEarlier, identity: { ...macEarlier.identity, unit: 'seconds' } }]) {
+    assert.equal(mac.probe(invalid, mac.foreign), false)
+    assert.equal(loadDarwin(source, { dead: true }).probe(invalid, mac.foreign), false)
+  }
+  for (const output of ['2026', 'Wed Feb 30 11:30:00 2023', 'Tue Nov 14 22:13:20 2045', mac.lstart + '\n' + mac.lstart]) {
+    assert.equal(loadDarwin(source, { output }).probe(macEarlier, mac.foreign), false)
+  }
+  const macPending = [], macGuiProbe = {}
+  const macGui = loadDarwin(source, { execFile: (file, args, options, done) => macPending.push({ file, args, options, done }) })
+  const retryMac = path => macGui.probe(macEarlier, mac.foreign, undefined, true, macGuiProbe, path)
+  assert.equal(macGui.probe(macEarlier, mac.foreign, undefined, true), false)
+  assert.equal(retryMac('654-aaa'), false)
+  assert.equal(retryMac('654-aaa'), false)
+  assert.equal(retryMac('654-bbb'), false)
+  assert.equal(macPending.length, 1)
+  assert.equal(macPending[0].file, '/bin/ps')
+  assert.deepEqual([...macPending[0].args], ['-o', 'lstart=', '-p', '654'])
+  assert.deepEqual({ ...macPending[0].options.env }, { LC_ALL: 'C', TZ: 'UTC' })
+  macPending[0].done(null, mac.lstart)
+  assert.equal(retryMac('654-bbb'), false, 'replaced owner requires a fresh probe')
+  macPending[1].done(null, mac.lstart)
+  assert.equal(retryMac('654-bbb'), true)
+  assert.equal(retryMac('654-ccc'), false)
+  macPending[2].done(new Error('timeout'))
+  assert.equal(retryMac('654-ccc'), false)
+  assert.equal(macGui.probes(), 0, 'zero-wait writes and GUI retries never synchronously wait on ps')
+  console.log('[ok] darwin: macOS ps lstart identity, EPERM protected PID reuse, legacy v1 null recovery and .local hostname matching')
+
   if (process.platform === 'win32') {
     const root = mkdtempSync(join(tmpdir(), 'cm-lock-compat-'))
     let child, stopped
