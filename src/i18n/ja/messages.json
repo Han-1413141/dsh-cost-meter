@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "更新間隔（分）",
   "gatewaySourceAllowlist": "認証情報の許可リスト（ホスト:ポート、カンマ区切り）",
   "gatewaySourceCredential": "Management Key（書き込み専用）",
-  "qoderCredential": "パネルパスワード（書き込み専用、/panel/login で使用）",
   "gatewaySourceStatus": "ステータス",
   "gatewaySourceUnsupported": "未対応のプロバイダー",
   "gatewaySourceUnknown": "不明",

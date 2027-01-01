@@ -232,7 +232,7 @@ try {
   const deleted = await svc.updateConfig({ customBalances: [], customBalance: { ...clean.customBalance, enabled: false, request: { url: '', headers: {} } } })
   assert.deepEqual(deleted.config.customBalances, [])
 } finally {
-  for (const dispose of disposers) dispose()
+  for (const dispose of disposers) await dispose()
   globalThis.fetch = previousFetch
   if (previousCookie === undefined) delete process.env.TOKENRHYTHM_COOKIE; else process.env.TOKENRHYTHM_COOKIE = previousCookie
   if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome

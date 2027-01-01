@@ -306,7 +306,7 @@ currentState = { config: { ...config, includeSubagentCost: true }, meta: { now: 
 const onlyChild = e.mount(e.ui.DockLine, { ...props('child-only'), api: { getSessionCost: async () => snapshot(usage(0, 0), child, false) } })
 await e.flush()
 assert.ok(onlyChild.tree, '主会话无投影但子代理有费用时DockLine可见')
-assert.match(textOf(onlyChild.tree), /This session \$1 \(API\)/, '仅子代理场景按真实API费用展示')
+assert.match(textOf(onlyChild.tree), /This session \$1\.00 \(API\)/, '仅子代理场景按真实API费用展示')
 onlyChild.dispose()
 
 // #160: cache reads / (uncached input + cache reads + cache writes), before Input, in the hover line.
@@ -336,28 +336,28 @@ for (const locale of ['en', 'zh']) {
   const dock = e.mount(e.ui.DockLine, p)
   const rowButton = () => nodes(dock.tree).find(node => node.type === 'button')
   const title = tipOf(dock.tree)
-  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $4 (API) · Plan equiv. $3 · Hit 60.0% · Input 20 · Cache 80 · Output 900' : '本会话 $4(API)· Plan 等值 $3 · 命中 60.0% · 输入 20 · 缓存 80 · 输出 900', 'currency symbol leads, amount and token details join in one official-style row')
+  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $4.00 (API) · Plan equiv. $3.00 · Hit 60.0% · Input 20 · Cache 80 · Output 900' : '本会话 $4.00(API)· Plan 等值 $3.00 · 命中 60.0% · 输入 20 · 缓存 80 · 输出 900', 'currency symbol leads, amount and token details join in one official-style row')
   assert.equal(rowButton().props['aria-label'], locale === 'en' ? 'Conversation cost details' : '本会话费用明细')
   assert.match(title, /60\.0%/)
   assert.match(title, /custom:model \$7/)
   dockConfig = { ...dockConfig, sessionCostCompact: true }
   dock.render()
-  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $4 (API) · Plan equiv. $3' : '本会话 $4(API)· Plan 等值 $3')
+  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $4.00 (API) · Plan equiv. $3.00' : '本会话 $4.00(API)· Plan 等值 $3.00')
   assert.equal(tipOf(dock.tree), title, 'compact hover preserves full token/cache hit and model details')
   dockConfig = { ...dockConfig, showTotalWithPlan: true }
   dock.render()
-  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $7' : '本会话 $7')
+  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $7.00' : '本会话 $7.00')
   assert.match(tipOf(dock.tree), /60\.0%/)
   assert.doesNotMatch(tipOf(dock.tree), /Plan/)
   dockConfig = { ...dockConfig, sessionCostCompact: false }
   dock.render()
-  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $7 · Hit 60.0% · Input 20 · Cache 80 · Output 900' : '本会话 $7 · 命中 60.0% · 输入 20 · 缓存 80 · 输出 900')
+  assert.equal(textOf(dock.tree), locale === 'en' ? 'This session $7.00 · Hit 60.0% · Input 20 · Cache 80 · Output 900' : '本会话 $7.00 · 命中 60.0% · 输入 20 · 缓存 80 · 输出 900')
   assert.match(tipOf(dock.tree), /60\.0%/, 'turning compact off immediately restores token details')
   dock.dispose()
 
   const outputOnly = e.mount(e.ui.DockLine, { sessionId: 'dock-output', useProjection: () => ({ ...usage(0, 1), output: 10 }),
     useCost: pick => pick({ state: { config: { ...dockConfig, sessionCostCompact: true } } }) })
-  assert.equal(textOf(outputOnly.tree), locale === 'en' ? 'This session $1' : '本会话 $1')
+  assert.equal(textOf(outputOnly.tree), locale === 'en' ? 'This session $1.00' : '本会话 $1.00')
   assert.match(tipOf(outputOnly.tree), /—/, 'output-only sessions retain the unknown hit rate on hover')
   outputOnly.dispose()
 
@@ -365,7 +365,7 @@ for (const locale of ['en', 'zh']) {
     useCost: pick => pick({ state: { config: { ...dockConfig, sessionCostCompact: true, includeSubagentCost: true } } }),
     api: { getSessionCost: async () => snapshot(usage(80, 8, 8), usage(20, 2, 2)) } })
   await e.flush()
-  assert.equal(textOf(childCost.tree), locale === 'en' ? 'This session $10' : '本会话 $10', 'compact uses retained ledger plus subagents, not stale projection')
+  assert.equal(textOf(childCost.tree), locale === 'en' ? 'This session $10.00' : '本会话 $10.00', 'compact uses retained ledger plus subagents, not stale projection')
   assert.match(tipOf(childCost.tree), /100/)
   assert.doesNotMatch(tipOf(childCost.tree), /999/)
   childCost.dispose()
@@ -464,8 +464,8 @@ assert.ok(subCard.tree)
 assert.match(textOf(subCard.tree), /5h/)
 assert.match(textOf(subCard.tree), /7d/)
 assert.match(textOf(subCard.tree.props.label), /Weekly quota/)
-assert.match(textOf(subCard.tree), /60% remaining/)
-assert.match(textOf(subCard.tree), /20% remaining/)
+assert.match(textOf(subCard.tree), /60\.00% remaining/)
+assert.match(textOf(subCard.tree), /20\.00% remaining/)
 assert.equal(nodes(subCard.tree).filter(node => node.props.className === 'cm-bbox-fill').map(node => node.props.style.width).join(','), '60%,20%', 'Codex progress uses remaining quota for each actual window')
 assert.doesNotMatch(subCard.tree.children[0].props.className, /warn|over/, 'a low weekly balance cannot recolor the whole card')
 assert.deepEqual(nodes(subCard.tree).filter(node => node.props.className?.startsWith('cm-mm-row')).map(node => node.props.className), ['cm-mm-row', 'cm-mm-row warn'])
@@ -498,7 +498,7 @@ for (const locale of ['en', 'zh']) {
   recovery.ui.codexQuotaCache.fetchedAt -= 61_000
   await recovery.tick(60_000)
   assert.equal(calls, 2, 'the minute retry recovers without remounting or toggling settings')
-  assert.match(textOf(card.tree), locale === 'en' ? /80% remaining/ : /剩余 80%/)
+  assert.match(textOf(card.tree), locale === 'en' ? /80\.00% remaining/ : /剩余 80\.00%/)
   await recovery.tick(60_000)
   assert.equal(calls, 2, 'successful data remains cached for five minutes')
   recovery.ui.codexQuotaCache.fetchedAt -= 301_000
@@ -509,7 +509,7 @@ for (const locale of ['en', 'zh']) {
   assert.match(textOf(card.tree), locale === 'en' ? /sign in.*retry/ : /登录.*重试/)
   signedIn = true
   card.tree.props.onClick(); await recovery.flush()
-  assert.match(textOf(card.tree), locale === 'en' ? /80% remaining/ : /剩余 80%/, 'clicking the fallback retries immediately, bypassing the failure cache')
+  assert.match(textOf(card.tree), locale === 'en' ? /80\.00% remaining/ : /剩余 80\.00%/, 'clicking the fallback retries immediately, bypassing the failure cache')
   recovery.dispose()
   assert.equal(recovery.timers.size, 0, 'unmount removes all quota timers')
 }
@@ -522,13 +522,13 @@ for (const locale of ['en', 'zh']) {
   const state = { config: { ...config, codexQuotaEnabled: true } }
   const card = preview.mount(preview.ui.CodexPlanBox, { state, wide: true, preview: true })
   card.render({ state: { ...state, displayPreviewCodex: { status: 'ok', windows: { weekly: { percent: 42 } } } }, wide: true, preview: true })
-  assert.match(textOf(card.tree), /58%/)
+  assert.match(textOf(card.tree), /58\.00%/)
   card.tree.children[0].props.onClick(); await preview.flush(); await preview.tick(60_000)
   Object.assign(preview.ui.codexQuotaCache, { status: 'ok', windows: { weekly: { percent: 75 } } })
   card.render({ state, wide: true, preview: true })
-  assert.match(textOf(card.tree), /25%/, 'current-data preview reads the current cache without mounting a query')
+  assert.match(textOf(card.tree), /25\.00%/, 'current-data preview reads the current cache without mounting a query')
   card.render({ state: { config: { ...state.config, codexQuotaSource: 'subscription' } }, wide: true, preview: true })
-  assert.doesNotMatch(textOf(card.tree), /25%/, 'a preview cannot show quota belonging to a previously selected source')
+  assert.doesNotMatch(textOf(card.tree), /25\.00%/, 'a preview cannot show quota belonging to a previously selected source')
   assert.equal(calls, 0); assert.equal(preview.requests.length, 0); assert.equal(preview.timers.size, 0)
   preview.dispose()
 }
@@ -558,7 +558,7 @@ for (const mode of ['missing', 'reject', 'old', 'pending']) {
       const card = env.mount(env.ui.CodexPlanBox, { state, wide: true })
       const strip = env.mount(env.ui.QuotaStrip, { wide: true, useCost: pick => pick({ state }) })
       await env.flush()
-      assert.match(textOf(card.tree), /75%/, mode + '/' + source + ' sidebar')
+      assert.match(textOf(card.tree), /75\.00%/, mode + '/' + source + ' sidebar')
       assert.match(textOf(strip.tree), /Codex/, mode + '/' + source + ' strip')
       assert.equal(env.requests.length, 2, 'cached windows should render without a new request')
     } finally { clearTimeout(timer); env.dispose() }
@@ -701,7 +701,7 @@ const translationProps = { ...gatewayProps(), snapshot: { accounts: [translatedA
   state: { config: { ...config, locale: 'zh', activeLocale: 'zh' } } }
 const translationText = () => textOf(card.tree)
 card.render(translationProps)
-for (const label of ['总积分', '附加积分', '0 credits left', '7 days', 'Custom credits', 'Credits']) {
+for (const label of ['总积分', '附加积分', '0.00 credits left', '7 days', 'Custom credits', 'Credits']) {
   assert.ok(translationText().includes(label), 'sidebar quota label: ' + label)
 }
 card.render({ ...translationProps, wide: false,

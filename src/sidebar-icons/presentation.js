@@ -37,7 +37,8 @@ export function countdownWindow(nextAtMs, now) {
 export function claudeShare(today, config, displayCostOf, basis) {
   const api = { ...config, showTotalWithPlan: false }
   const full = { ...config, showTotalWithPlan: true }
-  const value = row => basis === 'plan' ? Math.max(0, displayCostOf(row, full) - displayCostOf(row, api)) : displayCostOf(row, api)
+  const value = row => basis === 'plan' ? Math.max(0, displayCostOf(row, full) - displayCostOf(row, api))
+    : displayCostOf(row, basis === 'total' ? full : api)
   let amount = 0
   for (const [key, bucket] of Object.entries(today?.byProviderModel ?? {})) {
     if (!bucket || config.modelStatistics?.[key]?.today === false || !key.slice(key.indexOf(':') + 1).toLowerCase().includes('claude')) continue
@@ -57,8 +58,8 @@ function creditRemaining(remaining, used, limit) {
 
 export function remainingRing(value, t) {
   if (!Number.isFinite(value)) return null
-  const percent = Math.round(Math.max(0, Math.min(100, value)) * 10) / 10
-  return { percent, detail: t('quotaRemaining', { pct: percent }) }
+  const percent = Math.max(0, Math.min(100, value))
+  return { percent, detail: t('quotaRemaining', { pct: percent.toFixed(2) }) }
 }
 
 export function quotaRing(rows, t) {

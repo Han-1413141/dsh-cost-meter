@@ -93,7 +93,8 @@ const source = readdirSync(new URL('../src/client/', import.meta.url)).filter(na
   .map(name => readFileSync(new URL('../src/client/' + name, import.meta.url), 'utf8')).join('')
 let factory, hooks = [], cursor = 0
 const React = {
-  createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) }),
+  createElement: (type, props, ...children) => type?.name === 'QuotaEditor' ? type(props)
+    : ({ type, props: props ?? {}, children: children.flat(Infinity) }),
   Fragment: 'fragment', useEffect() {}, useRef: value => ({ current: value }),
   useState: value => { const i = cursor++; if (!(i in hooks)) hooks[i] = typeof value === 'function' ? value() : value; return [hooks[i], next => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next }] },
 }

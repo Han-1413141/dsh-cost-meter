@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "更新間隔（分鐘）",
   "gatewaySourceAllowlist": "認證資訊允許清單（主機:連接埠，以逗號分隔）",
   "gatewaySourceCredential": "Management Key（僅供寫入）",
-  "qoderCredential": "面板密碼（僅供寫入，用於 /panel/login）",
   "gatewaySourceStatus": "狀態",
   "gatewaySourceUnsupported": "不支援的 Provider",
   "gatewaySourceUnknown": "未知",

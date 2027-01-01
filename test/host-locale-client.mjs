@@ -43,7 +43,7 @@ async function scenario({ initial = 'zh', explicit = 'auto', late = false, brows
   const state = { config, today: zeroDay(), month: zeroDay(), total: zeroDay(), budgetUsed: 0, codingPlans: {}, history: [], meta: { now: 1, dayKey: '2026-10-03', monthKey: '2026-10', ...(metaLocale ? { locale: metaLocale } : {}) } }
   let forcedDraft, hookIndex = 0
   const browserData = { language: browser }
-  const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [forcedDraft && hookIndex++ === 0 ? forcedDraft : typeof initial === 'function' ? initial() : initial, () => {}], useEffect() {}, useRef: value => ({ current: value }), Fragment: 'Fragment' }
+  const React = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [forcedDraft && hookIndex++ === 0 ? forcedDraft : typeof initial === 'function' ? initial() : initial, () => {}], useEffect() {}, useMemo: fn => fn(), useRef: value => ({ current: value }), Fragment: 'Fragment' }
   const source = artifact ? readSource(baseline ? 'lib/client.js' : 'lib/client.ui.js') : readClientSource(root, baseline ? baselineRef : null)
   vm.runInNewContext(source, {
     setTimeout, clearTimeout,

@@ -146,7 +146,7 @@ function ResetNotice({ event, snap, config, api, en, dismiss, settings, setSetti
   const advice = !upcoming && !expiry ? '' : quotaAdvice(snap, info, config, en, Date.now(), upcoming && !banked)
   const remaining = snap.stale ? [] : ['five', 'weekly'].flatMap(key => {
     const used = snap.windows[key]?.percent
-    return Number.isFinite(used) ? [shortOf(key) + ' ' + text('剩余 ', 'left ') + Math.round((100 - used) * 10) / 10 + '%'] : []
+    return Number.isFinite(used) ? [shortOf(key) + ' ' + text('剩余 ', 'left ') + (100 - used).toFixed(2) + '%'] : []
   })
   const save = patch => run(async () => {
     if (!Object.keys(patch).length) return dismiss()

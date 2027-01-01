@@ -218,7 +218,6 @@ try {
       getSessionTrajectory: { refreshing: false, generatedAt: 0, refreshFailed: false, tiles: [], cost: 0, apiCost: 0, totalSteps: 0, totalCalls: 0, matchingSteps: 0, order: 'time', offset: 0, shares: [], groups: [], operations: [], operationGroups: [], distribution: [], hierarchy: [], steps: [] },
       getCallInspection: { found: false, kind: 'model', input: '', injected: '', skills: '', precedingTools: '', output: '', reasoning: '', truncated: false, tools: [], totalTools: 0, offset: 0 },
       getContextCosts: { status: 'unavailable', sessionId: 's', generatedAt: at, revision: 0, provider: '', model: '', basis: 'api', priced: false, source: 'none', linked: false, contextTokens: 0, components: [], rates: null, longContext: null, lastCall: null },
-      getContextIntegration: { version: '', compatible: false, reason: 'missing' },
     }[item.method]
     assert.deepEqual(JSON.parse(JSON.stringify(item.result.schema.parse(host.result.schema.parse(sample)))), sample)
   }

@@ -19,6 +19,7 @@ window.__ModuleLoader__.load({
       '.cm-chip:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}',
       '.cm-chip-pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(264px,calc(100vw - 16px));max-height:min(70dvh,calc(100dvh - 16px));overflow:auto;overscroll-behavior:contain;padding:8px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--cm-opaque-base,var(--dsw-alias-bg-layer-1,#fff));color:var(--dsw-alias-label-primary);box-shadow:0 8px 24px #0003;z-index:9999}',
       '.cm-chip-pop>.cm-footer-stack{width:100%;min-width:0}',
+      '.cm-chip-pop .cm-footer-stack.simple{overscroll-behavior-y:auto}',
       '.cm-chip-pop.cm-magpie-overview{display:flex;flex-direction:column;gap:8px;overflow:hidden}',
       '.cm-magpie-list,.cm-magpie-pinned{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto;overscroll-behavior:contain}',
       '.cm-magpie-list>.cm-footer-stack{width:100%;min-width:0}',

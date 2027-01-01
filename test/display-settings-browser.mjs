@@ -9,7 +9,7 @@ import { sanitizeConfig, applyConfigPatch, zeroDay } from '../lib/store.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { javascriptLiteral as literal } from '../scripts/javascript-literal.mjs'
 import { checkSidebarUpdates } from './sidebar-updates-checks.mjs'
-import { checkSidebarAlignment } from './sidebar-alignment-checks.mjs'
+import { checkSidebarAlignment, checkBalanceLayout } from './sidebar-alignment-checks.mjs'
 import { checkInlineBalance } from './inline-balance-checks.mjs'
 import { checkTodayAndOrder } from './today-sidebar-order-checks.mjs'
 import { checkDisplayPreview } from './display-preview-checks.mjs'
@@ -25,6 +25,97 @@ const modules = resolve(process.env.DSH_TEST_UI_MODULES ?? '.tmp-pr240-host/node
 const req = createRequire(join(modules, '__display.cjs'))
 const { chromium } = req('playwright-core')
 const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync)
+async function checkPreviewWheel(page) {
+  // Match the host's scrollable settings pane, including a compact Go example.
+  await page.evaluate(() => {
+    document.querySelector('#root').style.cssText = 'height:610px;width:670px;overflow:auto'
+    window.setConfig({ sidebarSimple: true, goQuota: { ...window.current().goQuota, display: 'settings' } })
+    window.remount()
+  })
+  await page.getByRole('tab', { name: '显示', exact: true }).click()
+  await page.getByLabel('调整组件', { exact: true }).selectOption('go')
+  const notice = page.locator('.cm-community-notice')
+  await notice.waitFor()
+  assert.ok(await notice.evaluate(el => {
+    const bounds = el.getBoundingClientRect()
+    return bounds.top - el.previousElementSibling.getBoundingClientRect().bottom >= 6 &&
+      el.nextElementSibling.getBoundingClientRect().top - bounds.bottom >= 6
+  }), 'community notice is separated from the tabs and display heading')
+  const canvas = page.locator('.cm-sidebar-canvas')
+  const go = page.locator('.cm-sidebar-target[data-display=go]:not([data-display-part])').first()
+  const wheel = async (target, delta) => {
+    await go.hover()
+    const start = await page.locator(target).evaluate(n => n.scrollTop)
+    await page.mouse.wheel(0, delta)
+    await page.waitForFunction(({ target, start, delta }) =>
+      (document.querySelector(target).scrollTop - start) * delta > 0, { target, start, delta })
+  }
+  await page.locator('.cm-preview-supplement').waitFor()
+  await page.locator('.cm-sidebar-live [data-cm-display=go][data-preview-hidden=true]').first().waitFor()
+  assert.ok(await canvas.evaluate(n => n.scrollHeight === n.clientHeight), 'compact preview fits the canvas')
+  const before = await page.evaluate(() => window.previewCalls)
+  await wheel('#root', 100)
+  assert.deepEqual(await page.evaluate(() => window.previewCalls), before, 'wheel does not rerender the footer')
+  await page.screenshot({ path: join(output, 'preview-wheel-settings.png') })
+
+  await page.setViewportSize({ width: 840, height: 540 })
+  await page.getByRole('button', { name: '放大预览', exact: true }).click()
+  await page.locator('.cm-display-dialog[open]').waitFor()
+  const dialog = page.locator('.cm-display-dialog-body')
+  assert.ok(await canvas.evaluate(n => n.scrollHeight > n.clientHeight))
+  assert.ok(await canvas.locator('.cm-sidebar-live .cm-footer-stack.simple').first().evaluate(n =>
+    n.scrollHeight <= n.clientHeight + 1), 'compact footer does not clip preview rows')
+  await wheel('.cm-sidebar-canvas', 32)
+  assert.equal(await dialog.evaluate(n => n.scrollTop), 0, 'the preview scrolls first')
+  await canvas.evaluate(n => { n.scrollTop = n.scrollHeight })
+  await wheel('.cm-display-dialog-body', 80)
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'scroll stays in the enlarged preview')
+  assert.ok(await canvas.evaluate(n => {
+    const summary = n.querySelector('.cm-sidebar-live [data-cm-display=today]')
+    const target = n.querySelector('.cm-sidebar-target[data-display=today]:not([data-display-part])')
+    return Math.abs(summary.getBoundingClientRect().top - target.getBoundingClientRect().top) < 1
+  }), 'the hit region still matches the compact summary after scrolling')
+  await page.screenshot({ path: join(output, 'preview-wheel-dialog.png') })
+  await canvas.evaluate(n => { n.scrollTop = 0 })
+  await wheel('.cm-display-dialog-body', -60)
+  await page.keyboard.press('Escape')
+  console.log('[ok] Go preview wheel scrolls settings when it fits, canvas then dialog when overflowing')
+}
+
+async function checkCommunityFooter(page) {
+  const footer = page.locator('footer.cm-community-entry')
+  assert.equal(await footer.count(), 0)
+  await page.getByRole('button', { name: '关闭交流群提示' }).click()
+  const links = footer.getByRole('link')
+  await links.nth(1).waitFor()
+  assert.deepEqual(await links.allTextContents(), ['交流与反馈 ↗', '点个 Star ↗'])
+  await page.evaluate(() => {
+    document.querySelector('#root').style.width = '100%'
+    window.changeLocale('en')
+  })
+  await footer.getByText('Star on GitHub ↗').waitFor()
+  for (const [width, theme] of [[760, 'light'], [220, 'dark']]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    await links.first().focus()
+    await page.keyboard.press('Tab')
+    const [feedback, star] = await links.evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()))
+    if (width === 760) assert.ok(feedback.top === star.top && feedback.right < star.left, 'links share a row')
+    else assert.ok(feedback.left === star.left && star.top >= feedback.bottom + 4, 'wrapped links leave room for focus')
+    await page.screenshot({ path: join(output, 'community-' + theme + '.png') })
+    assert.ok(await links.nth(1).evaluate(link => {
+      const root = document.querySelector('#root')
+      const left = root.getBoundingClientRect().left
+      const box = link.getBoundingClientRect()
+      const style = getComputedStyle(link)
+      const inset = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+      return link.matches(':focus-visible') && inset > 0 && box.left - inset >= left &&
+        box.right + inset <= Math.min(innerWidth, left + root.clientWidth)
+    }), 'the keyboard focus ring fits the scrollable settings pane')
+  }
+  console.log('[ok] Community footer: dismissal, language change, keyboard order and wrapped links')
+}
+
 async function checkCustomBalanceOrder(page) {
   const previous = await page.evaluate(() => {
     const { customBalances, sidebarOrder, balance, hideCustomBalance } = window.current()
@@ -105,15 +196,25 @@ window.__ModuleLoader__={load:mod=>window.displayUI=mod.factory(()=>React)};
 ${readFileSync('lib/client.display.js', 'utf8')}
 window.__ModuleLoader__={load:mod=>window.orderUI=mod.factory(()=>React)};
 ${readFileSync('lib/client.sidebar-order.js', 'utf8')}
+window.__ModuleLoader__={load:mod=>window.communityUI=mod.factory(()=>React)};
+${readFileSync('lib/client.community.js', 'utf8')}
 const {CostSection,parseConfig,SidebarFooter}=window.mainUI.preview;
 let state=${literal(state)};state.config=parseConfig(window.__savedConfig??state.config,'config');window.patches=[];window.listeners=new Set();window.failSave=false;window.mounts=0;
-const Display=window.displayUI.mount({effect:()=>{}},{getSnapshot:()=>({state}),subscribe:fn=>{window.listeners.add(fn);return()=>window.listeners.delete(fn)}});
+const MountedDisplay=window.displayUI.mount({effect:()=>{}},{getSnapshot:()=>({state}),subscribe:fn=>{window.listeners.add(fn);return()=>window.listeners.delete(fn)}});
+window.previewCalls={footer:0,style:0,corner:0};
+function Display(props){
+  const renderSidebar=React.useCallback((...args)=>{window.previewCalls.footer++;return props.renderSidebar(...args)},[props.renderSidebar]);
+  const renderStyleSample=React.useCallback((...args)=>{window.previewCalls.style++;return props.renderStyleSample(...args)},[props.renderStyleSample]);
+  const renderCorner=React.useCallback((...args)=>{window.previewCalls.corner++;return props.renderCorner(...args)},[props.renderCorner]);
+  return h(MountedDisplay,{...props,renderSidebar,renderStyleSample,renderCorner})
+}
 const publish=()=>{for(const fn of window.listeners)fn({...state});return state};
 window.current=()=>state.config;window.setConfig=patch=>{state={...state,config:parseConfig({...state.config,...patch},'config')};publish()};
 window.changeLocale=locale=>window.setConfig({locale});window.setFixtureState=patch=>{state={...state,...patch};publish()};
 const api={refreshCodingPlan:async id=>{window.planRefreshes=(window.planRefreshes??0)+1;await new Promise(done=>setTimeout(done,50))},refreshBalance:async()=>{window.balanceRefreshes=(window.balanceRefreshes??0)+1;await new Promise(done=>setTimeout(done,50))},loadDisplay:async()=>Display,loadCommunity:async()=>()=>null,loadPricing:async()=>()=>null,loadStatistics:async()=>()=>null,updateConfig:async patch=>{
   if(window.failSave)throw Error('synthetic save failure');const config=await window.saveConfig(patch);window.patches.push(patch);state={...state,config:parseConfig(config,'config')};return publish()}};
 window.configure=patch=>api.updateConfig(patch);
+if (${process.argv.includes('--preview-reuse-only')}) api.loadCommunity=async()=>window.communityUI.mount({effect:()=>{}});
 api.getQuotaSourceRecovery=async()=>window.savedQuotaSources??{gatewayQuotas:{sources:[]},customBalances:[]};
 api.refreshGoQuota=async()=>{window.goRefreshes=(window.goRefreshes??0)+1};
 api.refreshCustomBalance=async()=>{window.customBalanceRefreshes=(window.customBalanceRefreshes??0)+1};
@@ -161,7 +262,35 @@ await page.exposeFunction('saveConfig', patch => {
 })
 try {
   await page.goto(url)
-  if (process.argv.includes('--forecast-only')) {
+  if (process.argv.includes('--preview-reuse-only')) {
+    await page.getByRole('tab', { name: '显示', exact: true }).click()
+    const budget = page.locator('.cm-sidebar-target[data-display=budget]:not([data-display-part])').first()
+    await budget.waitFor()
+    const calls = () => page.evaluate(() => window.previewCalls)
+    const initial = await calls()
+    const live = page.locator('.cm-sidebar-live')
+    const width = (await budget.boundingBox()).width
+    await live.evaluate(node => { node.style.width = '220px' })
+    await page.waitForFunction(width => {
+      const target = document.querySelector('.cm-sidebar-target[data-display=budget]:not([data-display-part])')
+      const source = document.querySelector('.cm-sidebar-live [data-cm-display=budget]')
+      const box = target.getBoundingClientRect()
+      return Math.abs(box.width - width) > 5 && Math.abs(box.width - source.getBoundingClientRect().width) < 2
+    }, width)
+    const resized = await calls()
+    console.log('[preview renders]', { initial, resized })
+    assert.deepEqual(initial, { footer: 1, style: 6, corner: 0 })
+    assert.deepEqual(resized, initial, 'resizing hit regions should reuse the mounted footer')
+    await page.getByLabel('调整组件', { exact: true }).selectOption('go')
+    await page.locator('.cm-sidebar-target[data-display-part=go-detail]').first().waitFor()
+    assert.deepEqual(await calls(), { footer: 2, style: 6, corner: 0 }, 'moving between ordinary components retains style samples')
+    await page.getByRole('tab', { name: '输入区', exact: true }).click()
+    await page.locator('[data-display=corner]').waitFor()
+    assert.ok((await calls()).corner > 0)
+    await checkPreviewWheel(page)
+    await checkCommunityFooter(page)
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--forecast-only')) {
     await page.getByRole('tab', { name: '显示', exact: true }).click()
     const toggle = page.locator('input[data-display-option=codex-forecast]')
     for (const [tab, key, checked] of [['侧栏', 'codex', true], ['输入区', 'strip-codex', false]]) {
@@ -306,8 +435,20 @@ try {
     await page.getByRole('tab', { name: '显示', exact: true }).click()
     await page.getByRole('tab', { name: '侧栏', exact: true }).click()
     await page.getByLabel('调整组件', { exact: true }).selectOption('plan')
-    await page.getByLabel('套餐', { exact: true }).selectOption('modelgo')
-    await page.getByRole('checkbox', { name: '使用示例数据', exact: true }).uncheck()
+    const plan = page.getByLabel('套餐', { exact: true })
+    const examples = page.getByRole('checkbox', { name: '使用示例数据', exact: true })
+    const cnPreview = page.locator('.cm-preview-scene [data-cm-plan=modelgo-cn]')
+    const beforeSelection = await page.evaluate(() => window.patches.length)
+    await examples.check()
+    await plan.selectOption('modelgo-cn')
+    assert.equal(await cnPreview.locator('.cm-mm-text').innerText(), '¥12.35')
+    assert.equal(await page.locator('.cm-preview-scene [data-cm-plan=modelgo]').count(), 0)
+    await examples.uncheck()
+    assert.equal(await cnPreview.locator('.cm-mm-text').innerText(), '¥18.56')
+    assert.equal(await chinaBalance.innerText(), '¥18.56')
+    assert.equal(await amount.innerText(), '¥10.38')
+    assert.equal(await page.evaluate(() => window.patches.length), beforeSelection)
+    await plan.selectOption('modelgo')
     const currency = page.getByLabel('套餐余额币种', { exact: true })
     const precision = page.getByLabel('套餐余额小数位', { exact: true })
     assert.equal(await precision.inputValue(), '2')
@@ -338,6 +479,7 @@ try {
     assert.equal(await precision.inputValue(), '4')
     assert.equal(await currency.locator('option[value="RMB-custom"]').count(), 0)
     assert.equal(await page.locator('.cm-display-general select:has(option[value="RMB-custom"])').inputValue(), 'RMB-custom')
+    await checkBalanceLayout(page, output)
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
     console.log('[ok] plan amount toggle, ModelGo currency and precision, live preview, autosave and reopening')
   } else if (process.argv.includes('--summary-only')) {
@@ -345,6 +487,10 @@ try {
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
   } else if (process.argv.includes('--local-savings-only')) {
     console.log('[ok] local savings ' + JSON.stringify(await checkLocalSavings(page, output)))
+    assert.deepEqual(errors, []); assert.deepEqual(external, [])
+  } else if (process.argv.includes('--inline-only')) {
+    await page.getByRole('tab', { name: '显示', exact: true }).click()
+    await checkInlineBalance(page, output, day)
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
   } else if (process.argv.includes('--gauge-only')) {
     console.log('[ok] plan gauges ' + JSON.stringify(await checkPlanGauges(page, output)))
@@ -410,7 +556,7 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: join(output, 'display-compact-header.png') })
   await checkPlanGauges(page, output)
-  await checkInlineBalance(page, output)
+  await checkInlineBalance(page, output, day)
   await checkSidebarTextOnly(page, output)
   await checkCustomBalanceOrder(page)
   await checkTodayAndOrder(page, output)

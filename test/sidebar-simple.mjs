@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Ledger, sanitizeConfig, applyConfigPatch } from '../lib/store.js'
@@ -45,13 +45,31 @@ const oldHome = process.env.DSH_HOME
 try {
   process.env.DSH_HOME = root
   const ledger = Ledger.open()
+  assert.equal(ui.parseConfig(stateSchema.shape.config.parse(ledger.config), 'config').sidebarSimple, true,
+    'first install uses Simple through the host schema and client')
+  const path = ledger.path
   ledger.config = config
   ledger.scheduleWrite()
   ledger.close()
   const reopened = Ledger.open()
   assert.equal(reopened.config.sidebarSimple, true)
   assert.equal(reopened.config.sidebarSimplePromptSeen, true, '重启后无需再次选择')
+  reopened.config = applyConfigPatch(reopened.config, { sidebarSimple: false, sidebarStyle: 'standard' }).config
+  reopened.scheduleWrite()
   reopened.close()
+  const saved = JSON.parse(readFileSync(path, 'utf8'))
+  for (const style of ['standard', 'compact', 'summary', 'icons', 'entry', undefined]) {
+    const old = { ...saved.config, sidebarStyle: style, sidebarSimple: style === 'standard' ? false : undefined }
+    writeFileSync(path, JSON.stringify({ ...saved, config: old }))
+    const upgraded = Ledger.open()
+    assert.equal(upgraded.config.sidebarSimple, false, 'keep explicit and pre-Simple preferences')
+    assert.equal(upgraded.config.sidebarStyle, style ?? 'standard')
+    upgraded.close()
+  }
+  rmSync(path)
+  const restored = Ledger.open()
+  assert.equal(restored.config.sidebarSimple, false, 'a backup without a ledger is still an existing install')
+  restored.close()
 } finally {
   if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome
   rmSync(root, { recursive: true, force: true })

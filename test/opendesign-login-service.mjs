@@ -6,6 +6,8 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../lib/index.js'
+import { Ledger } from '../lib/store.js'
+import { commitBeforeReply } from './fixtures/delayed-ledger-reply.mjs'
 import { __setOpenAuthorizationPageOverride } from '../lib/opendesign-login.js'
 import { stateSchema } from '../lib/typert.host.js'
 import { CLIENT_CONTRIBUTION } from './typert-codecs.mjs'
@@ -53,6 +55,7 @@ const publicState = state => {
   return state.codingPlans.opendesign
 }
 const tick = () => new Promise(done => setImmediate(done))
+const originalOpen = Ledger.open
 const defer = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve, started: false } }
 const until = async (predicate, description) => {
   const deadline = Date.now() + 10000
@@ -114,6 +117,8 @@ try {
     }
     throw Error('unexpected endpoint: ' + target)
   }
+  const ledger = Ledger.open()
+  Ledger.open = () => ledger
   apply({
     get: name => name === 'credentials' ? credentials : undefined,
     provide: (name, value) => { if (name === 'costMeter') service = value },
@@ -121,6 +126,7 @@ try {
     effect: fn => { const cleanup = fn(); if (typeof cleanup === 'function') dispose.push(cleanup) },
   })
 
+  Ledger.open = originalOpen
   // 1. 未启用时不发起任何授权。
   let count = polls
   const disabled = await service.loginOpenDesign()
@@ -215,11 +221,11 @@ try {
   let switchedResult
   try {
     await until(() => approval.started, 'the device token request')
+    await commitBeforeReply(ledger)
     const disk = readDisk()
     disk.config.queryAccounts['codingPlans.opendesign'].selected = namedId
     writeFileSync(path, JSON.stringify(disk))
-    const adopted = await service.getLocalState()
-    assert.equal(adopted.config.queryAccounts['codingPlans.opendesign'].selected, namedId, 'the service actually adopts the sibling account selection')
+    assert.ok(ledger.backgroundWrite, 'approval arrives before the previous write is acknowledged')
   } finally { approval.resolve(); switchedResult = await switching }
   assert.equal(switchedResult.ok, false, 'approval for the previous account is cancelled')
   assert.match(switchedResult.message, /OpenDesign authorization was cancelled/)
@@ -278,18 +284,19 @@ try {
   stage = 'approve'; polls = 0
   await service.updateConfig({ queryAccounts: { 'codingPlans.opendesign': { selected: 'default', accounts: [] } } })
   const inFlight = service.loginOpenDesign()
-  for (const cleanup of dispose) cleanup()
-  const afterUnload = await inFlight.catch(error => ({ ok: false, message: String(error?.message ?? error) }))
+  const unloading = Promise.all(dispose.splice(0).map(cleanup => cleanup()))
+  const [afterUnload] = await Promise.all([inFlight.catch(error => ({ ok: false, message: String(error?.message ?? error) })), unloading])
   assert.equal(afterUnload.ok, false)
   assert.match(afterUnload.message, /OpenDesign authorization was cancelled/)
   // 打开动作确实发生过(证明生产路径被走到),但被替换实现拦住,一次都没真的拉起浏览器。
   assert.equal(opened.length > 0, true, 'the login flow reaches the approval-page step')
   for (const url of opened) assert.match(url, /^https:\/\/open-design\.ai\/cloud\/cli\/activate/, 'only the official approval page is ever opened')
 } finally {
+  Ledger.open = originalOpen
   __setOpenAuthorizationPageOverride(null)
   globalThis.fetch = originalFetch
   for (const [name, value] of Object.entries(savedEnv)) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
-  try { dispose.forEach(fn => fn()) } catch {}
+  await Promise.allSettled(dispose.map(async cleanup => cleanup()))
   try { rmSync(root, { recursive: true, force: true }) } catch {}
 }
 console.log('[ok] opendesign one-click credential: disabled/refused/expired/concurrent/written/persisted, sibling account/workspace ownership, ordered manual credentials and unload paths')

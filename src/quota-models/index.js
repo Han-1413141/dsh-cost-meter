@@ -1,4 +1,4 @@
-// Mounted only after the user asks for model access. The UI never receives
+// Mounted for model setup or an eligible quota's local status check. The UI never receives
 // credential values, a raw settings section, or server diagnostics.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.quota-models.js',
@@ -16,8 +16,8 @@ window.__ModuleLoader__.load({
     /* QUOTA_MODEL_PANEL */
     const css = modelPanelCss + providerPickerCss + /* QUOTA_MODEL_EXTRA_CSS */ ''
     const sheet = defineStyles?.(() => css)
-    async function mount(ctx) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, _store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: model access from quotas')
       const remote = ctx.get('remote:' + service) ?? ctx.get('remote.' + service)
       const request = async body => {
@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
         return { status: 'transport' }
       }
       return props => el(Fragment, null,
-        !sheet?.managed && el('style', { ref: sheet?.track }, css),
+        !sheet?.managed && el('style', { ref: sheet?.ref() }, css),
         el(ModelPanel, { ...props, request }))
     }
     /* QUOTA_MODEL_CLIENT */

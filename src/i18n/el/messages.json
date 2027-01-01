@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Διάστημα ανανέωσης (λεπτά)",
   "gatewaySourceAllowlist": "Λίστα επιτρεπόμενων προορισμών για διαπιστευτήρια (υπολογιστής:θύρα, διαχωρισμός με κόμμα)",
   "gatewaySourceCredential": "Management Key (μόνο εγγραφή)",
-  "qoderCredential": "Κωδικός πρόσβασης πίνακα (μόνο εγγραφή, για /panel/login)",
   "gatewaySourceStatus": "Κατάσταση",
   "gatewaySourceUnsupported": "Μη υποστηριζόμενος πάροχος",
   "gatewaySourceUnknown": "Άγνωστο",

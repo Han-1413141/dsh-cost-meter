@@ -142,10 +142,30 @@
 .cm-qf-placement { gap:4px 7px }
 .cm-qf-placement strong { color:var(--muted); font-weight:500; font-size:12px }
 .cm-qf .cm-qf-shared { gap:4px 9px }
-.cm-qf-shared .cm-qf-copy { flex:1 1 175px; font-size:12px }
+.cm-qf-shared .cm-qf-copy { flex:1 1 175px; font-size:12px; overflow-wrap:anywhere }
 .cm-qf-shared button { border-color:var(--edge) }
 .cm-qf-placement small { flex-basis:100% }
 .cm-qf-places { gap:4px }
 .cm-qf-places button { border-color:var(--edge); min-height:25px; padding:2px 6px; gap:4px; border-radius:6px }
 .cm-qf-places svg { width:13px; height:13px }
 .cm-qf-places button[aria-pressed=true] { border-color:color-mix(in srgb,var(--action) 44%,var(--edge)) }
+.cm-qf-connect { display:grid; gap:5px; min-width:0 }
+.cm-qf-fields { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:end; margin:0 }
+.cm-qf-fields label { display:grid; flex:1 1 158px; gap:3px; color:var(--muted); font-size:12px }
+.cm-qf-fields .cm-input,.cm-qf-source .cm-input { width:100%; min-height:34px; padding:5px 9px }
+.cm-qf .cm-qf-fields button,.cm-qf .cm-qf-groups button { align-self:end; min-height:34px }
+.cm-qf .cm-qf-link { color:var(--action); font-weight:500; border-color:var(--edge) }
+.cm-qf-source { display:flex; align-items:center; gap:8px; max-width:100%; flex:1 1 215px }
+.cm-qf-source .cm-input { flex:1 1 0 }
+.cm-qf-extra { display:flex; flex-direction:column; gap:12px }
+.cm-qf-advanced summary,.cm-qf-extra summary { cursor:pointer; color:var(--dsw-alias-label-secondary); font-size:13px }
+.cm-qf-advanced summary[hidden] { display:none }
+.cm-qf-advanced summary:not([hidden]) + div { margin-top:12px }
+.cm-qf-advanced,.cm-qf-extra fieldset { min-width:0; max-width:100% }
+.cm-qf-extra input.cm-input { min-width:0; max-width:100%; box-sizing:border-box }
+.cm-qf [data-balance-panel] { margin:0 }
+.cm-qf [data-balance-panel] .cm-btn { border-color:var(--edge); color:var(--action) }
+@container cm-finder (max-width:385px) {
+  .cm-qf-fields label { flex-basis:100% }
+  .cm-qf-fields button { flex:auto }
+}

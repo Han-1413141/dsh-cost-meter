@@ -81,7 +81,8 @@ try {
   const errors = [], chunks = [], writes = []
   page.on('pageerror', error => errors.push(error.stack))
   const today = localDayKey(Date.now())
-  const day = { ...zeroDay(today), calls: 32, input: 200000, output: 30000, cost: 13, apiCost: 3 }
+  const usage = { calls: 32, input: 200000, output: 30000, cost: 13, apiCost: 3 }
+  const day = { ...zeroDay(today), ...usage, byProviderModel: { 'fixture:model': usage } }
   let config = sanitizeConfig({ locale: 'auto', currency: 'CNY', exchangeRate: 7 })
   let balancePricing = 'CNY'
   const choices = []
@@ -169,6 +170,51 @@ try {
       assert.ok(visible.length && visible.every(Boolean), name + ' clipped style previews at ' + width)
     }
   }
+  const checkStatistics = async code => {
+    const labels = dictionaries(code, 'inline')
+    await tab(labels['计费统计']).click()
+    const stats = page.locator('.cm-stat-overview')
+    const head = stats.locator('.cm-stat-head')
+    // The active tab names the page visually. Its heading must still be discoverable by screen readers.
+    await head.getByRole('heading', { name: labels['计费统计'], level: 2, exact: true }).waitFor()
+    assert.equal(await head.locator('.cm-stat-sub').count(), 0)
+    await stats.locator('.cm-stat-metric').first().waitFor()
+    await capture(code + '-statistics', 960)
+    await capture(code + '-statistics', 360)
+    const toggle = head.getByRole('button', { name: labels['筛选'], exact: true })
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    await toggle.press('Enter')
+    const fields = stats.locator('.cm-stat-filters')
+    const field = key => fields.getByRole('combobox', { name: labels[key], exact: true })
+    await field('计费口径').waitFor()
+    await field('提供商').selectOption('fixture')
+    await field('模型').selectOption('model')
+    await stats.getByRole('group', { name: labels['当前筛选范围'] }).getByRole('button', {
+      name: [labels['移除'], labels['模型'], 'model'].join(' '), exact: true,
+    }).waitFor()
+    await stats.locator('.cm-stat-metric').first().waitFor()
+    await capture(code + '-filters', 360)
+    assert.equal(await stats.evaluate(node => getComputedStyle(node).direction), code === 'ar' ? 'rtl' : 'ltr')
+    await field('模型').press('Escape')
+    await fields.waitFor({ state: 'hidden' })
+    assert.equal(await toggle.evaluate(node => node === document.activeElement), true)
+    // Dates run from oldest to newest even when the surrounding controls read right-to-left.
+    const bars = stats.locator('.cm-stat-trend .cm-stat-bar')
+    assert.ok(await bars.evaluateAll(nodes => nodes.length === 7 &&
+      nodes[0].getBoundingClientRect().left < nodes.at(-1).getBoundingClientRect().left), code + ' chart order')
+    assert.ok(await stats.locator('.cm-stat-axis > span:visible').evaluateAll(nodes => {
+      const ticks = nodes.map(node => node.getBoundingClientRect())
+      return ticks.length >= 2 && ticks.every((tick, i) => !i ||
+        (tick.left >= ticks[i - 1].right && Math.abs(tick.top - ticks[0].top) < 1))
+    }), code + ' dates must fit on one row')
+    await bars.last().press('Enter')
+    await stats.getByRole('tooltip').getByText(today, { exact: true }).waitFor()
+    await stats.getByRole('button', { name: labels['查看明细'], exact: true }).waitFor()
+    await stats.getByRole('button', { name: labels['上一柱'], exact: true }).waitFor()
+    await capture(code + '-pinned', 360)
+    await stats.getByRole('button', { name: labels['取消固定'], exact: true }).press('Space')
+    await openDisplay(dictionaries(code).tabDisplay)
+  }
   try {
     await page.goto('https://fixture.invalid/')
     const notice = page.locator('[data-balance-pricing="CNY"]')
@@ -200,20 +246,16 @@ try {
     await page.locator('.cm-cards').getByText(ru.cardToday, { exact: true }).waitFor()
     await capture('ru-overview', 960)
     await capture('ru-overview', 360)
-    await tab(inline['计费统计']).click()
-    await page.locator('.cm-stat-head').getByText(inline['计费统计'], { exact: true }).waitFor()
-    assert.equal(await page.locator('.cm-stat-head .cm-stat-sub').count(), 0)
-    await page.locator('.cm-stat-metric').first().waitFor()
-    await capture('ru-statistics', 960)
-    await capture('ru-statistics', 360)
-    await openDisplay(ru.tabDisplay)
+    await checkStatistics('ru')
     assert.equal(await language.inputValue(), 'ru')
     await choose('ar', ar)
     await capture('ar-display', 360)
     await capture('ar-display', 960)
+    await checkStatistics('ar')
     await choose('de', de)
     await capture('de-display', 960)
     await capture('de-display', 360)
+    await checkStatistics('de')
     const zh = { tabOverview: '概览', sectionLabel: '费用', languageLabel: '界面语言', autoSavedAt: '已自动保存 {time}' }
     const en = { tabOverview: 'Overview', sectionLabel: 'Cost', languageLabel: 'Language', autoSavedAt: 'Auto-saved {time}' }
     await choose('en', en)
@@ -230,7 +272,7 @@ try {
     assert.deepEqual(chunks.filter(name => name.startsWith('client.lang-')).sort(),
       ['keys', ...packs].map(code => 'client.lang-' + code.toLowerCase() + '.js').sort())
     assert.deepEqual(errors, [])
-    console.log('[ok] 30 language choices, lazy loading, keyboard selection, six saves, live DSH changes, RTL and 360/960px views')
+    console.log('[ok] 30 language choices, lazy loading, keyboard selection, six saves, live DSH changes, RTL, translated statistics filters and charts at 360/960px')
   } catch (error) {
     console.error({ errors, writes, chunks, text: (await page.locator('body').innerText()).slice(0, 230) })
     await page.screenshot({ path: join(output, 'failure.png'), fullPage: true })

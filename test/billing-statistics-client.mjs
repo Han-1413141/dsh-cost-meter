@@ -119,6 +119,14 @@ for (const view of [english, sessionYuan]) {
   assert.equal(money(0), '¥0.0000')
   assert.equal(Number(money(.02619637 / 6.67, true).slice(1)), .02619637)
 }
+for (const summary of [nodes(english.tree).find(n => n.props.label?.startsWith('费用趋势')).props.money,
+  nodes(sessionYuan.tree).find(n => n.type === ui.SessionDetail).props.summaryMoney]) {
+  assert.equal(summary(0), '¥0.00')
+  assert.equal(summary(1.2 / 6.67), '¥1.20')
+  assert.equal(summary(1.005 / 6.67), '¥1.01')
+  assert.equal(summary(0.000012 / 6.67), '<¥0.01')
+  assert.equal(Number(summary(.02619637 / 6.67, true).slice(1)), .02619637)
+}
 sessionYuan.dispose()
 english.dispose()
 const withPlan = mount(ui.Statistics, { ...props, sessionId: 's2', state: { ...props.state, config: { ...config, showTotalWithPlan: true } } })
@@ -286,15 +294,14 @@ assert.match(text(rowButton()), /本会话 \$0/, 'currency stays immediately bef
 assert.match(text(rowButton()), /·/, 'the amount and the details action are joined by ·')
 assert.equal(rowButton().props['aria-haspopup'], 'dialog')
 assert.equal(rowButton().props['aria-expanded'], false)
-for (const symbol of ['.', '1', '¥']) {
+for (const symbol of ['.', '1', '¥']) for (const [sessionMoneyPrecision, expected] of [['two', '1.23'], ['configured', '1.2345']]) {
   const currencySnapshot = { ...snapshot, state: { ...snapshot.state,
-    config: { ...config, currency: 'custom', symbol, exchangeRate: 1, decimals: 4 } } }
+    config: { ...config, currency: 'custom', symbol, exchangeRate: 1, decimals: 4, sessionMoneyPrecision } } }
   const currencyEntry = mount(dock.component, { sessionId: 'currency-' + symbol, useCost: () => currencySnapshot,
     api: { ...injected.api, getSessionCost: async () => ({ ...ledger, own: { ...ledger.own, cost: 1.2345 } }) } })
   await flush()
   const label = nodes(currencyEntry.tree).find(node => node.props.className === 'cm-dl')
-  assert.match(text(label), /1\.2345/, 'custom currency symbols preserve every amount digit and the decimal point')
-  assert.ok(text(label).startsWith('本会话 ' + symbol + '1.2345'), 'custom currency symbols precede the amount')
+  assert.equal(text(label).split(' · ')[0], '本会话 ' + symbol + expected, 'custom symbols preserve all digits of the selected session precision')
   currencyEntry.dispose()
 }
 const headerSlot = registrations.get('conversation.session.header.actions:cost-meter-statistics')

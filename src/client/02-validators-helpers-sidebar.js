@@ -17,6 +17,7 @@
       return v
     }
     const oneOf = (v, list, fallback) => (typeof v === 'string' && list.includes(v) ? v : fallback)
+    const modelGoIds = ['modelgo', 'modelgo-cn']
     function parseBillingClasses(v, model = false) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return {}
       return Object.fromEntries(Object.entries(v).filter(([key, value]) => model ? key.length > 0 && ['plan', 'api'].includes(value) : ['auto', 'plan', 'api'].includes(value)))
@@ -167,12 +168,14 @@
         modelStatistics: v.modelStatistics ?? {},
         backgroundTaskRules: typeof v.backgroundTaskRules === 'string' ? v.backgroundTaskRules : '',
         sessionCostUnit: v.sessionCostUnit === 'credits' ? 'credits' : 'money',
-        sessionMoneyPrecision: v.sessionMoneyPrecision === 'two' ? 'two' : 'configured',
+        sessionMoneyPrecision: v.sessionMoneyPrecision === 'configured' ? 'configured' : 'two',
         qwenQuotaUnit: oneOf(v.qwenQuotaUnit, ['percent', 'credits', 'both'], 'both'),
-        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'contextCostsEnabled', 'contextCostsPromptSeen', 'showTotalWithPlan', 'sidebarSimple', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
+        ...mapFields(v, ['hideSessionCostHeader', 'hideSessionCostDock', 'hideTurnCost', 'followSkinTransparency', 'sidebarTodayBalanceInline', 'sessionListCosts', 'hideBudget', 'sessionCostCompact', 'showTotalWithPlan', 'sidebarSimple', 'sidebarHideBorders', 'sidebarMagpieOverview', 'codexQuotaEnabled', 'codexResetForecast', 'codexResetExpiryAlerts', 'codexCompatPromptDismissed', 'peakEnabled', 'peakAlertWebNotify'], value => value === true),
         includeSubagentCost: v.includeSubagentCost === undefined || v.includeSubagentCost === true,
         sidebarFocusProvider: v.sidebarFocusProvider !== false,
-        sidebarTodayMetric: ['tokens', 'both'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'cost',
+        sidebarTodayMetric: ['tokens', 'cost'].includes(v.sidebarTodayMetric) ? v.sidebarTodayMetric : 'both',
+        sidebarTodayFields: v.sidebarTodayFields,
+        sidebarTokenUnit: v.sidebarTokenUnit,
         sidebarTextOnly: v.sidebarTextOnly === true,
         localSavings: v.localSavings,
         ...(Object.hasOwn(v, 'sidebarOrder') ? { sidebarOrder: Array.isArray(v.sidebarOrder) ? v.sidebarOrder : [] } : {}),
@@ -252,7 +255,7 @@
                 ...(id === 'workbuddy' ? { accountScope: e.accountScope ?? 'current', accountIds: Array.isArray(e.accountIds) ? e.accountIds : [], ...(typeof e.accountSource === 'string' ? { accountSource: e.accountSource } : {}) } : {}),
                 ...(id === 'trae' ? { editionScope: ['auto', 'cn', 'enterprise', 'ai'].includes(e.editionScope) ? e.editionScope : 'auto' } : {}),
                 ...(id === 'opendesign' ? { workspaceId: typeof e.workspaceId === 'string' ? e.workspaceId : '' } : {}),
-                ...(id === 'modelgo' || id === 'modelgo-cn' ? { tenantId: typeof e.tenantId === 'string' ? e.tenantId : '' } : {}),
+                ...(modelGoIds.includes(id) ? { tenantId: typeof e.tenantId === 'string' ? e.tenantId : '' } : {}),
                 ...(id === 'qwen' ? { quotaSource: ['cli', 'bailian', 'aliyun-ak'].includes(e.quotaSource) ? e.quotaSource : 'local' } : {}),
                 // SCNet / 千问本地计量字段(issue #26/#78):其余厂商无此键,缺省剔除。
                 ...(id === 'scnet' && typeof e.localProvider === 'string' && e.localProvider ? { localProvider: e.localProvider } : {}),
@@ -1051,9 +1054,11 @@
     function simpleBarByDirection(pct, direction) {
       if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return { width: 0, label: null }
       const used = Math.max(0, Math.min(100, Number(pct)))
-      const value = direction === 'remaining' ? Math.round((100 - used) * 10) / 10 : Math.round(used * 10) / 10
+      const value = direction === 'remaining' ? 100 - used : used
       return { width: value, label: value }
     }
+    // Round at the final label only. Alert levels and bar widths still use numeric percentages.
+    const quotaPercent = value => value == null ? '—' : value.toFixed(2) + '%'
     /** 已换算币种金额 → 显示字符串(符号 + 可调小数位)。 */
     const fixedAmount = (value, decimals) => value.toFixed(decimals).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')
     function formatMoneyValue(value, config) {
@@ -1066,19 +1071,26 @@
       if (value > 0 && value < Math.pow(10, -decimals)) effective = decimals + 2
       return symbol + fixedAmount(value, effective)
     }
-    function formatMoneyUsd(usd, config) {
+    // Summary amounts use cents. Keep pricing, detailed calls and exports at
+    // their own precision; never round intermediate ledger or FX values.
+    function summaryAmount(value, config) {
+      if (!Number.isFinite(value)) return '—'
+      const symbol = config?.symbol || '$'
+      // Strip drift from adding request buckets in a different order.
+      const text = planAmountText(value.toFixed(10), 2, false)
+      return value > 0 && text === '0.00' ? '<' + symbol + '0.01' : symbol + text
+    }
+    function formatMoneyUsd(usd, config, detail = false) {
       const rate = Number(config?.exchangeRate)
       const value = usd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
-      return formatMoneyValue(value, config)
+      return detail ? formatMoneyValue(value, config) : summaryAmount(value, config)
     }
     function formatTokens(n) {
       const v = Math.max(0, Number(n) || 0)
       const scaled = x => x >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10)
       if (v < 1000) return String(Math.round(v))
       // ≥999500 提前进 M 档:否则 999500 会四舍五入成「1000K」的错误边界值。
-      if (v >= 999500) return scaled(v / 1000000) + 'M'
-      if (v < 1000000) return scaled(v / 1000) + 'K'
-      return scaled(v / 1000000) + 'M'
+      return v >= 999500 ? scaled(v / 1000000) + 'M' : scaled(v / 1000) + 'K'
     }
     /**
      * 模型名归一化(与 lib/pricing.js 的 canonModelId 同逻辑;bundle 无法导入,修改时两处同步):
@@ -1107,18 +1119,23 @@
       return text.replace(/[-_./:@]latest$/, '')
     }
 
+    // Normalize catalog IDs once per table. Always enumerate the current keys
+    // and resolve current entries so edits and alias collisions take effect immediately.
+    const catalogNames = new WeakMap()
     // Keep ambiguity and match rank so another catalog cannot hide a conflicting alias.
-    function modelIdMatch(modelId, candidates, exactId = modelId, snapshotTags = true, shortSnapshotTags = true) {
+    function modelIdMatch(modelId, candidates, exactId = modelId, snapshotTags = true, shortSnapshotTags = true, table) {
       if (typeof modelId !== 'string' || modelId.length === 0) return null
       const list = Array.isArray(candidates) ? candidates.filter(c => typeof c === 'string' && c.length > 0) : []
       const exact = list.find(c => c === exactId)
       if (exact !== undefined) return { id: exact, rank: 3 }
+      let names = catalogNames.get(table)
+      if (!names && table && typeof table === 'object') catalogNames.set(table, names = Object.create(null))
       let target = modelId.normalize('NFKC').trim()
       let rank = 2
       for (;;) {
         const canon = canonModelIdLocal(target)
         if (canon.length === 0) return null
-        const hits = list.filter(c => canonModelIdLocal(c) === canon)
+        const hits = list.filter(id => (names ? names[id] ??= canonModelIdLocal(id) : canonModelIdLocal(id)) === canon)
         if (hits.length > 0) return { id: hits.length === 1 ? hits[0] : null, rank }
         if (/[:(（]\s*(?:free|online)\b/i.test(target)) return null
         const stripped = stripIdDecor(target, snapshotTags, shortSnapshotTags)
@@ -1176,7 +1193,7 @@
         else if (Object.hasOwn(MODEL_VENDOR_PREFIXES, vendor)) return null
       }
       // Formatting a request must not create a literal hit that bypasses alias collisions.
-      return modelIdMatch(target, Object.keys(models), modelId, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false)
+      return modelIdMatch(target, Object.keys(models), modelId, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false, models)
     }
     function priceModelHit(modelId, models, provider, mode, prices) {
       return priceModelMatch(modelId, models, provider, mode, prices)?.id ?? null
@@ -1212,7 +1229,7 @@
         const dsModels = prices.models ?? {}
         const retryHit = Object.hasOwn(dsModels, override) ? override
           : (mode === 'auto' ? matchModelIdLocal(override, Object.keys(dsModels), override, prices?.snapshotTags !== false, prices?.shortSnapshotTags !== false) : null)
-        if (retryHit !== null && dsModels[retryHit]?.unpriced !== true) return { entry: dsModels[retryHit], priced: true, billingMode: 'deepseek-peak', matched: true }
+        if (retryHit !== null && dsModels[retryHit]?.unpriced !== true) return { entry: dsModels[retryHit], priced: true, billingMode: 'deepseek-peak', matched: true, mainTable: true }
       }
       return null
     }
@@ -1246,7 +1263,7 @@
           targetModel = override
         }
         if (targetProvider === 'deepseek' && targetModel === '__default__') {
-          return { entry: prices.default ?? { cacheHit: 0, cacheMiss: 0, output: 0 }, priced: prices.default?.unpriced !== true, billingMode: 'deepseek-peak', matched: false }
+          return { entry: prices.default ?? { cacheHit: 0, cacheMiss: 0, output: 0 }, priced: prices.default?.unpriced !== true, billingMode: 'deepseek-peak', matched: false, mainTable: true }
         }
       }
       // A channel's own price (including a disabled or ambiguous alias) wins over routing.
@@ -1281,7 +1298,7 @@
       if (targetProvider === 'openrouter') {
         const models = prices.providers?.openrouter?.models ?? {}
         const entry = Object.hasOwn(models, targetModel) ? models[targetModel] : null
-        return { entry, priced: entry !== null && entry.unpriced !== true, billingMode: 'flat', matched: entry !== null }
+        return { entry, priced: entry !== null && entry.unpriced !== true, billingMode: priceBillingMode(entry), matched: entry !== null }
       }
       const directDeepSeek = ['deepseek', 'deepseek-official', 'deepseek-account'].includes(targetProvider)
       if (directDeepSeek) {
@@ -1289,7 +1306,7 @@
         const match = priceModelMatch(targetModel, models, 'deepseek', mode, prices)
         if (match) return match.id === null || models[match.id]?.unpriced === true
           ? { entry: null, priced: false, billingMode: 'flat', matched: true }
-          : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true }
+          : { entry: models[match.id], priced: true, billingMode: 'deepseek-peak', matched: true, mainTable: true }
       }
       if (SCOPED_PRICE_PROVIDERS.has(targetProvider)) return unmatchedClientPrice()
       const deepseekCompatible = mode === 'auto' && !override
@@ -1301,6 +1318,7 @@
         let bestLen = -1
         let ambiguous = false
         let bestMode = 'flat'
+        let mainTable = false
         const catalogs = Object.entries(prices.providers ?? {})
         if (!directDeepSeek) catalogs.unshift(['deepseek', { models: prices.models ?? {} }])
         for (const [prov, table] of catalogs) {
@@ -1318,10 +1336,11 @@
           if (score > bestLen) {
             bestEntry = entry; bestLen = score; ambiguous = h === null || entry == null
             bestMode = prov === 'deepseek' ? 'deepseek-peak' : priceBillingMode(entry)
+            mainTable = models === prices?.models
           } else if (score === bestLen) ambiguous = true
         }
         if (ambiguous) return unmatchedClientPrice()
-        if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true }
+        if (bestEntry !== null) return { entry: bestEntry, priced: bestEntry.unpriced !== true, billingMode: bestMode, matched: true, mainTable }
       }
       // issue #56 镜像:v1.5.42 及之前设置页下拉框把 DeepSeek 目标存成裸名,被按
       // 「同渠道换名」解析后查无此价。此处对「裸值覆盖 + 非 DeepSeek 渠道解析失败」
@@ -1363,6 +1382,15 @@
       }
     }
 
+    function selectPriceCurrency({ mainTable, ...result }, prices) {
+      if (result.currency) return result
+      if (!result.priced) return { ...result, currency: 'USD' }
+      if (result.entry?.currency === 'CNY') return { ...result, currency: 'CNY' }
+      if (prices?.currency === 'CNY' && result.entry?.cny) {
+        return { ...result, entry: cnyPrice(result.entry), currency: 'CNY' }
+      }
+      return { ...result, currency: mainTable && prices?.currency === 'CNY' ? 'CNY' : 'USD' }
+    }
     function resolveClientPrice(provider, modelId, config) {
       let source = String(provider ?? '').trim().toLowerCase().replace(/^llm-/, '') || 'deepseek'
       const freeOverrides = Object.fromEntries(['our-free-model:*', 'our-free-model-region:*']
@@ -1380,12 +1408,7 @@
       if (!result.currency && !result.priced) {
         result = legacyDeepseekOverride(normalized, config?.priceOverrides?.[normalized + ':' + modelId], config?.prices ?? {}, config?.priceMatch === 'exact' ? 'exact' : 'auto') ?? result
       }
-      if (!result.currency && result.entry?.currency === 'CNY') result.currency = 'CNY'
-      if (!result.currency) {
-        result = result.priced && config?.prices?.currency === 'CNY' && result.entry?.cny
-          ? { ...result, entry: cnyPrice(result.entry), currency: 'CNY' }
-          : { ...result, currency: result.priced && result.billingMode === 'deepseek-peak' && config?.prices?.currency === 'CNY' ? 'CNY' : 'USD' }
-      }
+      result = selectPriceCurrency(result, config?.prices)
       result = withProviderPeakSchedule(result, normalized, config?.prices)
       if (normalized === 'ollama-cloud' && config?.prices?.ollamaPeak !== false && result.entry && result.billingMode === 'deepseek-peak'
         && (config?.prices?.ollamaTaggedPeak === false ? ['deepseek-v4.1-flash', 'deepseek-v4-pro'].includes(String(modelId).trim().toLowerCase()) : matchModelIdLocal(modelId, ['deepseek-v4.1-flash', 'deepseek-v4-pro']) !== null)) result = { ...result, entry: { ...result.entry, peakSchedule: result.entry.peakSchedule ?? 'ollama' } }
@@ -1634,6 +1657,7 @@
       if (planId === null) return 'api'
       const route = routedPlanProviderLocal(provider, modelId)
       const subscriptionProvider = modelRouteBase(String(route?.id === planId ? route.provider : provider).trim())
+      if (planId === 'codex' && /^(?:llm-)?openai-codex$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'go' && /^(?:llm-)?(?:dsh-opencode-go|opencode-go(?:-plus)?)$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'trae' && /^(?:llm-)?(?:trae(?:-cn|-global|-enterprise)?|dsh-connect-trae)$/i.test(subscriptionProvider)) return 'plan'
       if (planId === 'kimi' && /^(?:llm-)?kimi-coding(?:-plan|-global)?$/i.test(subscriptionProvider)) return 'plan'
@@ -1926,7 +1950,11 @@
         }
         if (identity === '' || identity === identityRef.current) return
         identityRef.current = identity
-        const timer = setTimeout(() => { props.api?.reload?.() }, 800)
+        // Visibility restoration already requests a fresh snapshot.
+        if (globalThis.document?.hidden) return
+        const timer = setTimeout(() => {
+          if (!globalThis.document?.hidden) props.api?.reload?.({ background: true })
+        }, 800)
         return () => clearTimeout(timer)
       }, [identity])
     }
@@ -1953,7 +1981,7 @@
       return Object.entries(usage?.byProviderModel ?? {}).filter(([, row]) => row.input || row.output || row.cacheRead || row.cacheWrite || row.reasoning)
         .map(([id, row]) => prettyProviderKey(id) + ' ' + (config.sessionCostUnit === 'credits'
           ? sessionCreditsText({ byProviderModel: { [id]: row } }, config)
-          : sessionMoney(displayCostOf(row, { ...config, showTotalWithPlan: true }), config))).join('; ')
+          : formatMoneyUsd(displayCostOf(row, { ...config, showTotalWithPlan: true }), config, true))).join('; ')
     }
 
 
@@ -2284,7 +2312,7 @@
         privacy.hidden ? null : el(BalanceBar, { segments, direction: barDirectionOf(config, 'balance') }))
       return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
         el('div', { 'data-cm-display': 'balance', className: 'cm-bbox clickable' + (wide ? '' : ' rail') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
-          wide ? body : el('div', { className: 'cm-bbox-rail cm-num' }, privacy.hidden || !segments.hasCap ? remaining : Math.round(segments.remainingPct) + '%')))
+          wide ? body : el('div', { className: 'cm-bbox-rail cm-num' }, privacy.hidden || !segments.hasCap ? remaining : quotaPercent(segments.remainingPct))))
     }
 
     function resolveCustomBalanceLabel(cfg, locale) {
@@ -2308,9 +2336,8 @@
       const unit = customBalanceUnitOf(config, custom, entryCfg)
       const value = amount
       if (!Number.isFinite(value)) return '—'
-      const decimals = Math.max(2, Math.min(6, Math.floor(Number(config?.decimals) || 4)))
       // 仅显示层换算:快照、预算单位和进度比例始终保留源币种。积分没有汇率。
-      if (unit === 'CREDITS') return fixedAmount(value, decimals) + ' Credits'
+      if (unit === 'CREDITS') return planAmountText(value, 2) + ' Credits'
       // 旧单条开关（仅 USD）优先于自动或原币种。固定目标币种时由全局选择决定。
       const rate = config?.currency === 'USD' ? 1 : Number(config?.exchangeRate)
       const legacy = (entryCfg ?? config?.customBalance)?.convertToDisplayCurrency === true && unit === 'USD' && ['auto', 'native'].includes(config?.balance?.currency ?? 'auto')
@@ -2370,7 +2397,7 @@
       const segments = segmentsForCustomBalance(state, config, custom, entryCfg)
       return {
         level: 'ok',
-        rail: privacy?.hidden || !segments.hasCap ? remaining : Math.round(segments.remainingPct) + '%',
+        rail: privacy?.hidden || !segments.hasCap ? remaining : quotaPercent(segments.remainingPct),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-balance-name' }, el('span', { className: 'cm-bbox-label' }, privacy ? privacy.label(label) : label), rechargeLinkEl(t, entryCfg?.dashboardUrl || '', label)),
@@ -2484,8 +2511,8 @@
           : ''
         chips.push({
           key: shortKey,
-          text: t(shortKey) + ' ' + pct + '%',
-          tip: t(labelKey) + ': ' + pct + '%' + (resets ? ' · ' + resets : ''),
+          text: t(shortKey) + ' ' + quotaPercent(pct),
+          tip: t(labelKey) + ': ' + quotaPercent(pct) + (resets ? ' · ' + resets : ''),
           level: pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
         })
       }
@@ -2509,9 +2536,9 @@
             const level = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
             chips.push({
               key: 'budget',
-              text: t('budgetShort') + ' ' + pct.toFixed(1) + '%',
+              text: t('budgetShort') + ' ' + quotaPercent(pct),
               tip: t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }) + ' · '
-                + t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) }),
+                + t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) }),
               level,
             })
           }
@@ -2819,17 +2846,17 @@
       const detail = config.budget?.detail !== false
       return {
         level: pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: barView.label === null ? '—' : barView.label + '%',
+        rail: quotaPercent(barView.label),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, t('budget')),
-            el('span', { className: 'cm-bbox-pct cm-num' }, barView.label === null ? '—' : barView.label.toFixed(1) + '%')),
+            el('span', { className: 'cm-bbox-pct cm-num' }, quotaPercent(barView.label))),
           el('div', { className: 'cm-bbox-bar' },
             el('div', { className: 'cm-bbox-fill', style: { width: barView.width + '%' } })),
           detail
             ? el(Fragment, null,
               el('div', { className: 'cm-bbox-line cm-num' },
-                t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })))
+                t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })))
             : null),
       }
     }
@@ -2858,7 +2885,7 @@
       const bar = simpleBarByDirection(pct, direction)
       return {
         level: pct >= 100 || keys.some(k => goQuota[k]?.status === 'rate-limited') ? 'over' : pct >= 80 ? 'warn' : 'ok',
-        rail: bar.label === null ? '—' : bar.label + '%',
+        rail: quotaPercent(bar.label),
         body: el(Fragment, null,
           el('div', { className: 'cm-bbox-head' },
             el('span', { className: 'cm-bbox-label' }, [t('goQuotaRowLabel'), goQuota.accountLabel].filter(Boolean).join(' ')),
@@ -2921,7 +2948,7 @@
     }
 
     function quotaValueText(value, direction, t) {
-      return value === null ? '—' : t(direction === 'remaining' ? 'quotaRemaining' : 'quotaUsed', { pct: value })
+      return value === null ? '—' : t(direction === 'remaining' ? 'quotaRemaining' : 'quotaUsed', { pct: value.toFixed(2) })
     }
 
     // 悬停/聚焦刷新提示；显示常驻倒计时的卡片每分钟更新一次，不请求网络。
@@ -2953,7 +2980,7 @@
       const pct = planWindowUsedPct(win)
       const level = pct === null ? 'ok' : pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
       const barView = simpleBarByDirection(pct, direction)
-      const text = win?.unlimited ? '∞' : explicit ? quotaValueText(barView.label, direction, t) : barView.label === null ? '—' : barView.label + '%'
+      const text = win?.unlimited ? '∞' : explicit ? quotaValueText(barView.label, direction, t) : quotaPercent(barView.label)
       return {
         level,
         pct,
@@ -3006,7 +3033,8 @@
     function codingPlanPlaceholder(id, title, live, t, wide, refresh) {
       const status = refresh.busy || live?.status === 'loading' ? t('refreshing')
         : refresh.err || live?.status === 'error' ? t('queryFailed')
-        : id === 'zai' && live?.status === 'off' && live?.message ? t(live.keyConfigured ? 'queryFailed' : 'zaiPlanKeyMissing')
+        : live?.status === 'off' && live.message && (id === 'zai' || modelGoIds.includes(id))
+          ? t(live.keyConfigured ? 'queryFailed' : id === 'zai' ? 'zaiPlanKeyMissing' : 'credentialNotConfigured')
         : live?.status === 'ok' ? t('gatewayQuotaEmpty') : t('codingPlanNotQueried')
       const detail = [title, status, live?.message === status ? '' : live?.message, ...clickRefreshTipLines(t, refresh)].filter(Boolean).join('\n')
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
@@ -3046,7 +3074,7 @@
         if (!key || typeof win.remainingPercent !== 'number' || !Number.isFinite(Number(win.remainingPercent))) continue
         const resetSec = Number(win.resetAt ?? win.resetsAt)
         out[key] = {
-          percent: Math.max(0, Math.min(100, Math.round((100 - Number(win.remainingPercent)) * 10) / 10)),
+          percent: Math.max(0, Math.min(100, 100 - win.remainingPercent)),
           resetsAt: Number.isFinite(resetSec) && resetSec > 0 ? new Date(resetSec * 1000).toISOString() : '',
         }
       }
@@ -3092,7 +3120,8 @@
     let codexTools
     const loadCodexQuota = async () => codexTools ??= await require.async('./client.codex.js')
     const emptyQuota = { fetchedAt: 0, status: 'idle', windows: {}, resetCredits: undefined, message: '' }
-    const watchCodexQuota = () => codexTools?.watchQuota?.(codexQuotaCache, fetchCodexQuota)
+    const codexDocument = globalThis.document
+    const watchCodexQuota = () => codexTools?.watchQuota?.(codexQuotaCache, fetchCodexQuota, codexDocument)
     function resetCodexQuota(rpc, readPiAi = null, readChatgptSub = null) {
       Object.assign(codexQuotaCache, emptyQuota, { rpc, readPiAi, readChatgptSub, request: null, inFlight: null })
       watchCodexQuota()
@@ -3167,23 +3196,6 @@
 
     function codexMonitor(config, api, snap) {
       return codexTools?.monitor?.(config, api, snap, uiMode(resolveLocale(config)), notifyCodexQuota)
-    }
-
-    function useCodexQuota(enabled, source = 'auto') {
-      const [snap, setSnap] = useState(codexQuotaSnapshot)
-      useEffect(() => {
-        if (!enabled) return
-        let mounted = true
-        const sync = () => {
-          if (mounted) setSnap(codexQuotaSnapshot())
-        }
-        const unsubscribe = subscribeCodexQuota(sync)
-        sync()
-        void fetchCodexQuota(false, true, source)
-        const timer = setInterval(() => { sync(); void fetchCodexQuota(false, true, source) }, 60_000)
-        return () => { mounted = false; clearInterval(timer); unsubscribe() }
-      }, [enabled, source, codexQuotaCache.rpc])
-      return snap.source === source ? snap : { status: 'idle', windows: {}, fetchedAt: 0 }
     }
 
     /** Codex uses the same progress rows as MiniMax, explicitly labelled as remaining. */
@@ -3327,7 +3339,9 @@
       // 余额放在标题行右端,正文只保留额度窗口;
       // 窗口文本只装数值,标题行自己补「余额:」标签。textWindowOf 只产非空文本,真值检查即可。
       const titleBalance = ['workbuddy', 'opendesign', 'trae'].includes(id) && entries.find(([name]) => name === 'balance')?.[1]?.text
-      const titleValue = titleBalance ? t('codingPlanWindowBalance') + ': ' + titleBalance : null
+      const singleBalance = entries.length === 1 && entries[0][0] === 'balance' && entries[0][1]?.text && planWindowUsedPct(entries[0][1]) === null
+      const titleValue = titleBalance ? t('codingPlanWindowBalance') + ': ' + titleBalance
+        : singleBalance ? codingPlanWindowText(id, 'balance', entries[0][1], t) : null
       const locale = resolveLocale(state.config)
       const rows = (titleValue ? entries.filter(([name]) => name !== 'balance') : entries).map(([name, win]) => {
         const pct = planWindowUsedPct(win)
@@ -3340,7 +3354,7 @@
         const row = el('div', { key: name, className: 'cm-mm-row wide' + (level === 'ok' ? '' : ' ' + level) },
           el('span', { className: 'cm-bbox-label' }, codingPlanWindowLabel(name, t)),
           quotaTrack(barView.width, gauge),
-          el('span', { className: 'cm-bbox-pct cm-num' }, barView.label === null ? '—' : barView.label + '%'))
+          el('span', { className: 'cm-bbox-pct cm-num' }, quotaPercent(barView.label)))
         const lines = id === 'anthropic' ? quotaResetLines(name, win, t, locale) : null
         return lines === null ? row : el(gauge ? 'div' : Fragment, { key: name }, row,
           el('div', { className: 'cm-mm-sub' }, lines.reset,
@@ -3360,7 +3374,7 @@
       const pcts = entries.map(([, win]) => planWindowUsedPct(win)).filter(p => p !== null)
       const level = codingPlanQuotaLevel(Math.max(0, ...pcts), id)
       const railText = pcts.length > 0
-        ? pcts.slice(0, 2).map(p => simpleBarByDirection(p, planDirection).label + '%').join(' ')
+        ? pcts.slice(0, 2).map(p => quotaPercent(simpleBarByDirection(p, planDirection).label)).join(' ')
         : codingPlanWindowText(id, entries[0][0], entries[0][1], t)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, detail), side: 'right', delayMs: 300 },
         el('div', { ...hoverProps, 'data-cm-display': 'plan', 'data-cm-plan': id, className: 'cm-bbox cm-mm clickable' + (id === 'go' ? goTextClass(state.config) : '') + (level === 'ok' ? '' : ' ' + level) + (wide === false ? ' rail' : '') + (refresh.busy ? ' busy' : ''), ...clickableRefreshProps(refresh.busy, refresh.run) },
@@ -3371,7 +3385,7 @@
               el('div', { className: titleValue ? 'cm-mm-title cm-mm-row wide' : 'cm-mm-title' },
                 title,
                 titleValue && el('span', { className: 'cm-mm-text' }, titleValue)),
-              el(gauge ? 'div' : Fragment, gauge ? { className: 'cm-plan-gauges' } : null, ...rows))))
+              rows.length ? el(gauge ? 'div' : Fragment, gauge ? { className: 'cm-plan-gauges' } : null, ...rows) : null)))
     }
 
     const readGatewayAccountLS = id => {
@@ -3487,7 +3501,7 @@
         ? el(Fragment, null, el('div', { className: 'cm-mm-title' }, source.label || source.id), el('div', { className: 'cm-gw-sub' }, routeLabel))
         : el(Fragment, null, titleRow, accSub, ...bodyRows)
       const pcts = rows.filter(r => r.view).map(r => r.view.label).filter(p => p !== null)
-      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(p => p + '%').join(' ') : (rows[0].text ?? '—')
+      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].text ?? '—')
       const rail = el('div', { className: 'cm-bbox-rail cm-num' }, unresolved ? '—' : railText)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, unresolved ? routeLabel : detail), side: 'right', delayMs: 300 },
         el('div', {
@@ -3597,10 +3611,10 @@
               label: t('budgetShort'),
               level,
               tip: t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }) + ' · '
-                + t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })
-                + ' · ' + pct.toFixed(1) + '%',
+                + t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })
+                + ' · ' + quotaPercent(pct),
               // 迷你条与对应图框同方向(issue #67):remaining 时填充剩余%。
-              segs: [{ name: 'main', pct: Math.round(simpleBarByDirection(Math.min(100, pct), barDirectionOf(config, 'budget')).width) }],
+              segs: [{ name: 'main', pct: simpleBarByDirection(Math.min(100, pct), barDirectionOf(config, 'budget')).width }],
             })
           }
         }
@@ -3771,8 +3785,8 @@
         // 预算圆角方形图框(渲染在设置按钮上方、余额行下方)。
         const detail = [
           t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') }),
-          t('usedOf', { used: formatMoneyValue(used, config), amount: formatMoneyValue(amount, config) })
-            + ' · ' + (pct === null ? '—' : pct.toFixed(1) + '%'),
+          t('usedOf', { used: summaryAmount(used, config), amount: summaryAmount(amount, config) })
+            + ' · ' + quotaPercent(pct),
           t('monthTotal', {
             month: formatMoneyUsd(displayCostOf(state.month, config), config),
             total: formatMoneyUsd(displayCostOf(state.total, config), config),
@@ -3781,21 +3795,21 @@
         if (props.summary === true) return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
           el('div', { 'data-cm-display': 'budget', className: 'cm-simple-summary' + (level === 'ok' ? '' : ' ' + level), tabIndex: 0 },
             el('span', null, t('budgetOf', { period: t(PERIOD_KEYS[budget.period] ?? 'periodMonth') })),
-            el('span', { className: 'cm-num' }, formatMoneyValue(used, config) + ' / ' + formatMoneyValue(amount, config))))
+            el('span', { className: 'cm-num' }, summaryAmount(used, config) + ' / ' + summaryAmount(amount, config))))
         const view = budgetBoxBody(state, config, t)
         return el(Tooltip, { portal: true, label: detail, side: 'right', delayMs: 300 },
           el('div', { 'data-cm-display': 'budget', className: 'cm-bbox' + (level === 'ok' ? '' : ' ' + level) + (wide ? '' : ' rail') },
             wide ? view.body : el('div', { className: 'cm-bbox-rail cm-num' }, view.rail)))
       }
 
-      const { value: todayValue, hint, mixed } = todayDisplay(today, config, t)
+      const { value: todayValue, hint, mixed } = props.todayDisplay ?? todayDisplay(today, config, t)
       const detail = [
         config.sidebarTodayMetric === 'tokens' ? t('todayTokensTitle') : t('todayCostTitle') + hint,
-        (mixed ? 'API + Plan · ' : '') + t('callsTokens', {
+        (mixed ? uiText(uiMode(resolveLocale(config)), 'API + Plan 等值 · ', 'API + Plan equivalent · ') : '') + t('callsTokens', {
           calls: today.calls,
-          input: formatTokens(today.input),
-          cache: formatTokens(today.cacheRead + today.cacheWrite),
-          output: formatTokens(today.output),
+          input: sidebarTokens(today.input, config),
+          cache: sidebarTokens(today.cacheRead + today.cacheWrite, config),
+          output: sidebarTokens(today.output, config),
         }),
         ...(config.sidebarTodayMetric === 'tokens' ? [] : [
           t('monthCost', { amount: formatMoneyUsd(displayCostOf(state.month, config), config) }),
@@ -3818,26 +3832,44 @@
       const [target, setTarget] = useState(null)
       useEffect(() => {
         if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
-        let mount, frame = null
+        let foot, mount, frame = null
         const selector = '.bt-leftcol .bt-leftcol-foot'
+        const occupied = () => foot.previousElementSibling?.classList.contains('cm-bot-cost-mount')
         const sync = () => {
           frame = null
-          const foot = document.querySelector(selector)
+          foot = document.querySelector(selector)
           if (foot && mount?.nextSibling === foot) return
           mount?.remove()
           mount = null
-          if (foot && !foot.previousElementSibling?.classList.contains('cm-bot-cost-mount')) {
+          if (foot && !occupied()) {
             mount = document.createElement('div')
             mount.className = 'cm-bot-cost-mount'
             foot.before(mount)
           }
           setTarget(mount)
         }
-        // A desktop resume can restore an entire history in one DOM mutation batch.
-        // Read the footer once in the next frame, without walking each restored subtree.
-        const observer = new MutationObserver(() => {
-          if (frame === null && (!mount || !mount.isConnected || !mount.nextSibling?.matches?.(selector)))
-            frame = window.requestAnimationFrame(sync)
+        // Ignore chat updates outside DS Bot. For bulk history restores, fall
+        // back to one lookup per frame instead of probing every added subtree.
+        const mayAddFooter = records => {
+          const limit = 32
+          if (records.length > limit) return true
+          let count = 0
+          for (const record of records) {
+            count += record.addedNodes.length
+            if (count > limit) return true
+            for (const node of record.addedNodes) {
+              if (node.nodeType === 1 && (node.classList.contains('bt-leftcol-foot') ||
+                (node.firstElementChild && node.querySelector('.bt-leftcol-foot')))) return true
+            }
+          }
+          return false
+        }
+        const observer = new MutationObserver(records => {
+          if (frame !== null) return
+          if (mount?.isConnected && mount.nextSibling?.matches?.(selector)) return
+          if (!mount && foot?.isConnected && occupied()) return
+          if (!foot && !mayAddFooter(records)) return
+          frame = window.requestAnimationFrame(sync)
         })
         const visibility = () => {
           observer.disconnect()
@@ -3958,7 +3990,8 @@
       // 启用后始终保留卡片,避免未登录/接口失败时没有提示和手动重试入口。
       const codexOn = showPlan('codex') && config.codexQuotaSidebar !== false && (config.codexQuotaEnabled === true || state.codexCompat?.enabled === true)
       const budgetOn = (config.budget ?? {}).enabled === true && config.hideBudget !== true
-      const showToday = config.sidebar !== false && config.hideTodayCost !== true
+      const today = config.sidebar !== false && config.hideTodayCost !== true && todayDisplay(state.today, config, t)
+      const showToday = today && today.value
       const simple = config.sidebarSimple === true
       const showIcons = !simple && config.sidebarStyle === 'icons' && (wide || (!preview && (mobileLayout ?? isMobileSidebarLayout())))
       const peakConfig = showIcons ? iconsPeakConfig(config) : config
@@ -3970,7 +4003,7 @@
       const compactWide = !simple && wide && config.sidebarStyle === 'compact'
       const nodes = []
       if (simple && wide && showToday && !config.sidebarTodayBalanceInline) nodes.push(el('div', { key: 'today', 'data-cm-display': 'today', className: 'cm-simple-summary' },
-        el('span', null, t('today')), el('span', { className: 'cm-num' }, sidebarTodayValue(state.today, config, t))))
+        el('span', null, t('today')), el('span', { className: 'cm-num' }, today.value)))
       if (showBalance && state.balanceAccounts?.length > 1) nodes.push(el(Fragment, { key: 'balance' }, ...state.balanceAccounts.map(row => el(BalanceRowContent, { key: row.id, accountId: 'official-' + row.id, label: row.label, state: { ...state, balance: row, reconcile: undefined }, wide, api }))))
       else if (showBalance && state.balance?.status === 'off' && state.balanceAccounts?.length === 1) nodes.push(el(BalanceRowContent, { key: 'balance', state: { ...state, balance: state.balanceAccounts[0], reconcile: undefined }, wide, api }))
       else if (showBalanceBar) nodes.push(el(BalanceBox, { key: 'balance', state, wide, api: api }))
@@ -3990,7 +4023,7 @@
       if (showGo) nodes.push(el(Fragment, { key: 'go' },
         el(GoQuotaBox, { state, wide }), ...(state.goQuota?.accountQuotas ?? []).map(row => el(CodingPlanBox, { key: row.accountId, account: row, id: 'go', state, wide, api }))))
       if (budgetOn) nodes.push(el(BudgetBoxContent, { key: 'budget', state, wide, summary: simple && wide }))
-      if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))
+      if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true, todayDisplay: today }))
       // Each display target owns its visibility; hiding another card cannot hide it.
       if (peakOn) nodes.push(el(Fragment, { key: 'peak' }, wide ? peakNoticeEl(state, config.sidebarStyle === 'summary' && !config.sidebarSimple ? { ...peakConfig, peakProgressVariant: 'summary' } : peakConfig, t) : peakNoticeRailEl(state, peakConfig, t)))
       if (modelsOn) nodes.splice(config.sidebarModels.position === 'first' ? 0 : config.sidebarModels.position === 'afterBalance' ? afterBalance : nodes.length, 0,
@@ -4005,5 +4038,5 @@
         }
         nodes.sort((a, b) => rank(a) - rank(b))
       }
-      return el('div', { ref: api?.observeSidebarDocument, 'data-cm-follow-skin': config.followSkinTransparency ? '' : undefined, ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config: peakConfig }, preview, nodes, fallback: nodes })] : nodes))
+      return el('div', { ref: api?.observeSidebarDocument, 'data-cm-follow-skin': config.followSkinTransparency ? '' : undefined, ...(!preview && !bare ? { 'data-cm-sidebar-card': '' } : {}), ...(simple ? { tabIndex: 0, role: 'region', 'aria-label': t('sidebarSimple') } : {}), className: 'cm-footer-stack' + (config.sidebarHideBorders ? ' borderless' : '') + (config.sidebarTodayBalanceInline ? ' same-line' : '') + (wide ? '' : ' rail') + (compactWide ? ' compact' : '') + (simple ? ' simple' : config.sidebarStyle === 'summary' && wide ? ' summary' : '') + (config.sidebarTextOnly ? ' text-only' : '') }, ...(showIcons ? [el(BillingStatistics, { load: loadSidebarIcons, state: { ...state, config: peakConfig }, preview, nodes, fallback: nodes })] : nodes))
     }

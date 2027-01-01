@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "새로고침 간격(분)",
   "gatewaySourceAllowlist": "인증 정보 허용 목록(호스트:포트, 쉼표로 구분)",
   "gatewaySourceCredential": "Management Key(쓰기 전용)",
-  "qoderCredential": "패널 비밀번호(쓰기 전용, /panel/login에 사용)",
   "gatewaySourceStatus": "상태",
   "gatewaySourceUnsupported": "지원하지 않는 제공업체",
   "gatewaySourceUnknown": "알 수 없음",

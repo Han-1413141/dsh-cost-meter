@@ -2,9 +2,11 @@
 // credential API, history operation or separate cost-meter poller lives here.
 window.__ModuleLoader__.load({
   id: 'dsh-cost-meter', chunk: 'client.settings-overview.js',
-  factory: require => {
+  factory: (require, defineStyles) => {
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
-    const { createElement: el, Fragment, useState, useRef, useEffect } = require('react')
+    const { createElement: el, Fragment, useState, useRef, useMemo, useEffect, memo } = require('react')
+    const usageStyles = 'USAGE_STYLE_SOURCE'
+    const sheet = defineStyles?.(() => usageStyles)
 
     // ── Token 用量统计(历史总量 + 每日格子热图;显示位置可配) ────────────────
 
@@ -13,7 +15,9 @@ window.__ModuleLoader__.load({
     /** 单日 token 总量(输入 + 缓存读写 + 输出)。 */
     const dayTokensOf = day => (day.input ?? 0) + (day.output ?? 0) + (day.cacheRead ?? 0) + (day.cacheWrite ?? 0)
 
-    function UsagePanel({ state, resolveLocale, makeT, ledgerMoney, formatTokens, Tooltip }) {
+    // Save indicators and unrelated draft edits leave the heatmap's inputs intact.
+    const UsagePanel = memo?.(UsageGrid) ?? UsageGrid
+    function UsageGrid({ state, resolveLocale, makeT, ledgerMoney, formatTokens, Tooltip }) {
       const config = state.config
       const locale = resolveLocale(config)
       const t = makeT(locale)
@@ -155,7 +159,7 @@ window.__ModuleLoader__.load({
           }) : note(t('gatewaySourceNoAccounts')))))
       }
       return el('div', { className: 'cm-section', 'data-settings-overview': true },
-        note(text('费用和额度随当前数据更新。调整配置请前往「插件 → 费用计量」。', 'Costs and quotas update with the current data. Configure them in Plugins → Cost meter.')),
+        note(text('在「插件 → 费用计量」中调整设置。', 'Configure in Plugins → Cost meter.')),
         snapshot?.error ? el('p', { className: 'cm-err', role: 'alert' }, t('ledgerReadFailed', { message: snapshot.error })) : null,
         el('div', { className: 'cm-overview-grid' }, el('div', { className: 'cm-cards', style: { '--cm-overview-count': config.hideTodayCost === true ? 2 : 3 } },
           [['today', 'cardToday'], ['month', 'cardMonth'], ['total', 'cardTotal']].filter(([key]) => key !== 'today' || config.hideTodayCost !== true).map(([key, label]) => {
@@ -171,19 +175,100 @@ window.__ModuleLoader__.load({
         el(UsagePanel, { state, resolveLocale, formatMoneyUsd, formatTokens, ...h }),
         el('h3', { className: 'cm-h' }, t('todaySessions')), el(h.TodaySessions, { state }))
     }
-    // 历史记录折叠面板(issue #22):三角展开/收起,内部为按天表格(日期行再展开会话明细)。
+    // The compact views only read the current snapshot. Do not fetch session lists until opened.
+    const usageIcons = {
+      model: 'M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+      history: 'M3 4v5h5M3 9a9 9 0 1 1 .7 7M12 7v5l3 2',
+      sessions: 'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM7 9h10M7 13h6',
+      plan: 'M10 3a9 9 0 1 0 11 11H10V3Zm4 0v7h7a9 9 0 0 0-7-7Z',
+      storage: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0Zm0 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',
+      data: 'M4 7h16M4 17h16M9 4v6M15 14v6',
+    }
+    function UsageHeader({ kind, title, label = title, action, open, onClick, t, children }) {
+      const icon = el('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+        el('path', { d: usageIcons[kind] }))
+      if (kind === 'data') return el('summary', { className: 'cm-h' }, icon, title)
+      return el('div', { className: 'cm-budget-head' },
+        el('h3', { className: 'cm-h' },
+          el('button', { type: 'button', className: 'cm-collapse-h', 'aria-expanded': open,
+            'aria-label': title.includes(label) ? title : label + ' · ' + title, onClick },
+            icon, el('span', null, label),
+            el('span', { className: 'cm-use-action' }, open ? t('quotaCollapse') : action || t('quotaExpand')))),
+        children)
+    }
+
+    // Preserve source order for equal token counts without sorting a whole
+    // day's sessions or every model just to show three entries.
+    function topThree(rows, tokens, include) {
+      const best = []
+      for (const row of rows) {
+        if (include && !include(row)) continue
+        const value = tokens(row)
+        let pos = best.length
+        while (pos && tokens(best[pos - 1]) < value) pos--
+        if (pos === 3) continue
+        best.splice(pos, 0, row)
+        if (best.length > 3) best.pop()
+      }
+      return best
+    }
+    function ModelSummary({ rows, formatTokens, config, ledgerMoney }) {
+      // Keep the denominator across all visible models, even when the list is truncated.
+      const total = rows.reduce((sum, row) => sum + row.tokens, 0)
+      const top = topThree(rows, row => row.tokens)
+      return el('div', { className: 'cm-use-list' }, top.map(row => {
+        const share = total ? Number((100 * row.tokens / total).toFixed(1)) + '%' : null
+        return el('div', { key: row.key, className: 'cm-use-row' },
+          el('span', { title: row.label, className: 'cm-use-label' }, row.label),
+          el('span', { className: 'cm-use-track', 'aria-hidden': true }, share && el('i', { style: { width: share } })),
+          el('span', { className: 'cm-use-share' }, share),
+          el('strong', null, row.tokens ? formatTokens(row.tokens) + ' tok' : ledgerMoney(row, config)))
+      }))
+    }
+
+    const hasUsage = row => dayTokensOf(row) > 0 || row.calls > 0 || row.cost > 0 || row.attempts?.unknown > 0
+    function usageList(rows, props, t) {
+      return el('div', { className: 'cm-use-list' }, rows.map(row => {
+        const session = props.view === 'rank'
+        const label = session ? props.sessionLabel(row, t) : row.date
+        const showId = session && props.state.config.showSessionId && !row.runs
+        return el('div', { key: row.id ?? row.date, className: 'cm-use-row' },
+          el('span', { className: 'cm-use-name' },
+            el('span', { className: 'cm-use-label', title: label }, label),
+            showId && el('span', { className: 'cm-sess-id' }, props.shortSessionId(row.id))),
+          el('strong', null, row.attempts?.unknown && !dayTokensOf(row) ? '—' : props.formatTokens(dayTokensOf(row)) + ' tok'),
+          !session && el('span', { className: 'cm-use-cost', title: props.attemptCosts(row, props.state.config, null, true) },
+            props.ledgerMoney(row, props.state.config)))
+      }))
+    }
+
     function HistoryPanel(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
-      const t = makeT(resolveLocale(state.config))
+      const { state, makeT, resolveLocale, todayRate } = props
+      const locale = resolveLocale(state.config), t = makeT(locale)
+      const partial = state.today && todayRate?.(state.today, state.config, 'total').hasGaps
       const [open, setOpen] = useState(false)
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('history'))),
-        open ? el('div', { className: 'cm-collapse-body' }, el(HistoryTable, props)) : null)
+      // The ledger sends history newest first, including occasional empty days.
+      const days = []
+      if (!open) for (const day of state.history ?? []) {
+        if (hasUsage(day)) days.push(day)
+        if (days.length === 3) break
+      }
+      return el('section', { className: 'cm-budget cm-use-history' },
+        el(UsageHeader, { kind: 'history', title: t('history'), open, onClick: () => setOpen(!open), t }),
+        open ? el('div', { className: 'cm-collapse-body' }, el(HistoryTable, props))
+          : days.length ? usageList(days, props, t) : null,
+        partial && el('details', { className: 'cm-note cm-usage-cost-note' },
+          el('summary', { style: { cursor: 'pointer' } }, uiText(locale, '今日费用说明', 'About today’s cost')),
+          el('p', null, uiText(locale,
+            '今日金额只计入已知费用。部分汇总记录无法区分免费用量和缺少单价的用量。缺少用量回执或单价时不补估，无法确定的金额和综合单价显示为「—」。',
+            'Today’s amount includes only known costs. Some totals cannot distinguish free usage from missing prices. Missing usage or prices are left out. A dash means the amount or blended rate is unavailable.')),
+          state.today.attempts?.unknown > 0 && el('p', null, state.today.attempts.unknown,
+            uiText(locale, ' 次失败未返回用量。', ' failed requests returned no usage.'))))
     }
 
     function HistoryTable(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
+      const { state, api, makeT, resolveLocale, formatTokens, sessionCell } = props
       const t = makeT(resolveLocale(state.config))
       // 点击日期行展开当日会话明细(issue #22):按需经 getDaySessions 拉取并缓存。
       const [openDate, setOpenDate] = useState(null)
@@ -217,9 +302,8 @@ window.__ModuleLoader__.load({
         el('td', { className: 'num' }, formatTokens(session.input)),
         el('td', { className: 'num' }, formatTokens(session.cacheRead + session.cacheWrite)),
         el('td', { className: 'num' }, formatTokens(session.output)),
-        el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config))))
-      return el('div', { className: 'cm-scroll' },
-        el('p', { className: 'cm-hint', style: { padding: '6px 10px 0' } }, t('historyExpandHint')),
+        el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config, true))))
+      return el('div', { className: 'cm-scroll', tabIndex: 0, role: 'region', 'aria-label': t('history') },
         el('table', { className: 'cm-table' },
           el('thead', null, el('tr', null,
             el('th', null, t('colDate')), el('th', { className: 'num' }, t('colCalls')),
@@ -227,7 +311,7 @@ window.__ModuleLoader__.load({
             el('th', { className: 'num' }, t('colCost')))),
           el('tbody', null, rows.flatMap(day => {
             const base = el('tr', { key: day.date, className: 'cm-row-click', onClick: () => toggle(day.date) },
-              el('td', null, (openDate === day.date ? '▾ ' : '▸ ') + day.date),
+              el('td', null, el('button', { type: 'button', className: 'cm-use-date', title: t('historyExpandHint'), 'aria-expanded': openDate === day.date }, day.date)),
               el('td', { className: 'num' }, String(day.calls)),
               el('td', { className: 'num' }, formatTokens(day.input)),
               el('td', { className: 'num' }, formatTokens(day.cacheRead + day.cacheWrite)),
@@ -253,7 +337,7 @@ window.__ModuleLoader__.load({
 
     // 按会话统计(issue #22 不分日期视角):全部历史会话排行,默认收起、展开时按需拉取;排序可切换。
     function SessionRankPanel(props) {
-      const { state, api, makeT, resolveLocale, formatTokens, collapseHeader, sessionCell } = props
+      const { state, api, makeT, resolveLocale, formatTokens, sessionCell } = props
       const t = makeT(resolveLocale(state.config))
       const [open, setOpen] = useState(false)
       const [limit, setLimit] = useState(100)
@@ -297,15 +381,18 @@ window.__ModuleLoader__.load({
         setSortMode(mode)
         if (open || rows !== null) load(limit, mode)
       }
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, toggle, t('sessionRankTitle'))),
+      const today = open ? [] : topThree(state.today?.sessions ?? [], dayTokensOf, hasUsage)
+      return el('section', { className: 'cm-budget cm-use-sessions' },
+        el(UsageHeader, { kind: 'sessions', title: t('sessionRankTitle'), open, onClick: toggle, t,
+          label: today.length ? t('todaySessions') : t('sessionRankTitle'),
+          action: today.length ? uiText(resolveLocale(state.config), '全部记录', 'All sessions') : null }),
+        today.length ? usageList(today, props, t) : null,
         open ? el('div', { className: 'cm-collapse-body' },
           el('p', { className: 'cm-hint' }, t('sessionRankHint')),
           el('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap', margin: '6px 0' } },
             el('div', { className: 'cm-field' },
               el('label', null, t('sessionRankSort')),
-              el('select', { className: 'cm-input', value: sortMode, onChange: event => changeSort(event.target.value) },
+              el('select', { className: 'cm-input', 'aria-label': t('sessionRankSort'), value: sortMode, onChange: event => changeSort(event.target.value) },
                 el('option', { value: 'cost-desc' }, t('sessionSortCostDesc')),
                 el('option', { value: 'cost-asc' }, t('sessionSortCostAsc')),
                 el('option', { value: 'time-desc' }, t('sessionSortTimeDesc')),
@@ -313,28 +400,132 @@ window.__ModuleLoader__.load({
                 el('option', { value: 'recent' }, t('sessionSortRecent')))),
             el('div', { className: 'cm-field' },
               el('label', null, t('sessionRankLimit')),
-              el('select', { className: 'cm-input', value: String(limit), onChange: event => changeLimit(Number(event.target.value)) },
+              el('select', { className: 'cm-input', 'aria-label': t('sessionRankLimit'), value: String(limit), onChange: event => changeLimit(Number(event.target.value)) },
                 el('option', { value: '50' }, '50'),
                 el('option', { value: '100' }, '100'),
                 el('option', { value: '200' }, '200')))),
           busy ? el('p', { className: 'cm-empty' }, t('sessionRankLoading'))
             : err ? el('p', { className: 'cm-empty' }, t('sessionRankError'))
               : rows === null || rows.length === 0 ? el('p', { className: 'cm-empty' }, t('sessionRankEmpty'))
-                : el('div', { className: 'cm-scroll' },
+                : el('div', { className: 'cm-scroll', tabIndex: 0, role: 'region', 'aria-label': t('sessionRankTitle') },
                   el('table', { className: 'cm-table' },
                     el('thead', null, el('tr', null,
-                      el('th', null, t('colDate')), el('th', null, t('colSession')), el('th', { className: 'num' }, t('colCalls')),
-                      el('th', { className: 'num' }, t('colInTok')), el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')),
-                      el('th', { className: 'num' }, t('colCost')))),
+                      el('th', null, t('colDate')), el('th', null, t('colSession')), el('th', { className: 'num' }, t('colCost')),
+                      el('th', { className: 'num' }, t('colCalls')), el('th', { className: 'num' }, t('colInTok')),
+                      el('th', { className: 'num' }, t('colCacheTok')), el('th', { className: 'num' }, t('colOutTok')))),
                     el('tbody', null, rows.map(session => el('tr', { key: session.date + ':' + session.id },
                       el('td', null, session.date),
                       sessionCell(session, state.config?.showSessionId === true, t, state.config),
+                      el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config, true)),
                       el('td', { className: 'num' }, String(session.calls)),
                       el('td', { className: 'num' }, formatTokens(session.input)),
                       el('td', { className: 'num' }, formatTokens((session.cacheRead ?? 0) + (session.cacheWrite ?? 0))),
-                      el('td', { className: 'num' }, formatTokens(session.output)),
-                      el('td', { className: 'num', title: props.attemptCosts(session, state.config, null, true) }, props.ledgerMoney(session, state.config))))))))
+                      el('td', { className: 'num' }, formatTokens(session.output))))))))
           : null)
+    }
+
+    function ModelStatsPanel(props) {
+      const { state, config, t, initialTab, draft, setDraft, UsageHeader, ModelSummary } = props
+      const { modelStatsRows, div, formatTokens, formatMoneyUsd, ledgerMoney, resolveLocale, planProviderLabelOf, planProviderIdOfLocal, PLAN_PROVIDER_IDS_LOCAL } = props.helpers
+      const [selected, setTab] = useState(initialTab)
+      const [open, setOpen] = useState(false)
+      // 仅在今日为空且没有手选时段时读取历史。切换明细时才计算完整的费用排行。
+      const [tab, rows] = useMemo(() => {
+        const read = period => {
+          const rows = modelStatsRows(state, config, t, period, !open)
+          if (!open) return rows
+          // 费用排行包含套餐等值。性价比仍按原始美元金额计算。
+          const total = { ...config, showTotalWithPlan: true }
+          for (const row of rows) row.rankCost = props.helpers.displayCostOf(row, total)
+          return rows.sort((a, b) => b.rankCost - a.rankCost || b.tokens - a.tokens)
+        }
+        if (selected) return [selected, read(selected)]
+        const today = read('today')
+        const history = today.length ? [] : read('history')
+        return history.length ? ['history', history] : ['today', today]
+      }, [state, config, selected, open, t('modelStatsLegacy')])
+      const pct = v => (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%'
+      const maxCost = open ? rows.reduce((m, r) => Math.max(m, r.rankCost), 0) : 0
+      const maxTokens = rows.reduce((m, r) => Math.max(m, r.tokens), 0)
+      const maxPerUsd = rows.reduce((m, r) => Math.max(m, r.perUsd ?? 0), 0)
+      const tabBtn = (key, label) => el('button', {
+        type: 'button', className: 'cm-mstats-tab' + (tab === key ? ' active' : ''), 'aria-pressed': tab === key,
+        onClick: () => setTab(key),
+      }, label)
+      // 计费方式标记(issue #64):Plan 行附「Plan 订阅」小标签(费用为等值口径)。
+      const classChip = r => r.cls === 'plan'
+        ? el('span', { className: 'cm-plan-tag', title: t('billingClassLabel') + ' · ' + (planProviderLabelOf(planProviderIdOfLocal(r.provider, config, r.model), t) || t('billingClassPlan')) }, t('billingClassPlan'))
+        : null
+      const classSelect = r => el('select', { className: 'cm-input', title: t('billingClassLabel'), 'aria-label': r.label + ' · ' + t('billingClassLabel'),
+        value: config.planBilling?.models?.[r.key] === 'plan' && config.planBilling?.modelPlans?.[r.key] ? 'plan:' + config.planBilling.modelPlans[r.key] : config.planBilling?.models?.[r.key] ?? 'auto', disabled: draft === null,
+        onChange: event => {
+          const models = { ...(draft.planBilling?.models ?? {}) }
+          const modelPlans = { ...(draft.planBilling?.modelPlans ?? {}) }
+          const value = event.target.value
+          delete modelPlans[r.key]
+          if (value.startsWith('plan:')) { models[r.key] = 'plan'; modelPlans[r.key] = value.slice(5) }
+          else models[r.key] = value // Send 'auto' explicitly so a merged patch can remove the saved override.
+          setDraft({ ...draft, planBilling: { ...draft.planBilling, models, modelPlans } })
+        } },
+        el('option', { value: 'auto' }, t('billingClassAuto')),
+        el('option', { value: 'plan' }, t('billingClassPlan')),
+        el('option', { value: 'api' }, t('billingClassApi')),
+        PLAN_PROVIDER_IDS_LOCAL.map(id => el('option', { key: id, value: 'plan:' + id }, t('billingClassPlan') + ' · ' + planProviderLabelOf(id, t))))
+      const barRow = (name, frac, barClass, valueText, tagNode) => div('cm-mstats-row',
+        tagNode ? div('cm-mstats-label',
+          el('span', { className: 'cm-mstats-name', title: name }, name), tagNode)
+          : el('span', { className: 'cm-mstats-name', title: name }, name),
+        div('cm-mstats-barbg',
+          el('div', { className: 'cm-mstats-bar ' + barClass, style: { width: pct(frac) } })),
+        el('span', { className: 'cm-mstats-val' }, valueText))
+      const title = t('modelStatsTitle'), locale = resolveLocale(config)
+      return el('section', { className: 'cm-budget cm-use-models' },
+        el(UsageHeader, { kind: 'model', title, open, onClick: () => setOpen(!open), t,
+          label: locale.id ? title : uiText(locale, '按模型统计', 'By model') },
+          (open || rows.length || selected) ? div('cm-mstats-tabs',
+            tabBtn('today', t('modelStatsToday')), tabBtn('history', t('modelStatsHistory'))) : null),
+        !open && rows.length ? el(ModelSummary, { rows, formatTokens, config, ledgerMoney }) : null,
+        !open && selected && !rows.length ? el('p', { className: 'cm-note' }, t('modelStatsEmpty')) : null,
+        open ? div('cm-collapse-body',
+        rows.length === 0
+          ? el('p', { className: 'cm-note' }, t('modelStatsEmpty'))
+          : el(Fragment, null,
+            // 1) 费用排行(降序,橙色条;Plan 行附计费方式标记)。
+            div('cm-mstats-h', t('modelStatsCostH')),
+            rows.map(r => el(Fragment, { key: 'c:' + r.key },
+              barRow(r.label, maxCost > 0 ? r.rankCost / maxCost : 0, 'cost', formatMoneyUsd(r.rankCost, config),
+                el(Fragment, null,
+                  classChip(r),
+                  classSelect(r),
+                  r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null)))),
+            // 2) Token 消耗(堆叠:输入/缓存/输出)。
+            div('cm-mstats-h', t('modelStatsTokensH')),
+            div('cm-mstats-legend',
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: 'var(--dsw-alias-state-business-primary)' } }), t('modelStatsInput')),
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#ff9800' } }), t('modelStatsCache')),
+              el('span', null, el('span', { className: 'cm-mstats-dot', style: { background: '#34a853' } }), t('modelStatsOutput'))),
+            [...rows].sort((a, b) => b.tokens - a.tokens).map(r => el('div', { className: 'cm-mstats-row', key: 't:' + r.key },
+              el('span', { className: 'cm-mstats-name', title: r.label }, r.label),
+              div('cm-mstats-barbg',
+                el('div', { className: 'cm-mstats-seg in', style: { width: pct(maxTokens > 0 ? r.input / maxTokens : 0) } }),
+                el('div', { className: 'cm-mstats-seg cache', style: { width: pct(maxTokens > 0 ? (r.cacheRead + r.cacheWrite) / maxTokens : 0) } }),
+                el('div', { className: 'cm-mstats-seg out', style: { width: pct(maxTokens > 0 ? r.output / maxTokens : 0) } })),
+              el('span', { className: 'cm-mstats-val' }, formatTokens(r.tokens)))),
+            // 3) 缓存命中率(绿条;无缓存流量的模型显示—;疑似未上报(issue #65
+            // 中转链路)显示「未上报?」并附说明——此时金额按全未命中价计,为上界)。
+            div('cm-mstats-h', t('modelStatsHitH')),
+            [...rows].sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1)).map(r => el(Fragment, { key: 'h:' + r.key },
+              barRow(r.label, r.hitRate ?? 0, 'hit',
+                r.cacheUnreported ? t('modelStatsHitUnreported')
+                  : r.hitRate === null ? '—' : (r.hitRate * 100).toFixed(1) + '%',
+                r.cacheUnreported ? el('span', { className: 'cm-plan-tag', title: t('modelStatsHitUnreportedTip') }, '⚠') : null))),
+            // 4) 性价比:每美元 token 数(紫条),右侧附综合单价。
+            div('cm-mstats-h', t('modelStatsValueH')),
+            [...rows].sort((a, b) => (b.perUsd ?? -1) - (a.perUsd ?? -1)).map(r => el(Fragment, { key: 'v:' + r.key },
+              barRow(r.label, maxPerUsd > 0 ? (r.perUsd ?? 0) / maxPerUsd : 0, 'value',
+                r.perUsd === null ? '—' : formatTokens(r.perUsd) + ' tok/$' + (r.blended !== null ? ' · ' + t('modelStatsBlended', { price: '$' + r.blended.toFixed(2) }) : '')))),
+             el('p', { className: 'cm-mstats-note' }, t('modelStatsNote'))))
+        : null)
     }
 
     function TurnExtras({ config, extras, en, money, rowView }) {
@@ -361,6 +552,8 @@ window.__ModuleLoader__.load({
     }
 
     function SettingsOverview(props) {
+      if (props.view === 'panels') return el('div', { className: 'cm-usage-panels' },
+        !sheet?.managed && el('style', { ref: sheet?.ref() }, usageStyles), props.children(UsageHeader, ModelSummary, ModelStatsPanel))
       if (props.view === 'usage') return el(UsagePanel, props)
       if (props.view === 'extras') return el(TurnExtras, props)
       const Page = props.view === 'history' ? HistoryPanel : props.view === 'rank' ? SessionRankPanel : Overview

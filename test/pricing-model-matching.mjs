@@ -56,6 +56,21 @@ function check(provider, model, expected, config = cfg()) {
   comparisons++
 }
 
+// Normalized names may be reused, but editing entries or adding/removing an
+// ambiguous alias on the same table must be visible on the next lookup.
+{
+  const models = { 'gpt-6.1-sol': flat(2) }
+  const config = cfg('auto', {}, { providers: { openai: { models } } })
+  const lookup = expected => check('openai', 'GPT 6.1 SOL', expected, config)
+  lookup({ priced: true, input: 2 })
+  models['gpt-6.1-sol'] = flat(7)
+  lookup({ priced: true, input: 7 })
+  models['gpt-61-sol'] = flat(5)
+  lookup({ priced: false })
+  delete models['gpt-6.1-sol']
+  lookup({ priced: true, input: 5 })
+}
+
 // Only recognized upstream namespaces are auto aliases. Exact mode preserves full IDs.
 for (const [provider, model, input] of [
   ['openai', 'openai/gpt-6.1-sol', 2],

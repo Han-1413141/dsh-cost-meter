@@ -82,19 +82,73 @@ window.__ModuleLoader__.load({
       }, 'cost-meter: legacy client without sessions')
     }
 
-    // Keep the tab cheap. No billing chunk or history is requested until DSH
-    // renders this specific view. The host owns placement, pinning and cleanup.
-    function registerBillingView(slots, inject, Page, translate, load) {
+    const billingId = 'cost-meter-billing'
+    function followBillingView(ctx, slots) {
+      const name = 'conversation.session.header.actions'
+      slots.inject(name, () => {
+        const header = slots.entriesOfSlot?.('conversation.session.header')?.[0]
+        if (!header?.store || typeof header.inject !== 'function') return () => {}
+        // DSH uses a session-scoped store for both the tabs and the body.
+        // Reuse that handle so a switch follows the view ID even in More.
+        let billingSession
+        const list = ctx.get('sessions')?.list
+        const remove = slots.register({
+          name, id: 'cost-meter-follow-billing', store: header.store,
+          inject: (id, actions) => ({ selectView: header.inject(id, actions)?.selectView }),
+        }, function FollowBilling({ sessionId, useStore, selectView }) {
+          const view = useStore(s => s.view)
+          const targeted = useStore(s => s.viewRequest?.view === s.view && !!s.viewRequest?.focus?.kind)
+          require('react').useLayoutEffect(() => {
+            const follow = billingSession && billingSession !== sessionId
+            billingSession = view === billingId ? sessionId : undefined
+            if (follow && !billingSession && !targeted && slots.entriesOfSlot('conversation.view').some(e => e.options.id === billingId)) {
+              selectView?.(billingId)
+            }
+          }, [sessionId, view, targeted, selectView])
+          return null
+        })
+        // Blank sessions have no header actions. Stop following before the
+        // first message makes their header visible.
+        const stop = list?.subscribe?.(() => {
+          if (!billingSession) return
+          const snapshot = list.getSnapshot()
+          if (snapshot.byId?.[visibleSessionId(snapshot)]?.blank) billingSession = undefined
+        })
+        return () => { stop?.(); remove() }
+      })
+    }
+
+    // No billing chunk or history is requested until DSH renders this view.
+    function registerBillingView(ctx, slots, inject, Page, translate, load) {
+      followBillingView(ctx, slots)
       const name = 'conversation.view'
       const label = locale => locale === 'zh' ? '费用' : locale === 'en' ? 'Billing' : translate()('sectionLabel')
       function BillingView({ sessionId, useCost, api }) {
         const { state, error, status } = useCost(snapshot => snapshot)
-        const el = require('react').createElement
+        const { createElement: el, useLayoutEffect, useRef } = require('react')
+        const view = useRef(null)
+        // Only mark the nearest host, even when a conversation is embedded in another.
+        // Keep the input mounted so switching back preserves the draft and its docks.
+        useLayoutEffect(() => {
+          const scroll = view.current?.closest('[data-conversation-scroll]')
+          if (!scroll) return
+          const content = scroll.closest('[data-conversation-content]')
+          scroll.setAttribute('data-cm-billing', '')
+          content?.setAttribute('data-cm-billing', '')
+          return () => {
+            scroll.removeAttribute('data-cm-billing')
+            content?.removeAttribute('data-cm-billing')
+          }
+        }, [sessionId])
         if (!sessionId) return null
-        if (!state) return status === 'error' || error
-          ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
-          : el('p', { role: 'status' }, translate()('historySessionsLoading'))
-        return el(Page, { key: sessionId, load, state, api, sessionId, ledgerFailed: status === 'error' })
+        const body = state ? el(Page, { key: sessionId, load, state, api, sessionId, ledgerFailed: status === 'error' })
+          : status === 'error' || error
+            ? el('button', { type: 'button', className: 'cm-btn', title: error, onClick: () => api.reload() }, '↻ ', error || translate()('rpcSyncFailed'))
+            : el('p', { role: 'status' }, translate()('historySessionsLoading'))
+        // The seat is a host sibling, outside the plugin's stylesheet scope.
+        // Mount these host layout rules only for the lifetime of this view.
+        return el('div', { ref: view, style: { display: 'contents' } },
+          el('style', { 'data-cm-billing-layout': '' }, billingStyles), body)
       }
       // The tab owner snapshots labels. A plugin-only language change must
       // refresh that projection too, without accumulating pending injections.
@@ -102,15 +156,26 @@ window.__ModuleLoader__.load({
       return locale => {
         dispose?.()
         dispose = slots.inject(name, () => slots.register({
-          name, id: 'cost-meter-billing', order: 100, label: label(locale), inject,
+          name, id: billingId, order: 100, label: label(locale), inject,
         }, BillingView))
       }
     }
 
+    // A pending interaction takes over the seat. In that case DSH still needs
+    // its measured inset. Otherwise ignore the last measurement immediately.
+    const billingScroll = '[data-conversation-scroll][data-cm-billing]:not(:has(> [data-composer-seat] :is([data-approval-key],[data-plan-review-key],[data-question-key])))'
+    const billingStyles = `
+      ${billingScroll} > [data-composer-seat],
+      [data-conversation-content][data-cm-billing] > [data-width-handle] { display: none }
+      ${billingScroll} .cm-stat.cm-bill {
+        height: var(--dsh-conversation-viewport-height, 100%);
+        max-height: var(--dsh-conversation-viewport-height, 100dvh);
+      }`
+
     async function activate(ctx) {
       const ui = await require.async('./client.ui.js')
       if (!canMount(ctx)) return
-      return ui.apply(ctx, registerBillingView)
+      return ui.apply(ctx, registerBillingView.bind(null, ctx))
     }
     return { inject, apply }
   },

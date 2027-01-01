@@ -6,6 +6,8 @@ Screenshots use sample data. Select an image for full resolution.
 
 ## Conversations and calls
 
+The **Conversation**, **Today** and **All time** views in **Billing** hide the chat composer so charts and records extend to the bottom of the pane. Return to chat to continue editing your draft. Pending approvals, plan reviews and questions remain available.
+
 Composer, header and turn cost entries have independent switches. Open a conversation’s details to view categories, treemaps, agent ownership or a step heatmap, then inspect each call’s rates, tokens, inputs and tool results.
 
 On hosts with conversation tabs, **Billing** shows usage, categories, input and output costs, call trends, ownership and records together. In **Cost by category**, switch between **Categories**, **Ownership** and **Step heatmap** in place. Select a heatmap cell for step details and press Esc to return. Individual calls still show the provider and model. The tab uses the same treemap as the cost dialog. It shows known costs by activity by default. Select a group header to zoom in, or a colored tile to filter the steps below. In **By agent**, select a member header to see their activities. The expand button opens the full chart. The ownership panel lists each member’s own costs. With four or more active members, it spans the full width and compares the main conversation with the combined member total. Members appear in columns ranked by their own costs. Select a name to see only that member’s steps. The **Ownership** tree in the category card includes descendants. **Include subagents** also updates the composer total and leaves recorded charges unchanged.
@@ -104,7 +106,9 @@ The catalog groups models by provider, with automatic matching, manual mappings 
 
 ## Historical usage and storage
 
-The usage page includes token heatmaps, daily history, model statistics and estimated tokens and equivalent costs per 1% of quota and for the full quota window. Import pre-installation conversations, configure retention and preview cleanup. JSONL and better-session SQLite backends are supported, together with read-only usage snapshots from external tools. Editing prices preserves historical amounts; explicit repricing requires confirmation and creates a backup.
+Below the token heatmap, Usage shows today's top three models by token count. Shares include all visible models in the selected period. If today has no model data, the view defaults to the last 90 days. History shows the last three active dates, and Today's sessions lists the three busiest sessions by token count. Expand either section for a daily breakdown or the all-time session ranking. Token Plan shows up to three windows with the highest percentages used. Expand it for token and equivalent cost estimates per 1% of quota and for the full window.
+
+Open Billing history storage to configure retention and preview cleanup. Open History data to import pre-installation conversations. JSONL and better-session SQLite backends are supported, together with read-only usage snapshots from external tools. Editing prices preserves historical amounts. Explicit repricing requires confirmation and creates a backup.
 
 [Plan statistics](token-plan-stats.md#english) · [Retention](pricing-history-storage.md) · [Repricing](model-history-repricing.md) · [SQLite sessions](better-session.md) · [External usage](external-usage.md)
 

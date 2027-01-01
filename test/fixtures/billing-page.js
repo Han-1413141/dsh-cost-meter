@@ -326,7 +326,18 @@ function patchState(patch) {
   state = { ...state, config: { ...state.config, ...patch } }
   return state
 }
+// Like DSH, the header and body share one selection per session, even when
+// the visible tabs change order. Only the main header mounts its actions.
+const billing = 'cost-meter-billing'
+const headerStore = {}
+const sessionHeader = { store: headerStore, inject: (id, actions) => ({ selectView: view => actions.setView(view) }) }
+const sessions = { listeners: new Set(), list: {
+  getSnapshot: () => sessions.snapshot,
+  subscribe(fn) { sessions.listeners.add(fn); return () => sessions.listeners.delete(fn) },
+} }
+const switching = location.hash === '#switch'
 const services = {
+  sessions: switching ? sessions : undefined,
   remote: { $mount: async () => () => {} },
   'remote.costMeter': {
     getLocalState: async () => result(state), getState: async () => result(state),
@@ -352,7 +363,6 @@ const services = {
       return result(await sampleTrajectory(q))
     },
     getContextCosts: async q => result(sampleContext(q.sessionId)),
-    getContextIntegration: async () => result({ version: '', compatible: false, reason: 'missing' }),
     getCallInspection: async q => {
       requests.push('inspection')
       const scenario = actors.some(actor => actor.id === q.sessionId) ? 'agents' : roster.some(actor => actor.id === q.sessionId) ? 'roster'
@@ -365,7 +375,9 @@ const services = {
     getBillingExport: async q => exportSample(q),
   },
   slots: {
-    entries: () => [],
+    entriesOfSlot: name => name === 'conversation.session.header' && switching ? [sessionHeader]
+      : [...slots.values()].filter(entry => entry.options.name === name),
+    entries: name => services.slots.entriesOfSlot(name),
     inject: (name, install) => { const remove = install(); if (remove) cleanup.push(remove); return remove },
     register(options, component) {
       const key = options.name + '/' + (options.id || options.key)
@@ -436,8 +448,42 @@ async function start() {
   }
   id('plan-day').value = initialDay
   id('plan-day').onchange = ({ target }) => ledger(previewDay(target.value), previewQuota(target.value))
-  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail, unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  window.fixture = { show, ledger, remote: services['remote.costMeter'], requests, trajectoryRequests, configure, loaded, slots, makeDetail,
+    hideView() { root.render(null) },
+    unmount() { root.unmount(); cleanup.reverse().forEach(fn => fn()) } }
+  if (switching) return setupSwitching(useCost)
   if (initialDay === 'plan') show('planOnly')
   else if (location.hash !== '#deferred') show(location.hash === '#managed' ? 'standard' : 'agents')
+}
+function setupSwitching(useCost) {
+  const h = React.createElement
+  const names = { chat: '对话', trajectory: '轨迹', context: '上下文', team: '编队', stats: '统计' }
+  const tabs = document.querySelector('.preview-tabs')
+  tabs.removeAttribute('aria-hidden')
+  const choices = new Map()
+  const automatic = []
+  function Header({ sessionId, ids, blank, request }) {
+    const [view, setView] = React.useState(choices.get(sessionId) ?? 'chat')
+    const select = next => { choices.set(sessionId, next); setView(next) }
+    const actions = { setView(next) { automatic.push([sessionId, next]); select(next) } }
+    if (blank) return null
+    const slot = slots.get('conversation.view/' + billing)
+    const active = view === billing ? slot : null
+    return h(React.Fragment, null,
+      ReactDOM.createPortal(ids.map(id => h('button', { key: id, type: 'button', role: 'tab',
+        'aria-selected': view === id, onClick: () => select(id) }, names[id] ?? slot.options.label)), tabs),
+      ...services.slots.entriesOfSlot('conversation.session.header.actions').map(({ options, component }) =>
+        h(component, { key: options.id, sessionId, useCost, ...options.inject?.(sessionId, actions),
+          ...(options.store === headerStore ? { actions, useStore: pick => pick({ view, viewRequest: request }) } : {}) })),
+      active && h(active.component, { sessionId, useCost, ...active.options.inject() }))
+  }
+  tabs.replaceChildren()
+  fixture.automatic = automatic
+  fixture.navigate = (sessionId, ids, saved, blank = false, request = null) => {
+    if (saved) choices.set(sessionId, saved)
+    sessions.snapshot = { current: sessionId, byId: { [sessionId]: { id: sessionId, blank, retainedBy: { mainView: 1 } } } }
+    for (const update of sessions.listeners) update()
+    root.render(h(Header, { key: sessionId, sessionId, ids, blank, request }))
+  }
 }
 start()

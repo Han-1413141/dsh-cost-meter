@@ -3,7 +3,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     const uiMode = locale => locale?.text ? locale : locale === 'en'
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
     const sheet = defineStyles?.(() => accountEditorCss)
-  const { createElement: el, useState, useEffect, useLayoutEffect = useEffect, useRef, Fragment } = require('react')
+  const React = require('react')
+  const { createElement: el, useState, useEffect, useLayoutEffect = useEffect, useRef, Fragment } = React
   const subscriptionCatalog = /* SUBSCRIPTION_CATALOG_SOURCE */ {}
   const modelGoLogo = /* MODELGO_LOGO_SOURCE */ null
   const modelGoUrl = 'https://modelgo.ai/zh?utm_source=dsh-cost-meter&utm_medium=sponsorship&utm_campaign=app&utm_adgroup=quota'
@@ -57,14 +58,14 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-card .cm-quota-name{min-width:min(156px,100%);max-width:100%;line-height:1.45;overflow-wrap:anywhere}
       .cm-quota-label{min-width:0;text-wrap:balance}
       .cm-quota-arrow{display:grid;place-items:center;color:var(--quota-accent)}
-      .cm-quota-arrow::before{
+      .cm-quota-arrow::before,.cm-model-toggle::after{
         content:"";box-sizing:content-box;width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;
         transform:translateX(-1px) rotate(-45deg);transition:transform .16s ease
       }
-      .cm-collapse-h:dir(rtl) .cm-quota-arrow::before{transform:translateX(1px) rotate(135deg)}
-      .cm-quota-name [aria-expanded=true] .cm-quota-arrow::before{transform:translateY(-1.5px) rotate(45deg)}
+      .cm-quota-arrow:dir(rtl)::before,.cm-model-toggle:dir(rtl)::after{transform:translateX(1px) rotate(135deg)}
+      .cm-quota-name [aria-expanded=true] .cm-quota-arrow::before,.cm-model-toggle[aria-expanded=true]::after{transform:translateY(-1.5px) rotate(45deg)}
       .cm-quota-name .cm-collapse-h:focus-visible,.cm-quota-toggle input:focus-visible{outline:2px solid var(--quota-accent);outline-offset:2px}
-      @media(prefers-reduced-motion:reduce){.cm-quota-arrow::before{transition:none}}
+      @media(prefers-reduced-motion:reduce){.cm-quota-arrow::before,.cm-model-toggle::after{transition:none}}
       @media(forced-colors:active){
         .cm-quota-toggle input[role=switch]{appearance:auto}
         .cm-quota-toggle input[role=switch]::before{display:none}
@@ -78,8 +79,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       .cm-quota-actions .cm-btn{white-space:nowrap}
       .cm-quota-tools .cm-btn.small{min-height:27px;padding-inline:8px;color:color-mix(in srgb,var(--dsw-alias-label-primary) 76%,var(--dsw-alias-label-secondary))}
       .cm-model-toggle{display:inline-flex;align-items:center;gap:6px;font-weight:400}
-      .cm-model-toggle::after{content:"";width:6px;height:6px;margin-top:1px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
-      .cm-model-toggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+      .cm-model-toggle::after{flex:none;border-width:0 1.5px 1.5px 0}
       .cm-model-toggle:focus-visible{outline:2px solid currentColor;outline-offset:2px}
       @container cm-quotas (max-width:620px){
         .cm-quota-card{padding-inline:12px}
@@ -148,7 +148,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
     `
   return { mount(helpers) {
-    const { formatTokens, collapseHeader, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
+    const { formatTokens, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
     const gatewayVarOf = (source, status) => {
       if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
       if (['magpie', 'antigravity-manager'].includes(source?.type)) return null
@@ -259,6 +259,18 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       return panel ? el(panel, props) : el('p', { className: 'cm-note' }, uiText(props.locale, '正在加载 SuperGrok 登录…', 'Loading SuperGrok sign-in…'))
     }
 
+    // Build fields only for open cards and retained drafts.
+    function QuotaEditor({ render, children, compact, en }) {
+      // Keep the account editor mounted across finder navigation. A native
+      // disclosure preserves keyboard interaction and unsaved form values.
+      const [expanded, setExpanded] = useState(false)
+      if (compact === undefined) return render()
+      return el('details', { className: 'cm-qf-advanced', open: !compact || expanded,
+        onToggle: event => { if (compact) setExpanded(event.currentTarget.open) } },
+        el('summary', { hidden: !compact }, uiText(en, '账号与更多设置', 'Accounts and more settings')),
+        el('div', { className: 'cm-qf-extra' }, render ? render() : children))
+    }
+
     function GatewayQuotaCard(props) {
       const { state, api, t, draft, setDraft, index } = props
       const config = state.config
@@ -272,7 +284,8 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const showStatus = s.enabled === true || live.status !== 'off' || live.serverVersion || live.fetchedAt > 0 || reasonText || live.message
       const agyLink = s.type === 'agy-link', agyAcp = s.type === 'antigravity-acp', clientOnly = agyLink || agyAcp || ['subscriptions', 'supergrok'].includes(s.type)
       const saved = config.gatewayQuotas?.sources?.find(source => source.id === s.id)
-      const varName = clientOnly ? null : gatewayVarOf(saved ?? s, state.customVarStatus)
+      // New gateways must first receive the host's per-source credential name.
+      const varName = clientOnly || !saved ? null : gatewayVarOf(saved, state.customVarStatus)
       const [open, setOpen] = useState(false)
       const [busy, msg, doRefresh] = useQuotaRefresh(t, () => api.refreshGatewayQuota(s.id))
       const write = next => {
@@ -320,7 +333,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
         statusNode: showStatus ? el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')) : null,
-        configNode: el(Fragment, null,
+        configNode: el(QuotaEditor, { render: () => el(Fragment, null,
           s.type === 'supergrok' ? el(NativeSuperGrokAuth, { api, sourceId: s.id, locale: resolveLocale(config), onQuotaRefresh: doRefresh }) : null,
           el('div', { className: 'cm-grid' },
             field(t('gatewaySourceLabel'), s.label, e => patch({ label: e.target.value })),
@@ -334,7 +347,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           ((!clientOnly && s.type !== 'magpie') || agyAcp) && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
             el('span', null, t('gatewayOnlyGemini')))),
-          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'qoder' ? 'qoderCredential' : s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
+          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, s.type === 'qoder' ? words('面板密码（只写）', 'Panel password (write-only)') : t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
             el('legend', null, uiText(resolveLocale(config), '显示的额度账号', 'Visible quota accounts')),
             el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },
@@ -349,7 +362,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             choices(live.magpieWindows ?? [], 'windowOrder', 'hiddenWindows'),
             s.hiddenAccountIds?.length > 0 && el('button', { type: 'button', className: 'cm-btn small', onClick: () => patch({ hiddenAccountIds: [] }) }, uiText(resolveLocale(config), '全部显示', 'Show all'))),
           live.unsupportedProviders.length > 0 ? el('div', { className: 'cm-note' }, t('gatewaySourceUnsupported') + ': ' + live.unsupportedProviders.join(', ')) : null,
-          live.accounts.length > 0 ? live.accounts.map(account) : ['ok', 'partial'].includes(live.status) ? el('div', { className: 'cm-bal-line' }, t('gatewaySourceNoAccounts')) : null),
+          live.accounts.length > 0 ? live.accounts.map(account) : ['ok', 'partial'].includes(live.status) ? el('div', { className: 'cm-bal-line' }, t('gatewaySourceNoAccounts')) : null) }),
         onToggle: value => patch({ enabled: value }),
         onRefresh: doRefresh,
         onRemove: props.onRemove,
@@ -460,7 +473,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const data = live.workbuddy, rows = data?.accounts ?? [], scope = config.accountScope ?? 'current'
       const ids = new Set(config.accountIds ?? [])
       const selected = rows.filter(row => scope === 'all' || (scope === 'current' ? row.current : ids.has(row.id)))
-      const number = value => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 4 }) : '—'
+      const number = value => typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
       const sum = key => selected.length && selected.every(row => typeof row[key] === 'number') ? selected.reduce((sum, row) => sum + row[key], 0) : null
       const equiv = bucket => Object.entries(bucket?.byProviderModel ?? {}).reduce((sum, [key, row]) => /^(workbuddy|workbuddy-ai|workbuddy-global|workbuddy-subscription|xdpool|xdpool-global):/.test(key) ? sum + (row.cost ?? 0) : sum, 0)
       return el('section', { className: 'cm-workbuddy-accounts', style: { minWidth: 0 } },
@@ -493,7 +506,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const editions = Array.isArray(data?.editions) ? data.editions : []
       const scope = config.editionScope ?? 'auto'
       const numText = value => typeof value === 'number' && Number.isFinite(value)
-        ? (Math.round(value * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })
+        ? value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : '—'
       const equiv = bucket => Object.entries(bucket?.byProviderModel ?? {}).reduce((sum, [key, row]) => /^(trae|trae-cn|trae-global|trae-enterprise|dsh-connect-trae):/.test(key) ? sum + (row.cost ?? 0) : sum, 0)
       const panelLabel = panel => panel === 'cn' ? text('国内版 (CN)', 'CN') : panel === 'enterprise' ? text('企业版 (Enterprise)', 'Enterprise') : text('国际版 (AI)', 'International (AI)')
@@ -741,6 +754,12 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           invalid && el('span', { className: 'cm-hint', role: 'alert' }, uiText(en, '租户 ID 格式无效，仍使用原设置。', 'Invalid tenant ID. The previous setting is still in use.'))))
     }
 
+    // Both the card switch and the finder respect a previously chosen placement.
+    function planEnablePatch(entry) {
+      return entry?.sidebarAfterSuccess === undefined && (entry?.display ?? 'settings') === 'settings'
+        ? { enabled: true, display: 'both', sidebarAfterSuccess: true } : { enabled: true }
+    }
+
     function PlanQuotaCard(props) {
       const { state, api, t, draft, setDraft, planId, labelKey } = props
       const config = state.config
@@ -764,16 +783,12 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
         const base = draft.codingPlans ?? config.codingPlans ?? {}
         const entry = { ...(base[planId] ?? {}), [field]: value }
         if (field === 'display') entry.sidebarAfterSuccess = false
-        if (field === 'enabled' && value && entry.sidebarAfterSuccess === undefined && (entry.display ?? 'settings') === 'settings') {
-          entry.display = 'both'
-          entry.sidebarAfterSuccess = true
-        }
+        if (field === 'enabled' && value) Object.assign(entry, planEnablePatch(entry))
         setDraft({ ...draft, codingPlans: { ...base, [planId]: entry } })
       }
       // 千问抵扣率编辑(#103):三项未填齐时保留本地草稿,完整后才自动保存。
       // 空行属于编辑状态,不能放进自动保存的 rates:服务端会清除空费率。
       const qwenPlans = [[20000, 'Lite'], [45000, 'Essential'], [80000, 'Standard'], [200000, 'Pro']]
-      const qwenEnglish = uiMode(resolveLocale(config))
       const [qwenNewRateModel, setQwenNewRateModel] = useState('')
       const [qwenRateDrafts, setQwenRateDrafts] = useState({})
       const ratesDraftOf = entry => (entry?.rates !== null && typeof entry?.rates === 'object' && !Array.isArray(entry.rates) ? entry.rates : {})
@@ -849,7 +864,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             : live.status === 'off' && live.message
               ? el('p', { className: 'cm-note' }, live.message)
               : null
-      const configNode = el(Fragment, null,
+      const renderConfig = () => el(Fragment, null,
         modelGo && el(ModelGoConnection, { planId, en, live, t, api, tenantId: cfgEntry.tenantId, setPlan }),
         planId === 'scnet' && el(Fragment, null,
           el('div', { className: 'cm-field' },
@@ -860,15 +875,16 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
               el('a', { href: 'https://www.scnet.cn/ui/console/index.html#/llm/token-plan', target: '_blank', rel: 'noopener noreferrer' },
                 uiText(en, '查看 SCNet 套餐 ↗', 'View SCNet subscription ↗')))),
           el(ScnetProviderField, { config: cfgEntry, setPlan, state })),
-        ['qwen', 'scnet'].includes(planId) ? el(LocalPlanAccounts, { config: cfgEntry, setPlan, state }) : null,
         ['workbuddy', 'trae'].includes(planId) ? el('label', { className: 'cm-field' }, el('input', { type: 'checkbox', checked: cfgEntry.showAccountQuotas === true,
           onChange: e => setPlan('showAccountQuotas', e.target.checked) }), uiText(resolveLocale(config), '分别显示连接插件提供的各账号额度', 'Show each account reported by the connector')) : null,
         planId === 'ollama-cloud' && el('p', { className: 'cm-note' },
           uiText(resolveLocale(state.config), '在下方填写 Ollama Cloud API Key，也可在宿主设置 OLLAMA_API_KEY 环境变量。', 'Enter an Ollama Cloud API key below or set OLLAMA_API_KEY in the host. '),
           el('a', { href: 'https://ollama.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, uiText(resolveLocale(state.config), '管理 Ollama 密钥', 'Manage Ollama keys'))),
-        subscriptionCatalog[planId] ? el('p', { className: 'cm-note', 'data-cm-plan-catalog': planId },
+        subscriptionCatalog[planId] ? el('details', { className: 'cm-note', 'data-cm-plan-catalog': planId },
+          el('summary', null, uiText(en, '套餐详情', 'Plan details')),
           subscriptionCatalog[planId][resolveLocale(state.config) !== 'zh' ? 'en' : 'zh'], ' ',
-          el('a', { href: subscriptionCatalog[planId].sourceUrl, target: '_blank', rel: 'noopener noreferrer', style: { whiteSpace: 'nowrap' } }, uiText(resolveLocale(state.config), '套餐详情', 'Plan details'))) : null,
+          el('a', { href: subscriptionCatalog[planId].sourceUrl, target: '_blank', rel: 'noopener noreferrer' },
+            uiText(en, '查看官网 ↗', 'Provider site ↗'))) : null,
         planId === 'opendesign' ? el('div', { className: 'cm-field' },
           el('label', null, t('opendesignWorkspace')),
           el('input', { className: 'cm-input', 'aria-label': t('opendesignWorkspace'), value: cfgEntry.workspaceId ?? '', onChange: e => setPlan('workspaceId', e.target.value) }),
@@ -913,49 +929,16 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                   el(CredentialField, { target: 'customVar:' + name, configured: status?.configured === true,
                     source: status?.source ?? '', t, api, hideHint: true, placeholder: label }))
               }))
-            : el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
-        el('div', { className: 'cm-field' },
-          el('label', null, t('codingPlanDisplayLabel')),
-          el('select', {
-            className: 'cm-input',
-            'aria-label': t('codingPlanDisplayLabel'),
-            value: quotaPlacementValue(cfgEntry, (draft ?? config).quotaStrip, 'plans'),
-            onChange: event => {
-              if (draft === null) return
-              const base = draft.codingPlans ?? config.codingPlans ?? {}
-              setDraft({ ...draft, codingPlans: { ...base, [planId]: { ...cfgEntry, sidebarAfterSuccess: false, ...quotaPlacementPatch(event.target.value) } } })
-            },
-          },
-            ...quotaPlacementOptions(t)),
-          el('span', { className: 'cm-hint' }, (uiText(resolveLocale(state.config), '可单独选择侧栏、设置页或输入框上方，也可同时显示。单家位置优先于横条默认设置。', 'Choose the sidebar, settings, the area above the input box, or a combination. Individual placement overrides strip defaults.')))),
-        // 月费与币种(issue #662):选填,清空即删除;填写后卡片显示已用/满额回本倍数。
-        // SCNet / Factory 没有百分比额度估算,不提供月费输入。
-        !modelGo && planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
-          el('div', { className: 'cm-field' },
-            el('label', null, uiText(resolveLocale(config), '月费', 'Monthly fee')),
-            el('div', { className: 'cm-buttons' },
-              numInput({ value: typeof cfgEntry.monthlyFee === 'number' ? cfgEntry.monthlyFee : '', emptyMode: 'clear', placeholder: '199',
-                label: uiText(resolveLocale(config), '月费', 'Monthly fee') }, v => setPlan('monthlyFee', v)),
-              el('select', { className: 'cm-input', 'aria-label': uiText(resolveLocale(config), '月费币种', 'Fee currency'), value: cfgEntry.feeCurrency ?? 'CNY', onChange: event => setPlan('feeCurrency', event.target.value) },
-                el('option', { value: 'CNY' }, 'CNY'),
-                el('option', { value: 'USD' }, 'USD'))),
-            el('span', { className: 'cm-hint' }, uiText(resolveLocale(config), '选填。填写后套餐卡显示已用额度与满额各相当于几个月费。', 'Optional. The plan card shows how many monthly fees the used and the full quota are worth.')))) : null,
-        // 刷新间隔(issue #33):进程内缓存过期分钟数,1-1440,保存后生效;
-        // 本地估算无缓存间隔；千问 CLI 使用可配置的查询间隔。
-        planId !== 'scnet' && (planId !== 'qwen' || (cfgEntry.quotaSource ?? 'local') !== 'local') ? el('div', { className: 'cm-field' },
-          el('label', null, t('codingPlanRefreshIntervalLabel')),
-          numInput({ value: typeof cfgEntry.refreshMinutes === 'number' && Number.isFinite(cfgEntry.refreshMinutes) && cfgEntry.refreshMinutes > 0 ? cfgEntry.refreshMinutes : 15 }, v => {
-            setPlan('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v))))
-          })) : null,
+            : ['cli', 'bailian'].includes(cfgEntry.quotaSource) && el('p', { className: 'cm-note' }, t(cfgEntry.quotaSource === 'bailian' ? 'qwenBailianNote' : 'qwenCliNote'))) : null,
         planId === 'scnet' || (planId === 'qwen' && (cfgEntry.quotaSource ?? 'local') === 'local')
           ? el(Fragment, null,
             el('div', { className: 'cm-field' },
               el('label', null, t(planId === 'qwen' ? 'qwenPlanCreditsLabel' : 'scnetPlanCreditsLabel')),
               planId === 'qwen' ? el('select', {
-                className: 'cm-input', 'aria-label': uiText(qwenEnglish, '千问个人版套餐', 'Qwen personal plan'),
+                className: 'cm-input', 'aria-label': uiText(en, '千问个人版套餐', 'Qwen personal plan'),
                 value: qwenPlans.some(([credits]) => credits === cfgEntry.planCredits) ? cfgEntry.planCredits : '',
                 onChange: event => setPlan('planCredits', Number(event.target.value)),
-              }, el('option', { value: '' }, uiText(qwenEnglish, '选择套餐或填写实际额度', 'Choose a plan or enter a custom quota')),
+              }, el('option', { value: '' }, uiText(en, '选择套餐或填写实际额度', 'Choose a plan or enter a custom quota')),
               ...qwenPlans.map(([credits, name]) => el('option', { key: credits, value: credits }, name + ' · ' + credits.toLocaleString('en-US')))) : null,
               el('input', {
                 className: 'cm-input', type: 'number', min: '1', step: '1',
@@ -973,12 +956,12 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 onChange: event => setPlan('planStart', event.target.value),
               })),
             planId === 'qwen' && (!cfgEntry.planStart || !cfgEntry.planCredits) ? el('p', { className: 'cm-note' },
-              uiText(qwenEnglish, '请按「我的订阅」填写本期额度和订阅起始日。未填日期时仅显示本月用量。要核对账号全部用量，可切换官方来源。', 'Enter the quota and subscription date from My subscriptions. Without a date, only calendar-month usage is shown. For account-wide usage, choose an official source.')) : null,
+              uiText(en, '未填起始日时仅统计本月用量。', 'Without a start date, only this month’s usage is shown.')) : null,
             // 千问抵扣率覆盖(issue #78):模型名 + 输入/缓存读/输出三费率(每百万
             // token 抵扣的 Credits);留空用内置表,改指模型按新表折算。
-            planId === 'qwen' ? el(Fragment, null,
-              el('div', { className: 'cm-field' },
-                el('label', null, t('qwenRatesLabel'))),
+            planId === 'qwen' ? el('details', { open: Object.keys(ratesDraftOf(cfgEntry)).length > 0 },
+              el('summary', null, uiText(en, '自定义抵扣率', 'Custom credit rates')),
+              el('p', { className: 'cm-note' }, t('qwenRatesLabel')),
               [...new Set([...Object.keys(ratesDraftOf(cfgEntry)), ...Object.keys(qwenRateDrafts)])].sort().map(model => el('div', { key: model, className: 'cm-match-row' },
                 el('span', { style: { minWidth: '120px' } }, model),
                 rateFields.map(field => el('input', {
@@ -1008,7 +991,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             el('p', { className: 'cm-note' }, planId === 'qwen' ? t('qwenLocalNote') : uiText(en, '未获取到账号用量时，依次使用 24 小时内的有效快照、本地账本估算。上方额度和起始日用于本地估算。', 'Without an account reading, the card uses a valid snapshot from the last 24 hours, then this ledger. The limit and start date above apply to local estimates.')))
           // 火山 Agent Plan(issue #660):与 Coding Plan 同账号、共用同一组 AK/SK,这里没有独立凭据输入框。
           : planId === 'qwen' || modelGo ? null : planId === 'volcengine-agent'
-            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (uiText(resolveLocale(state.config), '请在火山方舟 Coding Plan 卡上填写共用的密钥。Agent Plan 通过 open.volcengineapi.com 的 GetAFPUsage 接口单独查询额度。', 'Enter the shared keys on the Volcano Ark Coding Plan card. Agent Plan reads its own quota from open.volcengineapi.com (GetAFPUsage).')))
+            ? el('p', { className: 'cm-note', 'data-cm-plan-shared-key': planId }, (uiText(resolveLocale(state.config), '与火山方舟 Coding Plan 共用账号和 AK/SK，可在接入时填写，之后在 Coding Plan 卡管理。Agent Plan 单独查询额度。', 'Shares the account and AK/SK with Ark Coding Plan. Enter them during setup or manage them on the Coding Plan card. Agent usage is counted separately.')))
           : planId === 'volcengine'
             ? el(Fragment, null,
               el('div', { className: 'cm-field' },
@@ -1049,7 +1032,43 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 el('a', { href: 'https://www.tokenplus.cn/account/recharge', target: '_blank', rel: 'noopener noreferrer' },
                   uiText(resolveLocale(state.config), '打开控制台 ↗', 'Open console ↗')),
                 uiText(resolveLocale(state.config), ' 登录后按 F12 打开网络面板，从 portal/api/v1/ 请求头复制完整 Cookie。插件根据余额、现金和可用券估算有效额度，加上已用金额得到总额度。', ' Sign in, open F12 → Network and copy the full Cookie request header from a portal/api/v1/ request. Estimated funds combine cash and vouchers without counting vouchers twice. The total adds estimated spending.')),
-              planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, uiText(resolveLocale(state.config), '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。', 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.')) : null))
+              planId === 'baidu-coding' ? el('p', { className: 'cm-note' }, uiText(resolveLocale(state.config), '登录 console.bce.baidu.com，打开 Token Plan 页面，在浏览器网络面板找到 tokenPlanPersonal/resource，复制完整 Cookie 请求头。支持个人版积分制与 Token 制套餐，不含加油包；API Key 不用于额度查询。', 'Sign in at console.bce.baidu.com, open Token Plan → browser Network → tokenPlanPersonal/resource, and copy the full Cookie request header. Supports Personal credits and Tokens; excludes add-on packs. API keys cannot query quotas.')) : null),
+        ['qwen', 'scnet'].includes(planId) && el('details', { open: !!cfgEntry.localAccounts?.length },
+          el('summary', null, uiText(en, '其他账号的本地额度', 'Additional local plan accounts')),
+          el(LocalPlanAccounts, { config: cfgEntry, setPlan, state })),
+        el('div', { className: 'cm-field' },
+          el('label', null, t('codingPlanDisplayLabel')),
+          el('select', {
+            className: 'cm-input',
+            'aria-label': t('codingPlanDisplayLabel'),
+            value: quotaPlacementValue(cfgEntry, (draft ?? config).quotaStrip, 'plans'),
+            onChange: event => {
+              if (draft === null) return
+              const base = draft.codingPlans ?? config.codingPlans ?? {}
+              setDraft({ ...draft, codingPlans: { ...base, [planId]: { ...cfgEntry, sidebarAfterSuccess: false, ...quotaPlacementPatch(event.target.value) } } })
+            },
+          },
+            ...quotaPlacementOptions(t)),
+          el('span', { className: 'cm-hint' }, uiText(en, '此设置优先于横条默认位置。', 'Overrides the strip’s default placement.'))),
+        // 月费与币种(issue #662):选填,清空即删除;填写后卡片显示已用/满额回本倍数。
+        // SCNet / Factory 没有百分比额度估算,不提供月费输入。
+        !modelGo && planId !== 'scnet' && planId !== 'factory' ? el(Fragment, null,
+          el('div', { className: 'cm-field' },
+            el('label', null, uiText(resolveLocale(config), '月费', 'Monthly fee')),
+            el('div', { className: 'cm-buttons' },
+              numInput({ value: typeof cfgEntry.monthlyFee === 'number' ? cfgEntry.monthlyFee : '', emptyMode: 'clear', placeholder: '199',
+                label: uiText(resolveLocale(config), '月费', 'Monthly fee') }, v => setPlan('monthlyFee', v)),
+              el('select', { className: 'cm-input', 'aria-label': uiText(resolveLocale(config), '月费币种', 'Fee currency'), value: cfgEntry.feeCurrency ?? 'CNY', onChange: event => setPlan('feeCurrency', event.target.value) },
+                el('option', { value: 'CNY' }, 'CNY'),
+                el('option', { value: 'USD' }, 'USD'))),
+            el('span', { className: 'cm-hint' }, uiText(en, '选填，用于估算回本倍数。', 'Optional. Used to estimate payback.')))) : null,
+        // 刷新间隔(issue #33):进程内缓存过期分钟数,1-1440,保存后生效;
+        // 本地估算无缓存间隔；千问 CLI 使用可配置的查询间隔。
+        planId !== 'scnet' && (planId !== 'qwen' || (cfgEntry.quotaSource ?? 'local') !== 'local') ? el('div', { className: 'cm-field' },
+          el('label', null, t('codingPlanRefreshIntervalLabel')),
+          numInput({ value: typeof cfgEntry.refreshMinutes === 'number' && Number.isFinite(cfgEntry.refreshMinutes) && cfgEntry.refreshMinutes > 0 ? cfgEntry.refreshMinutes : 15 }, v => {
+            setPlan('refreshMinutes', Math.min(1440, Math.max(1, Math.floor(v))))
+          })) : null)
       return el(QuotaCard, {
         onHide: props.onHide, display: cfgEntry.display, onSidebar: value => setPlan('display', value),
         planId, targeted: props.targeted, onCloseGuide: props.onCloseGuide, searchProps: props.searchProps,
@@ -1064,7 +1083,9 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
           : el(Fragment, null, feeNode,
             planId === 'scnet' && enabled && el(ScnetConsole, { api, live, en, busy, ready: config.codingPlans?.scnet?.enabled === true }),
             live.accountQuotas?.length ? el(Fragment, null, el('strong', null, live.accountLabel), statusNode,
-            ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode), configNode,
+            ...live.accountQuotas.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId, api, t, config }))) : statusNode),
+        configNode: el(QuotaEditor, { render: renderConfig, en,
+          compact: !!props.onCloseGuide && !['scnet', 'qwen'].includes(planId) }),
         onToggle: value => setPlan('enabled', value),
         onRefresh: doRefresh,
         onLogin: doRefresh,
@@ -1123,6 +1144,15 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const planStats = state?.planStats
       const providers = planStats !== null && planStats !== undefined && typeof planStats.providers === 'object' ? planStats.providers : {}
       const providerIds = Object.keys(providers).sort()
+      const windowsOf = providerId => {
+        const wins = providers[providerId]?.windows ?? {}
+        return [...PLAN_WINDOW_ORDER.filter(key => wins[key]), ...Object.keys(wins).filter(key => !PLAN_WINDOW_ORDER.includes(key))]
+          .map(key => [key, providerId, wins[key]])
+      }
+      const preview = open ? [] : providerIds.flatMap(windowsOf)
+        .filter(([, , win]) => Number.isFinite(win?.percent))
+        .sort((a, b) => b[2].percent - a[2].percent).slice(0, 3)
+      const used = win => win.percent.toFixed(2) + '%'
       const fmtMoney = usd => formatMoneyUsd(Number(usd) || 0, config ?? state?.config)
       const estTextOf = win => {
         if (win.method === 'none' || win.per1Tokens === null) return '—'
@@ -1151,7 +1181,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       }
       const windowRow = ([id, providerId, win]) => el('tr', { key: providerId + ':' + id },
         el('td', null, planWindowLabelOf(id, locale)),
-        el('td', { className: 'num' }, Math.round(win.percent * 10) / 10 + '%'),
+        el('td', { className: 'num' }, used(win)),
         el('td', { className: 'num' }, formatTokens(win.localTokens) + ' tok · ' + fmtMoney(win.localCost)),
         el('td', { className: 'num' }, estTextOf(win)),
         el('td', { className: 'num' }, fullTextOf(win)),
@@ -1165,23 +1195,26 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const aggregated = aggregatePlanIntervals(Object.fromEntries(curveBuckets.map(x => [x.winKey, x.list])), granularity)
       const maxFull = aggregated.reduce((m, b) => Math.max(m, b.fullTokens ?? 0), 0)
       const granBtn = (key, label) => el('button', {
-        key: key,
+        key, type: 'button', 'aria-pressed': granularity === key,
         className: 'cm-mstats-tab' + (granularity === key ? ' active' : ''),
         onClick: () => setGranularity(key),
       }, label)
-      return el('div', { className: 'cm-budget' },
-        el('div', { className: 'cm-budget-head' },
-          collapseHeader(open, () => setOpen(!open), t('planStatsTitle'))),
+      return el('section', { className: 'cm-budget cm-use-plans' },
+        el(props.UsageHeader, { kind: 'plan', title: t('planStatsTitle'), label: open ? t('planStatsTitle') : 'Token Plan',
+          open, onClick: () => setOpen(!open), t }),
+        preview.length ? el('div', { className: 'cm-use-list' }, preview.map(([id, provider, win]) => {
+          const name = planProviderLabelOf(provider, t) + ' · ' + planWindowLabelOf(id, locale)
+          return el('div', { className: 'cm-use-row', key: provider + ':' + id },
+            el('span', { className: 'cm-use-label', title: name }, name),
+            el('span', { className: 'cm-use-track', 'aria-hidden': true }, el('i', { style: { width: used(win) } })),
+            el('strong', null, uiText(locale, '已用', 'Used'), ' ', used(win)))
+        })) : null,
         open ? el('div', { className: 'cm-collapse-body' },
           providerIds.length === 0
             ? el('p', { className: 'cm-empty' }, t('planStatsEmpty'))
             : el(Fragment, null,
               providerIds.map(providerId => {
-                const wins = providers[providerId]?.windows ?? {}
-                const ordered = [
-                  ...PLAN_WINDOW_ORDER.filter(k => wins[k] !== undefined).map(k => [k, providerId, wins[k]]),
-                  ...Object.keys(wins).filter(k => !PLAN_WINDOW_ORDER.includes(k)).map(k => [k, providerId, wins[k]]),
-                ]
+                const ordered = windowsOf(providerId)
                 return el('div', { key: providerId, className: 'cm-plan-provider' },
                   el('div', { className: 'cm-plan-provider-name' }, planProviderLabelOf(providerId, t),
                     el('span', { className: 'cm-plan-updated' },
@@ -1211,7 +1244,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
                 granBtn('monthly', t('planStatsMonthly'))),
               aggregated.length === 0
                 ? el('p', { className: 'cm-note' }, t('planStatsCurveEmpty'))
-                : el(Fragment, null,
+                : el('div', { className: 'cm-use-curve', role: 'region', tabIndex: 0, 'aria-label': t('planStatsCurveTitle') },
                   [...aggregated].reverse().map(b => el('div', { className: 'cm-mstats-row', key: b.key },
                     el('span', { className: 'cm-mstats-name' }, b.key),
                     el('div', { className: 'cm-mstats-barbg' },
@@ -1235,7 +1268,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     function QuotaSettingsCard(props) {
       if (props.mode === 'plan-stats') return el(PlanStatsPanel, props)
       if (props.mode === 'quotas') return el(Fragment, null,
-        !sheet?.managed && el('style', { ref: sheet?.track }, accountEditorCss), el(QuotasSection, props))
+        !sheet?.managed && el('style', { ref: sheet?.ref() }, accountEditorCss), el(QuotasSection, props))
       if (props.mode === 'recovery') return el(QuotaSourceRecovery, props)
       if (props.mode === 'gateway') return el(GatewayQuotaCard, props)
       if (props.mode === 'credential') return el(AccountCredentialField, props)

@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "রিফ্রেশের ব্যবধান (মিনিট)",
   "gatewaySourceAllowlist": "লগইন তথ্য পাঠানোর অনুমোদিত তালিকা (হোস্ট:পোর্ট, কমা দিয়ে আলাদা করুন)",
   "gatewaySourceCredential": "Management Key (শুধু লেখা যায়)",
-  "qoderCredential": "প্যানেল পাসওয়ার্ড (শুধু লেখা যায়, /panel/login-এ ব্যবহার হয়)",
   "gatewaySourceStatus": "অবস্থা",
   "gatewaySourceUnsupported": "অসমর্থিত প্রোভাইডার",
   "gatewaySourceUnknown": "অজানা",

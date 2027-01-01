@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Intervallo di aggiornamento (minuti)",
   "gatewaySourceAllowlist": "Destinazioni consentite per le credenziali (host:porta, separate da virgole)",
   "gatewaySourceCredential": "Management Key (sola scrittura)",
-  "qoderCredential": "Password del pannello (sola scrittura, usata per /panel/login)",
   "gatewaySourceStatus": "Stato",
   "gatewaySourceUnsupported": "Provider non supportato",
   "gatewaySourceUnknown": "Sconosciuto",

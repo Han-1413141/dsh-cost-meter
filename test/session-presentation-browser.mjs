@@ -18,7 +18,8 @@ const at = Date.parse('2026-12-22T00:00:00Z')
 const sessions = [
   { ...usage, id: 'session-parent', title: 'Updated title' },
   { ...usage, id: 'session-fallback', at },
-  { ...usage, id: 'group', title: 'Idle review', runs: [{ ...usage, at, id: 'run', workspace: '/work/one' }] },
+  { ...usage, id: 'group', title: 'Idle review', runs: Array.from({ length: 250 }, (_, i) =>
+    ({ ...usage, at: at + i, id: 'run-' + i, workspace: '/work/' + i })) },
 ]
 const day = { ...usage, date: '2026-12-22', sessions }
 const code = `import React from ${literal(req.resolve('react'))}
@@ -28,6 +29,8 @@ window.__ModuleLoader__ = {load: mod => window.ui = mod.factory(name => name==='
 ${main}
 window.__ModuleLoader__ = {load: mod => window.overview = mod.factory(() => React).mount()}
 ${readFileSync('lib/client.settings-overview.js', 'utf8')}
+window.__ModuleLoader__ = {load: mod => window.statistics = mod.factory(() => React)}
+${readFileSync('lib/client.statistics.js', 'utf8')}
 const state = ${literal({ config, today: day, history: [day] })}
 window.requests = []
 const api = {
@@ -52,6 +55,16 @@ function render(names) {
     ...names.map(name => h('div',{ id:name, key:name }, h(ui[name],props)))))
 }
 render(['TodaySessions','HistoryPanel','SessionRankPanel'])
+window.renderRanking = async () => {
+  const Page = await statistics.mount({get: name => name === 'remote' ? {$mount: async () => () => {}} : {}, effect() {}}, state, () => 'en')
+  const row = state.today.sessions.at(-1)
+  root.render(h('section', {id:'ranking'}, Page.billing.sessionLink(row, choice => { window.choice = choice.id }, (zh,en) => en, String)))
+}
+window.busyDay = (count, prefix) => {
+  const sessions = Array.from({length:count}, (_,i) => ({...state.today, id:'s'+i, title:prefix+i, sessions:undefined}))
+  const snapshot = {...state, today:{...state.today, sessions}}
+  root.render(h(React.Fragment, null, h('style',null,ui.css),h(ui.TodaySessions,{state:snapshot})))
+}
 window.configure = patch => {
   state.config = { ...state.config, ...patch }
   render(['TurnCost'])
@@ -70,8 +83,12 @@ try {
   const today = page.locator('#TodaySessions')
   await today.getByText('Updated title').waitFor()
   assert.doesNotMatch(await today.innerText(), /session-fallback/)
-  await today.locator('summary').click()
-  await today.getByText('/work/one', { exact: false }).waitFor()
+  assert.equal(await today.locator('details div').count(), 0, 'collapsed runs do not build a hidden list')
+  await today.locator('summary').press('Enter')
+  await today.getByText('/work/249', { exact: false }).waitFor()
+  assert.equal(await today.locator('details div').count(), 250)
+  await today.locator('summary').press('Enter')
+  await today.locator('details div').first().waitFor({ state: 'detached' })
   for (const panel of ['#SessionRankPanel', '#HistoryPanel']) {
     const view = page.locator(panel)
     await view.locator('.cm-collapse-h').click()
@@ -79,6 +96,33 @@ try {
     await view.getByText('Updated title').waitFor()
     await view.getByText('Idle review', { exact: false }).waitFor()
   }
+  await page.evaluate(() => window.renderRanking())
+  const ranking = page.locator('#ranking')
+  await ranking.getByText('Idle review · 250 runs').waitFor()
+  assert.equal(await ranking.locator('button').count(), 0)
+  await ranking.locator('summary').click()
+  await ranking.getByText('/work/249', { exact: false }).waitFor()
+  assert.equal(await ranking.locator('button').count(), 250, 'all runs remain available on demand')
+  await ranking.locator('button').last().click()
+  assert.equal(await page.evaluate(() => window.choice), 'run-249')
+  await ranking.locator('summary').click()
+  await ranking.locator('button').first().waitFor({ state: 'detached' })
+  await page.evaluate(() => window.busyDay(1000, 'original-'))
+  const scroller = page.locator('#root .cm-scroll')
+  const titles = scroller.locator('tbody .cm-sess-title')
+  await titles.first().waitFor()
+  assert.equal(await titles.count(), 32)
+  assert.equal(await scroller.locator('table').getAttribute('aria-rowcount'), '1001')
+  await scroller.focus()
+  await page.keyboard.press('End')
+  await titles.nth(32).waitFor()
+  assert.equal(await titles.count(), 64)
+  await page.evaluate(() => window.busyDay(87, 'new-'))
+  await page.getByText('new-63', { exact: true }).waitFor()
+  await scroller.locator('button').evaluate(node => node.click())
+  await titles.nth(86).waitFor()
+  assert.deepEqual(await titles.allTextContents(), Array.from({ length: 87 }, (_, i) => 'new-' + i))
+  assert.equal(await scroller.locator('button').count(), 0)
   // A turn only loads on intersection. Keep its viewport independent of
   // the expanded ranking and history fixtures and their font-dependent heights.
   await page.evaluate(() => window.configure({}))
@@ -97,28 +141,28 @@ try {
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true])
   const height = (await turn.boundingBox()).height
   await page.evaluate(() => window.configure({ includeSubagentCost: true }))
-  await turn.getByText('Turn cost ≈ $2', { exact: true }).waitFor()
+  await turn.getByText('Turn cost ≈ $2.00', { exact: true }).waitFor()
   assert.equal((await turn.boundingBox()).height, height)
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false])
   await page.evaluate(() => window.configure({ locale: 'zh', showTotalWithPlan: true }))
   await page.setViewportSize({ width: 320, height: 350 })
-  await turn.getByText('本轮费用 ≈ $3', { exact: true }).waitFor()
-  assert.equal(await turn.innerText(), '本轮费用 ≈ $3')
+  await turn.getByText('本轮费用 ≈ $3.00', { exact: true }).waitFor()
+  assert.equal(await turn.innerText(), '本轮费用 ≈ $3.00')
   await summary.press('Enter')
   await turn.getByText(/子代理任务 ≈ \$2/).waitFor()
   await turn.getByText(/后台自治任务（另计） ≈ \$9/).waitFor()
   assert.match(await turn.innerText(), /主对话 API ≈ \$1/)
   assert.doesNotMatch(await turn.innerText(), /本轮总计|含子代理|子代理任务（另计）/)
-  assert.equal(await summary.innerText(), '本轮费用 ≈ $3')
+  assert.equal(await summary.innerText(), '本轮费用 ≈ $3.00')
   assert.ok(await turn.evaluate(node => node.scrollWidth <= node.clientWidth + 1))
   await summary.press('Enter')
   await turn.locator('[data-cm-turn-extras]').waitFor({ state: 'detached' })
   await page.evaluate(() => window.configure({ includeSubagentCost: false }))
   await page.waitForFunction(() => window.requests.length >= 5)
-  await turn.getByText('本轮费用 ≈ $1', { exact: true }).waitFor()
+  await turn.getByText('本轮费用 ≈ $1.00', { exact: true }).waitFor()
   assert.deepEqual(await page.evaluate(() => window.requests), [false, true, false, true, false])
   await page.evaluate(() => { window.partial = true; window.configure({ includeSubagentCost: true }) })
-  await turn.getByText('本轮费用 ≈ $2 ⚠', { exact: true }).waitFor()
+  await turn.getByText('本轮费用 ≈ $2.00 ⚠', { exact: true }).waitFor()
   await summary.press('Enter')
   await turn.getByText(/次失败无回执，费用未知/).waitFor()
   await turn.getByText('部分任务记录不可用。').waitFor()

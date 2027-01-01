@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Interval de actualizare (minute)",
   "gatewaySourceAllowlist": "Destinații permise pentru acreditări (gazdă:port, separate prin virgulă)",
   "gatewaySourceCredential": "Cheie de administrare (doar scriere)",
-  "qoderCredential": "Parolă panou (doar scriere, folosită pentru /panel/login)",
   "gatewaySourceStatus": "Stare",
   "gatewaySourceUnsupported": "Furnizor neacceptat",
   "gatewaySourceUnknown": "Necunoscut",

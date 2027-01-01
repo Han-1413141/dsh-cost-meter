@@ -32,6 +32,7 @@ ${client}
 ${read('src/codex/index.js')}
 ${read('src/statistics/index.js')}
 ${read('lib/client.pricing.js')}
+${read('lib/client.plan-accounts.js')}
 ${read('lib/client.display.js')}
 ${read('lib/client.sidebar-icons.js')}
 ${read('lib/client.peak.js')}
@@ -47,8 +48,6 @@ if(new URLSearchParams(location.search).get('codex')!=='installed')state={...sta
 if(new URLSearchParams(location.search).get('locale')==='en')state.config={...state.config,locale:'en'};
 window.__BILI__={origin:'http://127.0.0.1:18787'};
 const totals=${literal(day)},statistics={from:'2026-10-12',to:'2026-10-18',retainedFrom:'2026-08-14',retainedTo:'2026-10-18',totals,days:[],models:[],sessions:[],providers:[],modelOptions:[],sessionCount:0,offset:0,unassignedCost:0,unmodeledCost:0};
-const integration={available:true,enabled:false,saving:false,error:'',peer:{version:'0.66.0',compatible:true}};
-const manager={subscribe:()=>()=>{},getSnapshot:()=>integration,preview:()=>{},refresh:()=>{},choose:()=>{}};
 const stats=chunks['client.statistics.js'],codex=chunks['client.codex.js'].mount();
 const fixture=(chunks['client.ui.js']??chunks.main).fixture;
 let codexLoads=0;
@@ -58,8 +57,9 @@ let pricingPage;
 const api={loadCommunity:async()=>()=>null,loadCodex,loadDisplay:async()=>Display,
 loadOpenRouter:async()=>()=>null,getTopSessions:async()=>[],getDaySessions:async()=>[],
 loadPricing:()=>pricingPage??=chunks['client.pricing.js'].mount({effect(){},get:name=>name==='remote'?{$mount:async()=>()=>{}}:{getRepricingHistory:async()=>({ok:true,value:[]})}}),
-loadStatistics:async()=>props=>el(stats.Statistics,{...props,api,contextIntegration:{manager,getLocale:()=>state.config.locale}}),
-getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtureWrites++;state={...state,config:{...state.config,...patch}};for(const [scope,raw]of Object.entries(rawAggregates))state[scope]=modelStatisticsAggregate(raw,state.config,scope==='today'?'today':'summary');state.budgetUsed=modelStatisticsAggregate(rawAggregates.month,state.config,'budget').apiCost;listeners.forEach(fn=>fn(state));return state},
+loadStatistics:async()=>props=>el(stats.Statistics,{...props,api}),
+getBillingStatistics:async()=>statistics,updateConfig:async patch=>{window.fixtureWrites++;state={...state,config:{...state.config,...patch,
+  codingPlans:{...state.config.codingPlans,...patch.codingPlans}}};for(const [scope,raw]of Object.entries(rawAggregates))state[scope]=modelStatisticsAggregate(raw,state.config,scope==='today'?'today':'summary');state.budgetUsed=modelStatisticsAggregate(rawAggregates.month,state.config,'budget').apiCost;listeners.forEach(fn=>fn(state));return state},
 applyCodexCompatHistory:async()=>{},dismissCodexCompat:async()=>{},getContextCosts:async()=>null};
 function useCost(){const[value,setValue]=React.useState(state);React.useEffect(()=>{listeners.add(setValue);return()=>listeners.delete(setValue)},[]);return{status:'ready',state:value}}
 const mount=createRoot(document.getElementById('root'));let generation=0;
@@ -70,7 +70,7 @@ const installedCodex=${literal(state.codexCompat)};
 const setCodex=compat=>{state={...state,codexCompat:compat};listeners.forEach(fn=>fn(state))};
 window.runCodexVisibilityChecks=async()=>{const result=document.getElementById('result');result.textContent='Running Codex visibility checks';try{
 window.fixtureReset();await settle();const writes=window.fixtureWrites;
-for(const missing of [undefined,{installed:false},{installed:true,enabled:false}]){setCodex(missing);await settle();const loads=codexLoads;check(![...document.querySelectorAll('.cm-tabs [role=tab]')].some(n=>n.textContent==='Codex'),'no Codex tab without the plugin');check(document.querySelectorAll('.cm-tabs [role=tab]').length===7,'seven normal tabs remain');await settle();check(codexLoads===loads,'no Codex page request without the plugin');}
+for(const missing of [undefined,{installed:false},{installed:true,enabled:false}]){setCodex(missing);await settle();const loads=codexLoads;check(![...document.querySelectorAll('.cm-tabs [role=tab]')].some(n=>n.textContent==='Codex'),'no Codex tab without the plugin');check([...document.querySelectorAll('.cm-tabs [role=tab]')].map(n=>n.textContent).join('/')==='概览/计费统计/额度/用量/价格/显示','the six standard tabs remain');await settle();check(codexLoads===loads,'no Codex page request without the plugin');}
 setCodex(installedCodex);await settle();[...document.querySelectorAll('.cm-tabs [role=tab]')].find(n=>n.textContent==='Codex').click();await settle();check(!!document.querySelector('.cm-codex-compat'),'installed plugin shows a working Codex page');
 setCodex({...installedCodex,enabled:false});await settle();check(!document.querySelector('.cm-codex-compat'),'removing the plugin closes its settings page');check(document.querySelector('.cm-tabs [aria-selected=true]')?.textContent==='概览','removing the selected plugin returns to Overview');
 setCodex(installedCodex);await settle();check(document.querySelector('.cm-tabs [aria-selected=true]')?.textContent==='概览','reinstalling does not reopen a discarded tab');
@@ -85,11 +85,14 @@ const cardHeight=Math.round(cards[0].getBoundingClientRect().height);
 for(const card of cards){const sub=card.querySelector('.cm-card-sub'),s=getComputedStyle(sub);check(parseFloat(s.marginBottom)===0,'card subtitle has no empty bottom margin')}
 const tabs=document.querySelector('.cm-tabs-row').getBoundingClientRect(),overview=document.querySelector('.cm-overview-grid').getBoundingClientRect();
 check(overview.top-tabs.bottom<=22,'overview follows toolbar without an empty row');
+const quotaTab=[...document.querySelectorAll('.cm-tabs [role=tab]')].find(n=>n.textContent==='额度');
+check(quotaTab && getComputedStyle(quotaTab,'::after').content==='none','no first-visit dot on the Quotas tab');
+check(localStorage.getItem('dsh-cost-meter:modelgo-quota-seen')===null,'opening settings does not mark the quota hint as seen');
 document.querySelector('[role=tab][aria-selected=true]').focus();document.querySelectorAll('[role=tab]')[1].click();await settle();
 const options=document.querySelector('.cm-stat-options'),heading=document.querySelector('.cm-stat-head');check(!!options,'billing options present');check(!options.open,'billing options start collapsed');
 const optionsHeight=Math.round(options.getBoundingClientRect().height);check(optionsHeight<36,'collapsed billing options occupy one line');check(heading.getBoundingClientRect().top<options.getBoundingClientRect().top,'statistics heading comes before optional notices');
 const section=document.querySelector('.cm-stat').getBoundingClientRect();check(section.top-tabs.bottom<=22,'statistics follows toolbar without an empty row');
-options.open=true;check(!!options.querySelector('[data-billing-coverage]'),'billing coverage retained');check(!!options.querySelector('.cm-context-setting input'),'integration switch retained');options.open=false;
+options.open=true;check(!!options.querySelector('[data-billing-coverage]'),'billing coverage retained');check(!options.querySelector('.cm-context-setting'),'no context integration settings');options.open=false;
 document.querySelectorAll('[role=tab]')[5].click();await settle();check(document.querySelector('.cm-codex-compat')?.textContent.includes('3.0.0'),'actual lazy Codex panel renders');
 measurements.push({width,cardHeight,gap:Math.round(overview.top-tabs.bottom),optionsHeight});
 }

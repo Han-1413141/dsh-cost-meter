@@ -44,6 +44,20 @@ export async function checkSidebarIcons(page, output) {
     assert.equal(await icon.getAttribute('aria-expanded'), 'false')
     assert.equal(await icon.evaluate(node => node === document.activeElement), true)
   }
+  const planIcon = sidebar.locator('.cm-icons-button[data-cm-plan=kimi]')
+  const panel = sidebar.locator('.cm-icons-panel')
+  for (const hide of [true, false]) {
+    await page.evaluate(hide => window.configure({ sidebarHideBorders: hide }), hide)
+    await planIcon.click()
+    await panel.locator('.cm-bbox').first().waitFor()
+    const borders = await panel.evaluate(node => [node, node.querySelector('.cm-bbox')].map(el => {
+      const style = getComputedStyle(el)
+      return style.borderTopWidth === '0px' || style.borderTopColor === 'rgba(0, 0, 0, 0)'
+    }))
+    assert.deepEqual(borders, [hide, hide], 'icon details and nested quota card follow the border setting')
+    await page.keyboard.press('Escape')
+    assert.equal(await planIcon.evaluate(node => node === document.activeElement), true)
+  }
   // The icon and open account rows must mask the same money, including after reopening.
   await page.evaluate(() => window.configure({ balance: { ...window.current().balance, quickHide: true } }))
   await icon.click()

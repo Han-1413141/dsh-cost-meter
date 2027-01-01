@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { Ledger, sanitizeConfig } from '../lib/store.js'
 import { startLedgerWrite } from '../lib/ledger-writer.js'
 import { getSessionCost } from '../lib/session-tree.js'
+import { delayNextLedgerReply } from './fixtures/delayed-ledger-reply.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'cm-ledger-read-coalescing-'))
 const ledgers = []
@@ -59,10 +60,14 @@ try {
     timers.delete(originalTimer)
     originalTimer.fn()
     const generation = scheduled.writeGeneration
-    scheduled.refresh()
+    const inflight = scheduled.backgroundWrite.promise
+    Object.defineProperty(scheduled.backgroundWrite, 'promise', {
+      get() { assert.fail('unchanged disk reads must not wait for an in-flight writer') },
+    })
+    const reading = scheduled.refreshAsync()
     assert.equal(scheduled.writeGeneration, generation, 'an inflight write gains no generation from a read')
     assert.equal(scheduled.writeTimer, null, 'an inflight transaction needs no extra save timer')
-    await scheduled.backgroundWrite.promise
+    await Promise.all([inflight, reading])
     assert.equal(writes, 1, 'the original deadline commits all eight calls together')
     assert.equal(scheduled.pendingWrite, false)
     assert.equal(scheduled.writeBase.days[Object.keys(scheduled.days)[0]].calls, 8)
@@ -107,6 +112,28 @@ try {
   assert.equal(expected.own.input, 800)
   assert.equal(expected.own.output, 160)
 
+  // The first poll on an existing Desktop profile must not force a synchronous write.
+  const previousHome = process.env.DSH_HOME
+  try {
+    process.env.DSH_HOME = join(root, 'existing-profile')
+    const seed = Ledger.open()
+    account(seed, 'past')
+    await seed.close()
+    const existing = Ledger.open()
+    ledgers.push(existing)
+    const original = readFileSync(existing.path)
+    account(existing, 'new')
+    existing.refresh()
+    assert.ok(existing.pendingWrite)
+    assert.deepEqual(readFileSync(existing.path), original)
+    await existing.flushAsync()
+    assert.equal(existing.pendingWrite, false)
+    assert.equal(Object.values(read(existing).days)[0].calls, 2)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+  }
+
   const closing = fresh('close')
   account(closing, 'close-before-deadline')
   closing.refresh()
@@ -136,20 +163,24 @@ try {
   // The worker has committed, but the host has not yet consumed its reply.
   // A second host can write in that interval. The first refresh must see both.
   const observer = fresh('pending-reply')
-  let acknowledge
-  observer.startWrite = (payload, receive) => {
-    const task = startLedgerWrite(payload, result => { acknowledge = () => receive(result) })
-    return { promise: task.promise, wait() { acknowledge(); return true } }
-  }
+  const committed = delayNextLedgerReply(observer)
   account(observer, 'local')
-  await observer.flushAsync()
+  const saving = observer.flushAsync()
+  assert.equal((await committed).error, undefined)
   const sibling = fresh('pending-reply')
   account(sibling, 'other', 200)
   sibling.flush()
+  assert.ok(observer.backgroundWrite)
+  account(observer, 'late-local', 50)
+  const originalFlush = observer.flush
+  observer.flush = () => assert.fail('a read must not replay late calls synchronously in the host')
+  await observer.refreshAsync()
+  observer.flush = originalFlush
+  assert.equal(observer.sumDays().input, 350, 'a single refresh sees both hosts and the call after dispatch')
+  await saving
   observer.refresh()
-  assert.equal(observer.sumDays().input, 300, 'a single refresh sees calls written after the worker commit')
-  observer.refresh()
-  assert.equal(observer.sumDays().calls, 2, 'another refresh must not count either call twice')
+  assert.equal(observer.sumDays().calls, 3, 'another refresh must not count any call twice')
+  assert.equal(fresh('pending-reply').sumDays().input, 350)
   console.log('[ok] real persistence: one worker transaction, exact costs/tokens, close and sibling-process reconciliation')
 } finally {
   for (const ledger of ledgers) await ledger.close()

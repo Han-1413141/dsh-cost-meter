@@ -238,10 +238,10 @@ for (const [label, windows] of cases) {
   assert.equal(rowsOf(body).length, names.length, label + ':窗口几行就画几行')
   for (const name of names) {
     assert.match(bodyText, new RegExp(LABELS[name]), label + ':窗口标签 ' + name)
-    assert.match(bodyText, new RegExp(Math.round(windows[name].percent) + '%'), label + ':百分比 ' + name)
+    assert.match(bodyText, new RegExp(windows[name].percent.toFixed(2).replace('.', '\\.') + '%'), label + ':百分比 ' + name)
   }
   const railText = textOf(ui.CodingPlanBox({ id: 'clinepass', state, wide: false }).children[0])
-  const expectedRail = names.slice(0, 2).map(name => Math.round(windows[name].percent) + '%').join(' ')
+  const expectedRail = names.slice(0, 2).map(name => windows[name].percent.toFixed(2).replace('.', '\\.') + '%').join(' ')
   assert.match(railText, new RegExp(expectedRail.replace(' ', '\\s+')), label + ':收窄侧栏百分比')
 }
 

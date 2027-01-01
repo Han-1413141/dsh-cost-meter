@@ -17,9 +17,14 @@ assert.equal(JSON.stringify(ledger), before)
 assert.equal(applyConfigPatch(ledger.config, { sessionListCosts: true, sessionListCostPeriod: 'today' }).errors.length, 0)
 assert.ok(applyConfigPatch(ledger.config, { sessionListCostPeriod: 'week' }).errors.length)
 await assert.rejects(getSessionListCosts(ledger, ctx, { sessionIds: Array(101).fill('parent'), period: 'total' }))
-let factory
+let factory, time = Date.now(), timeout
 vm.runInNewContext(readFileSync(new URL('../lib/client.session-list.js', import.meta.url), 'utf8'), {
-  window: { __ModuleLoader__: { load: mod => { factory = mod.factory } } }, document: { hidden: false }, setTimeout, clearTimeout, Date,
+  window: { __ModuleLoader__: { load: mod => { factory = mod.factory } } }, document: { hidden: false },
+  setTimeout(fn, ms) {
+    if (ms === 15000) timeout = fn
+    return setTimeout(fn, ms)
+  },
+  clearTimeout, Date: { now: () => time },
 })
 const { createBatchReader } = factory(() => ({}))
 let state = { config: { sessionListCosts: true, sessionListCostPeriod: 'total' } }, requests = []
@@ -32,4 +37,66 @@ state.config.sessionListCostPeriod = 'today'; reader.invalidate(); await wait();
 state.config.sessionListCosts = false; reader.invalidate(); await wait(); assert.equal(requests.length, 2)
 for (const stop of hide) stop()
 reader.dispose()
+state.config.sessionListCosts = true
+let batches = 0, fail = true
+const issued = []
+const large = createBatchReader(async ({ sessionIds }) => {
+  batches++
+  if (fail) throw Error('temporarily unavailable')
+  time += 6000 // A slow batch exceeds the cache TTL.
+  issued.push(...sessionIds)
+  return sessionIds.map(id => ({ ...all[0], id }))
+}, () => state)
+const release = Array.from({ length: 512 }, (_, i) => large.show('s' + i))
+await wait(); await wait()
+assert.equal(batches, 1, 'failure cannot spin through the first batch every 30ms')
+fail = false
+large.refresh()
+for (let i = 0; i < 15 && !large.row('s511'); i++) await wait()
+await wait()
+assert.equal(batches, 7, 'six successful batches for 512 visible rows, no eviction loop')
+assert.ok(large.row('s0') && large.row('s511'))
+assert.equal(new Set(issued).size, 512)
+issued.length = 0
+time += 10000
+large.refresh()
+for (let i = 0; i < 15 && issued.length < 512; i++) await wait()
+await wait()
+assert.equal(issued.length, 512)
+assert.equal(new Set(issued).size, 512, 'refresh reaches every expired row exactly once')
+for (const stop of release) stop()
+large.dispose()
+let finish, attempts = 0
+const hanging = createBatchReader(() => ++attempts === 1 ? new Promise(resolve => { finish = resolve }) : [all[0]], () => state)
+hanging.show('parent')
+await wait()
+timeout()
+await wait()
+hanging.refresh()
+await wait()
+finish([{ ...all[0], cost: 999 }])
+await wait()
+assert.equal(hanging.row('parent').cost, 6, 'late results cannot overwrite the retry')
+hanging.dispose()
+// Two ledger revisions arrive within the five-second TTL. A stale batch
+// cannot publish either its old amount or a missing-row placeholder.
+const replies = []
+const updating = createBatchReader(() => new Promise(resolve => replies.push(resolve)), () => state)
+updating.show('parent')
+await wait()
+replies.shift()([all[0]])
+await wait()
+updating.invalidate(true)
+await wait()
+assert.equal(updating.row('parent').cost, 6)
+updating.invalidate(true)
+replies.shift()([{ ...all[0], cost: 999 }])
+await wait()
+assert.equal(updating.row('parent').cost, 6, 'a superseded batch cannot replace the confirmed amount')
+replies.shift()([{ ...all[0], cost: 8 }])
+await wait()
+assert.equal(updating.row('parent').cost, 8, 'a fresh batch can replace it before the TTL expires')
+updating.invalidate()
+assert.equal(updating.row('parent'), undefined, 'scope invalidation clears the confirmed row immediately')
+updating.dispose()
 console.log('[ok] #332 batched ledger reads, subagents/forks, frozen FX, missing data, period switches, cache and disabled behavior')

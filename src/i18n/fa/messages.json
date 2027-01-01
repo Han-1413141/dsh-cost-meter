@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "فاصلهٔ نوسازی (دقیقه)",
   "gatewaySourceAllowlist": "فهرست مجاز اطلاعات ورود (میزبان:پورت، جداشده با ویرگول انگلیسی)",
   "gatewaySourceCredential": "Management Key (فقط قابل نوشتن)",
-  "qoderCredential": "گذرواژهٔ پنل (فقط قابل نوشتن، برای /panel/login)",
   "gatewaySourceStatus": "وضعیت",
   "gatewaySourceUnsupported": "ارائه‌دهنده پشتیبانی نمی‌شود",
   "gatewaySourceUnknown": "نامشخص",

@@ -8,38 +8,60 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
     return () => root.removeEventListener('cost-meter:sidebar-reorder', change)
   }, [onOrder])
   const preview = React.useMemo(() => examples ? sidebarPreviewConfig(config, selected) : config, [config, selected, examples])
-  const parts = sidebarPreviewParts(displayConfig, selected, text)
+  const parts = React.useMemo(() => sidebarPreviewParts(displayConfig, selected, text), [displayConfig, selected, text])
   const supplemental = examples && config.sidebarSimple === true && ['models', 'budget', 'go'].includes(selected)
+  // Updating the hit regions after layout must not rebuild the real footer.
+  const footer = React.useMemo(() => renderSidebar(preview), [renderSidebar, preview])
+  const child = React.useMemo(() => supplemental ? renderSidebar(sidebarChildSample(preview, selected)) : null,
+    [renderSidebar, supplemental, preview, selected])
+  const measureRef = React.useRef(null)
   const focusPart = target => {
     select(target.key)
-    requestAnimationFrame(() => body.current?.closest('.cm-preview-workspace')?.querySelector(target.control)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => {
+      const control = body.current?.closest('.cm-preview-workspace')?.querySelector(target.control)
+      // The last selected field stays checked. Focus its label so the preview
+      // still points to it even though a disabled input cannot receive focus.
+      const destination = control?.disabled ? control.closest('label') : control
+      destination?.focus({ preventScroll: true })
+    })
   }
   React.useLayoutEffect(() => {
     const root = body.current
-    let frame = 0
     const measure = () => {
       const canvas = root.parentElement, gutter = canvas.offsetWidth - canvas.clientWidth
       if (canvas.style.getPropertyValue('--cm-preview-gutter') !== gutter + 'px') canvas.style.setProperty('--cm-preview-gutter', gutter + 'px')
-      const box = root.getBoundingClientRect()
-      for (const node of root.querySelectorAll('[data-display-part]')) { delete node.dataset.previewHidden; delete node.dataset.displayPart }
-      const next = [...root.querySelectorAll('[data-cm-display]')].slice(0, 32).map(node => {
-        node.dataset.previewHidden = String(visibility?.[node.dataset.cmDisplay] === false)
-        const rect = node.getBoundingClientRect()
-        return { key: node.dataset.cmDisplay, planId: node.dataset.cmPlan, sourceId: node.dataset.cmSource, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height }
-      }).filter(rect => rect.width > 0 && rect.height > 0)
+      // Finish all selector-affecting writes before reading any target geometry.
+      const stale = new Set(root.querySelectorAll('[data-display-part]'))
+      const entries = [...root.querySelectorAll('[data-cm-display]')].slice(0, 32).map(node => {
+        const { cmDisplay: key, cmPlan: planId, cmSource: sourceId } = node.dataset
+        return [node, { key, planId, sourceId }]
+      })
       for (const part of parts) for (const scope of root.querySelectorAll('[data-cm-display="' + part.key + '"]')) for (const node of scope.querySelectorAll(part.selector)) {
-        node.dataset.previewHidden = String(!part.on)
-        node.dataset.displayPart = part.part
+        stale.delete(node)
+        entries.push([node, part])
+      }
+      for (const node of stale) { delete node.dataset.previewHidden; delete node.dataset.displayPart }
+      for (const [node, target] of entries) {
+        const hidden = String(target.part ? !target.on : visibility?.[target.key] === false)
+        if (node.dataset.previewHidden !== hidden) node.dataset.previewHidden = hidden
+        if (target.part && node.dataset.displayPart !== target.part) node.dataset.displayPart = target.part
+      }
+      const box = root.getBoundingClientRect(), next = []
+      for (const [node, target] of entries) {
         const rect = node.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0) next.push({ ...part, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height })
+        if (rect.width > 0 && rect.height > 0) next.push({ ...target, x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height })
       }
       setTargets(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next)
     }
+    measureRef.current = measure
     measure()
-    const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) })
-    observer.observe(root)
+  }, [footer, child, visibility, parts, appearance])
+  React.useLayoutEffect(() => {
+    let frame = 0
+    const observer = new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => measureRef.current()) })
+    observer.observe(body.current)
     return () => { observer.disconnect(); cancelAnimationFrame(frame) }
-  }, [preview, visibility, displayConfig, selected])
+  }, [])
   const available = new Set(targets.map(target => target.key))
   const refreshPeakHint = event => {
     if (event.currentTarget.dataset.display !== 'peak') return
@@ -51,9 +73,9 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
     el('div', { className: 'cm-preview-history', 'aria-hidden': true }, icon('IconFolderCloseRegular'), text('工作区', 'Workspace'), el('span', null, '···')),
     listPreview,
     el('div', { className: 'cm-sidebar-canvas' },
-      el('div', { ref: body, className: 'cm-sidebar-live', inert: '' }, renderSidebar(preview),
+      el('div', { ref: body, className: 'cm-sidebar-live', inert: '' }, footer,
         supplemental ? el('div', { className: 'cm-preview-supplement', 'data-preview-hidden': true },
-          el('p', null, text('内嵌内容 · 当前简洁布局未显示', 'Nested content · hidden in Simple layout')), renderSidebar(sidebarChildSample(preview, selected))) : null),
+          el('p', null, text('内嵌内容 · 当前简洁布局未显示', 'Nested content · hidden in Simple layout')), child) : null),
       el('div', { ref: selection, className: 'cm-sidebar-selection', 'data-cm-order': JSON.stringify(displayConfig.sidebarOrder ?? []) }, ...targets.map((target, index) =>
         el('button', { key: target.key + index, type: 'button', className: 'cm-sidebar-target', 'data-display': target.key, 'data-display-part': target.part,
           ...(!target.part ? { draggable: true, 'data-cm-order-key': target.key === 'plan' ? 'plan:' + target.planId : target.key === 'gateway' ? 'gateway:' + target.sourceId : target.key } : {}),
@@ -61,7 +83,8 @@ function SidebarPreview({ renderSidebar, config, displayConfig = config, selecte
           title: (target.label ?? labels[target.key] ?? target.key) + text(' · 点击调整', ' · Click to customize'),
           onPointerEnter: refreshPeakHint, onFocus: refreshPeakHint,
           style: { left: target.x, top: target.y, width: target.width, height: target.height }, onClick: () => target.part ? focusPart(target) : select(target.key, target.planId) },
-          el('span', { className: 'cm-display-item-tag' }, target.label ?? labels[target.key] ?? target.key))))),
+          target.key === 'today' && target.part ? null :
+            el('span', { className: 'cm-display-item-tag' }, target.label ?? labels[target.key] ?? target.key))))),
     el('div', { className: 'cm-preview-account', 'aria-hidden': true }, icon('IconUserOutlineRegular', 18), text('已登录 DeepSeek', 'Signed in to DeepSeek')),
     el('div', { className: 'cm-sidebar-unplaced' },
       el('p', null, text('预览中未出现 · 点击查看设置', 'Absent from preview · click to view settings')),

@@ -25,11 +25,15 @@ node lib/compact-pricing-history-cli.js --ledger /path/to/ledger.json --apply
 
 使用 448 个不同价格版本的本地合成账本，v1.9.64 与此版解码分别为 918 ms 和 91 ms，堆内存增量分别为 77.0 MiB 和 41.3 MiB，并逐一验证历史费率。以上为同一机器同一进程依次测量，不是报告者账本的结果。长期使用 1.8.x 的用户应升级至 1.9.65 或更新版本，并保留自动生成的旧账本备份。
 
+## v1.9.146 后台保存
+
+根据 [@Marcus83043 的 #800](https://github.com/Han-1413141/dsh-cost-meter/issues/800)，将后台保存移到独立进程。已确认落盘的历史价表未变且账本文件版本一致时，写入进程直接分块复制原价表。其他进程更新账本时，重新读取并合并。写入异常后，宿主会核对回执，将仍待保存的记录交给独立进程重试。退出时会等待正在进行的写入，异常后最后一次尝试也在独立进程中进行。
+
 ## English
 
 Historical catalogs use lossless deltas with a full checkpoint after at most 24 delta levels. Every version, timestamp, exchange rate and original/recalculated amount remains available. No daily pruning or automatic repricing is performed. Storage still grows with real price changes; completely different catalogs may require full snapshots.
 
-Immutable catalogs are shared across ledger snapshots and reused after validation. Idle refresh skips our own writes; ordinary lock contention leaves pending calls for a timer retry. Shutdown retains the synchronous final-commit contract.
+Immutable catalogs are shared across ledger snapshots and reused after validation. Idle refresh skips our own writes. Ordinary lock contention leaves pending calls for a timer retry. Since v1.9.146 a separate process handles routine saves and copies unchanged catalogs in chunks when the disk revision matches. Shutdown waits for an active save. After a writer failure the last retry also runs in a separate process.
 
 Legacy catalogs are parsed once at startup, then automatically converted after a byte-exact `.pricing-history-v1.bak` backup. The commands above also support offline preview/conversion. Stop all DSH instances first. Older plugins cannot read delta catalogs: stop all writers and restore the backup before downgrading. Calls recorded after that backup are absent from it.
 

@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Intervalle d’actualisation (minutes)",
   "gatewaySourceAllowlist": "Hôtes autorisés à recevoir les identifiants (hôte:port, séparés par des virgules)",
   "gatewaySourceCredential": "Clé de gestion (écriture seule)",
-  "qoderCredential": "Mot de passe du panneau (écriture seule, utilisé pour /panel/login)",
   "gatewaySourceStatus": "État",
   "gatewaySourceUnsupported": "Fournisseur non pris en charge",
   "gatewaySourceUnknown": "Inconnu",

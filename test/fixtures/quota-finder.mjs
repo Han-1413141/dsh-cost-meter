@@ -26,6 +26,7 @@ window.__ModuleLoader__ = { load: mod => { modules[mod.chunk] = mod.factory(load
 ${main}
 ${read(chunk)}
 ${read('lib/client.supergrok-auth.js')}
+${read('lib/client.quota-models.js')}
 const { QuotasSection, BillingStatistics, BalancePanel, makeT, css, sessionPlanIdOf, planBalanceWindow } = modules['client.ui.js'].finder
 const h = React.createElement, root = createRoot(document.getElementById('root'))
 const day = ${literal(zeroDay())}
@@ -85,9 +86,18 @@ const refresh = async (kind, id, fail = false) => {
 }
 const offline = async () => ({ ok: false, message: isEn() ? 'Offline preview. No login requested.' : '离线预览中不发起真实登录。' })
 const api = {
-  loadQuotaModels: async () => ({ onClose }) => h('div', { className: 'cm-buttons' },
-    h('span', null, isEn() ? 'Model setup is offline in this preview.' : '离线预览保留模型接入入口，不连接真实账号。'),
-    h('button', { type: 'button', className: 'cm-btn small', onClick: onClose }, isEn() ? 'Close' : '关闭')),
+  useCodexQuota: () => ({ status: 'unavailable' }),
+  modelRequest: async () => ({ status: 'unavailable' }),
+  loadQuotaModels: async () => {
+    const Panel = await modules['client.quota-models.js'].mount({
+      get: name => name === 'remote' ? { $mount: async () => () => {} }
+        : { quotaModelAccess: async body => ({ ok: true, value: await api.modelRequest(body) }) },
+      effect() {},
+    })
+    return props => props.quick ? h(Panel, props) : h('div', { className: 'cm-buttons' },
+      h('span', null, isEn() ? 'Model setup is offline in this preview.' : '离线预览保留模型接入入口，不连接真实账号。'),
+      h('button', { type: 'button', className: 'cm-btn small', onClick: props.onClose }, isEn() ? 'Close' : '关闭'))
+  },
   refreshCodingPlan: id => refresh('plan', id), refreshGoQuota: () => refresh('go'),
   refreshCustomBalance: index => refresh('custom', index), refreshGatewayQuota: id => refresh('gateway', id),
   reload: async () => { const index = state.config.customBalances.length - 1; if (index >= 0) await refresh('custom', index) },
@@ -95,8 +105,16 @@ const api = {
   loginCustomBalance: offline, loginOpenDesign: offline, superGrokAuth: offline, scnetConsole: offline, getQuotaSourceRecovery: async () => ({}),
 }
 let note = ''
+// Count work at the existing header and editor labels, without wall-clock thresholds.
+const work = { headers: 0, editors: 0 }
 function render() {
-  const props = { state, api, draft: state.config, setDraft, t: makeT(state.config.locale), useSessions: () => selection,
+  const translate = makeT(state.config.locale)
+  const t = (key, vars) => {
+    if (key === 'quotaQuery') work.headers++
+    if (key === 'codingPlanRefreshIntervalLabel' || key === 'gatewaySourceRefreshInterval') work.editors++
+    return translate(key, vars)
+  }
+  const props = { state, api, draft: api.pendingDraft ?? state.config, setDraft, t, BalancePanel, useCodexQuota: api.useCodexQuota, refreshCodex: api.refreshCodex, useSessions: () => selection,
     modelPage: BillingStatistics, openPrice: () => navigate('pricing'),
     sessionPlanIdOf, openDisplay: id => navigate(id === 'deepseek' ? 'location' : id === 'codex' ? 'codex' : 'display'), openBalance: () => navigate('balance') }
   const title = view === 'balance' ? (isEn() ? 'Overview' : '概览') : (isEn() ? 'Display' : '显示设置')
@@ -128,7 +146,8 @@ function render() {
           '在 DSH 里启用 Codex 额度，选择「自动检测」或已登录的连接插件。通用显示设置也在这个页面调整。'),
         h('small', null, isEn() ? 'The host display page is outside this preview.' : '此处仅演示跳转路径，完整显示设置请在宿主中查看。')))))
 }
-window.demo = { reset, current: () => state.config, refresh, setDraft,
+window.demo = { reset, work, current: () => state.config, refresh, setDraft, api,
+  publish: patch => { state = { ...state, ...patch }; render() },
   exampleBalance: id => planBalanceWindow(id, 'balance', { text: exampleBalance(id) }, state.config).text,
   select: (provider, model) => { selection = provider ? { next: { provider, model } } : {}; render() } }
 reset()

@@ -1,8 +1,52 @@
+    // One clock per client. The last mounted surface owns the active source
+    // while independent React roots are switching configuration.
+    let codexTimer
+    function pollCodexQuota(sync = notifyCodexQuota) {
+      const active = codexQuotaCache.listeners.at(-1)
+      if (!active || codexDocument?.hidden) return
+      void fetchCodexQuota(false, true, active.source)
+      if (!codexQuotaCache.inFlight) sync() // update visible countdowns
+    }
+
+    function resumeCodexQuota() {
+      clearInterval(codexTimer)
+      watchCodexQuota()
+      if (codexDocument?.hidden) return
+      pollCodexQuota()
+      codexTimer = setInterval(pollCodexQuota, 60_000)
+    }
+
+    function useCodexQuota(enabled, source = 'auto') {
+      const [snap, setSnap] = useState(codexQuotaSnapshot)
+      useEffect(() => {
+        if (!enabled) return
+        const sync = () => {
+          if (!codexDocument?.hidden) setSnap(codexQuotaSnapshot())
+        }
+        sync.source = source
+        const unsubscribe = subscribeCodexQuota(sync)
+        if (codexQuotaCache.listeners.length === 1) {
+          codexDocument?.addEventListener?.('visibilitychange', resumeCodexQuota)
+          resumeCodexQuota()
+        } else pollCodexQuota(sync)
+        return () => {
+          unsubscribe()
+          if (!codexQuotaCache.listeners.length) {
+            clearInterval(codexTimer)
+            codexDocument?.removeEventListener?.('visibilitychange', resumeCodexQuota)
+          }
+        }
+      }, [enabled, source, codexQuotaCache.rpc])
+      return snap.source === source ? snap : { status: 'idle', windows: {}, fetchedAt: 0 }
+    }
+
     function peakDisplayProvider(config) {
       return String(config?.peakProvider ?? '').trim().toLowerCase().replace(/^llm-/, '')
     }
 
-    // Report the calendar used, not the session provider.
+    // The footer, its thumbnails and the countdown ask for the same interval.
+    // A lookback for the progress bar can cross several consecutive holidays.
+    const displayPhases = new Map()
     function resolvePeakDisplay(config, now) {
       const provider = peakDisplayProvider(config)
       const alias = ['', 'deepseek-official', 'deepseek-account'].includes(provider)
@@ -10,10 +54,23 @@
       const table = config?.prices?.providers?.[provider] ?? (alias ? config?.prices?.providers?.deepseek : undefined)
       const entry = table && { peakSchedule: provider === 'ollama-cloud' && config.prices.ollamaPeak !== false ? 'ollama' : volcengine && config.prices.volcenginePeak !== false ? 'volcengine' : undefined, ...table }
       const peak = { enabled: config?.peakEnabled === true, effectiveAtMs: Date.parse(config?.peakEffectiveAt), windows: config?.peakWindows, holidays: config?.peakHolidays }
-      if (entry && configuredPeakAt(entry, now, peak) !== null) {
-        return { phase: configuredPeakPhase(entry, now, peak), calendarSource: alias || provider === 'deepseek' ? 'deepseek' : 'channel' }
+      const explicit = entry && configuredPeakAt(entry, now, peak) !== null
+      const calendarSource = (explicit ? alias || provider === 'deepseek' : !volcengine) ? 'deepseek' : 'channel'
+      // Only cache display boundaries. Rate selection and progress always use
+      // the actual timestamp. The hour boundary also invalidates calendar flags
+      // at midnight even if the rate does not switch until the next workday.
+      const key = JSON.stringify([Math.floor(now / 3600000), peak, volcengine, explicit && {
+        schedule: entry.peakSchedule, windows: entry.peakWindows, holidays: entry.peakHolidays, mode: entry.billingMode,
+      }])
+      const cached = displayPhases.get(key)
+      if (cached && now >= cached.at && now < cached.phase.nextAtMs) return { phase: cached.phase, calendarSource }
+      const phase = explicit ? configuredPeakPhase(entry, now, peak)
+        : peakPhaseAt(now, peak.windows ?? [], peak.holidays, volcengine ? 'volcengine' : undefined)
+      if (phase) {
+        if (displayPhases.size >= 24) displayPhases.delete(displayPhases.keys().next().value)
+        displayPhases.set(key, { at: now, phase })
       }
-      return { phase: peakPhaseAt(now, peak.windows ?? [], peak.holidays, volcengine ? 'volcengine' : undefined), calendarSource: volcengine ? 'channel' : 'deepseek' }
+      return { phase, calendarSource }
     }
 
     function peakViewWithSource(config, now) {
@@ -71,6 +128,20 @@
       return modelStatsRows(state, state.config, t, period).map(r => ({ ...r, label: state.modelLabels?.[r.key] ?? (r.key === 'deepseek:legacy' ? r.label : prettyProviderKey(r.key)), cost: displayCostOf(r, state.config) }))
         .sort((a, b) => b.cost - a.cost || b.tokens - a.tokens || a.key.localeCompare(b.key))
     }
+    // Thumbnails clone the outer state and layout. Keep only the last ranking per
+    // immutable ledger snapshot, including legacy billing and frozen FX inputs.
+    const modelRankings = new WeakMap()
+    function modelRanking(state, period, t) {
+      const c = state.config, source = period === 'today' ? state.today : state.history
+      const deps = [period, state.meta?.dayKey || new Date().toISOString().slice(0, 10), state.modelLabels, t('modelStatsLegacy'),
+        c.modelStatistics, c.currency, c.exchangeRate, c.showTotalWithPlan, c.planBilling, c.prices, c.codingPlans, c.goQuota?.enabled, c.codexQuotaEnabled]
+      const last = modelRankings.get(source)
+      if (last && deps.every((value, i) => value === last.deps[i])) return last
+      const rows = sidebarModelRows(state, period, t)
+      const result = { deps, rows, total: rows.reduce((n, r) => n + r.cost, 0) }
+      if (source && typeof source === 'object') modelRankings.set(source, result)
+      return result
+    }
     function SidebarModelCosts({ state, wide, preview = false }) {
       const cfg = { ...MODEL_SIDEBAR_DEFAULTS, ...state.config.sidebarModels }
       const t = makeT(resolveLocale(state.config))
@@ -86,8 +157,7 @@
         setOpen(preview && lastDefault.current !== cfg.defaultOpen ? cfg.defaultOpen : readOpen())
         lastDefault.current = cfg.defaultOpen
       }, [cfg.defaultOpen, cfg.remember])
-      const rows = sidebarModelRows(state, period, t)
-      const total = rows.reduce((n, r) => n + r.cost, 0)
+      const { rows, total } = modelRanking(state, period, t)
       const money = n => formatMoneyUsd(n, state.config)
       const title = t(period === 'history' ? 'modelStatsHistory' : 'modelStatsToday') + ' ' + money(total) + ' · ' + t('modelsCount', { n: rows.length })
       const summary = cfg.summary === 'top' && rows.length ? rows[0].label + ' ' + money(rows[0].cost) : title
@@ -97,8 +167,8 @@
         try { if (cfg.remember && !preview) window.localStorage.setItem(MODEL_OPEN_KEY, open ? '0' : '1') } catch (_) {}
       }
       if (!wide || state.config.sidebarSimple) return el('div', { 'data-cm-display': 'models', className: 'cm-foot cm-num' + (wide ? '' : ' cm-foot-rail'), title: summary + ' · ' + title }, wide ? summaryNode : el(WalletIcon, { size: 16 }))
-      const shown = rows.slice(0, cfg.topN)
-      if (rows.length > cfg.topN) shown.push(rows.slice(cfg.topN).reduce((out, r) => {
+      const shown = open && rows.slice(0, cfg.topN)
+      if (open && rows.length > cfg.topN) shown.push(rows.slice(cfg.topN).reduce((out, r) => {
         for (const k of ['cost', 'input', 'output', 'cacheRead', 'cacheWrite']) out[k] += r[k]
         return out
       }, { key: 'other', label: t('modelsOther'), cost: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }))

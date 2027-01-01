@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Interval aktualizace (minuty)",
   "gatewaySourceAllowlist": "Povolené cíle pro přihlašovací údaje (hostitel:port, oddělené čárkami)",
   "gatewaySourceCredential": "Management Key (pouze pro zápis)",
-  "qoderCredential": "Heslo panelu (pouze pro zápis, použije se pro /panel/login)",
   "gatewaySourceStatus": "Stav",
   "gatewaySourceUnsupported": "Nepodporovaný poskytovatel",
   "gatewaySourceUnknown": "Neznámý",

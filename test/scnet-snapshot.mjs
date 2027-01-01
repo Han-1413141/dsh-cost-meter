@@ -56,7 +56,7 @@ assert.equal(estimate('GLM-next', { calls: 1, input: 0 }).percent, null)
 const sample = { used: 24338.72, total: 60000, fetchedAt: new Date(now - 3600000).toISOString() }
 const entry = { planCredits: 240000, planStart: '' }
 const parsed = parseScnetSnapshot(sample, entry, now, 'zh')
-assert.equal(parsed.windows.monthly.percent, 40.6)
+assert.equal(parsed.windows.monthly.percent, 40.564533)
 assert.equal(parsed.windows.monthly.resetsAt, '', '采集时间不能冒充重置时间')
 assert.equal(parsed.fetchedAt, now - 3600000)
 assert.equal(parsed.windows.credits.text, '24,338.72 / 60,000 Credits (外部控制台快照)')
@@ -125,7 +125,7 @@ try {
   const path = join(dir, 'scnet_official.json')
   assert.equal(await readScnetSnapshot(path, entry, now), null, '文件不存在正常回退')
   writeFileSync(path, JSON.stringify(sample))
-  assert.equal((await readScnetSnapshot(path, entry, now)).windows.monthly.percent, 40.6)
+  assert.equal((await readScnetSnapshot(path, entry, now)).windows.monthly.percent, 40.564533)
   for (const content of ['{', 'null', '[]', JSON.stringify(sample) + ' '.repeat(SCNET_SNAPSHOT_MAX_BYTES)]) {
     writeFileSync(path, content)
     assert.equal(await readScnetSnapshot(path, entry, now), null, '损坏/非对象/超大文件正常回退')
@@ -151,7 +151,7 @@ try {
   const current = { ...sample, fetchedAt: captured, resetsAt: new Date(Date.now() + 86400000).toISOString() }
   writeFileSync(path, JSON.stringify(current))
   const official = await svc.getState()
-  assert.equal(official.codingPlans.scnet.windows.monthly.percent, 40.6, '真实服务优先使用快照，包含 DSH 之外的用量')
+  assert.equal(official.codingPlans.scnet.windows.monthly.percent, 40.564533, '真实服务优先使用快照，包含 DSH 之外的用量')
   assert.equal(official.codingPlans.scnet.fetchedAt, captured)
   assert.equal(official.codingPlans.scnet.windows.monthly.resetsAt, current.resetsAt)
   assert.deepEqual(official.today, baseline.today, '外部用量不混入本地账本')

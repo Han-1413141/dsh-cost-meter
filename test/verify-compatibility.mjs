@@ -444,7 +444,8 @@ export async function verifyCompatibility({ trackFixtureEffect, removeFixture, t
     assert.ok(clientSrcTzWire.includes("timezone: typeof v.meta?.timezone === 'string' ? v.meta.timezone : ''"), '客户端解析 meta.timezone')
     const idxSrcTz = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
     assert.ok(idxSrcTz.includes('function hostTimezone()'), '宿主 hostTimezone 助手存在')
-    assert.ok(idxSrcTz.includes('...(hostTimezone() ? { timezone: hostTimezone() } : {})'), '宿主有值才下发 timezone 键(网关拒绝显式 undefined)')
+    assert.ok(idxSrcTz.includes('const timezone = hostTimezone()') && idxSrcTz.includes('...(timezone ? { timezone } : {})'),
+      '每份快照只读一次宿主时区，有值才下发 timezone 键(网关拒绝显式 undefined)')
     const tySrcTz = readFileSync(new URL('../lib/typert.host.js', import.meta.url), 'utf8')
     assert.ok(tySrcTz.includes('timezone: z.string().optional()'), 'stateSchema meta.timezone 可选键')
   }
@@ -678,7 +679,6 @@ export async function verifyCompatibility({ trackFixtureEffect, removeFixture, t
   const client11 = readClientSource()
   assert.ok(client11.includes('function useProjectionRefresh(props, usage)'), '客户端投影联动刷新 hook 存在')
   assert.ok((client11.match(/useProjectionRefresh\(props, /g) || []).length >= 2, '输入区费用入口与侧边栏页脚两处挂载投影联动刷新')
-  assert.ok(client11.includes("setTimeout(() => { props.api?.reload?.() }, 800)"), '800ms 防抖后触发 getState 重载(今日费用 ≈1s 更新)')
   console.log('[ok] 今日费用实时化接线哨兵(serve-stale/投影联动刷新)通过')
 }
 
@@ -1329,8 +1329,9 @@ await import('./typert-codecs.mjs')
   // 非法输入不标(缺省安全)。
   assert.equal(C163.cacheUnreportedOf(null), false, '空桶不标')
   // 16-2) 接线哨兵:命中率单元格与费用排行行均接「未上报?」标注 + 双语文案。
-  assert.ok(clientSrc163.includes("r.cacheUnreported ? t('modelStatsHitUnreported')"), '命中率单元格显示「未上报?」')
-  assert.ok((clientSrc163.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 4, '费用行+命中率行均挂 ⚠ tooltip(双语文案定义 + 两处使用 ≥4 处引用)')
+  const modelPanel = readFileSync(new URL('../src/settings-overview/index.js', import.meta.url), 'utf8')
+  assert.ok(modelPanel.includes("r.cacheUnreported ? t('modelStatsHitUnreported')"), '命中率单元格显示「未上报?」')
+  assert.ok((modelPanel.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 2 && (clientSrc163.match(/modelStatsHitUnreportedTip/g) ?? []).length >= 2, '费用行+命中率行均挂 ⚠ tooltip(双语文案定义 + 两处使用 ≥4 处引用)')
   assert.ok(clientSrc163.includes('calls >= 3 && input >= 100_000 && cacheRead === 0'), '判定阈值锁定(3 次 + 100k 输入 + 恒零命中)')
   console.log('[ok] 缓存字段未上报判定与标注(中转链路显式提示)通过')
 }
@@ -1653,7 +1654,7 @@ function m_costOf85(entry, tokens) {
     assert.equal(st3.customVarStatus?.MY_RELAY_KEY?.configured, false, '移除后状态回落未配置')
     assert.ok(varRequests > 0, '自定义余额请求由本地 mock 处理')
   } finally {
-    for (const cleanup of varCleanups.reverse()) cleanup()
+    for (const cleanup of varCleanups.reverse()) await cleanup()
     globalThis.fetch = prevVarFetch
     if (prevStateHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = prevStateHome

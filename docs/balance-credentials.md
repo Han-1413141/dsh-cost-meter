@@ -6,6 +6,8 @@ DSH 的账号登录模式使用推理令牌，它与开放平台 API Key 是不�
 
 打开「设置 → 费用 → 概览」，登录了 DeepSeek 官方账号的 DSH 默认汇总全部项目。用费用卡片右上方的下拉框切换到某个项目，今日、本月和累计三张卡会一起更新。选择「本机 DSH」可查看原来的本地统计。项目选择只影响当前概览，侧栏、会话、预算和对账仍使用本机数据。
 
+浏览器会记住上次选择。选定某个项目后，重新打开设置、刷新页面或重启 DSH 都会恢复该项目，即使列表顺序有变。切换账号或找不到原项目时，概览回到「全部项目」。这项偏好只保存范围选项或由账号和项目编号生成的摘要，不保存原始编号、项目名或登录凭据。禁用本地存储后，仍可在当前页面切换范围。
+
 项目视图使用当前 DSH 登录账号的开放平台账单，可能包含其他工具的调用。人民币和美元分别汇总。日期按 DSH 所在电脑的时区划分，累计卡标出本次统计的起点。历史范围不完整时，累计卡显示「—」。未登录、宿主不支持或本次读取失败时，选择器标明「本机 DSH」。
 
 宿主端通过 `deepseekAccount.getPlatformSession()` 取得当前会话，仅向 `https://platform.deepseek.com` 请求项目列表、费用和用量。请求禁止跳转。登录凭据不写入插件配置或账本，不发给界面。共享同一 DSH 的使用者可以看到项目名和费用，界面不接收 API Key 名称、编号或密钥。余额查询仍按下文的独立规则选择账号。
@@ -52,6 +54,8 @@ Desktop 使用相同的费用设置页与宿主凭据接口。更新时使用 De
 DSH account login uses an inference token, which is not an Open Platform API key: sending it as `Authorization: Bearer` to `/user/balance` returns 401. Older plugin versions read only the credential name named by the model settings, so a host-provided environment variable of that name could shadow a stored Open Platform key ([#201](https://github.com/Han-1413141/dsh-cost-meter/issues/201)).
 
 **Project scope in Overview.** When signed in to DeepSeek through DSH, open **Settings → Cost → Overview** to see all projects. Use the menu above the cards on the right to filter daily, monthly and cumulative charges by project. DeepSeek charges may include calls from other tools. The cards keep currencies separate and use the host computer's time zone. The cumulative card shows its starting date, or a dash if the history is incomplete. Choose **Local DSH** to see the original totals. Sessions, budgets, the sidebar and reconciliation continue to use local figures. The overview falls back to **Local DSH** if signed out, unsupported or temporarily unavailable.
+
+This browser remembers your last choice. If you select a project, reopening Settings, reloading the page or restarting DSH restores that project even if the list order changes. If you switch accounts or the project is no longer available, the overview falls back to **All projects**. The preference stores only the scope option or a digest of the account and project IDs. It contains no raw IDs, project names or credentials. With browser storage blocked, you can still change the scope on the current page.
 
 The plugin calls `deepseekAccount.getPlatformSession()` on the host to request project names, charges and usage only from `https://platform.deepseek.com`. Redirects are blocked. The plugin keeps credentials out of its configuration, ledger and UI. Users sharing the same DSH instance can see project names and costs. The UI does not receive API key names, identifiers or secrets. The balance query selects its account independently.
 

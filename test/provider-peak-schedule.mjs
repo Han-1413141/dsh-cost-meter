@@ -98,6 +98,27 @@ const phase = ui.peakPhaseForConfig({ ...config, peakProvider: 'relay' }, Date.p
 assert.equal(phase.inPeak, true)
 assert.equal(phase.prevAtMs, Date.parse('2026-11-01T22:30:00Z'))
 assert.equal(phase.nextAtMs, Date.parse('2026-11-02T02:00:00Z'))
+// The current display interval is shared only within the same calendar.
+// In particular, a custom transition can happen within the cached UTC hour.
+{
+  const custom = structuredClone({ ...config, peakProvider: 'relay' })
+  const at = Date.parse('2026-11-01T22:29:59.999Z')
+  assert.equal(ui.peakPhaseForConfig(custom, at).inPeak, false)
+  const first = ui.peakPhaseForConfig(custom, at + 1)
+  assert.equal(first.inPeak, true)
+  assert.strictEqual(ui.peakPhaseForConfig(custom, at + 2), first)
+  custom.prices.providers.relay.peakWindows[0].start = 23
+  assert.equal(ui.peakPhaseForConfig(custom, at + 3).inPeak, false)
+  assert.equal(ui.peakPhaseForConfig(custom, at + 1800001).inPeak, true)
+  const day = { peakWindows: [{ start: 1, end: 10 }], peakHolidays: ['2026-12-31'] }
+  const midnight = Date.parse('2026-12-30T16:00:00Z')
+  assert.equal(ui.peakPhaseForConfig(day, midnight - 1).holiday, undefined)
+  assert.equal(ui.peakPhaseForConfig(day, midnight).holiday, true)
+  const active = Date.parse('2026-12-31T04:00:00Z')
+  assert.equal(ui.peakPhaseForConfig(day, active).inPeak, false)
+  day.peakHolidays.length = 0
+  assert.equal(ui.peakPhaseForConfig(day, active).inPeak, true)
+}
 const ollama = structuredClone(config)
 ollama.prices.providers['ollama-cloud'] = { models: { 'deepseek-v4.1-flash': model }, peakWindows: [{ start: 18, end: 20 }] }
 check(ollama, '2026-11-06T18:30:00Z', 4, 'ollama-cloud', 'deepseek-v4.1-flash')
@@ -106,8 +127,9 @@ assert.equal(ollamaPhase.inPeak, true, 'Ollama custom hours keep its UTC weekday
 assert.equal(ollamaPhase.nextAtMs, Date.parse('2026-11-06T20:00:00Z'))
 const text = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(text).join(' ') : value?.children ? text(value.children) : ''
 for (const main of ['rolling', 'weekly', 'monthly']) for (const direction of ['used', 'remaining']) {
-  const go = { rolling: { percent: 20 }, weekly: { percent: 35 }, monthly: { percent: 60 } }
+  const go = { rolling: { percent: 20.56 }, weekly: { percent: 35 }, monthly: { percent: 60 } }
   const view = ui.goBoxBody({ goQuota: go }, { goQuota: { main, detail: true }, barDirections: { go: direction } }, ui.makeT('en'))
-  for (const used of [20, 35, 60]) assert.ok(text(view.body).includes((direction === 'used' ? used : 100 - used) + '%'))
+  const readings = direction === 'used' ? ['20.56%', '35.00%', '60.00%'] : ['79.44%', '65.00%', '40.00%']
+  for (const reading of readings) assert.ok(text(view.body).includes(reading), main + ' ' + direction + ' ' + reading)
 }
 console.log('[ok] Go quota detail direction for every main window; provider peak phase matches pricing')

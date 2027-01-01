@@ -91,9 +91,9 @@ window.__ModuleLoader__.load({
       const names = { fiveHour: text('5 小时', '5 hours'), weekly: text('本周', 'Weekly'), monthly: text('本月', 'Monthly') }
       return el(Fragment, null, row.message && note(row.message),
         row.plan && note(text('套餐 ', 'Plan ') + row.plan),
-        Number.isFinite(row.credits) && note(text('剩余积分 ', 'Credits remaining ') + row.credits),
+        Number.isFinite(row.credits) && note(text('剩余积分 ', 'Credits remaining ') + row.credits.toFixed(2)),
         ...entries(row.windows ?? {}, 'commandcode', config).map(([key, win]) => el('p', { className: 'cm-note cm-num', key },
-          (names[key] || key) + ' · ' + (typeof win?.percent === 'number' ? win.percent + '% ' + text('已用', 'used') : win?.text || '—'),
+          (names[key] || key) + ' · ' + (typeof win?.percent === 'number' ? win.percent.toFixed(2) + '% ' + text('已用', 'used') : win?.text || '—'),
           win?.resetsAt ? ' · ' + text('重置 ', 'Resets ') + new Date(win.resetsAt).toLocaleString() : '')),
         row.fetchedAt > 0 && note(text('上次查询 ', 'Last checked ') + new Date(row.fetchedAt).toLocaleString()))
     }
@@ -295,8 +295,8 @@ window.__ModuleLoader__.load({
             note(text('所选账号 ', 'Selected account ') + current[1]), quotaView(quotaFor(id), text, codingPlanWindowEntries, state.config),
             button(text('刷新所选账号额度', 'Refresh selected account usage'), () => change(() => readRuntime({ refresh: false, quotaAccountId: id })))) ))
     }
-    async function mount(ctx, store) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: CommandCode settings')
       const remote = ctx.get('remote:costMeter') ?? ctx.get('remote.costMeter'), subscribers = new Set()
       const notifyAuth = () => { for (const fn of subscribers) fn() }

@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Khoảng thời gian làm mới (phút)",
   "gatewaySourceAllowlist": "Danh sách máy chủ được phép nhận thông tin xác thực (máy chủ:cổng, phân cách bằng dấu phẩy)",
   "gatewaySourceCredential": "Management Key (chỉ ghi)",
-  "qoderCredential": "Mật khẩu bảng điều khiển (chỉ ghi, dùng cho /panel/login)",
   "gatewaySourceStatus": "Trạng thái",
   "gatewaySourceUnsupported": "Nhà cung cấp không được hỗ trợ",
   "gatewaySourceUnknown": "Không rõ",

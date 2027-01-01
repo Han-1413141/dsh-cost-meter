@@ -36,13 +36,11 @@ window.requests=[];window.refreshFails=false;window.rpcDelay=250;window.complete
 const api={getBillingStatistics:async()=>{throw Error('conversation entry must never fetch global statistics')},getSessionBilling:async q=>{window.requests.push(q);while(window.holdBilling)await new Promise(resolve=>setTimeout(resolve,20));if(window.rpcDelay)await new Promise(resolve=>setTimeout(resolve,window.rpcDelay));if(window.refreshFails)throw Error('offline fixture');window.completedReads++;return {...window.detail,calls:window.detail.calls.slice(q.offset,q.offset+50),offset:q.offset}},getContextCosts:async q=>({...window.contextData,sessionId:q.sessionId}),getTurnInspection:async()=>({found:true,input:'Synthetic local input',tools:[],turn:1,totalTools:0,offset:0})};
 window.trajectoryRequests=[];
 api.getSessionTrajectory=async q=>{q={offset:0,order:'time',...q};window.trajectoryRequests.push(q);const steps=window.detail.calls.map((c,i)=>({key:'step'+(i+1),groupKey:i===6?'model':'tool',typeKey:i===6?'model':'tool',sessionId:'current',turn:1,step:i+1,kind:'model',tools:i===6?[]:['read_file'],atMs:c.atMs+i,cost:c.cost,apiCost:c.apiCost,calls:1,unpriced:false,rows:c.rows,callRefs:q.stepKey?[c]:[]}));const groups=[{key:'tool',kind:'tool',sessionId:'',title:'',tools:['read_file'],steps:6,calls:6,cost:.020328,apiCost:.020328,unpriced:false,parts:[]},{key:'model',kind:'model',sessionId:'',title:'',tools:[],steps:1,calls:1,cost:.006776,apiCost:.006776,unpriced:false,parts:[]}];let selected=steps.filter(row=>(!q.group||row.groupKey===q.group)&&(!q.stepKey||row.key===q.stepKey));if(q.order==='cost')selected.sort((a,b)=>b.cost-a.cost);return {cost:window.detail.cost,apiCost:window.detail.apiCost,shares:[...steps].sort((a,b)=>b.cost-a.cost).map(({rows,...step})=>({...step,other:false,count:1})),steps:selected.slice(q.offset,q.offset+100),totalSteps:steps.length,totalCalls:steps.length,matchingSteps:selected.length,offset:q.offset,order:q.order,groups,...(window.feeFixture??{}),hierarchy:[{id:'current',parentId:'',title:'',cost:window.detail.cost,apiCost:window.detail.apiCost,ownCost:window.detail.cost,ownApiCost:window.detail.apiCost,ownSteps:steps.length,ownCalls:steps.length,steps:steps.length,calls:steps.length,unpriced:false,groups}],distribution:[{key:'large',steps:steps.length,calls:steps.length,cost:window.detail.cost,apiCost:window.detail.apiCost,unpriced:false}]}};
-const integrationState={enabled:true,available:true,saving:false,error:'',peer:{version:'0.66.0'}};
 api.getCallInspection=async q=>{window.callRequests.push(q);return {found:true,kind:'model',input:'检查项目中的构建与依赖。',injected:'工作区：演示项目',skills:'读取项目说明并检查构建配置。',precedingTools:'read_file: package.json 已读取',output:'本次调用 #'+q.seq+'：已读取构建配置，发现缺少输出目录设置。',reasoning:'先检查构建入口，再核对输出目录。',truncated:false,totalTools:1,offset:0,tools:[{seq:q.seq,step:1,name:'read_file',callId:'read-'+q.seq,atMs:q.atMs,durationMs:126,arguments:'{"path":"package.json"}',result:'<img src=x onerror=alert(1)>',truncated:false,status:'complete'}]}};
-const manager={subscribe:()=>()=>{},getSnapshot:()=>integrationState,preview(){},refresh(){},choose(){}};
 const config={locale:'zh',currency:'USD',exchangeRate:1,decimals:6,showTotalWithPlan:false,contextCostsEnabled:true};
 api.saveStatisticsBasis=async value=>{if(window.failBasisSave)throw Error('basis write failed');config.statisticsBasis=value;window.renderSession()};
 const state={config,meta:{dayKey:'2026-10-10',timezone:'Asia/Shanghai'},total:count,today:count};
-const StatisticsPage=props=>h(UI.SessionStatistics,{...props,contextIntegration:{manager,getLocale:()=>config.locale}});
+const StatisticsPage=props=>h(UI.SessionStatistics,props);
 StatisticsPage.prefetch=props=>UI.prefetchStatistics(api,props);
 api.loadStatistics=async()=>StatisticsPage;
 const root=createRoot(document.getElementById('root'));
@@ -99,10 +97,10 @@ try {
   assert.equal(await page.getByText('← 全部对话', { exact: true }).count(), 0)
   assert.equal(await page.getByText('近 7 天', { exact: true }).count(), 0)
   assert.equal(await page.getByText('费用趋势 · API 费用', { exact: true }).count(), 0)
-  assert.match(await page.locator('.cm-stat-metrics').innerText(), /0\.027104/)
+  assert.match(await page.locator('.cm-stat-metrics').innerText(), /\$0\.03\b/)
   assert.match(await page.locator('.cm-stat-metrics').innerText(), /7/)
   assert.equal(await page.locator('.cm-session-options').evaluate(n => n.open), false)
-  assert.equal(await page.locator('.cm-context-setting').evaluate(n => n.open), false)
+  assert.equal(await page.locator('.cm-context-setting').count(), 0)
   assert.equal(await page.getByText('费用口径与更新时间',{exact:true}).count(),0)
   assert.equal(await page.getByText('统计口径',{exact:true}).count(),0)
   assert.equal(await page.locator('[data-billing-detail-mismatch]').count(), 0)
@@ -271,7 +269,7 @@ try {
   await page.evaluate(()=>{window.rpcDelay=700;window.originalNow=Date.now;Date.now=()=>window.originalNow()+180000})
   await page.locator('.cm-stat-entry').click()
   await page.locator('.cm-stat-metrics').waitFor({timeout:500})
-  assert.match(await page.locator('.cm-stat-metrics').innerText(),/0\.027104/,'cached conversation paints while its refresh is delayed')
+  assert.match(await page.locator('.cm-stat-metrics').innerText(),/\$0\.03\b/,'cached conversation paints while its refresh is delayed')
   await page.evaluate(()=>{window.rpcDelay=0;Date.now=window.originalNow})
   // Dream Skin 10.9.3 applies wallpaper wash to bg-base, and its popup opacity
   // to bg-layer-2 (applyModalOverlay). Test those independent channels directly.
@@ -293,7 +291,7 @@ try {
   await page.evaluate(()=>{window.refreshFails=true})
   await page.locator('.cm-session-toolbar').getByRole('button',{name:'刷新',exact:true}).click()
   await page.getByRole('alert').filter({hasText:'offline fixture'}).waitFor()
-  assert.match(await page.locator('.cm-stat-metrics').innerText(),/0\.027104/,'failed refresh preserves current results')
+  assert.match(await page.locator('.cm-stat-metrics').innerText(),/\$0\.03\b/,'failed refresh preserves current results')
   await page.keyboard.press('Escape'); assert.equal(await page.locator('dialog[open]').count(),0)
   await page.evaluate(()=>{window.refreshFails=false})
   for (const basis of ['plan','total','api']) {

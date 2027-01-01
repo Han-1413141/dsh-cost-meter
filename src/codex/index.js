@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
           const used = window?.usedPercent
           if (!key || typeof used !== 'number' || !Number.isFinite(used) || used < 0 || used > 100) continue
           const reset = new Date(typeof window.resetsAt === 'number' && window.resetsAt > 0 ? window.resetsAt * 1000 : NaN)
-          out[key] = { percent: Math.round(used * 10) / 10, resetsAt: Number.isFinite(reset.getTime()) ? reset.toISOString() : '' }
+          out[key] = { percent: used, resetsAt: Number.isFinite(reset.getTime()) ? reset.toISOString() : '' }
         }
         return out
       } catch { return null }
@@ -247,14 +247,16 @@ window.__ModuleLoader__.load({
     // A remount may find one already passed while the card and strip were hidden.
     const timers = new WeakMap()
     const windowCooldowns = new WeakMap()
-    function watchQuota(cache, fetchQuota) {
+    function watchQuota(cache, fetchQuota, doc = globalThis.document) {
       if (typeof recordQuotaPace === 'function') recordQuotaPace(cache)
       if (timers.has(cache)) {
         clearTimeout(timers.get(cache))
         timers.delete(cache)
       }
       if (cache.status === 'idle') windowCooldowns.delete(cache)
-      if (!cache.listeners.length || cache.status !== 'ok' || cache.inFlight) return
+      if (!cache.listeners.length || cache.status !== 'ok' || cache.inFlight || doc?.hidden) return
+      const active = cache.listeners.at(-1).source
+      if (active && active !== cache.source) return
       const { request, source, windows, resetCredits, fetchedAt } = cache
       // Repeated relative deadlines can stay just one second away on every read.
       // Throttle that window alone, never a separate credit expiry or a manual read.
@@ -274,15 +276,18 @@ window.__ModuleLoader__.load({
       const delay = next - Date.now()
       // The normal five-minute polling cycle will reschedule distant boundaries.
       if (delay > 2147483647) return
-      timers.set(cache, setTimeout(() => {
+      const refresh = () => {
         timers.delete(cache)
-        if (cache.request !== request || !cache.listeners.length) return
+        if (cache.request !== request || !cache.listeners.length || doc?.hidden) return
         const now = Date.now()
         for (const [key, end] of deadlines) {
           if (end > fetchedAt && end <= now) cooldown[key] = now + 60_000
         }
         void fetchQuota(true, true, source)
-      }, Math.max(0, delay)))
+      }
+      // Catch up before the regular poll can claim an overdue request.
+      if (delay <= 0) refresh()
+      else timers.set(cache, setTimeout(refresh, delay))
     }
 
     let forecast
@@ -426,7 +431,7 @@ window.__ModuleLoader__.load({
         if (!win) continue
         const name = key === 'five' ? '5h' : t('codingPlanRemain7d')
         const time = info.resets[key]
-        lines.push(name + ': ' + t('quotaRemaining', { pct: 100 - Math.round(win.percent) })
+        lines.push(name + ': ' + t('quotaRemaining', { pct: (100 - win.percent).toFixed(2) })
           + (time ? ' · ' + t('goResetAt', { time }) : ''))
       }
       return [...lines, info.advice, info.summary, info.fetched && t('goQuotaFetchedAt', { time: info.fetched }), forecastView?.tip].filter(Boolean).join('\n')

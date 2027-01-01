@@ -12,8 +12,8 @@
 // DSH STORE 自动审核对固定 Commit 内每个源码文件设 256 KiB(262,144 字节)单文件
 // 上限,片段与压缩产物双双受检,任一超限即失败(不得靠跳过未读源码通过审核)。
 
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
+import { readFileSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
+import { resolve, dirname, basename } from 'node:path'
 import { SCNET_RATE_BY_CANON } from '../lib/scnet-credit-rates.js'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { brotliCompressSync, constants } from 'node:zlib'
@@ -79,7 +79,7 @@ const workerCatalogs = {
   },
 }
 
-// Worker threads have no DSH module resolver. Ship their dependency graph in
+// The ledger subprocess has no DSH module resolver. Ship its dependency graph in
 // one file, including the pure home-path helper, rather than importing host peers.
 await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')], outfile: resolve(projectRoot, 'lib/ledger-writer-worker.js'), charset: 'utf8',
   bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', legalComments: 'inline',
@@ -87,10 +87,52 @@ await build({ entryPoints: [resolve(projectRoot, 'src/ledger-writer-worker.js')]
   banner: { js: '// Generated from src/ledger-writer-worker.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/ledger-writer-worker.js'))) <= 262144, 'ledger worker exceeds DSH STORE bound')
 
+// The first billable event must be synchronous. Resolve the host graph in one
+// build so opening a conversation doesn't synchronously load 150+ source files.
+// Extra entry points group shared code under STORE's 256 KiB limit. Only the
+// runtime and its chunks are shipped, not the grouping entries themselves.
+const hostDir = resolve(projectRoot, 'lib')
+const hostBanner = '// Generated from lib/index.js by scripts/build.mjs; do not edit.'
+const hostAdapters = [
+  'quota-model-access', 'supergrok-auth', 'supergrok-gateway', 'bailian-cli', 'deepseek-projects', 'scnet-quota',
+  'antigravity-acp-quota', 'openrouter-catalog', 'billion-context-billing', 'server-messages', 'opendesign-login', 'codex-reset-forecast',
+]
+const hostBuild = await build({
+  absWorkingDir: projectRoot,
+  entryPoints: {
+    'host-runtime': 'lib/index.js',
+    // Stable names for the two dynamic imports, including after an in-place upgrade.
+    'host-runtime-backfill': 'lib/backfill.js',
+    'host-runtime-history': 'lib/billion-context-history.js',
+    'group-store': 'lib/store.js', 'group-pricing': 'lib/pricing.js', 'group-turns': 'lib/turn-cost.js',
+  },
+  stdin: { contents: hostAdapters.map(name => 'import "./' + name + '.js"').join('\n'), resolveDir: hostDir },
+  outdir: hostDir, chunkNames: 'host-runtime-[hash]', splitting: true, write: false,
+  bundle: true, platform: 'node', format: 'esm', minify: true, target: 'node20', charset: 'utf8', legalComments: 'inline',
+  // Share the exact schema, settings and provider modules loaded by the bootstrap
+  // and the public Typert entry. Host dependencies remain resolved by DSH.
+  packages: 'external',
+  external: [
+    './typert.host.js', './host-zod.js', './quota-model-wire.js', './peak-timezone.js', './price-multiplier.js',
+    './peak-schedule.js', './currency-catalog.js', './ui-locales.js', './commandcode-settings-namespace.js',
+    './commandcode-settings.js', './commandcode-provider.js', './commandcode-auth.js', './query-accounts.js',
+  ],
+  plugins: [workerCatalogs], banner: { js: hostBanner },
+})
+const hostFiles = hostBuild.outputFiles.filter(file => basename(file.path).startsWith('host-runtime'))
+for (const file of hostFiles) assert.ok(file.contents.length <= 262144, basename(file.path) + ' exceeds DSH STORE bound')
+for (const file of hostFiles) writeFileSync(file.path, file.contents)
+// Retire only previously generated chunks when their content hash changes.
+for (const name of readdirSync(hostDir)) {
+  if (!/^host-runtime-[A-Z0-9]{8}\.js$/.test(name) || hostFiles.some(file => basename(file.path) === name)) continue
+  const path = resolve(hostDir, name)
+  if (readFileSync(path, 'utf8').startsWith(hostBanner)) unlinkSync(path)
+}
+
 // A single import installs the local proxy observer before loading price/UI
 // dependencies. Only a matching proxy launch loads the parser.
 await build({ entryPoints: [resolve(projectRoot, 'src/bootstrap.js')], outfile: resolve(projectRoot, 'lib/bootstrap.js'),
-  bundle: true, platform: 'node', format: 'esm', external: ['./index.js'], minify: true, target: 'node20', legalComments: 'inline',
+  bundle: true, platform: 'node', format: 'esm', external: ['./host-runtime.js'], minify: true, target: 'node20', legalComments: 'inline',
   banner: { js: '// Generated from src/bootstrap.js by scripts/build.mjs; do not edit.' } })
 assert.ok(Buffer.byteLength(readFileSync(resolve(projectRoot, 'lib/bootstrap.js'))) <= 262144, 'bootstrap exceeds DSH STORE bound')
 
@@ -116,6 +158,14 @@ for (const name of fragments) {
 }
 
 let src = fragments.map(name => readFileSync(resolve(clientDir, name), 'utf8')).join('')
+// Encode each plan row as a pair. Keep the public objects and order intact.
+const planRows = src.match(/const CODING_PLAN_ROWS = (\[[\s\S]*?\n    \])/)
+assert.ok(planRows, 'quota card list not found')
+const rows = runInNewContext(planRows[1], Object.create(null), { timeout: 1000 })
+const pairsSource = javascriptLiteral(Array.from(rows, ({ id, labelKey }) => [id, labelKey]))
+const planList = pairsSource + '.map(([id,labelKey])=>({id,labelKey}))'
+assert.equal(JSON.stringify(runInNewContext(planList, Object.create(null), { timeout: 1000 })), JSON.stringify(rows))
+src = src.replace(planRows[0], () => 'const CODING_PLAN_ROWS = ' + planList)
 src = src.replace('/* QWEN_CREDIT_RATES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/qwen-credit-rates.js'), 'utf8').replace(/^export /gm, ''))
 // Store bilingual dictionary keys once; rebuild the same public dictionaries.
 // This leaves source translations readable and frees space for turn details.
@@ -255,7 +305,8 @@ let packedCss = compactCss
 const ranked = [...cssCandidates].map(phrase => {
   const bytes = Buffer.byteLength(phrase)
   const count = compactCss.split(phrase).length - 1
-  return { phrase, bytes, gain: count * (bytes - 2) - bytes - 1 }
+  // Prefer longer repeats before short prefixes split them into smaller pieces.
+  return { phrase, bytes, gain: (count * (bytes - 2) - bytes - 1) * bytes }
 }).filter(item => item.gain > 0).sort((a, b) => b.gain - a.gain)
 for (const { phrase, bytes } of ranked) {
   if (cssPhrases.length >= cssTokenCount) break
@@ -264,8 +315,20 @@ for (const { phrase, bytes } of ranked) {
   packedCss = parts.join(cssAsciiMarkers[cssPhrases.length] ?? String.fromCharCode(cssTokenBase + cssPhrases.length))
   cssPhrases.push(phrase)
 }
-assert.equal(packedCss.replace(new RegExp(cssTokenRange, 'g'), token => cssPhrases[cssTokenIndex(token)]), compactCss)
-src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(cssPhrases.join('~'))}.split("~");const css=${javascriptLiteral(packedCss)}.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)])`)
+// Long selectors in the dictionary itself share shorter entries. References
+// only point forward, so one reverse pass restores the table without recursion.
+const encodedCssPhrases = cssPhrases.map((phrase, i) => {
+  for (let j = i + 1; j < cssPhrases.length; j++) {
+    if (phrase.includes(cssPhrases[j])) phrase = phrase.replaceAll(cssPhrases[j], String.fromCharCode(cssTokenBase + j))
+  }
+  return phrase
+})
+const restoredCssPhrases = encodedCssPhrases.slice()
+const restoreCss = text => text.replace(new RegExp(cssTokenRange, 'g'), token => restoredCssPhrases[cssTokenIndex(token)])
+for (let i = restoredCssPhrases.length - 1; i >= 0; i--) restoredCssPhrases[i] = restoreCss(restoredCssPhrases[i])
+assert.deepEqual(restoredCssPhrases, cssPhrases)
+assert.equal(restoreCss(packedCss), compactCss)
+src = src.replace(cssMatch[0], () => `const cssPhrases=${javascriptLiteral(encodedCssPhrases.join('~'))}.split("~");const restoreCss=text=>text.replace(/${cssTokenRange}/g,token=>cssPhrases[token.charCodeAt(0)>=${cssTokenBase}?token.charCodeAt(0)-${cssTokenBase}:${javascriptLiteral(cssAsciiMarkers)}.indexOf(token)]);for(let i=cssPhrases.length-1;i>=0;i--)cssPhrases[i]=restoreCss(cssPhrases[i]);const css=restoreCss(${javascriptLiteral(packedCss)})`)
 const result = await transform(withClientRegistration(src), {
   minify: true,
   keepNames: false,
@@ -323,8 +386,16 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     source = source.replace('/* SUBSCRIPTION_CATALOG_SOURCE */ {}', () => javascriptLiteral(SUBSCRIPTION_CATALOG))
     const headerFilter = readFileSync(resolve(projectRoot, 'lib/secret-headers.js'), 'utf8').replace('export function', 'function')
     source = source.replace('/* SECRET_HEADER_FILTER */', () => headerFilter)
-    source = source.replace('/* QUOTA_SECTION_SOURCE */', quotaSectionSource)
-    source = source.replace('/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8'))
+    // Compact the two embedded fragments before assembly. Keep names intact
+    // here: the enclosing factory supplies shared React and settings helpers.
+    for (const [slot, fragment] of [
+      ['/* QUOTA_SECTION_SOURCE */', quotaSectionSource()],
+      ['/* CUSTOM_BALANCE_EDITOR_SOURCE */', readFileSync(resolve(projectRoot, 'src/plan-settings/custom-balance.js'), 'utf8')],
+    ]) {
+      assert.ok(Buffer.byteLength(fragment) <= 262144, slot + ' exceeds DSH STORE bound')
+      const compact = await transform(fragment, { minifyWhitespace: true, target: 'es2022', charset: 'utf8' })
+      source = source.replace(slot, () => compact.code)
+    }
     source = source.replace('/* BALANCE_LOGIN_SITES_SOURCE */', () => readFileSync(resolve(projectRoot, 'lib/balance-login-sites.js'), 'utf8').replace(/^export /gm, ''))
   }
   if (chunk === 'display') {
@@ -334,6 +405,10 @@ for (const chunk of ['billing-storage', 'settings-overview', 'statistics', 'bill
     source = includeLanguageChoices(source)
     const styles = await transform(readFileSync(resolve(projectRoot, 'src/display/preview.css'), 'utf8'), { loader: 'css', minify: true })
     source = source.replace("'DISPLAY_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
+  }
+  if (chunk === 'settings-overview') {
+    const styles = await transform(readFileSync(resolve(projectRoot, 'src/settings-overview/usage.css'), 'utf8'), { loader: 'css', minify: true })
+    source = source.replace("'USAGE_STYLE_SOURCE'", () => javascriptLiteral(styles.code))
   }
   if (chunk === 'sidebar-icons' || chunk === 'billing-page') {
     const logos = sidebarLogoGeometry(JSON.parse(readFileSync(resolve(projectRoot, 'src/sidebar-icons/logos.json'), 'utf8')))

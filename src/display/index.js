@@ -61,7 +61,7 @@ window.__ModuleLoader__.load({
     // surfaces retain a 90% opacity floor, including fully transparent skins.
     const skinCss = `
       body :is(.cm-section,.cm-stat){background:transparent}
-      body :is(.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-combo-panel,.cm-context-intro),body dialog.cm-fee-dialog{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
+      body :is(.cm-stat-dialog,.cm-qguide,.cm-peak-alert,.cm-combo-panel),body dialog.cm-fee-dialog{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
       body .cm-simple-summary{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base,#fff)) r g b / max(alpha,.9))}
       html body .cm-footer-stack,html body .cm-footer-stack:is(.simple,.summary):not(.rail),html body .cm-footer-stack :is(.cm-bbox,.cm-foot,.cm-simple-summary,.cm-peak-classic-chip){background:transparent}
     `
@@ -74,7 +74,7 @@ window.__ModuleLoader__.load({
     function DisplaySettings(props) {
       const { draft, setDraft, t, locale, formatMoneyUsd, renderSidebar } = props
       const config = draft ?? props.state.config
-      const en = uiMode(locale), text = (zh, english) => uiText(en, zh, english)
+      const en = uiMode(locale), text = React.useCallback((zh, english) => uiText(en, zh, english), [en])
       const [region, setRegion] = useState('sidebar'), [expanded, setExpanded] = useState(false)
       const [selected, setSelected] = useState('budget'), [selectedPlan, selectPlan] = useState('minimax'), [stylesOpen, setStylesOpen] = useState(true)
       const select = (key, planId) => { setSelected(key); if (planId) selectPlan(planId) }
@@ -82,9 +82,13 @@ window.__ModuleLoader__.load({
       const [examples, setExamples] = useState(() => {
         try { return localStorage.getItem('dsh-cost-meter:display-examples') !== 'false' } catch { return true }
       })
-      const previewData = React.useMemo(() => displayPreviewData(props.state, config, examples, selected, selectedPlan), [props.state, config, examples, selected, selectedPlan])
-      const renderPreviewSidebar = React.useCallback(preview => renderSidebar(preview, previewData.state, examples), [renderSidebar, previewData.state, examples])
+      // Only these components change the example data. The editable footer
+      // still gets the exact selection for its expanded fields and hit regions.
+      const sample = examples && ['today', 'customBalance', 'codex'].includes(selected) ? selected : null
+      const previewData = React.useMemo(() => displayPreviewData(props.state, config, examples, sample, selectedPlan), [props.state, config, examples, sample, selectedPlan, locale])
+      const renderPreviewSidebar = React.useCallback(preview => renderSidebar(preview, previewData.state, examples), [renderSidebar, previewData.state, examples, locale])
       const appearance = useDisplayAppearance()
+      const sidebarAppearance = React.useMemo(() => ({ ...appearance.sidebar, ...(appearance.sidebarFooterWidth ? { maxWidth: appearance.sidebarFooterWidth + 28 } : {}) }), [appearance])
       const labels = { balance: text('官方余额', 'Official balance'), budget: text('侧栏预算', 'Sidebar budget'), today: text('今日用量', 'Today’s usage'), peak: text('峰谷时段', 'Peak / off-peak'), models: text('模型花费', 'Model costs'), go: text('Go 额度', 'Go quota'), plan: text('套餐进度条', 'Plan bars'), customBalance: text('自定义余额', 'Custom balance'), codex: text('Codex 额度', 'Codex quota'), 'session-header': text('顶部费用明细', 'Header cost details'), 'dock-cost': text('输入框下方费用入口', 'Composer cost entry'), turn: text('每轮费用', 'Per-turn cost'), corner: text('右下角额度', 'Corner quota'), 'strip-budget': text('预算进度条', 'Budget strip'), 'strip-go': text('Go 进度条', 'Go strip'), 'strip-plans': text('套餐进度条', 'Plan strip') }
       labels.badge = text('会话费用摘要', 'Session cost summary')
       labels['strip-codex'] = text('Codex 额度', 'Codex quota')
@@ -98,13 +102,14 @@ window.__ModuleLoader__.load({
         dialog.showModal()
         return () => { dialog.close(); expandButton.current?.focus() }
       }, [expanded])
-      const money = value => formatMoneyUsd(value, config)
+      const money = value => formatMoneyUsd(value, config, config.sessionMoneyPrecision === 'configured')
       const percent = (value, cap) => cap > 0 && Number.isFinite(Number(value)) ? Math.min(100, Math.max(0, Number(value) / cap * 100)) : null
       const budgetPercent = percent(Number(previewData.state.budgetUsed) * (Number(config.exchangeRate) || 1), Number(previewData.config.budget?.amount))
       const goPercent = previewData.state.goQuota?.rolling?.percent ?? null
-      const planPercent = Object.values(previewData.state.codingPlans ?? {}).flatMap(plan => Object.values(plan.windows ?? {})).find(win => Number.isFinite(win?.percent))?.percent ?? null
+      const planPercent = region === 'composer' ? Object.values(previewData.state.codingPlans ?? {}).flatMap(plan => Object.values(plan.windows ?? {})).find(win => Number.isFinite(win?.percent))?.percent ?? null : null
       const inner = (key, on, ...children) => el(key.startsWith('corner-') ? 'div' : 'span', { className: 'cm-preview-part', 'data-display-part': key, 'data-preview-hidden': !on }, ...children)
-      const set = patch => setDraft(previous => ({ ...(previous ?? config), ...patch }))
+      const set = React.useCallback(patch => setDraft(previous => ({ ...(previous ?? config), ...patch })), [setDraft, config])
+      const onOrder = React.useCallback(order => { if (Object.hasOwn(config, 'sidebarOrder')) set({ sidebarOrder: order }) }, [config, set])
 
       const item = (key, label, on, patch, content, extra = '') => {
         registry[key] = { on, patch }
@@ -147,6 +152,8 @@ window.__ModuleLoader__.load({
       registry.codex = { on: config.codexQuotaEnabled === true && config.codexQuotaSidebar !== false, patch: config.codexQuotaEnabled === true && config.codexQuotaSidebar !== false ? { codexQuotaSidebar: false } : { codexQuotaEnabled: true, codexQuotaSidebar: true } }
       registry.sessionList = { on: config.sessionListCosts === true, patch: { sessionListCosts: config.sessionListCosts !== true } }
       registry.localSavings = { on: config.localSavings?.enabled === true, patch: { localSavings: { ...config.localSavings, enabled: config.localSavings?.enabled !== true } } }
+      // Sidebar entries above depend only on the draft and selected plan.
+      const visibility = React.useMemo(() => Object.fromEntries(Object.entries(registry).map(([key, entry]) => [key, entry.on])), [config, selectedPlan])
       const strip = config.quotaStrip ?? {}
       // 独立挂载的外观面板不一定提供额度助手。仅输入区的金额预览需要读取套餐。
       let planAmount
@@ -156,15 +163,15 @@ window.__ModuleLoader__.load({
         planAmount = (planWindows.find(([, win]) => win?.monetary)
           ?? planWindows.find(([, win]) => win?.percent == null && typeof win?.text === 'string'))?.[1].text
       }
-      const codex = previewData.state.displayPreviewCodex
+      const codex = region === 'composer' && previewData.state.displayPreviewCodex
       const codexPercentages = codex?.status === 'ok' ? Object.entries(codex.windows ?? {}).map(([key, win]) => ({ key, pct: Number.isFinite(win?.percent) ? Math.max(0, Math.min(100, 100 - win.percent)) : null })) : []
-      const codexStrip = item('strip-codex', text('输入框上方 · Codex 额度', 'Above composer · Codex quota'),
+      const codexStrip = region === 'composer' && item('strip-codex', text('输入框上方 · Codex 额度', 'Above composer · Codex quota'),
         strip.enabled === true && config.codexQuotaEnabled === true && config.codexQuotaStrip !== false,
         { codexQuotaEnabled: true, codexQuotaStrip: !(strip.enabled === true && config.codexQuotaEnabled === true && config.codexQuotaStrip !== false), ...(strip.enabled ? {} : { quotaStrip: { ...strip, enabled: true, budget: false, go: false, plans: false, promptSeen: true } }) },
         el('span', { className: 'cm-qchip' }, el('span', { className: 'cm-qlabel' }, 'Codex'),
           ...(codexPercentages.length ? codexPercentages : [{ pct: null }]).map(({ key, pct }, index) => el('span', { key: index, className: 'cm-qseg' },
             el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })),
-            el('span', { className: 'cm-qtext' }, pct === null ? '—' : (codexPercentages.length > 1 ? (key === 'five' ? '5h' : t('goShortWeekly')) + ' ' : '') + t('quotaRemaining', { pct }))))))
+            el('span', { className: 'cm-qtext' }, pct === null ? '—' : (codexPercentages.length > 1 ? (key === 'five' ? '5h' : t('goShortWeekly')) + ' ' : '') + t('quotaRemaining', { pct: pct.toFixed(2) }))))))
       const stripItem = (key, label, value, kind) => {
         const on = strip.enabled === true && strip[key] !== false
         // Enabling one item from a disabled strip must not show its siblings unexpectedly.
@@ -173,7 +180,7 @@ window.__ModuleLoader__.load({
         const pct = value === null ? null : remaining ? 100 - value : value
         return item('strip-' + key, text('输入框上方 · ', 'Above composer · ') + label, on, { quotaStrip: { ...next, enabled: true, promptSeen: true }, ...(strip.enabled ? {} : { codexQuotaStrip: false }) },
           el('span', { className: 'cm-qchip' }, el('span', { className: 'cm-qlabel' }, label),
-            el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })), el('span', { className: 'cm-qtext' }, pct === null ? '—' : t(remaining ? 'quotaRemaining' : 'quotaUsed', { pct: Number(pct.toFixed(1)) })),
+            el('span', { className: 'cm-qbar' }, el('span', { className: 'cm-qfill', style: { width: (pct ?? 0) + '%' } })), el('span', { className: 'cm-qtext' }, pct === null ? '—' : t(remaining ? 'quotaRemaining' : 'quotaUsed', { pct: pct.toFixed(2) })),
             key === 'plans' && strip.planAmounts !== false && planAmount ? el('span', { className: 'cm-qtext' }, planAmount) : null))
       }
       const sessionHeader = region === 'conversation' ? item('session-header', labels['session-header'], config.hideSessionCostHeader !== true,
@@ -181,7 +188,7 @@ window.__ModuleLoader__.load({
         el('span', { className: 'cm-btn cm-stat-entry cm-stat-header' }, text('费用明细', 'Cost details'))) : null
       const dockVisible = config.position === 'dock' && config.hideSessionCostDock !== true
       // 输入区费用入口与实际金额行使用相同的货币位置。
-      const dockAmountText = t('sessionLineCompact', { amount: examples ? money(.32) : '—' })
+      const dockAmountText = region === 'composer' && t('sessionLineCompact', { amount: examples ? money(.32) : '—' })
       const dockDetail = examples
         ? text(' · 命中 60.0% · 输入 128K · 缓存 13M · 输出 4K', ' · Hit 60.0% · Input 128K · Cache 13M · Output 4K')
         : text(' · 暂无会话缓存', ' · No cached session data')
@@ -199,7 +206,7 @@ window.__ModuleLoader__.load({
       const cornerSample = (key, model = false) => props.renderCorner({ ...previewData.state, config: { ...previewData.config,
         sidebarModels: { ...config.sidebarModels, dock: model },
         corner: { enabled: !model, budget: false, goRolling: false, goWeekly: false, goMonthly: false, [key]: true } } })
-      const corner = item('corner', text('右下角额度', 'Corner quota'), cornerOn, { corner: { ...config.corner, enabled: !cornerOn } },
+      const corner = region === 'composer' && item('corner', text('右下角额度', 'Corner quota'), cornerOn, { corner: { ...config.corner, enabled: !cornerOn } },
         el('div', { className: 'cm-preview-corner' }, ...[['goRolling', 'Go 5h'], ['goWeekly', text('Go 周', 'Go week')], ['goMonthly', text('Go 月', 'Go month')], ['budget', t('budgetShort')]].map(([key, label]) =>
           React.cloneElement(inner('corner-' + key, config.corner?.[key] === true, cornerSample(key)), { 'data-placeholder': label + ' —' }))))
       const dockModel = region === 'composer' ? item('models', text('模型花费', 'Model costs'), config.sidebarModels?.dock === true,
@@ -208,13 +215,11 @@ window.__ModuleLoader__.load({
       const regions = [['sidebar', text('侧栏', 'Sidebar')], ['composer', text('输入区', 'Composer')], ['conversation', text('会话内容', 'Conversation')]]
       const scene = region === 'sidebar' ?
         el(SidebarPreview, { renderSidebar: renderPreviewSidebar, config: previewData.config, selected, selectedPlan, select, labels, examples,
-          displayConfig: config, visibility: { balance: balanceOn, budget: registry.budget.on, today: todayOn,
-            go: registry.go.on, peak: registry.peak.on, models: registry.models.on, plan: planOn, ...Object.fromEntries(Object.keys(registry).filter(key => key.startsWith('customBalance')).map(key => [key, registry[key].on])), codex: registry.codex.on, localSavings: registry.localSavings.on },
-          onOrder: order => { if (Object.hasOwn(config, 'sidebarOrder')) set({ sidebarOrder: order }) },
+          displayConfig: config, visibility, onOrder,
           listPreview: item('sessionList', labels.sessionList, config.sessionListCosts === true, registry.sessionList.patch,
             el('div', { style: { display: 'flex', alignItems: 'center', gap: 12, padding: 8 } }, el('span', { style: { flex: 1 } }, text('整理项目计划', 'Organize the project plan')),
               el('span', { style: { fontSize: 11, fontVariantNumeric: 'tabular-nums' } }, examples ? money(.84) : '—'))),
-          appearance: { ...appearance.sidebar, ...(appearance.sidebarFooterWidth ? { maxWidth: appearance.sidebarFooterWidth + 28 } : {}) }, text, icon }) : region === 'composer' ?
+          appearance: sidebarAppearance, text, icon }) : region === 'composer' ?
         el('div', { className: 'cm-preview-composer' },
           el('div', { className: 'cm-preview-region-head' }, el('span', null, icon('IconPlusOutlineRegular'), text('输入区域', 'Composer area'))),
           el('div', { className: 'cm-preview-strip' }, stripItem('budget', t('budget'), budgetPercent, 'budget'), stripItem('go', 'Go', goPercent, 'go'), stripItem('plans', 'Plan', planPercent, 'plan'), codexStrip),
@@ -381,13 +386,15 @@ window.__ModuleLoader__.load({
               }),
               el('span', null, text('隐藏今日消耗金额(开启后侧边栏/预算明细/概览卡片不再显示今日费用)', "Hide today's cost (today's amount removed from sidebar, budget details and overview card)"))),
             el('div', { className: 'cm-grid-group' }, t('groupSidebar')),
-            el('div', { className: 'cm-field' },
-              el('label', null, t('sidebarTodayMetric')),
-              el('select', { className: 'cm-input', value: draft?.sidebarTodayMetric ?? 'cost',
-                onChange: event => setField('sidebarTodayMetric', event.target.value) },
-                el('option', { value: 'cost' }, t('sidebarTodayCost')),
-                el('option', { value: 'tokens' }, t('sidebarTodayTokens')),
-                el('option', { value: 'both' }, uiText(locale, '费用与 Token', 'Cost and tokens')))),
+            el('div', { className: 'cm-field', role: 'group', 'aria-label': t('sidebarTodayMetric') },
+              el('span', null, t('sidebarTodayMetric')),
+              ...todayFieldOptions(draft ?? config, text).map(({ option, label, checked, disabled, patch }) =>
+                el('label', { className: 'cm-check', key: option },
+                  el('input', { type: 'checkbox', checked, disabled, 'data-display-option': option, onChange: event => {
+                    const change = patch(event.target.checked)
+                    setDraft(previous => ({ ...(previous ?? config), ...change }))
+                  } }), label))),
+            sidebarTokenUnitControl(draft ?? config, text, value => setField('sidebarTokenUnit', value)),
             el('div', { className: 'cm-field' },
               el('label', null, t('balanceDisplayLabel')),
               el('select', {
@@ -438,8 +445,7 @@ window.__ModuleLoader__.load({
                   },
                 },
                 el('option', { value: 'remaining' }, t('barDirectionRemaining')),
-                el('option', { value: 'used' }, t('barDirectionUsed'))))),
-              el('span', { className: 'cm-hint' }, text('各组进度条可独立选择填充方向:「剩余方向」满条起步、随消耗递减;「已用方向」空条起步、随消耗填满。', 'Each group of bars can independently choose its fill direction: "Remaining" starts full and drains with usage; "Used" starts empty and fills up.'))),
+                el('option', { value: 'used' }, t('barDirectionUsed')))))),
             el('div', { className: 'cm-field' },
               el('label', null, t('customBalanceDisplayLabel')),
               el('select', {

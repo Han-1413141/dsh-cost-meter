@@ -1,5 +1,6 @@
 // Load the shipped settings chunk in React, with synthetic credentials and no network access.
 import assert from 'node:assert/strict'
+import { disclosureState } from './disclosure-checks.mjs'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -121,7 +122,12 @@ window.testPlugins = async () => {
           window.keepHidden = state.config.hideCustomBalance
           window.quotaCards = state.config.customBalances
           render()
-        } else window.quotaUpdates.push([patch.codingPlans?.siliconflow?.enabled, patch.codingPlans?.modelgo?.enabled])
+        } else {
+          const codingPlans = { ...state.config.codingPlans, ...patch.codingPlans }
+          state = { ...state, config: { ...state.config, ...patch, codingPlans } }
+          window.quotaUpdates.push([codingPlans.siliconflow.enabled, codingPlans.modelgo.enabled])
+          render()
+        }
         return state
       } }
     const render = () => root.render(React.createElement(window.main.audit.CostSection, { useCost: () => ({ state, status: 'ready' }), api }))
@@ -401,11 +407,13 @@ try {
   assert.doesNotMatch(await body.innerText(), /勾选后置顶|最多可添加 8 条|未查询额度|未启用。开启后将按|使用此渠道调用模型后可调整倍率|保存此额度的 API Key 后|只需模型 API Key，可单独接入/)
   assert.equal(await card.locator('.cm-rate-open').isDisabled(), true)
   assert.equal(await card.locator('.cm-rate-open').isVisible(), false)
+  assert.deepEqual(await disclosureState(launchSponsor), { angle: -45, duration: '0.16s' })
   await launchSponsor.click()
   await panel.locator('input[type=password]').waitFor()
   assert.equal(await sponsorCard.locator('[data-quota-model-panel=modelgo]').count(), 1)
   assert.equal(await panel.locator('.cm-provider-picker').count(), 0)
   assert.equal(await launchSponsor.getAttribute('aria-expanded'), 'true')
+  assert.equal((await disclosureState(launchSponsor)).angle, 45)
   await page.mouse.move(0, 0)
   assert.deepEqual(await actionColors(launchSponsor), neutral, '收起接入与其他操作按钮使用同一配色')
   assert.equal(await all.getAttribute('aria-expanded'), 'false')
@@ -421,6 +429,8 @@ try {
   assert.equal(await card.locator('[data-quota-model-panel=siliconflow]').count(), 1)
   assert.equal(await password.inputValue(), '')
   assert.equal(await page.evaluate(() => window.main.audit.billingClassOfLocal('kimi-coding-cm-0123456789abcdef', 'k3', {})), 'plan')
+  assert.deepEqual(await page.evaluate(() => ['openai-codex', 'openai'].map(provider =>
+    window.main.audit.billingClassOfLocal(provider, 'gpt-5.4', { planBilling: { autoProviders: [] } }))), ['plan', 'api'])
   // Keep the next button at its current screen position when an earlier
   // card collapses. Exercise a scrolled viewport, not just the top of the page.
   await page.setViewportSize({ width: 860, height: 480 })
@@ -537,6 +547,7 @@ try {
   await addQuota.click()
   await endpoint.fill('https://second.example/credits')
   await form.getByLabel('认证方式').selectOption('none')
+  await form.locator('details > summary').click()
   await form.locator('[name=balancePath]').fill('data.left')
   await submit.click()
   await page.waitForFunction(() => window.quotaCards?.[1]?.enabled === true)

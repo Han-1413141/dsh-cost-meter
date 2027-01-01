@@ -118,16 +118,47 @@ try {
   assert.match(paid.title, /Updated:/)
   assert.match(free.title, /Input: \$0\nOutput: \$0/)
   assert.match(absent.title, /Token price unavailable/)
+  const interact = async (button, type) => {
+    await act(async () => button.dispatchEvent(new window.Event(type, { bubbles: true })))
+    await flush()
+  }
+  const query = document.querySelectorAll
+  let scans = 0
+  document.querySelectorAll = function (selector) {
+    if (selector === 'button[role="menuitemradio"]') scans++
+    return query.call(this, selector)
+  }
+  try {
+    now += 14999
+    await interact(paid, 'pointerover')
+    await interact(free, 'focusin')
+    await interact(absent, 'pointerover')
+    assert.equal(scans, 0, 'moving between unchanged options does not rescan the menu')
+    assert.equal(calls, 1, 'interaction before 15 seconds reuses the catalog')
+  } finally { document.querySelectorAll = query }
+  if (identity) {
+    identity.dataset.modelId = models[1].id
+    await interact(paid, 'focusin')
+    assert.match(paid.title, /Input: \$0\nOutput: \$0/, 'a reused option follows its new model ID')
+    identity.dataset.modelId = models[0].id
+    await interact(paid, 'pointerover')
+    assert.match(paid.title, /Input: \$0.1/)
+  }
   locale = 'zh'
-  await act(async () => paid.dispatchEvent(new window.Event('pointerover', { bubbles: true }))); await flush()
+  await interact(paid, 'pointerover')
   assert.match(paid.title, /输入: \$0.1/)
+  assert.match(free.title, /输入: \$0/, 'language change updates the other rows too')
   assert.equal(calls, 1, 'hover reuses the cached catalog')
+  now += 1; catalog.models[0].input = 7
+  await interact(free, 'focusin')
+  assert.equal(calls, 2, 'keyboard focus refreshes the catalog at 15 seconds')
+  assert.match(paid.title, /输入: \$7/)
   now += 60000; catalog.models[0].input = 9
   await act(async () => tick()); await flush()
   assert.match(paid.title, /输入: \$9/)
   hidden = true; now += 60000
   await act(async () => tick()); await flush()
-  assert.equal(calls, 2, 'hidden windows do not poll')
+  assert.equal(calls, 3, 'hidden windows do not poll')
   hidden = false; fail = true
   await act(async () => document.dispatchEvent(new window.Event('visibilitychange'))); await flush()
   assert.match(paid.title, /输入: \$9/); assert.match(paid.title, /刷新失败/)

@@ -138,6 +138,27 @@ try {
       assert.equal(ledger.migrations.includes('fork-seed-dedup-v1'), false)
     } finally { page.resolve(); await dispose() }
   }
+  // A failed final transaction cannot be acknowledged as a successful unload.
+  {
+    process.env.DSH_HOME = join(root, 'close-failed')
+    const cleanups = []
+    let disposeLedger, pending
+    apply({ get() {}, on: () => () => {}, inject() {}, provide() {}, logger: { info() {}, warn() {}, error() {} },
+      effect(fn, name) {
+        const cleanup = fn()
+        if (name === 'cost-meter: ledger close') disposeLedger = cleanup
+        else if (typeof cleanup === 'function') cleanups.push(cleanup)
+      } })
+    for (const dispose of cleanups.reverse()) await dispose()
+    const close = Ledger.prototype.close
+    try {
+      Ledger.prototype.close = function () { pending = this; return Promise.resolve(false) }
+      await assert.rejects(disposeLedger(), /退出前保存失败/)
+    } finally {
+      Ledger.prototype.close = close
+      await pending?.close()
+    }
+  }
   assert.equal(networkCalls, 0)
   console.log('[ok] backfill shutdown: JSONL/zstd/gzip, RDB cancellation, retry markers and ' + (Context ? 'real Cordis' : 'fixture') + ' disposal')
 } finally {

@@ -28,8 +28,14 @@ export async function checkLocalSavings(page, output) {
     assert.equal(await card.count(), 0, 'disabled by default, including when its preview is selected')
     await page.locator('[data-display-toggle=localSavings]').check()
     await card.waitFor()
-    for (const key of ['today', 'week', 'month', 'total']) assert.ok((await card.locator('[data-local-period=' + key + ']').innerText()).includes(formatMoney(data[key], config)), key + ' uses the real server summary and configured currency')
     const button = card.getByRole('button')
+    const tooltip = await button.getAttribute('data-test-tooltip')
+    const display = await page.evaluate(() => window.current())
+    for (const key of ['today', 'week', 'month', 'total']) {
+      const expected = display.symbol + (data[key] * display.exchangeRate).toFixed(2)
+      assert.equal(await card.locator('[data-local-period=' + key + '] .cm-num').innerText(), expected, key + ' shows cents')
+      assert.ok(tooltip.includes(formatMoney(data[key], display)), key + ' keeps detailed precision on hover')
+    }
     assert.equal(await button.getAttribute('aria-expanded'), 'false')
     await button.click()
     await card.getByText('local:gemma', { exact: true }).waitFor()

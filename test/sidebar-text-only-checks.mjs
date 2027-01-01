@@ -37,8 +37,8 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   await toggle().check()
   await page.waitForFunction(() => window.current().sidebarTextOnly && document.querySelector('#actual-sidebar .text-only'))
   assert.equal(await host.locator(graphical).evaluateAll(nodes => nodes.filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden').length), 0)
-  assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4%[\s\S]*周[\s\S]*8%[\s\S]*月[\s\S]*4%/)
-  assert.match(await go.innerText(), /Go[\s\S]*5h[\s\S]*7%[\s\S]*周[\s\S]*2%[\s\S]*月[\s\S]*60%/)
+  assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4\.00%[\s\S]*周[\s\S]*8\.00%[\s\S]*月[\s\S]*4\.00%/)
+  assert.match(await go.innerText(), /Go[\s\S]*5h[\s\S]*7\.00%[\s\S]*周[\s\S]*2\.00%[\s\S]*月[\s\S]*60\.00%/)
   assert.equal(await windowLines(go), 1, 'OpenCode Go windows share one line in text-only mode')
   const previewGo = page.locator('.cm-sidebar-live .cm-go-card')
   assert.match(await previewGo.innerText(), /Go/)
@@ -102,7 +102,7 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   }
   assert.ok((await plan.boundingBox()).height < before.height, 'text-only quota card is shorter')
   const tip = await plan.getAttribute('data-test-tooltip')
-  assert.match(tip, /5h[\s\S]*4%[\s\S]*周[\s\S]*8%/)
+  assert.match(tip, /5h[\s\S]*4\.00%[\s\S]*周[\s\S]*8\.00%/)
   assert.match(tip, /刷新|refresh/i)
   await plan.click()
   await page.waitForFunction(() => window.planRefreshes === 1 && !document.querySelector('#actual-sidebar .busy'))
@@ -124,6 +124,16 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
       } else {
         assert.equal(await go.locator('.cm-mm-row').count(), 3)
         assert.equal(await windowLines(go), 1, `${theme}/${sidebarStyle}/${width} OpenCode Go windows share one line`)
+        if (width === 220 && sidebarStyle === 'summary') {
+          // Emulate wider fallback digits on hosts where the default font fits.
+          await go.evaluate(node => { node.style.letterSpacing = '0.8px' })
+          assert.equal(await windowLines(go), 1, 'wide digits keep the three narrow Go readings together')
+          assert.ok(await go.locator('.cm-mm-row :is(.cm-bbox-label,.cm-bbox-pct)').evaluateAll(nodes =>
+            nodes.length === 6 && nodes.every(n => n.clientWidth >= n.scrollWidth - 1 && parseFloat(getComputedStyle(n).fontSize) >= 11)),
+            'all three labels and amounts fit without clipping or tiny text')
+          await go.evaluate(node => node.style.removeProperty('letter-spacing'))
+          await go.screenshot({ path: join(output, 'go-narrow-' + theme + '.png') })
+        }
       }
       assert.match(await host.locator('[data-cm-display=peak]').innerText(), /平价|峰时|周末|假日/)
       scenes++
@@ -146,7 +156,7 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   assert.equal(await go.locator('.cm-bbox-bar:visible').count(), 1, 'simple layout restores only the Go main bar')
   await english.check()
   await page.waitForFunction(() => window.current().sidebarTextOnly === true)
-  assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4%[\s\S]*Wk[\s\S]*8%[\s\S]*Mo[\s\S]*4%/)
+  assert.match(await plan.innerText(), /CommandCode[\s\S]*5h[\s\S]*4\.00%[\s\S]*Wk[\s\S]*8\.00%[\s\S]*Mo[\s\S]*4\.00%/)
   await general.getByLabel('Language', { exact: true }).selectOption('zh')
   await page.waitForFunction(() => window.current().locale === 'zh')
   await general.locator('summary').click()
@@ -160,8 +170,8 @@ export async function checkSidebarTextOnly(page, output, { reload = false } = {}
   await rail.locator('.cm-peak-progress-rail-label').waitFor()
   assert.match(await rail.locator('.cm-peak-progress-rail-label').innerText(), /平价|峰时|周末|假日/)
   const railPlan = rail.locator('[data-cm-plan=commandcode]')
-  assert.match(await railPlan.innerText(), /4%[\s\S]*8%/)
-  assert.match(await railPlan.getAttribute('data-test-tooltip'), /CommandCode[\s\S]*5h[\s\S]*4%/)
+  assert.match(await railPlan.innerText(), /4\.00%[\s\S]*8\.00%/)
+  assert.match(await railPlan.getAttribute('data-test-tooltip'), /CommandCode[\s\S]*5h[\s\S]*4\.00%/)
   assert.equal(await rail.locator(graphical).evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).length), 0)
   assert.equal(await rail.evaluate(n => n.scrollWidth > n.clientWidth + 1), false, 'collapsed text stays inside the rail')
   await rail.screenshot({ path: join(output, 'sidebar-text-only-rail.png') })

@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Yenileme aralığı (dakika)",
   "gatewaySourceAllowlist": "Kimlik bilgileri için izin listesi (ana makine:bağlantı noktası, virgülle ayırın)",
   "gatewaySourceCredential": "Management Key (yalnızca yazılabilir)",
-  "qoderCredential": "Panel parolası (yalnızca yazılabilir, /panel/login için kullanılır)",
   "gatewaySourceStatus": "Durum",
   "gatewaySourceUnsupported": "Desteklenmeyen sağlayıcı",
   "gatewaySourceUnknown": "Bilinmiyor",

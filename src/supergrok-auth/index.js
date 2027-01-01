@@ -74,14 +74,19 @@ window.__ModuleLoader__.load({
         mounted.current = true
         return () => { mounted.current = false }
       }, [])
-      const apply = value => {
-        if (!mounted.current || !value) return
+      const latest = useRef(null)
+      const call = async request => {
+        const previous = latest.current
+        const polling = request.action === 'status'
+        if (polling && action.current) return
+        const value = await api.superGrokAuth(request)
+        // A delayed poll must not restore a finished attempt or repeat its refresh.
+        if (!mounted.current || !value || (polling && (action.current || previous !== latest.current))) return
+        latest.current = value
         setStatus(value)
         if (value.connected) setCallback('')
-      }
-      const call = async request => {
-        const value = await api.superGrokAuth(request)
-        apply(value)
+        const completingLogin = polling ? previous?.busy : request.action === 'login' || request.action === 'manual'
+        if (completingLogin && value.connected && !value.busy) await onQuotaRefresh?.()
         return value
       }
       useEffect(() => { call({ action: 'status' }).catch(() => {}) }, [api])
@@ -97,13 +102,12 @@ window.__ModuleLoader__.load({
         try {
           if (kind === 'login') {
             const value = await call({ action: 'login' })
-            if (value.authorizeUrl) window.open(value.authorizeUrl, '_blank', 'noopener,noreferrer')
+            if (value?.authorizeUrl) window.open(value.authorizeUrl, '_blank', 'noopener,noreferrer')
           } else if (kind === 'manual') {
             const input = callback.trim()
             if (!input) return
-            const value = await call({ action: 'manual', input })
+            await call({ action: 'manual', input })
             setCallback('')
-            if (value.connected) await onQuotaRefresh?.()
           } else if (kind === 'logout') {
             await call({ action: 'logout' })
             await onQuotaRefresh?.()
@@ -138,13 +142,12 @@ window.__ModuleLoader__.load({
           button(text('提交回调并完成登录', 'Submit callback and finish'), () => run('manual'), disabled || !callback.trim(), true)) : null,
         status?.connected ? el('div', { className: 'cm-sg-auth-row' },
           button(text('退出 SuperGrok', 'Log out of SuperGrok'), () => run('logout'), actionBusy)) : null,
-        note(text('回调必须属于本次登录并包含正确 state；不接受裸授权码。远程浏览器可手动粘贴完整回调 URL。', 'The callback must belong to this attempt and contain the expected state. Bare codes are rejected. Remote browsers can paste the complete callback URL.')),
-        note(text('Grok CLI OAuth 与额度接口属于上游兼容性边界，xAI 可能随时调整；此处不使用 xAI 模型推理接口。', 'Grok CLI OAuth and billing are upstream compatibility interfaces and may change. No xAI inference endpoint is used.')))
+        status?.busy && status.authorizeUrl && note(text('远程登录时，粘贴本次登录的完整回调 URL。', 'For remote sign-in, paste the full callback URL for this attempt.')))
     }
 
     /** Load-time mount: register the auth RPC once, then expose the panel component. */
-    async function mount(ctx) {
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+    async function mount(ctx, _store, _locale, { mountRemote } = {}) {
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: SuperGrok auth contribution')
       return SuperGrokAuthPanel
     }

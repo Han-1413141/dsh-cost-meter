@@ -1,5 +1,11 @@
 # 显示设置预览
 
+## 金额与额度 / Amounts and quotas
+
+费用汇总、余额、预算、数值型积分和额度百分比默认保留两位小数。汇总金额大于零但四舍五入后为零时，显示为「<¥0.01」等。会话金额、余额和套餐余额仍可单独设置精度。第三方套餐、网关和自定义余额也采用以上规则。请求次数显示整数，服务商提供的状态说明保留原样。明细和单价可显示更多小数。
+
+Cost summaries, balances, budgets, numeric credits and quota percentages default to two decimal places. A positive total that rounds to zero appears as `<¥0.01` in CNY. Session amounts, wallet balances and plan balances retain their precision options. The same defaults apply to third-party plans, gateways and custom balances. Request counts stay whole and provider status messages are preserved. Details and unit prices can use more digits.
+
 ## 界面语言 / Interface language
 
 打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。例如，选择「Русский」可单独切换费用插件的界面，无需修改 DSH 的语言设置。
@@ -16,6 +22,10 @@ The new language packs ship with the plugin and load locally on demand. The inte
 
 ## 套餐余额 / Plan balances
 
+侧栏中只有一笔余额的套餐会把供应商名称和金额放在同一行。重新启用 ModelGo CN 或 ModelGo 的余额显示时，首次请求完成前显示「刷新中」。两站独立查询，切换预览不会切换账户。
+
+要去掉侧栏费用卡片四周和行间的细线，请在「设置 → 费用 → 显示 → 侧栏 → 侧栏全局设置」打开「隐藏侧栏卡片边框和分隔线」。默认关闭，进度条和键盘焦点提示不受影响。
+
 在「设置 → 费用 → 显示 → 侧栏」的「调整组件」中选择「套餐进度条」，或点击预览里的 ModelGo 卡片。套餐余额默认保留两位小数。选择「自动」时，简体和繁体中文界面显示人民币，其他语言保留原币种。例如汇率为 7.2 时，USD 1.441375044575 显示为 ¥10.38。选择「原币种」可显示 USD 1.44。
 
 套餐与网关共用这两项设置，在输入区的「套餐进度条」中也能调整。币种可跟随钱包余额、通用显示币种或指定目录中的币种。小数位可选 0 至 10 位或跟随通用货币设置。缺少汇率时保留原币种，积分、用量比例和账本金额不变。
@@ -23,6 +33,10 @@ The new language packs ship with the plugin and load locally on demand. The inte
 In **Settings → Cost → Display → Sidebar**, choose **Plan bars** under **Customize** or click the ModelGo preview. Plan balances default to two decimal places. **Automatic** shows CNY in Simplified and Traditional Chinese and the original currency in other languages. At a rate of 7.2, USD 1.441375044575 appears as ¥10.38 in Chinese. Choose **Native currency** to see USD 1.44.
 
 Plans and gateways share these settings, also available under **Composer → Plan strip**. Choose a currency, follow the wallet or general currency setting, and select 0–10 decimal places or follow the general precision. Missing rates keep the original currency. Credits, percentages and ledger amounts stay unchanged.
+
+Plans with a single balance show the provider and amount on one line. When you re-enable ModelGo CN or ModelGo, the sidebar shows a refresh in progress until the first request completes. Each site has its own balance. Changing the preview leaves your account selection intact.
+
+To remove the outer borders and the lines between sidebar cards, turn on **Hide sidebar card borders and dividers** under **Settings → Cost → Display → Sidebar → Sidebar-wide settings**. This option is off by default. Progress bars and keyboard focus indicators stay visible.
 
 ## 图标 / Icons
 
@@ -85,7 +99,7 @@ Codex 额度的真实数据来自已启用并登录的 `dsh-codex-subscription`�
 
 预览分为侧栏、输入区和会话内容三个区域，使用正常字号，只渲染当前区域。点击虚线框，在右侧调整对应组件。示例模式下隐藏的组件保留淡化效果，方便再次选中；当前数据模式下未显示的组件保留淡色标签。组件菜单只列出可调整的组件，操作提示不再作为菜单选项。显示设置的更改自动保存。
 
-右侧的“侧栏布局”默认展开，展示图标、合并卡片、简洁、标准和紧凑五种样式的小预览，复用实际预算与多时段额度的进度卡片。小预览标记为样式示例，未配置的额度使用本地示例数值。紧凑样式将多时段额度排成两列，预算卡片保持完整。点击峰谷条可切换细条或分段样式；点击“今日金额 · 模型数”可调整模型卡片的展开、周期、摘要、位置、行数、Token 和费用占比条。预算、余额、会话费用和额度条的选项各自放在对应组件旁。金额格式、换算和语言集中在下方。宽窗口将样式缩略图横向排列，窄窗口再改为竖向；右侧面板在空间不足时排到预览下方。放大预览中按 Escape 返回。
+首次安装默认使用简洁布局。升级时保留原有布局，从配置备份恢复时也沿用原来的选择。右侧的“侧栏布局”提供图标、入口、合并卡片、简洁、标准和紧凑六种样式的小预览，复用实际预算与多时段额度的进度卡片。小预览标记为样式示例，未配置的额度使用本地示例数值。紧凑样式将多时段额度排成两列，预算卡片保持完整。点击峰谷条可切换细条或分段样式；点击“今日金额 · 模型数”可调整模型卡片的展开、周期、摘要、位置、行数、Token 和费用占比条。预算、余额、会话费用和额度条的选项各自放在对应组件旁。金额格式、换算和语言集中在下方。宽窗口将样式缩略图横向排列，窄窗口再改为竖向；右侧面板在空间不足时排到预览下方。放大预览中按 Escape 返回。
 
 侧栏预览和真实侧栏共用完整的呈现函数与当前缓存数据，包含余额错误状态、独立的 Go 与预算卡片、预算摘要、今日用量和峰谷条、模型花费卡片。选择框使用独立覆盖层，不改变组件 DOM 层级和紧凑布局。打开时最多读取三个宿主表面的背景、圆角、字体等六项外观属性；主题属性变化时更新。共用插件组件、DSH 图标和主题变量，跟随这些外观的皮肤修改；其他插件的独立控件不重复挂载。
 
@@ -113,13 +127,17 @@ Codex 额度的真实数据来自已启用并登录的 `dsh-codex-subscription`�
 
 “费用 → 显示”提供“跟随皮肤透明度”，默认关闭。开启后，费用页共用设置窗口的背景，统计正文不再另铺实心底色；费用明细、引导、提醒与下拉浮层使用皮肤层色，保留至少 90% 不透明度。关闭后立即恢复不透明遮挡效果。该开关只修改插件自己的界面，保存后重启仍生效。
 
-“今日用量”右侧提供“费用”和“Token 用量”两个开关，至少保留一项；两项开启时金额与 Token 右对齐并列，空间不足时换行。选中“今日用量”后，两个子项各有虚线，点击对应虚线会定位到该项开关。
+选中“今日用量”后，右侧可分别开关 API 费用、Plan 等值、Token 用量和单价。点击预览中某一项的虚线会定位到对应开关。至少保留一项，关闭“显示此组件”可隐藏整行。新安装默认显示两种金额和总 Token，单价可按需开启。升级会保留原来的费用或 Token 显示偏好。
+
+默认第一行显示今日 Token 总量和 API 费用，包含搜索、抓取等按次费用。当日使用套餐时，第二行左侧显示“Plan 等值”，右侧的参考金额与上方费用对齐。等值保留两位小数，正数舍入到零时显示“<¥0.01”。关闭“Plan 等值”后这一行收起，Token 仍是全天总用量。综合单价按 API 费用和 Plan 等值之和除以总 Token 换算。计费和存储精度不变。
+
+“Token 单位”默认用 K、M、B 分别表示千、百万、十亿，最多保留一位小数。也可切换为中文万、亿。悬停 Token 数字可查看完整数值。
 
 拖动排序仅在显示设置的侧栏预览中提供，主界面侧栏按保存顺序正常展示，不显示拖动手柄。预览中可拖动组件，拖到目标卡片的上半部或下半部决定放在前面或后面。手柄聚焦后也可用上下方向键移动。顺序保存到 `sidebarOrder`，重启、切换样式和暂时隐藏组件后保留；不同 Coding Plan 与网关卡片分别排序。Go 与预算使用独立卡片。原模型花费位置选项用于旧配置；手动使用该选项会清除拖动顺序并恢复原位置规则。
 
-“合并卡片”将今日 Token 与费用、余额和峰谷进度放入同一外框。选择时默认开启今日双项显示，之后仍可分别关闭。Codex 组件提供额度查询总开关；显式开启其显示时会启用查询。billion-context 的统计偏差说明放在“费用 → 概览”，使用普通灰色文字，不再自动弹窗或提供弹窗开关。
+“合并卡片”将今日 Token 与费用、余额和峰谷进度放入同一外框。选择布局时保留已自定义的今日用量选项。Codex 组件提供额度查询总开关，显式开启其显示时会启用查询。billion-context 的统计偏差说明放在“费用 → 概览”，使用普通灰色文字，不再自动弹窗或提供弹窗开关。
 
-“费用 → 显示 → 侧栏”中的“今日消费与余额同行”是独立开关，可与现有布局组合使用。开启时默认只显示今日费用，Token 可在今日组件中单独开启；两项保留悬停详情，余额进度条照常显示，隐藏官方余额时使用第一条可见的自定义余额。排序在设置预览中调整，关闭开关恢复各组件独立排列。
+“费用 → 显示 → 侧栏”中的“今日消费与余额同行”是独立开关，可与现有布局组合使用。未自定义时开启同行默认只显示金额。已有自定义选项时保留选择，空间不足自动换行。余额进度条照常显示，隐藏官方余额时使用第一条可见的自定义余额。排序在设置预览中调整，关闭开关恢复各组件独立排列。
 
 ## 点击名称隐藏余额
 

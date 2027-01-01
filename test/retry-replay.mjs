@@ -8,6 +8,7 @@ import { BILLION_USAGE_EVENT } from '../lib/billion-context-history.js'
 import { billingSessionRecord, createSessionRecordSource } from '../lib/session-storage-compat.js'
 import { readUsageCache, saveUsageCache } from '../lib/session-usage-cache.js'
 import { Ledger, localDayKey, sanitizeConfig } from '../lib/store.js'
+import { makeCostUsageProjection } from '../lib/cost-usage-projection.js'
 
 const config = sanitizeConfig({ peakEnabled: false, prices: { models: { fixture: { cacheHit: 1, cacheMiss: 10, output: 20 } } } })
 const id = 'retries', at = new Date(2026, 11, 22, 23, 59, 59).getTime(), next = at + 2000
@@ -57,6 +58,44 @@ assert.deepEqual(flags(replay(log(chunk(12), row('llm/retry'), started, chunk(8)
 assert.deepEqual(flags(replay(log(chunk(12), finish, missing, message))), [[12, true, false], [32, false, true]])
 assert.deepEqual(flags(replay(log(chunk(12), started, message))), [[12, true, false], [32, false, true]])
 assert.deepEqual(flags(replay(log(chunk(12), finish))), [[12, true, false]])
+{
+  const projection = makeCostUsageProjection({ config })
+  const fold = (events, initial = projection.init(header, 0)) => events.reduce(projection.apply, initial)
+  const interrupted = row('assistant/message', { interrupted: true, usage })
+  const aborted = row('assistant/chunk', { chunk: { type: 'finish', reason: { kind: 'aborted' } } })
+  const empty = row('assistant/chunk', { chunk: { type: 'usage', usage: {} } })
+  for (const [expected, ...events] of [
+    [32, chunk(12), chunk(32), empty],
+    [0, chunk(12), chunk(0)],
+    [32, chunk(12), finish, message],
+    [64, chunk(12), finish, message, chunk(32), message],
+    [32, chunk(12), finish, empty, failed],
+    [44, chunk(12), finish, missing, message],
+    [44, chunk(12), finish, started, chunk(32), message],
+    [44, chunk(12), aborted, chunk(24), chunk(32), message],
+    [64, chunk(32), finish, chunk(32), message],
+    [64, chunk(32), interrupted, chunk(32), message],
+    [64, interrupted, row('step/start'), message],
+    [64, interrupted, message],
+    [64, chunk(12), interrupted, message],
+    [44, chunk(12), row('assistant/message', { interrupted: true }), message],
+    [64, chunk(12), finish, message, message],
+    [32, message, message],
+  ]) {
+    const records = log(...events)
+    const projected = fold(records.slice(1))
+    const recorded = replay(records).days[day][key]
+    assert.equal(recorded.input, expected)
+    assert.equal(projected.totals.input, expected)
+    assert.equal(projected.byProviderModel[key].input, expected)
+    assert.ok(Math.abs(projected.totals.cost - recorded.cost) < 1e-12)
+  }
+  // A v16 checkpoint without the new optional flag can carry unavailable history.
+  const legacy = projection.stateSchema.parse(JSON.parse(JSON.stringify(fold(log(chunk(10)).slice(1)))))
+  assert.equal(Object.hasOwn(legacy.last, 'failed'), false)
+  assert.equal(fold([finish, chunk(32), message], legacy).totals.input, 42)
+  assert.equal(legacy.totals.input, 10)
+}
 assert.equal(replay(log(finish, missing, row('llm/retry'))).unknownAttempts.length, 1)
 assert.equal(replay(log(finish, started, message)).unknownAttempts.length, 1)
 assert.equal(replay(log(row('assistant/attempt', { usage: {} }))).unknownAttempts.length, 1)

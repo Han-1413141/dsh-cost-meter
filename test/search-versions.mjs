@@ -8,8 +8,67 @@ import { SERVER_SEARCH_BILLING_START, WEB_REQUEST_RATE_CNY, nativeServerSearchFe
 import { nativeSearchRecordsFor, recordNativeSearchUsage } from '../lib/native-search-history.js'
 import { replaySessionRecords } from '../lib/backfill.js'
 import { costFromSamples } from '../lib/turn-cost.js'
-import { sanitizeConfig, applyConfigPatch } from '../lib/store.js'
+import { sanitizeConfig, applyConfigPatch, Ledger } from '../lib/store.js'
 import { turnCostSchema, stateSchema } from '../lib/typert.host.js'
+
+// Sidebar field choices are presentation only, including after a restart.
+function checkTodayFields(root) {
+  const schema = stateSchema.shape.config
+  const old = sanitizeConfig({ sidebarTodayMetric: 'tokens' })
+  delete old.sidebarTodayFields
+  delete old.sidebarTokenUnit
+  assert.equal(sanitizeConfig(old).sidebarTokenUnit, 'compact')
+  assert.equal(schema.parse(old).sidebarTodayMetric, 'tokens')
+  assert.deepEqual(sanitizeConfig(old).sidebarTodayFields, [])
+  const fields = ['api', 'plan', 'tokens', 'rate']
+  const patch = (base, change) => {
+    const { config, errors } = applyConfigPatch(base, change)
+    assert.deepEqual(errors, [])
+    return config
+  }
+  const config = patch(old, { sidebarTodayMetric: 'both', sidebarTodayFields: fields })
+  assert.deepEqual(schema.parse(config).sidebarTodayFields, fields)
+  assert.equal(schema.parse(config).sidebarTokenUnit, 'compact')
+  const chinese = patch(config, { sidebarTokenUnit: 'chinese' })
+  assert.equal(schema.parse(chinese).sidebarTokenUnit, 'chinese')
+  assert.deepEqual(chinese.sidebarTodayFields, fields)
+  assert.equal(patch(chinese, { sidebarTokenUnit: 'compact' }).sidebarTokenUnit, 'compact')
+  for (const sidebarTokenUnit of ['auto', 'CHINESE', '', null, 1, ['compact']]) {
+    const invalid = applyConfigPatch(chinese, { sidebarTokenUnit })
+    assert.ok(invalid.errors.length)
+    assert.equal(invalid.config, chinese)
+    assert.equal(schema.safeParse({ ...config, sidebarTokenUnit }).success, false)
+    assert.equal(sanitizeConfig({ ...chinese, sidebarTokenUnit }).sidebarTokenUnit, 'compact')
+  }
+  assert.deepEqual(patch(config, { sidebarTodayMetric: 'both' }).sidebarTodayFields, fields)
+  assert.deepEqual(patch(config, { sidebarTodayMetric: 'cost' }).sidebarTodayFields, [])
+  assert.deepEqual(patch(config, { sidebarTodayFields: [] }).sidebarTodayFields, [])
+  for (const sidebarTodayFields of [null, 'api', ['api', 'api'], ['plan', 'bad'], [...fields, 'rate']]) {
+    const invalid = applyConfigPatch(config, { sidebarTodayFields })
+    assert.ok(invalid.errors.length)
+    assert.equal(invalid.config, config)
+    assert.equal(schema.safeParse({ ...config, sidebarTodayFields }).success, false)
+    assert.deepEqual(sanitizeConfig({ ...config, sidebarTodayFields }).sidebarTodayFields, [])
+  }
+  const file = join(root, 'sidebar', 'ledger.json')
+  const ledger = Ledger.load(file)
+  ledger.account({ input: 100, output: 20, cacheRead: 0, cacheWrite: 0 }, 'deepseek-v4-flash', 'sample', Date.now())
+  ledger.flush()
+  const before = JSON.parse(readFileSync(file, 'utf8'))
+  ledger.config = patch(ledger.config, { sidebarTodayMetric: 'both', sidebarTodayFields: fields })
+  ledger.config = patch(ledger.config, { sidebarTokenUnit: 'chinese' })
+  ledger.config = patch(ledger.config, { hideTodayCost: true })
+  ledger.scheduleWrite()
+  ledger.close()
+  const after = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual(after.days, before.days)
+  assert.deepEqual(after.pricingHistory, before.pricingHistory)
+  const reopened = Ledger.load(file)
+  assert.equal(reopened.config.hideTodayCost, true)
+  assert.equal(reopened.config.sidebarTokenUnit, 'chinese')
+  assert.deepEqual(patch(reopened.config, { hideTodayCost: false }).sidebarTodayFields, fields)
+  reopened.close()
+}
 
 const body = { model:'deepseek-v4.1-flash',usage:{input_tokens:100,output_tokens:20},content:[
   {type:'web_search_tool_result',tool_use_id:'search-1',content:[{type:'web_search_result',url:'https://private.test/one'},{type:'web_search_result',url:'https://private.test/two'}]},
@@ -49,6 +108,7 @@ try {
   const detail=turnCostSchema.parse(costFromSamples(samples,sanitizeConfig({})))
   assert.deepEqual(detail.calls.map(row=>row.webSource).sort(),['messages','messages','search-api'])
   assert.ok(detail.calls.some(row=>row.rows.some(part=>part.requests===1&&part.rate===0)))
+  checkTodayFields(root)
   for (const mode of ['cost','tokens','both']) {
     const patch=applyConfigPatch(sanitizeConfig({}),{sidebarTodayMetric:mode,sidebarOrder:['today','plan:clinepass','balance','models']})
     assert.deepEqual(patch.errors,[]);assert.equal(stateSchema.shape.config.parse(patch.config).sidebarTodayMetric,mode)

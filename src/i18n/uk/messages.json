@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Інтервал оновлення (хв)",
   "gatewaySourceAllowlist": "Дозволені адреси для облікових даних (хост:порт, через кому)",
   "gatewaySourceCredential": "Management Key (лише запис)",
-  "qoderCredential": "Пароль панелі (лише запис, використовується для /panel/login)",
   "gatewaySourceStatus": "Стан",
   "gatewaySourceUnsupported": "Непідтримуваний постачальник",
   "gatewaySourceUnknown": "Невідомо",

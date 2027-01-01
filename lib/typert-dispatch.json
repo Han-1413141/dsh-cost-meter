@@ -51,17 +51,6 @@
       "result": "dsh-cost-meter#BillingStorage"
     },
     {
-      "id": "dsh-cost-meter#costMeter/getContextIntegration",
-      "service": "costMeter",
-      "namespace": "costMeter",
-      "method": "getContextIntegration",
-      "invocation": {
-        "kind": "direct"
-      },
-      "parameters": [],
-      "result": "dsh-cost-meter#ContextIntegration"
-    },
-    {
       "id": "dsh-cost-meter#costMeter/getOpenRouterCatalog",
       "service": "costMeter",
       "namespace": "costMeter",

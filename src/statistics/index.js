@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
   factory: (require, defineStyles) => {
     const uiMode = locale => locale?.text ? locale : locale === 'en'
     const uiText = (lang, zh, en) => lang?.text?.(zh, en) ?? (lang === true || lang === 'en' ? en : zh)
-    const sheet = defineStyles?.(() => [css, contextCostsCss, introCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
+    const sheet = defineStyles?.(() => [css, contextCostsCss, feeViewCss, spendCss, callDetailCss, sessionDetailCss].join('\n'))
     const React = require('react')
     const { createElement: el, useState, useEffect, useRef, Fragment } = React
     let modelLabels = () => ({})
@@ -51,8 +51,8 @@ window.__ModuleLoader__.load({
       if (value.metering != null) row.metering = meteringRow(value.metering)
       return row
     }
-    const sessionBase = object({ ...bucketSpec, id: string, title: string })
-    const parseRuns = array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number, attempts }))
+    const sessionBase = object({ ...bucketSpec, id: string, title: string, unpriced: optional(boolean) })
+    const parseRuns = array(object({ id: string, at: number, workspace: string, calls: number, cost: number, apiCost: number, unpriced: optional(boolean), attempts }))
     const sessionRow = value => {
       const row = sessionBase(value)
       if (value.at !== undefined) row.at = number(value.at)
@@ -62,8 +62,12 @@ window.__ModuleLoader__.load({
       return row
     }
     const parseStatistics = object({ from: string, to: string, retainedFrom: string, retainedTo: string, totals: buckets,
-      previousDays: optional(array(object({ ...bucketSpec, date: string }))),
-      days: array(object({ ...bucketSpec, date: string })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
+      pending: optional(value => {
+        if (value !== 'directory' && value !== 'titles') throw Error('Invalid statistics stage')
+        return value
+      }),
+      previousDays: optional(array(object({ ...bucketSpec, date: string, unpriced: optional(boolean) }))),
+      days: array(object({ ...bucketSpec, date: string, unpriced: optional(boolean) })), models: array(object({ ...bucketSpec, key: string, provider: string, model: string, priced: boolean })),
       sessions: array(sessionRow), providers: array(string), modelOptions: array(string),
       sessionCount: number, offset: number, unassignedCost: number, unmodeledCost: number })
     const parseDetailBase = object({ attempts,
@@ -104,7 +108,6 @@ window.__ModuleLoader__.load({
       if (!sessionId || sessionId.length > 512) throw new Error('Invalid context costs session')
       return { sessionId }
     }
-    const parseIntegration = object({ version: string, compatible: boolean, reason: string })
     const trajectoryGroup = object({ key: string, kind: string, sessionId: v => string(v ?? ''), title: v => string(v ?? ''), tools: array(string), steps: number, calls: v => number(v ?? 0), cost: number, apiCost: number, unpriced: boolean,
       parts: v => array(object({ bucket: string, cost: number, apiCost: number, tokens: number, unpriced: boolean }))(v ?? []) })
     const parseTrajectory = object({ refreshing: v => boolean(v ?? false), generatedAt: v => number(v ?? 0), refreshFailed: v => boolean(v ?? false), cost: number, apiCost: number, totalSteps: number, totalCalls: v => number(v ?? 0), matchingSteps: v => v == null ? null : number(v), order: v => string(v ?? 'time'), offset: number,
@@ -135,6 +138,8 @@ window.__ModuleLoader__.load({
       if (v.basisOnly != null) q.basisOnly = boolean(v.basisOnly)
       if (v.includeTrend != null) q.includeTrend = boolean(v.includeTrend)
       if (v.includePreviousWeek != null) q.includePreviousWeek = boolean(v.includePreviousWeek)
+      if (v.verifyTitles != null) q.verifyTitles = boolean(v.verifyTitles)
+      if (v.deferTitles != null) q.deferTitles = boolean(v.deferTitles)
       if (v.knownTrend != null) q.knownTrend = string(v.knownTrend)
       if (v.background != null) q.background = boolean(v.background)
       if (v.generation != null) q.generation = string(v.generation)
@@ -166,9 +171,7 @@ window.__ModuleLoader__.load({
       ['getSessionTrajectory', 'Trajectory', parseTrajectory, parseTrajectoryQuery],
       ['getBillingStatistics', 'BillingStatistics', parseStatistics], ['getSessionBilling', 'SessionBilling', parseDetail], ['getTurnInspection', 'TurnInspection', parseInspection, parseInspectionQuery], ['getCallInspection', 'CallInspection', parseCallInspection, parseCallInspectionQuery], ['getContextCosts', 'ContextCosts', parseContextCosts, parseContextCostsQuery],
     ].map(([method, name, parse, queryParser]) => ({ id: 'dsh-cost-meter#costMeter/' + method, service: 'costMeter', namespace: 'costMeter', method, invocation: { kind: 'direct' },
-      parameters: [{ name: 'query', wire: 'query', source: 'json', codec: codec(queryParser ? name + 'Query' : 'StatisticsQuery', queryParser ?? parseQuery) }], result: codec(name, parse) })).concat({
-        id: 'dsh-cost-meter#costMeter/getContextIntegration', service: 'costMeter', namespace: 'costMeter', method: 'getContextIntegration', invocation: { kind: 'direct' }, parameters: [], result: codec('ContextIntegration', parseIntegration),
-      }) }
+      parameters: [{ name: 'query', wire: 'query', source: 'json', codec: codec(queryParser ? name + 'Query' : 'StatisticsQuery', queryParser ?? parseQuery) }], result: codec(name, parse) })) }
 
     const callDetailCss = `
         .cm-call-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:18px;margin-top:12px;align-items:start}
@@ -181,14 +184,14 @@ window.__ModuleLoader__.load({
           dialog.cm-fee-dialog{padding:0;border:1px solid var(--cm-border);border-radius:14px;background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--cm-bg)) r g b / 1);color:var(--cm-label);width:min(1080px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 96px);margin:auto;box-shadow:0 18px 70px #0003;overflow:hidden;font:13px/1.5 var(--ds-font-family-sans,system-ui);container-type:inline-size}
           dialog.cm-fee-dialog[open]{display:flex;flex-direction:column}dialog.cm-fee-dialog.cm-export-dialog{width:min(540px,calc(100vw - 24px))}dialog.cm-fee-dialog::backdrop{background:#0005}
           .cm-fee-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 20px;border-bottom:1px solid var(--cm-border);flex:none}.cm-fee-dialog-head h3{font-size:15px;font-weight:600;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog-head .cm-stat-btn{padding:0;width:30px;height:30px;border:0;font-size:23px;line-height:1;background:transparent;color:var(--cm-muted);flex:none}.cm-fee-dialog-head .cm-stat-btn:hover{background:var(--cm-surface);color:var(--cm-label)}
-          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
+          .cm-fee-dialog-body{padding:18px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}.cm-fee-popup-columns{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}.cm-fee-popup-list{max-height:65vh;overflow:auto;overscroll-behavior-x:contain;padding-right:8px;border-right:1px solid var(--cm-border)}.cm-fee-popup-list-head{display:flex;justify-content:space-between;font-size:11px;color:var(--cm-muted);margin:0 6px 8px}.cm-fee-popup-detail{min-width:0}.cm-fee-dialog .cm-fee-popup-step{display:block;width:100%;padding:9px 10px;margin:2px 0;text-align:left;border:0;border-radius:7px;background:transparent;color:var(--cm-label);font:inherit;cursor:pointer}.cm-fee-popup-step>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cm-fee-popup-step b{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.cm-fee-popup-step small{display:block;margin-top:3px;font-size:11px;color:var(--cm-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-fee-dialog .cm-fee-popup-step:hover{background:var(--cm-surface)}.cm-fee-dialog .cm-fee-popup-step[aria-pressed=true]{background:color-mix(in srgb,var(--cm-accent) 10%,var(--cm-bg));box-shadow:inset 2px 0 var(--cm-accent)}.cm-fee-popup-call-select{display:flex;align-items:center;gap:8px;margin-bottom:12px}.cm-fee-popup-call-select select{min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--cm-border);border-radius:7px;background:var(--cm-bg);color:var(--cm-label)}
           @container(max-width:700px){.cm-fee-popup-columns{grid-template-columns:1fr;gap:14px}.cm-fee-popup-list{max-height:160px;border-right:0;border-bottom:1px solid var(--cm-border);padding:0 0 8px}.cm-fee-dialog-body{padding:12px}.cm-fee-dialog-head{padding:12px}.cm-fee-dialog .cm-call-tool-parts{grid-template-columns:1fr}}
         `
     const css = `
       .cm-stat{background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);--cm-label:var(--dsw-alias-label-primary,#25262b);--cm-bg:var(--dsw-alias-bg-base,#fff);--cm-accent:var(--dsw-alias-state-business-primary,#4d6bfe);--cm-plan:var(--dsw-alias-label-tertiary,#8b9099);--cm-muted:var(--dsw-alias-label-tertiary,#858a94);--cm-border:var(--dsw-alias-border-l3,#e9eaed);--cm-surface:var(--dsw-alias-bg-layer-1,#f7f8fa);color:var(--dsw-alias-label-primary,#25262b);font-family:var(--ds-font-family-sans,inherit);font-size:13px;line-height:1.55;container-type:inline-size}
       .cm-stat *{box-sizing:border-box}.cm-stat h2,.cm-stat h3,.cm-stat p{margin:0}.cm-stat h2{font-size:18px;font-weight:600;letter-spacing:0}.cm-stat h3{font-size:14px;font-weight:500}
-      .cm-stat-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}.cm-stat-sub{font-size:12px;color:var(--cm-muted)}
-      .cm-stat-options{font-size:12px;color:var(--cm-muted);margin:8px 0 14px}.cm-stat-options>summary{cursor:pointer;list-style-position:inside;padding:3px 0}.cm-stat-options[open]>summary{margin-bottom:8px}.cm-stat-options .cm-stat-note{margin:0 0 8px!important;padding:8px 10px}.cm-stat-options .cm-context-setting{padding:8px 10px;margin:0}
+      .cm-stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;overflow-wrap:anywhere}.cm-stat-sub{font-size:12px;color:var(--cm-muted)}
+      .cm-stat-options{font-size:12px;color:var(--cm-muted);margin:8px 0 14px}.cm-stat-options>summary{cursor:pointer;list-style-position:inside;padding:3px 0}.cm-stat-options[open]>summary{margin-bottom:8px}.cm-stat-options .cm-stat-note{margin:0 0 8px!important;padding:8px 10px}
       .cm-stat button,.cm-stat select,.cm-stat input{font:inherit;color:inherit}.cm-stat button{cursor:pointer}.cm-stat button:disabled{cursor:default;opacity:.45}.cm-stat button:focus-visible,.cm-stat select:focus-visible,.cm-stat input:focus-visible{outline:2px solid var(--cm-accent);outline-offset:3px}
       .cm-stat-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}.cm-stat-controls label{display:grid;gap:4px;font-size:11px;color:var(--cm-muted)}
       .cm-stat input,.cm-stat select{background:var(--dsw-alias-bg-base,#fff);border:.5px solid var(--cm-border);border-radius:var(--dsw-radius-sm,8px);padding:6px 9px;max-width:210px;min-width:0}
@@ -204,10 +207,125 @@ window.__ModuleLoader__.load({
       .cm-stat-table{width:100%;border-collapse:collapse;font-size:12px}.cm-stat-table th,.cm-stat-table td{padding:11px 9px;border-bottom:1px solid var(--dsw-alias-border-l1,#e0e5ed);text-align:right;font-variant-numeric:tabular-nums}.cm-stat-table th{font-weight:500;color:var(--cm-muted)}.cm-stat-table th:first-child,.cm-stat-table td:first-child{text-align:left}.cm-stat-table button{color:var(--cm-accent);border:0;background:transparent;text-align:left;padding:0;max-width:300px;overflow-wrap:anywhere}.cm-stat-scroll{overflow:auto}
       .cm-stat-page{display:flex;gap:12px;align-items:center;justify-content:flex-end;margin-top:14px}.cm-stat-note{padding:10px 12px;background:var(--dsw-alias-bg-layer-2,#f5f7fa);border-radius:8px;margin:12px 0!important;font-size:12px;color:var(--cm-muted)}.cm-stat-error{color:var(--dsw-alias-state-error-primary,#c75040);white-space:pre-wrap}.cm-stat-empty{padding:30px;text-align:center;color:var(--cm-muted)}.cm-stat-call{padding:11px 0;border-bottom:1px solid var(--dsw-alias-border-l1,#dce3ec)}.cm-stat-call summary{cursor:pointer;overflow-wrap:anywhere}.cm-stat-call p{overflow-wrap:anywhere;margin-top:6px}
       .cm-stat summary{cursor:pointer}.cm-stat-help{font-size:12px;color:var(--cm-muted);margin:10px 0}.cm-stat-help>p{margin-top:8px}.cm-stat-shares{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:20px 0}.cm-stat-share-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:11px}.cm-stat-share-head{display:flex;justify-content:space-between;gap:12px;font-size:12px}.cm-stat-share-head>span:first-child{min-width:0;overflow-wrap:anywhere}.cm-stat-share-value{white-space:nowrap;font-variant-numeric:tabular-nums}.cm-stat-share-track{height:6px;background:var(--cm-surface);border-radius:99px;overflow:hidden;margin-top:5px}.cm-stat-share-fill{display:block;height:100%;background:var(--cm-accent);border-radius:99px;opacity:.68}.cm-stat-share-list li:nth-child(even) .cm-stat-share-fill{opacity:.42}.cm-stat-share-list li[data-other=true] .cm-stat-share-fill{background:var(--cm-plan)}
-      .cm-stat-breakdown{padding-block:18px;border-block:1px solid var(--cm-border);margin-block:18px}.cm-stat-turns{margin-top:24px}.cm-stat-turn{border-top:1px solid var(--cm-border)}.cm-stat-turn-toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;padding:12px 4px;background:transparent;border:0}.cm-stat-turn-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,#f5f6f8)}.cm-stat-turn-toggle>span:first-child{font-weight:500}.cm-stat-turn-toggle>span:last-child{color:var(--cm-muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}.cm-stat-inspection{background:var(--cm-surface);padding:16px;border-radius:10px;margin:0 0 12px}.cm-stat-inspection h4{font-size:12px;font-weight:500;margin:0 0 8px}.cm-stat-pre{font:12px/1.6 var(--ds-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:8px 0 16px;padding:12px;border:1px solid var(--cm-border);background:var(--dsw-alias-bg-base,#fff);border-radius:8px}.cm-stat-tool{border-top:1px solid var(--cm-border);padding:10px 0}.cm-stat-tool summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}.cm-stat-tool summary::before{content:'›';color:var(--cm-muted)}.cm-stat-tool[open] summary::before{content:'⌄'}.cm-stat-tool .cm-stat-sub{margin-left:auto}.cm-stat-truncated{color:var(--cm-muted);font-size:12px}.cm-stat-step-list{columns:2;column-gap:28px}.cm-stat-step-list li{break-inside:avoid;margin-bottom:12px}.cm-stat-step-list.cm-stat-share-list{display:block}
-      .cm-stat-dialog{border-color:var(--dsw-alias-border-l3,#e9eaed);box-shadow:var(--dsw-elevation-prominent,0 20px 90px #0002)}.cm-stat-dialog-head>.cm-btn{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:28px;width:32px;height:32px;padding:0}.cm-stat-dialog-head>.cm-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f1f4)}.cm-stat-dialog-head>.cm-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-session-options{margin-top:8px;border-top:1px solid var(--cm-border);padding-top:8px}.cm-session-options>summary{color:var(--cm-muted);font-size:12px}.cm-session-options .cm-context-setting{border:0;padding:0}.cm-stat-session>.cm-stat-panel{border:0;padding:0;margin:0}.cm-stat-session .cm-stat-metrics{margin-top:0}.cm-stat-session .cm-plan{margin:20px 0}
-      @container(max-width:700px){.cm-stat-shares{grid-template-columns:1fr;gap:20px}.cm-stat-step-list{columns:1}.cm-stat-turn-toggle{align-items:flex-start}.cm-stat-turn-toggle>span:last-child{max-width:60%}.cm-stat-metric{padding:10px!important}.cm-stat-metric:nth-child(2){border:0}.cm-stat-page{gap:8px}}
-      @container(max-width:700px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid{grid-template-columns:1fr}.cm-stat-panel{padding:12px}.cm-stat-head{align-items:start}.cm-stat-controls label{flex:1}.cm-stat input,.cm-stat select{max-width:100%;width:100%}.cm-stat-value{font-size:23px}}
+      .cm-stat-breakdown{padding-block:18px;border-block:1px solid var(--cm-border);margin-block:18px}.cm-stat-turns{margin-top:24px}.cm-stat-turn{border-top:1px solid var(--cm-border)}.cm-stat-turn-toggle{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;text-align:left;padding:12px 4px;background:transparent;border:0}.cm-stat-turn-toggle:hover{background:var(--dsw-alias-interactive-bg-hover,#f5f6f8)}.cm-stat-turn-toggle>span:first-child{font-weight:500}.cm-stat-turn-toggle>span:last-child{color:var(--cm-muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}.cm-stat-inspection{background:var(--cm-surface);padding:16px;border-radius:10px;margin:0 0 12px}.cm-stat-inspection h4{font-size:12px;font-weight:500;margin:0 0 8px}.cm-stat-pre{font:12px/1.6 var(--ds-font-family-code,monospace);white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:8px 0 16px;padding:12px;border:1px solid var(--cm-border);background:var(--dsw-alias-bg-base,#fff);border-radius:8px}.cm-stat-tool{border-top:1px solid var(--cm-border);padding:10px 0}.cm-stat-tool>summary{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;padding-inline-start:14px;overflow-wrap:anywhere}.cm-stat-tool>summary::before{content:'';position:absolute;inset-inline-start:2px;inset-block-start:calc(.5lh - 3px);color:var(--cm-muted)}.cm-stat-tool .cm-stat-sub{margin-inline-start:auto}.cm-stat-truncated{color:var(--cm-muted);font-size:12px}.cm-stat-step-list{columns:2;column-gap:28px}.cm-stat-step-list li{break-inside:avoid;margin-bottom:12px}.cm-stat-step-list.cm-stat-share-list{display:block}
+      .cm-stat-dialog{border-color:var(--dsw-alias-border-l3,#e9eaed);box-shadow:var(--dsw-elevation-prominent,0 20px 90px #0002)}.cm-stat-dialog-head>.cm-btn{border:0;border-radius:8px;background:transparent;font-size:22px;line-height:28px;width:32px;height:32px;padding:0}.cm-stat-dialog-head>.cm-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#f0f1f4)}.cm-stat-dialog-head>.cm-btn:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-session-options{margin-top:8px;border-top:1px solid var(--cm-border);padding-top:8px}.cm-session-options>summary{color:var(--cm-muted);font-size:12px}.cm-stat-session>.cm-stat-panel{border:0;padding:0;margin:0}.cm-stat-session .cm-stat-metrics{margin-top:0}.cm-stat-session .cm-plan{margin:20px 0}
+      @container(max-width:700px){.cm-stat-shares{grid-template-columns:1fr;gap:20px}.cm-stat-step-list{columns:1}.cm-stat-turn-toggle{align-items:flex-start}.cm-stat-turn-toggle>span:last-child{max-width:60%}.cm-stat-metric,.cm-stat-metric:first-child{padding:10px}.cm-stat-metric:nth-child(2){border:0}.cm-stat-page{gap:8px}}
+      @container(max-width:700px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid{grid-template-columns:1fr}.cm-stat-panel{padding:12px}.cm-stat-controls label{flex:1}.cm-stat input,.cm-stat select{max-width:100%;width:100%}.cm-stat-value{font-size:23px}}
+      /* Scope the compact layout to Settings. Dialogs and the conversation view share the base classes. */
+      .cm-stat-overview{--cm-stat-hint:var(--dsw-alias-label-secondary,color-mix(in srgb,var(--cm-label) 40%,var(--cm-muted)))}
+      .cm-stat-toolbar{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;min-width:0;width:100%}
+      /* The tab already names the view. Retain its heading for assistive technology. */
+      .cm-stat-toolbar h2{position:absolute;clip-path:inset(50%);white-space:nowrap;overflow:hidden;width:1px;height:1px}
+      .cm-stat-toolbar .cm-stat-periods{padding:2px;max-width:100%;border-radius:10px}
+      .cm-stat-toolbar .cm-stat-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+      .cm-stat-toolbar .cm-stat-btn,.cm-stat-nav .cm-stat-btn{min-height:28px;padding:3px 7px;font-size:12px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+      .cm-stat-toolbar .cm-stat-periods .cm-stat-btn{color:var(--cm-stat-hint)}
+      .cm-stat-toolbar .cm-stat-periods .cm-stat-btn[aria-pressed=true],.cm-stat-filter-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--cm-accent) 12%,var(--cm-bg));color:color-mix(in srgb,var(--cm-accent) 75%,var(--cm-label));border-color:transparent;font-weight:600;box-shadow:none}
+      .cm-stat-filter-toggle::after{content:'';margin-inline:7px 1px}
+      .cm-stat-turn-toggle .cm-stat-chevron{margin-inline-end:6px}
+      .cm-stat-filter-toggle::after,.cm-stat-chevron,.cm-stat-tool>summary::before{display:inline-block;flex:none;box-sizing:content-box;vertical-align:middle;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateX(-1px) rotate(-45deg);transition:transform .16s ease}
+      .cm-stat-filter-toggle:dir(rtl)::after,.cm-stat-chevron:dir(rtl),.cm-stat-tool>summary:dir(rtl)::before{transform:translateX(1px) rotate(135deg)}
+      .cm-stat-filter-toggle[aria-expanded=true]::after,button[aria-expanded=true] .cm-stat-chevron,.cm-stat-tool[open]>summary::before{transform:translateY(-1.5px) rotate(45deg)}
+      @media(prefers-reduced-motion:reduce){.cm-stat-filter-toggle::after,.cm-stat-chevron,.cm-stat-tool>summary::before{transition:none}}
+      .cm-stat-dates,.cm-stat-filters:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 8px;align-items:flex-end;margin-top:8px}
+      .cm-stat-dates{order:1;flex-basis:100%;margin-top:0}
+      :is(.cm-stat-filters,.cm-stat-dates)>label{display:grid;flex:1 1 100px;gap:2px;min-width:0;font-size:11px;color:var(--cm-stat-hint);overflow-wrap:anywhere}
+      .cm-stat-filters>label:first-child{flex-basis:124px}
+      .cm-stat-dates>label{flex:1 1 134px;max-width:200px}
+      .cm-stat-filters select,.cm-stat-dates input{max-width:100%;width:100%;padding:3px 6px;min-height:28px;font-size:12px;color:var(--cm-label)}
+      .cm-stat-nav{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin-top:8px;overflow-wrap:anywhere}
+      .cm-stat-nav .cm-stat-back{color:var(--cm-label);padding-inline:4px;border-color:transparent}
+      .cm-stat-nav .cm-stat-chip{border-color:transparent;border-radius:8px;background:var(--cm-surface);max-width:100%;text-align:start}
+      .cm-stat-nav .cm-stat-chip:hover,.cm-stat-overview .cm-stat-rank button:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover,var(--cm-surface))}
+      .cm-stat-overview .cm-stat-rank button:disabled{opacity:1}
+      .cm-stat-overview .cm-stat-rankline>span:first-child{min-width:0}
+      .cm-stat-overview .cm-stat-grid{align-items:start;gap:12px}
+      .cm-stat-overview .cm-stat-grid>.cm-stat-panel{padding:12px}
+      .cm-stat-overview .cm-stat-rank li{overflow-wrap:anywhere;margin-top:10px}
+      .cm-stat-overview .cm-stat-rank+button,.cm-stat-overview .cm-stat-rank+p{margin-top:10px}
+      .cm-stat-tokens{display:grid;grid-template-columns:fit-content(46%) 1fr auto;align-items:center;gap:6px 10px;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .cm-stat-tokens .cm-stat-track{margin:0}
+      .cm-stat-tokens+p{margin-top:8px;overflow-wrap:anywhere}
+      .cm-stat-overview .cm-stat-grid:focus-visible,.cm-stat-overview .cm-stat-detail:focus-visible{outline:2px solid var(--cm-accent);outline-offset:2px;border-radius:12px}
+      .cm-stat-detail>.cm-stat-panel{padding:12px;margin:12px 0}
+      .cm-stat-overview .cm-stat-number{white-space:normal;text-align:end}
+      .cm-stat-overview .cm-stat-sub{color:var(--cm-stat-hint)}
+      .cm-stat-overview .cm-stat-range{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0 10px;font-size:11px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:7px}
+      .cm-stat-overview>.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px 0;margin:6px 0 8px;row-gap:8px}
+      .cm-stat-alerts,.cm-stat-alerts>.cm-stat-attempts{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 14px;font-size:12px;line-height:1.5;color:var(--cm-stat-hint);overflow-wrap:anywhere;margin:0}
+      .cm-stat-alerts>.cm-stat-attempts{color:var(--cm-label)}
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric{min-width:0;padding:0 9px;overflow-wrap:anywhere;border:0}
+      @supports(grid-template-rows:subgrid){
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric{display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:0;align-items:start}
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric>:first-child{align-self:end}
+      }
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(odd){padding-inline-start:0;border-inline-end:1px solid var(--cm-border)}
+      .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:last-child{padding-inline-end:0}
+      .cm-stat-overview>.cm-stat-metrics .cm-stat-value{font-size:clamp(18px,2.5cqw,21px);line-height:1.3;margin:2px 0}
+      @container(min-width:512px){
+        .cm-stat-overview .cm-stat-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+        .cm-stat.cm-stat-overview>.cm-stat-metrics{grid-template-columns:1fr 1fr 1.25fr 1fr}
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(3){padding-inline-start:9px}
+        .cm-stat-overview>.cm-stat-metrics>.cm-stat-metric:nth-child(2){border-inline-end:1px solid var(--cm-border)}
+      }
+      @container(min-width:512px) and (max-width:760px){
+        .cm-stat-overview>.cm-stat-metrics:has([data-long]){grid-template-columns:repeat(2,minmax(0,1fr))}
+        .cm-stat-overview>.cm-stat-metrics:has([data-long])>.cm-stat-metric:nth-child(3){padding-inline-start:0}
+        .cm-stat-overview>.cm-stat-metrics:has([data-long])>.cm-stat-metric:nth-child(2){border:0}
+      }
+      @container(max-width:510px){
+        .cm-stat-toolbar{flex-direction:column;align-items:flex-start}
+        .cm-stat-dates{order:0;flex-basis:auto;width:100%}
+        .cm-stat-toolbar .cm-stat-actions{max-width:100%}
+        .cm-stat-toolbar .cm-stat-btn{padding-inline:6px}
+        .cm-stat-toolbar h2{bottom:14px}
+      }
+      .cm-stat-overview>.cm-stat-empty{padding:10px}
+      .cm-stat-overview>.cm-stat-panel{padding:12px;margin:12px 0}
+      .cm-stat-trend{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .cm-stat-trend-head{display:flex;align-items:center;gap:2px 12px;flex-wrap:wrap}
+      .cm-stat-trend-caption,.cm-stat-trend-actions{display:grid;align-items:center;font-size:12px;color:var(--cm-muted)}
+      .cm-stat-trend-caption>span,.cm-stat-trend-actions>span{grid-area:1/1}
+      .cm-stat-trend-caption>span+span{color:var(--cm-accent)}
+      .cm-stat-trend-actions{grid-area:1/2;justify-items:end;max-width:42cqw}
+      .cm-stat-trend-tools{display:flex;align-items:center;justify-content:end;gap:4px}
+      .cm-stat-trend-actions button,.cm-stat-trend-nav{display:inline-flex;align-items:center;justify-content:center;min-height:28px;border:0;border-radius:7px;padding:2px 8px;background:transparent}
+      .cm-stat-trend-actions .cm-stat-trend-detail{color:var(--cm-accent);background:color-mix(in srgb,var(--cm-accent) 9%,transparent);font-weight:500}
+      .cm-stat-trend-actions .cm-stat-trend-clear{font-size:18px;line-height:1;min-width:28px}
+      .cm-stat-trend-actions button:hover,.cm-stat-trend-nav:hover{background:color-mix(in srgb,var(--cm-accent) 16%,transparent);color:var(--cm-label)}
+      .cm-stat-trend-plot{grid-column:1/-1;position:relative;min-width:0;display:flex;flex-direction:column}
+      .cm-stat-trend .cm-stat-chart{height:120px;gap:0;padding:0;background:linear-gradient(to top,var(--cm-border) 1px,transparent 1px) center bottom/100% 25%;border-bottom:0}
+      .cm-stat-trend .cm-stat-bar{min-width:0;flex:1 1 0;border-radius:4px 4px 0 0}
+      .cm-stat-trend .cm-stat-bar>span{width:72%;border-radius:3px 3px 0 0;min-height:0;opacity:.77}
+      .cm-stat-trend .cm-stat-bar[data-empty]>span{background:var(--cm-muted);opacity:.28}
+      .cm-stat-trend .cm-stat-bar[data-unknown]>span{background:transparent;border-top:2px dashed var(--cm-muted);margin-bottom:2px}
+      .cm-stat-trend .cm-stat-bar:is([aria-pressed=true],[data-active]){background:color-mix(in srgb,var(--cm-accent) 9%,transparent)}
+      .cm-stat-trend .cm-stat-bar:is([aria-pressed=true],[data-active])>span{background:var(--cm-accent);opacity:1}
+      .cm-stat-trend .cm-stat-bar[aria-pressed=true]{box-shadow:inset 0 -2px var(--cm-accent)}
+      .cm-stat-trend .cm-stat-bar:focus-visible{outline-offset:-1px}
+      .cm-stat-trend-readout{position:absolute;top:8px;z-index:1;pointer-events:none;display:flex;max-width:min(224px,100%);width:max-content;border:1px solid var(--cm-border);border-radius:9px;padding:7px 11px;background:var(--cm-bg);background:rgb(from var(--cm-bg) r g b / 1);box-shadow:0 3px 15px #0002}
+      .cm-stat-trend-readout:not([data-active]),.cm-stat-trend .cm-stat-trend-nav{display:none}
+      .cm-stat-trend-info{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:11px;line-height:1.4;color:var(--cm-label)}
+      .cm-stat-trend-info strong{font-size:16px;font-weight:600;line-height:1.35}
+      .cm-stat-trend-info small{font-size:11px;color:color-mix(in srgb,var(--cm-label) 70%,var(--cm-muted))}
+      .cm-stat-trend .cm-stat-axis{display:grid;gap:0;margin-top:5px;color:color-mix(in srgb,var(--cm-label) 25%,var(--cm-muted))}
+      .cm-stat-trend .cm-stat-axis>span{white-space:nowrap;justify-self:center}
+      .cm-stat-trend .cm-stat-axis[data-dense]>span:first-child{justify-self:start}
+      .cm-stat-trend .cm-stat-axis[data-dense]>span:last-child{justify-self:end}
+      @container(max-width:480px){
+        .cm-stat-trend{gap:6px}
+        .cm-stat-trend-head{display:contents}
+        .cm-stat-trend-caption{grid-column:1/-1}
+        .cm-stat-trend .cm-stat-trend-readout{position:static;order:1;display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;gap:4px;pointer-events:auto;width:100%;max-width:none;background:var(--cm-surface);border:none;box-shadow:none;padding:4px 2px;margin-top:8px}
+        .cm-stat-trend .cm-stat-bar[data-peak]{background:color-mix(in srgb,var(--cm-accent) 9%,transparent)}
+        .cm-stat-trend .cm-stat-trend-nav{display:flex;font-size:20px;min-height:34px}
+        .cm-stat-trend-info{flex-direction:row;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:0 6px;text-align:center}
+        .cm-stat-trend-info strong{font-size:13px}
+        .cm-stat-trend-info small{width:100%}
+        .cm-stat-trend .cm-stat-axis>span:nth-child(even):not(:last-child){visibility:hidden}
+      }
+      @container(max-width:265px){.cm-stat-trend .cm-stat-axis>span:not(:first-child,:last-child){visibility:hidden}}
+      .cm-stat-overview>.cm-stat-panel>div>.cm-stat-panel-head{margin-bottom:8px;gap:4px 10px;overflow-wrap:anywhere}
     `
 
     // ── 取数状态迁移(纯函数,供 useRequest 复用,并让回归测试无需 React 即可断言)──
@@ -300,38 +418,74 @@ window.__ModuleLoader__.load({
       return entry
     }
     const cachedValue = (entry, revision) => entry.revision === revision ? entry.value : null
+    const freshValue = (entry, revision) => Date.now() - entry.at < 1000 ? cachedValue(entry, revision) : null
     function requestWithDeadline(task, message, timeout = 15000) {
       let timer
       return Promise.race([task, new Promise((_, reject) => { timer = setTimeout(() => reject(Error(message)), timeout) })]).finally(() => clearTimeout(timer))
     }
-    function readRequest(api, method, query, revision, force = false) {
+    function readRequest(api, method, query, revision, force = false, { verifyTitles, deferTitles } = {}) {
       const entry = requestEntry(api, method, query)
       if (entry.pending && entry.pendingRevision === revision) return entry.pending
-      if (!force && cachedValue(entry, revision) && Date.now() - entry.at < 1000) return Promise.resolve(entry.value)
-      const task = requestWithDeadline((async () => api[method](query))(), api.timeoutMessage?.() ?? 'Statistics request timed out. Refresh to retry.').then(value => {
+      if (!force && !verifyTitles && freshValue(entry, revision)) return Promise.resolve(entry.value)
+      // Request stages are a transport detail, not a different filter. A
+      // prefetch must share the exact same cache slot as the visible page.
+      const args = method === 'getBillingStatistics'
+        ? { ...query, ...(!force && !query.sessionId ? { background: true } : {}),
+          ...(deferTitles ? { deferTitles: true } : {}), ...(verifyTitles ? { verifyTitles: true } : {}) }
+        : query
+      const task = requestWithDeadline((async () => api[method](args))(), api.timeoutMessage?.() ?? 'Statistics request timed out. Refresh to retry.').then(value => {
         if (entry.pending === task) Object.assign(entry, { value, revision, at: Date.now() })
         return value
       }).finally(() => { if (entry.pending === task) entry.pending = null })
       entry.pending = task; entry.pendingRevision = revision
       return task
     }
-    function useRequest(api, method, query, revision) {
+    function useRequest(api, method, query, revision, manualRevision = 0) {
       const key = requestKey(query)
-      const [result, setResult] = useState(() => ({ ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true }))
+      const lastRefresh = useRef(manualRevision)
+      const matches = result => result.api === api && result.method === method && result.key === key
+      const snapshot = () => {
+        const entry = requestEntry(api, method, query)
+        return { api, method, ...requestValue(key, cachedValue(entry, revision)),
+          loading: !!(entry.pending && entry.pendingRevision === revision) || !freshValue(entry, revision) }
+      }
+      const [result, setResult] = useState(snapshot)
       useEffect(() => {
         let active = true, timer
-        setResult(previous => previous.key === key ? requestStart(previous, key) : { ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true })
-        const read = force => readRequest(api, method, { ...JSON.parse(key), ...(query.generation != null ? { generation: query.generation } : {}) }, revision, force).then(
+        const verifyTitles = lastRefresh.current !== manualRevision
+        lastRefresh.current = manualRevision
+        // Cold mounts already show loading. Warm mounts already show the exact
+        // response. Do not redraw either tree just to repeat those states.
+        const next = snapshot()
+        setResult(previous => {
+          if (!matches(previous)) return next
+          if (!next.loading) return previous.value === next.value && !previous.loading && !previous.failed ? previous : next
+          return previous.loading ? previous : requestStart(previous, key)
+        })
+        const read = (force, deferTitles = false) => readRequest(api, method,
+          { ...JSON.parse(key), ...(query.generation != null ? { generation: query.generation } : {}) },
+          revision, force, { verifyTitles, deferTitles }).then(
           value => {
             if (!active) return
-            setResult(requestValue(key, value))
-            if (value.refreshing) timer = setTimeout(() => read(true), 700)
-          }, error => { if (active) setResult(previous => requestFailure(previous, key, error)) })
+            setResult(previous => {
+              // A same-query refresh must not unmount an open conversation
+              // dialog or expanded task while the directory is being reread.
+              if (method === 'getBillingStatistics' && value.pending === 'directory' && matches(previous)
+                && previous.value && previous.value.pending !== 'directory') return previous
+              return matches(previous) && !previous.loading && !previous.failed && previous.value === value
+                ? previous : { api, method, ...requestValue(key, value) }
+            })
+            // Each stage can advance only once. Show the ranking as soon as
+            // its owners are known, even if a few titles still need log reads.
+            if (method === 'getBillingStatistics' && !force && value.pending === 'directory') read(true, true)
+            else if (method === 'getBillingStatistics' && (!force || deferTitles) && value.pending === 'titles') read(true)
+            else if (value.refreshing) timer = setTimeout(() => read(true), 700)
+          }, error => { if (active) setResult(previous => ({ api, method, ...requestFailure(previous, key, error) })) })
         read(false)
         return () => { active = false; clearTimeout(timer) }
-      }, [api, method, key, revision, query.generation])
+      }, [api, method, key, revision, query.generation, manualRevision])
       // A prop change must not expose the previous conversation for one render.
-      return result.key === key ? result : { ...requestValue(key, cachedValue(requestEntry(api, method, query), revision)), loading: true }
+      return matches(result) ? result : snapshot()
     }
     const button = (label, onClick, props = {}) => el('button', { type: 'button', className: 'cm-stat-btn', onClick, ...props }, label)
     /** 失败提示的唯一出处。同一句提示此前在 6 处各写一遍,改文案或无障碍属性要动 6 个点,漏一处就出现「明细报错、概览不报」。 */
@@ -348,8 +502,8 @@ window.__ModuleLoader__.load({
       .cm-plan *{box-sizing:border-box}.cm-plan h3,.cm-plan p{margin:0}.cm-plan h3{font-size:14px;font-weight:500}.cm-plan-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.cm-plan-sub{font-size:11px;color:var(--cmp-muted);overflow-wrap:anywhere}.cm-plan button,.cm-plan input{font:inherit;color:inherit}.cm-plan button{border:.5px solid var(--cmp-border);border-radius:var(--dsw-radius-sm,8px);padding:4px 9px;background:transparent;cursor:pointer}.cm-plan button:hover{background:var(--cmp-bg)}.cm-plan button:disabled{opacity:.5;cursor:default}.cm-plan input:focus-visible,.cm-plan button:focus-visible{outline:2px solid var(--cmp-accent);outline-offset:2px}
       .cm-plan-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0;padding:14px 0;border-block:1px solid var(--cmp-border)}.cm-plan-amount{font-size:clamp(16px,4cqw,24px);font-variant-numeric:tabular-nums;font-weight:500;overflow-wrap:anywhere}.cm-plan-stack{display:flex;height:10px;overflow:hidden;border-radius:4px;background:var(--cmp-bg);margin-bottom:12px}.cm-plan-stack span{min-width:0}
       .cm-plan-parts{list-style:none;margin:0;padding:0;display:grid;gap:12px}.cm-plan-part-head{display:flex;gap:8px;justify-content:space-between;align-items:baseline}.cm-plan-dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px}.cm-plan-part-meta{display:flex;gap:10px;justify-content:space-between;color:var(--cmp-muted);font-size:11px;font-variant-numeric:tabular-nums}
-      .cm-plan-note{background:var(--cmp-bg);padding:10px 12px;border-radius:8px;margin-top:12px!important;font-size:12px}.cm-plan details{margin-top:12px;font-size:12px}.cm-plan summary{cursor:pointer;color:var(--cmp-muted)}.cm-plan details p{margin-top:8px}.cm-plan-error{color:var(--dsw-alias-state-error-primary,#c75040);margin-top:8px!important}.cm-plan [data-increase=true]{color:var(--dsw-alias-state-error-primary,#c75040)}.cm-plan-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.cm-plan-last{border-top:1px solid var(--cmp-border);padding-top:16px;margin-top:16px}.cm-plan-total{font-weight:500;margin-top:12px!important}.cm-plan-host{border-top:1px solid var(--cmp-border,var(--dsw-alias-border-l3,#e5e7eb));padding-top:16px;margin-top:16px}
-      .cm-cost-chart{margin:18px 0 10px;display:grid;grid-template-columns:156px minmax(0,1fr);align-items:center;gap:12px 28px}.cm-cost-donut{position:relative;width:156px;height:156px}.cm-cost-donut svg{display:block;width:100%;height:100%;overflow:visible}.cm-cost-arc{cursor:pointer;transition:opacity .15s,stroke-width .15s;outline:none}.cm-cost-chart[data-inspecting=true] .cm-cost-arc:not([data-active=true]){opacity:.4}.cm-cost-arc[data-active=true]{stroke-width:20}.cm-cost-arc:focus-visible{stroke-width:23}.cm-cost-center{position:absolute;inset:40px 25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;pointer-events:none}.cm-cost-center b{font-size:24px;line-height:1.25;font-weight:500;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.cm-cost-center small{font-size:10px;line-height:1.4;color:var(--cmp-muted);max-width:106px}.cm-cost-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}.cm-plan .cm-cost-key{padding:7px 8px;border:0;border-radius:7px;font-size:12px;display:flex;gap:7px;align-items:center;min-width:0;color:var(--cmp-muted);text-align:left}.cm-cost-key .cm-plan-dot{margin:0;flex:none;width:6px;height:6px}.cm-cost-key-label{flex:1;min-width:0;line-height:1.4}.cm-cost-key-share{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;flex:none}.cm-plan .cm-cost-key[data-active=true]{background:var(--cmp-bg);color:var(--dsw-alias-label-primary)}.cm-cost-inspect{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;justify-content:center;gap:4px 12px;min-height:22px;font-size:11px;color:var(--cmp-muted);font-variant-numeric:tabular-nums}.cm-cost-inspect strong{font-weight:500;color:var(--dsw-alias-label-primary)}.cm-cost-table .cm-plan-parts{margin-top:12px;gap:8px}.cm-context-setting>summary{font-size:12px;cursor:pointer;list-style-position:inside}.cm-context-setting>summary+div{margin-top:12px}
+      .cm-plan-note{background:var(--cmp-bg);padding:10px 12px;border-radius:8px;margin-top:12px!important;font-size:12px}.cm-plan details{margin-top:12px;font-size:12px}.cm-plan summary{cursor:pointer;color:var(--cmp-muted)}.cm-plan details p{margin-top:8px}.cm-plan-error{color:var(--dsw-alias-state-error-primary,#c75040);margin-top:8px!important}.cm-plan [data-increase=true]{color:var(--dsw-alias-state-error-primary,#c75040)}.cm-plan-last{border-top:1px solid var(--cmp-border);padding-top:16px;margin-top:16px}.cm-plan-total{font-weight:500;margin-top:12px!important}
+      .cm-cost-chart{margin:18px 0 10px;display:grid;grid-template-columns:156px minmax(0,1fr);align-items:center;gap:12px 28px}.cm-cost-donut{position:relative;width:156px;height:156px}.cm-cost-donut svg{display:block;width:100%;height:100%;overflow:visible}.cm-cost-arc{cursor:pointer;transition:opacity .15s,stroke-width .15s;outline:none}.cm-cost-chart[data-inspecting=true] .cm-cost-arc:not([data-active=true]){opacity:.4}.cm-cost-arc[data-active=true]{stroke-width:20}.cm-cost-arc:focus-visible{stroke-width:23}.cm-cost-center{position:absolute;inset:40px 25px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;pointer-events:none}.cm-cost-center b{font-size:24px;line-height:1.25;font-weight:500;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.cm-cost-center small{font-size:10px;line-height:1.4;color:var(--cmp-muted);max-width:106px}.cm-cost-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}.cm-plan .cm-cost-key{padding:7px 8px;border:0;border-radius:7px;font-size:12px;display:flex;gap:7px;align-items:center;min-width:0;color:var(--cmp-muted);text-align:left}.cm-cost-key .cm-plan-dot{margin:0;flex:none;width:6px;height:6px}.cm-cost-key-label{flex:1;min-width:0;line-height:1.4}.cm-cost-key-share{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;flex:none}.cm-plan .cm-cost-key[data-active=true]{background:var(--cmp-bg);color:var(--dsw-alias-label-primary)}.cm-cost-inspect{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;justify-content:center;gap:4px 12px;min-height:22px;font-size:11px;color:var(--cmp-muted);font-variant-numeric:tabular-nums}.cm-cost-inspect strong{font-weight:500;color:var(--dsw-alias-label-primary)}.cm-cost-table .cm-plan-parts{margin-top:12px;gap:8px}
       @container(max-width:540px){.cm-cost-chart{grid-template-columns:128px minmax(0,1fr);gap:10px 12px}.cm-cost-donut{width:128px;height:128px}.cm-cost-center{inset:32px 18px}.cm-cost-center b{font-size:21px}.cm-cost-legend{grid-template-columns:1fr;gap:1px}.cm-plan .cm-cost-key{padding:4px;font-size:11px}}
       @container(max-width:320px){.cm-cost-chart{grid-template-columns:1fr}.cm-cost-donut{margin:auto}.cm-cost-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}}
       @container(max-width:420px){.cm-plan-summary{gap:8px;grid-template-columns:1fr 1fr}.cm-plan-part-head{align-items:start;flex-wrap:wrap}}
@@ -358,7 +512,6 @@ window.__ModuleLoader__.load({
       @media (max-width:1023px){.cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-stat-grid,.cm-stat-shares{grid-template-columns:1fr;gap:14px}.cm-cost-chart{grid-template-columns:128px minmax(0,1fr);gap:10px 14px}.cm-stat-panel{padding:12px}.cm-stat-table th,.cm-stat-table td{padding:8px 6px}.cm-stat input,.cm-stat select{max-width:100%}.cm-stat-controls{flex-wrap:wrap}}
       body[data-dsh-pocket-layout="mobile"] .cm-stat-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
       body[data-dsh-pocket-layout="mobile"] .cm-stat-grid,body[data-dsh-pocket-layout="mobile"] .cm-stat-shares{grid-template-columns:1fr}`
-    // Keep categorical colors consistent across standalone and peer panels.
     // Own variables avoid inheriting another plugin's muted category palette.
     const contextColors = ['#627bff', '#f6b64b', '#30c89c', '#ad78f5', '#fb8c6f', '#42b4f5', '#24bdc9', '#a0aec5'].map((color, i) => 'var(--cm-chart-' + i + ',' + color + ')')
     const bucketColors = { input: 0, cacheRead: 6, cacheWrite: 1, output: 5, reasoning: 3 }
@@ -391,7 +544,7 @@ window.__ModuleLoader__.load({
         el('div', { className: 'cm-cost-legend' }, ...rows.map(row => el('button', { ...inspect(row), type: 'button', key: row.key, className: 'cm-cost-key', 'aria-label': row.label + ' ' + share(row) }, el('i', { className: 'cm-plan-dot', style: { background: row.color } }), el('span', { className: 'cm-cost-key-label' }, row.label, amounts ? el('small', { className: 'cm-cost-key-amount' }, row.amount, row.caption ? ' · ' + row.caption : '') : null, ranked ? el('span', { className: 'cm-fee-share-track', 'aria-hidden': true }, el('i', { style: { width: (total > 0 ? row.value / total * 100 : 0) + '%', background: row.color } })) : null), el('span', { className: 'cm-cost-key-share' }, share(row))))),
         el('div', { className: 'cm-cost-inspect', role: 'status', 'aria-live': 'polite' }, active ? el(Fragment, null, el('strong', null, active.label), el('span', null, meta(active)), el('strong', null, active.amount)) : null))
     }
-    function ContextCosts({ api, sessionId, revision = '', text = (zh, en) => en, money = value => '$' + value.toLocaleString('en-US', { maximumFractionDigits: 6 }), currency = 'USD', integrated = false, compact = false, expanded = false }) {
+    function ContextCosts({ api, sessionId, revision = '', text = (zh, en) => en, money = value => '$' + value.toLocaleString('en-US', { maximumFractionDigits: 6 }), compact = false, expanded = false }) {
       const root = useRef(null), refresh = useRef(() => {}), revisionRef = useRef(revision)
       revisionRef.current = revision
       const [result, setResult] = useState(() => ({ value: cachedValue(requestEntry(api, 'getContextCosts', { sessionId }), revision), error: '', busy: true }))
@@ -418,10 +571,8 @@ window.__ModuleLoader__.load({
       useEffect(() => { const timer = setTimeout(() => refresh.current(), 250); return () => clearTimeout(timer) }, [revision])
       const data = result.value?.sessionId === sessionId ? result.value : null
       const header = el('div', { className: 'cm-plan-head' }, el('h3', null, text('上下文费用构成', 'Context cost breakdown')), el('div', null,
-        integrated && api.disableIntegration ? el('button', { type: 'button', onClick: api.disableIntegration }, text('关闭联动', 'Turn off integration')) : null,
         el('button', { type: 'button', onClick: () => refresh.current(true), disabled: result.busy }, text('刷新', 'Refresh'))))
       const wrap = content => el('section', { className: 'cm-plan' + (compact ? ' cm-context-compact' : ''), ref: root, 'aria-label': text('当前上下文费用构成', 'Current context cost breakdown'), 'data-cm-plan-session': sessionId }, !sheet?.managed && el('style', null, contextCostsCss), header,
-        integrated ? el('p', { className: 'cm-plan-sub' }, 'dsh-context × dsh-cost-meter · ' + currency) : null,
         result.error ? el('p', { role: 'alert', className: 'cm-plan-error' }, result.error) : null, content)
       if (!data || data.status !== 'ready') return wrap(el('p', { className: 'cm-plan-note' }, !data
         ? result.error ? text('点击刷新重试。', 'Select Refresh to retry.') : text('正在读取当前上下文…', 'Reading current context…')
@@ -460,263 +611,114 @@ window.__ModuleLoader__.load({
         !priced ? el('p', { className: 'cm-plan-note' }, text('未配置模型单价', 'Model rates not configured')) : null))
     }
 
-    /** Keep the peer's view ledger intact: the host builds header tabs from raw entries. */
-    const contextTargets = [['conversation.view', 'id', 'context'], ['sidebar.right.pane.tab', 'key', 'dsh-context'], ['conversation.input.overlay', 'id', 'context-modal']]
-    function installContextCosts(ctx, api, getLocale, createPortal, localeStore) {
-      const slots = ctx.get('slots')
-      if (!['entries', 'subscribe', 'register', 'entriesOfSlot'].every(key => typeof slots?.[key] === 'function')) return () => {}
-      const disposers = [], bridges = new Map()
-      let active = true
-      function wrap(Original) {
-        return function ContextCostBridge(props) {
-          const config = localeStore ? React.useSyncExternalStore(localeStore.subscribe, () => localeStore.getSnapshot().state?.config) : null
-          const container = useRef(null), [target, setTarget] = useState(null)
-          const composition = props.useProjection?.('contextBreakdown'), usage = props.useProjection?.('tokenUsage'), pressure = props.useProjection?.('contextPressure')
-          const revision = JSON.stringify([composition, usage, pressure])
-          useEffect(() => {
-            const scope = Original ? container.current : container.current?.closest('[data-conversation-session]')
-            if (!scope || (!Original && scope.dataset.conversationSession !== props.sessionId) || typeof MutationObserver !== 'function') return
-            const node = document.createElement('div'); node.className = 'cm-plan-host'; node.dataset.cmContextCosts = ''
-            let currentCard = null
-            const sync = () => {
-              if (node.isConnected && currentCard?.matches('[data-lc-current]') && scope.contains(currentCard)) return
-              const card = Original ? scope.querySelector('[data-lc-current]') : [...scope.querySelectorAll('[data-slot="conversation.view"] [data-lc-current]')].find(card => card.closest('[data-conversation-session]') === scope)
-              if (!card) { node.remove(); setTarget(null); return }
-              // The peer measures its overview card to lay out the context browser.
-              // In a modal, keep our asynchronous content outside that measured card.
-              const parent = card.closest('.lc-modal-card') ? card.parentElement : card
-              if (node.parentElement !== parent) {
-                currentCard = card
-                if (parent === card) card.appendChild(node); else card.after(node)
-                setTarget(node)
-              }
-            }
-            const observer = new MutationObserver(sync)
-            observer.observe(scope, { childList: true, subtree: true }); sync()
-            return () => { observer.disconnect(); node.remove() }
-          }, [props.sessionId])
-          const text = (zh, english) => uiText(getLocale(), zh, english)
-          const displayable = isCurrencyCode(config?.currency) && (config.currency === 'USD' || Number.isFinite(config.exchangeRate) && config.exchangeRate > 0)
-          const currency = displayable ? config.currency : 'USD'
-          const rate = currency === 'USD' ? 1 : config.exchangeRate
-          const money = value => (currency === config?.currency && config.symbol || currency + ' ') + (value * rate).toLocaleString(undefined, { maximumFractionDigits: 6 })
-          const portal = target && props.sessionId ? createPortal(el(ContextCosts, { key: props.sessionId, api, sessionId: props.sessionId, integrated: true, text, revision, currency, money }), target) : null
-          return Original ? el('div', { ref: container, style: { display: 'contents' }, 'data-cm-context-bridge': props.sessionId }, el(Original, props), portal)
-            : el(Fragment, null, el('span', { ref: container, hidden: true }), portal)
-        }
-      }
-      const disposeAll = () => { active = false; for (const dispose of disposers) dispose(); for (const bridge of bridges.values()) bridge.dispose(); bridges.clear() }
-      try {
-        for (const [name, key, id] of contextTargets) {
-          const main = name === 'conversation.view', registration = main ? 'conversation.input.overlay' : name
-          let syncing = false
-          const sync = () => {
-            if (!active || syncing) return
-            syncing = true
-            try {
-              const matches = slots.entries(name).filter(entry => entry.locale === 'dsh-context' && entry.options[key] === id && entry.registrant !== 'dsh-cost-meter-context-bridge')
-              const original = matches.length === 1 ? matches[0] : null, previous = bridges.get(name)
-              const winner = slots.entriesOfSlot(name).find(entry => entry.options[key] === id)
-              if (previous?.original === original && slots.entries(registration).some(entry => entry.component === previous.component)
-                && (main ? winner === original : winner?.component === previous.component)) return
-              previous?.dispose(); bridges.delete(name)
-              // A newer plugin declaring child slots or an exclusive store needs a
-              // new adapter; never borrow those ownership rights or override peers.
-              if (!original || original.children || original.store || typeof original.component !== 'function') return
-              if (slots.entriesOfSlot(name).find(entry => entry.options[key] === id) !== original) return
-              if (main && typeof slots.spec === 'function' && !slots.spec(registration)) return
-              const component = wrap(main ? null : original.component)
-              // A separate, inert composer contribution has normal session props
-              // and can portal into this occurrence's peer card without another tab.
-              const dispose = slots.register(main ? { name: registration, id: 'cost-meter-context-main', registrant: 'dsh-cost-meter-context-bridge' }
-                : { name, ...original.options, inject: original.inject, locale: original.locale,
-                  priority: (original.options.priority ?? 0) - 1, registrant: 'dsh-cost-meter-context-bridge' }, component)
-              bridges.set(name, { original, component, dispose })
-            } finally { syncing = false }
-          }
-          disposers.push(slots.subscribe(name, sync)); if (main) disposers.push(slots.subscribe(registration, sync)); sync()
-        }
-      } catch (error) { disposeAll(); throw error }
-      return disposeAll
-    }
-
-    const introKey = 'dsh-cost-meter:context-intro-seen'
-    const introSeen = () => { try { return localStorage.getItem(introKey) === '1' } catch { return false } }
-    const rememberIntro = () => { try { localStorage.setItem(introKey, '1') } catch { /* host config remains the durable preference */ } }
-
-    /** Shared controller: one prompt per client, opt-in persisted in the host profile. */
-    function createContextIntegration(ctx, api, store, getLocale, createPortal) {
-      const slots = ctx.get('slots'), listeners = new Set(), disposers = []
-      let active = true, bridge = null, originals = [], checked = false, checkId = 0, shown = introSeen(), intent = null, changeId = 0, writes = Promise.resolve()
-      let reconciling = false, reconcileAgain = false
-      let state = { peer: { version: '', compatible: false, reason: 'unavailable' }, available: false, enabled: false, saving: false, error: '', prompt: false, manual: false }
-      const supported = ['entries', 'entriesOfSlot', 'register', 'subscribe'].every(key => typeof slots?.[key] === 'function')
-      const emit = patch => {
-        if (Object.keys(patch).every(key => Object.is(state[key], patch[key]))) return
-        state = { ...state, ...patch }
-        for (const fn of [...listeners]) fn()
-      }
-      const reconcile = () => {
-        if (!active) return
-        // Real SlotRegistry emits slots/changed inside register/dispose. A
-        // listener may synchronously publish the cost store again. Finish this
-        // transaction and retain its disposer before handling that publication.
-        if (reconciling) { reconcileAgain = true; return }
-        reconciling = true
-        try {
-          do {
-            reconcileAgain = false
-            const config = store.getSnapshot().state?.config
-            const available = supported && state.peer.compatible && originals.length > 0
-            const enabled = available && !state.saving && (intent ?? config?.contextCostsEnabled) === true
-            if (!enabled && bridge) { const dispose = bridge; bridge = null; dispose() }
-            if (enabled && !bridge) {
-              const dispose = installContextCosts(ctx, { ...api, disableIntegration: () => void choose(false) }, getLocale, createPortal, store)
-              if (active) bridge = dispose; else dispose()
-            }
-            const prompt = state.prompt && (state.manual || available)
-            if (active) emit({ available, enabled, prompt: prompt || !!(config && available && !config.contextCostsPromptSeen && !config.contextCostsEnabled && !shown) })
-          } while (active && reconcileAgain)
-        } finally { reconciling = false }
-      }
-      let checking = false
-      const check = async (force = false) => {
-        if (!active || !supported) return
-        const next = contextTargets.flatMap(([name, key, id]) => slots.entries(name).filter(entry => entry.locale === 'dsh-context' && entry.options[key] === id && entry.registrant !== 'dsh-cost-meter-context-bridge' && !entry.children && !entry.store && typeof entry.component === 'function'))
-        const unchanged = checked && next.length === originals.length && next.every((entry, i) => entry === originals[i])
-        if (unchanged && (!force || checking)) return
-        checking = true
-        originals = next; checked = true
-        const id = ++checkId
-        // Stop an existing bridge until a changed peer has been checked again.
-        if (!unchanged) {
-          emit({ peer: { version: '', compatible: false, reason: next.length ? 'unavailable' : 'missing' } }); reconcile()
-        }
-        try {
-          const peer = await api.getContextIntegration()
-          if (active && id === checkId) {
-            if (['version', 'compatible', 'reason'].some(key => state.peer[key] !== peer[key])) emit({ peer })
-            reconcile()
-          }
-        } catch { if (active && id === checkId) reconcile() }
-        finally { if (id === checkId) checking = false }
-      }
-      function opened() { shown = true; rememberIntro() }
-      async function choose(enabled, dismissOnly = false) {
-        if (!active || enabled && !state.available && !dismissOnly) return
-        const id = ++changeId
-        opened(); intent = enabled
-        // Closing never waits on storage or RPC. Even a failed save cannot trap the user.
-        emit({ prompt: false, manual: false, saving: true, error: '' }); reconcile()
-        const write = writes.catch(() => {}).then(() => api.saveIntegration(enabled))
-        writes = write
-        try {
-          await write
-          if (active && id === changeId) { intent = null; emit({ saving: false }); reconcile() }
-        } catch {
-          if (active && id === changeId) { intent = false; emit({ saving: false, error: 'save' }); reconcile() }
-        }
-      }
-      disposers.push(store.subscribe(reconcile))
-      if (supported) for (const [name] of contextTargets) disposers.push(slots.subscribe(name, () => void check()))
-      const onVisibility = () => { if (!document.hidden) void check(true) }
-      document.addEventListener('visibilitychange', onVisibility)
-      const storage = event => { if (event.key === introKey && event.newValue === '1' && !shown) { shown = true; emit({ prompt: false }); reconcile() } }
-      window.addEventListener('storage', storage)
-      void check(); reconcile()
-      const dismiss = () => choose(state.manual ? store.getSnapshot().state?.config?.contextCostsEnabled === true : false, true)
-      return { getSnapshot: () => state, subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) }, choose, dismiss, opened,
-        preview: () => emit({ prompt: true, manual: true }), refresh: () => void check(true),
-        dispose: () => { active = false; ++checkId; for (const dispose of disposers) dispose(); bridge?.(); listeners.clear(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('storage', storage) } }
-    }
-
-    const introCss = `
-      .cm-context-intro{--cmp-top:var(--dsh-frame-chrome-top,var(--dsh-frame-top-clearance,0px));inset:var(--cmp-top) 0 0;pointer-events:auto;overflow:hidden;box-sizing:border-box;color:var(--dsw-alias-label-primary,#25262b);background:var(--cm-opaque-base,#fff);background:rgb(from var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-base,#fff)) r g b / 1);font:13px/1.6 var(--ds-font-family-sans,system-ui);border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:var(--dsw-radius-xl,16px);padding:0;width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - var(--cmp-top) - 32px);margin:auto;box-shadow:var(--dsw-elevation-prominent,0 24px 80px #0003)}
-      .cm-context-intro[open]{display:flex;flex-direction:column}.cm-context-intro::backdrop{inset:var(--dsh-frame-chrome-top,var(--dsh-frame-top-clearance,0px)) 0 0;background:#0005}.cm-context-intro *{box-sizing:border-box}.cm-context-intro h2,.cm-context-intro p{margin:0}.cm-context-intro h2{font-size:18px;font-weight:600}.cm-context-intro button{font:inherit;cursor:pointer;border:1px solid var(--dsw-alias-border-l3,#e9eaed);background:transparent;border-radius:8px;padding:7px 14px;color:inherit}.cm-context-intro button:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px}.cm-context-intro button:disabled{opacity:.5;cursor:default}
-      .cm-context-intro-head,.cm-context-intro-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 24px;flex:none;z-index:1}.cm-context-intro-head{top:0;border-bottom:1px solid var(--dsw-alias-border-l3,#e9eaed)}.cm-context-intro-foot{bottom:0;border-top:1px solid var(--dsw-alias-border-l3,#e9eaed);flex-wrap:wrap}.cm-context-intro-body{padding:20px 24px;overflow:auto;min-height:0;overscroll-behavior:contain}.cm-context-intro button.cm-context-close{border:0;padding:0;width:30px;height:30px;flex-shrink:0;font-size:22px;line-height:30px}.cm-context-intro .cm-context-primary{background:var(--dsw-alias-state-business-primary,#4d6bfe);color:#fff;border-color:transparent}.cm-context-muted{font-size:12px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-intro-actions{display:flex;gap:8px;margin-left:auto}
-      .cm-context-previews{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}.cm-context-preview{border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:12px;padding:14px;min-width:0;background:var(--dsw-alias-bg-layer-1,#f7f8fa)}.cm-context-preview h3{font-size:12px;font-weight:500;margin:0 0 12px}.cm-context-preview-card{background:var(--dsw-alias-bg-base,#fff);border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:10px;padding:14px}.cm-context-preview-number{font-size:22px;font-variant-numeric:tabular-nums;margin:6px 0}.cm-context-preview-number span{font-size:11px;font-weight:400}.cm-context-preview-bar{height:8px;display:flex;overflow:hidden;border-radius:4px;margin:10px 0}.cm-context-preview-bar i{display:block}.cm-context-preview-legend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:10px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-preview-extra{border-top:1px solid var(--dsw-alias-border-l3,#e9eaed);margin-top:14px;padding-top:12px}.cm-context-preview-metrics{display:flex;gap:12px;margin:8px 0}.cm-context-preview-metrics span{display:block;font-size:10px;color:var(--dsw-alias-label-secondary,#737780)}.cm-context-preview-metrics b{font-size:15px;font-weight:500}.cm-context-preview-row{display:flex;justify-content:space-between;font-size:11px;margin-top:8px}
-      .cm-context-setting{border:1px solid var(--dsw-alias-border-l3,#e9eaed);border-radius:12px;padding:14px 16px;margin-bottom:18px}.cm-context-setting label{display:flex;align-items:center;gap:9px;cursor:pointer}.cm-context-setting input{accent-color:var(--dsw-alias-state-business-primary,#4d6bfe);width:15px;height:15px}.cm-context-setting p{margin-top:7px}.cm-context-setting .cm-plan-actions{margin-top:8px}
-      @media(max-width:580px){.cm-context-previews{grid-template-columns:1fr}.cm-context-intro-body{padding:16px}.cm-context-intro-head,.cm-context-intro-foot{padding:14px 16px}.cm-context-intro-foot>p{width:100%}.cm-context-intro-actions{width:100%}.cm-context-intro-actions button{flex:1}}
-    `
-    function ContextPreview({ after, text }) {
-      const labels = [text('系统', 'System'), text('工具定义', 'Tools'), text('用户', 'User'), text('历史回复', 'Replies'), text('工具结果', 'Results')]
-      const colors = [0, 1, 2, 5, 6].map(index => contextColors[index])
-      return el('section', { className: 'cm-context-preview', 'aria-label': after ? text('启用后预览', 'Enabled preview') : text('启用前预览', 'Before preview') },
-        el('h3', null, after ? text('启用后 · 上下文 + 费用', 'After · context + costs') : text('启用前 · 上下文', 'Before · context')),
-        el('div', { className: 'cm-context-preview-card' }, el('p', null, text('当前上下文', 'Current context')),
-          el('div', { className: 'cm-context-preview-number' }, '12,000', el('span', null, ' / 128,000 tokens')),
-          el('div', { className: 'cm-context-preview-bar', 'aria-hidden': true, style: { background: 'var(--dsw-alias-border-l3,#e5e7eb)' } }, ...[10, 15, 10, 15, 50].map((width, i) => el('i', { key: i, style: { width: width * 12000 / 128000 + '%', background: colors[i] } }))),
-          el('div', { className: 'cm-context-preview-legend' }, ...labels.map((label, i) => el('span', { key: label }, el('i', { className: 'cm-plan-dot', style: { background: colors[i] } }), label))),
-          after ? el('div', { className: 'cm-plan cm-context-preview-extra' }, el('p', null, text('上下文费用构成', 'Context cost breakdown')),
-            el('div', { className: 'cm-context-preview-metrics' }, el('div', null, el('span', null, text('输入费用参考', 'Input cost reference')), el('b', null, '≈ $0.012'))),
-            el('p', { className: 'cm-context-muted' }, text('按非缓存单价估算', 'Estimated at uncached rates')),
-            el(CostBreakdown, { text, total: 12000, label: text('费用占比', 'Cost share'), rows: [1200, 1800, 1200, 1800, 6000].map((tokens, i) => ({ key: String(i), label: labels[i], value: tokens, tokens, amount: '≈ $' + tokens / 1e6, color: colors[i] })) }),
-            el('div', { className: 'cm-context-preview-extra' }, el('p', null, text('最近一次调用', 'Latest call')), el('div', { className: 'cm-context-preview-row' }, el('span', null, text('输入 $0.012 · 输出 $0.004', 'Input $0.012 · output $0.004'))),
-              el('p', { className: 'cm-context-muted' }, text('用量计费合计 $0.016', 'Usage-based total $0.016')))) : null))
-    }
-    function ContextPrompt({ manager, getLocale }) {
-      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), ref = useRef(null)
-      const text = (zh, en) => uiText(getLocale(), zh, en)
-      useEffect(() => {
-        const dialog = ref.current
-        if (!state.prompt || !dialog) return
-        let active = true, opened = false, previousFocus = null
-        const show = () => {
-          if (!active || opened || document.hidden) return
-          if (!state.manual && introSeen()) { void manager.dismiss(); return }
-          if (!state.manual && [...document.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"],.lc-modal-backdrop')].some(node => node !== dialog && node.getClientRects().length)) return
-          try { previousFocus = document.activeElement; dialog.showModal(); opened = true; manager.opened() } catch { /* another UI transition: retry while this one prompt is pending */ }
-        }
-        let timer
-        const attempt = () => { show(); if (!opened && !document.hidden) timer = setTimeout(attempt, 1000) }
-        const onVisibility = () => { clearTimeout(timer); if (!document.hidden && !opened) attempt() }
-        attempt(); document.addEventListener('visibilitychange', onVisibility)
-        return () => { active = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); if (dialog.open) dialog.close(); if (opened && previousFocus?.isConnected) previousFocus.focus?.({ preventScroll: true }) }
-      }, [state.prompt, state.manual, manager])
-      if (!state.prompt) return null
-      return el('dialog', { ref, className: 'cm-context-intro', 'aria-labelledby': 'cm-context-intro-title', 'aria-describedby': 'cm-context-intro-description',
-        onKeyDown: event => {
-          if (event.key !== 'Tab') return
-          const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled)')].filter(node => node.getClientRects().length)
-          const first = buttons[0], last = buttons.at(-1)
-          if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last) { event.preventDefault(); (event.shiftKey ? last : first)?.focus() }
-        },
-        onCancel: event => { event.preventDefault(); void manager.dismiss() }, onClose: () => { if (manager.getSnapshot().prompt) void manager.dismiss() },
-        onClick: event => { if (event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) void manager.dismiss() } } },
-        !sheet?.managed && el('style', null, contextCostsCss + introCss),
-        el('header', { className: 'cm-context-intro-head' }, el('div', null, el('h2', { id: 'cm-context-intro-title' }, text('让上下文占用与费用一起可见', 'See context usage and costs together')), el('p', { className: 'cm-context-muted' }, 'dsh-context × dsh-cost-meter')),
-          el('button', { type: 'button', className: 'cm-context-close', 'aria-label': text('关闭预览', 'Close preview'), autoFocus: true, onClick: () => void manager.dismiss() }, '×')),
-        el('div', { className: 'cm-context-intro-body' }, el('p', { id: 'cm-context-intro-description' }, state.available
-          ? text('已检测到兼容版本 ', 'Compatible version detected: ') + 'dsh-context ' + state.peer.version + text('。启用后，在它的当前上下文面板内增加上下文费用区。', '. Add context costs inside its current-context panel.')
-          : text('界面预览。检测到已验证的兼容版本后，可以开启联动。', 'Interface preview. Enable integration when a verified compatible version is detected.')),
-          el('div', { className: 'cm-context-previews' }, el(ContextPreview, { text, after: false }), el(ContextPreview, { text, after: true }))),
-        el('footer', { className: 'cm-context-intro-foot' },
-          el('div', { className: 'cm-context-intro-actions' }, el('button', { type: 'button', onClick: () => void manager.dismiss() }, state.manual ? text('关闭预览', 'Close preview') : text('暂不启用', 'Not now')),
-            el('button', { type: 'button', className: 'cm-context-primary', disabled: !state.available || state.saving, onClick: () => void manager.choose(true) }, text('启用联动', 'Enable integration')))))
-    }
-    function ContextIntegrationSettings({ manager, getLocale }) {
-      const state = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot), text = (zh, en) => uiText(getLocale(), zh, en)
-      return el('details', { className: 'cm-plan cm-context-setting', 'aria-label': text('dsh-context 联动设置', 'dsh-context integration settings') }, !sheet?.managed && el('style', null, contextCostsCss + introCss),
-        el('summary', null, 'dsh-context ' + text('联动', 'integration') + ' · ' + (state.enabled ? text('已启用', 'On') : text('未启用', 'Off'))), el('div', null,
-        el('label', null, el('input', { type: 'checkbox', role: 'switch', checked: state.enabled, disabled: state.saving || !state.available, onChange: event => void manager.choose(event.target.checked) }), text('在 dsh-context 面板中显示上下文费用', 'Show context costs in dsh-context')),
-        el('p', { className: 'cm-plan-sub' }, state.available ? 'dsh-context ' + state.peer.version
-          : state.peer.reason === 'missing' ? text('请安装并启用 dsh-context，然后重新检测。', 'Install and enable dsh-context, then check again.') : state.peer.reason === 'unavailable' ? text('无法读取 dsh-context 状态，请重新检测。', 'Could not read dsh-context status. Check again.') : text('当前 dsh-context 未提供所需界面接口，请更新插件或宿主后重新检测。', 'Required dsh-context view interfaces are unavailable. Update the plugin or host, then check again.')),
-        state.error ? el('p', { className: 'cm-plan-error', role: 'alert' }, text('设置保存失败，联动保持关闭。可在此重试。', 'Could not save the setting; integration remains off. Retry here.')) : null,
-        el('div', { className: 'cm-plan-actions' }, el('button', { type: 'button', onClick: manager.preview }, text('查看启用前后预览', 'Preview before and after')), el('button', { type: 'button', onClick: manager.refresh }, text('重新检测', 'Check again')))))
-    }
-
     function Pager({ offset, count, size, onChange, text }) {
       return el('div', { className: 'cm-stat-page' },
         el('span', { className: 'cm-stat-sub' }, count ? `${offset + 1}–${Math.min(offset + size, count)} / ${count}` : '0'),
         button(text('上一页', 'Previous'), () => onChange(Math.max(0, offset - size)), { disabled: !offset }),
         button(text('下一页', 'Next'), () => onChange(offset + size), { disabled: offset + size >= count }))
     }
-    function Chart({ rows, money, text, onSelect, label }) {
+    // Format each bar once per data render. Pointer and keyboard updates only
+    // move the readout within this chart, without reformatting the whole series.
+    function trendPresentation(rows, money, detailMoney, text, missingRate) {
+      const unpriced = row => row.unpriced || (missingRate && row.unrated)
+      const partial = row => row.unknown || unpriced(row)
+      const unknown = row => !row.recorded && partial(row)
+      const price = (row, format) => {
+        if (unknown(row)) return row.unknown ? text('费用未知', 'Cost unknown') : text('未定价', 'Unpriced')
+        // A recorded Plan-only charge can have a known API cost of zero.
+        return (partial(row) ? text('已知 ', 'Known ') : '') + format(row.value)
+      }
+      const total = { value: rows.reduce((n, row) => n + row.value, 0), recorded: rows.some(row => row.recorded),
+        unknown: rows.some(row => row.unknown), unpriced: rows.some(unpriced) }
+      const peak = rows.reduce((a, b) => b.value > a.value || b.value === a.value && !a.recorded && b.recorded ? b : a)
+      const points = rows.map(row => {
+        const usage = []
+        if (!row.unknown || row.calls) usage.push(row.calls.toLocaleString() + text(' 次调用', ' calls'), row.tokens.toLocaleString() + ' Tokens')
+        if (row.unknown) usage.push(row.unknown + text(' 次无回执', ' missing receipts'))
+        return { ...row, fee: price(row, detailMoney), usage, unknownCost: unknown(row),
+          height: row.value ? 'max(3px,' + row.value / peak.value * 100 + '%)' : '2px' }
+      })
+      const summary = [
+        rows[0].size > 1 && text('最多 ', 'Up to ') + rows[0].size + text(' 天/柱', ' days/bar'),
+        !unknown(total) && text('最高 ', 'Peak ') + price(peak, money),
+        text('合计 ', 'Total ') + price(total, money),
+      ].filter(Boolean)
+      return { points, peak: points[rows.indexOf(peak)], summary }
+    }
+
+    function TrendChart({ points, summary, peak, text, onSelect, label }) {
+      const [pinned, pin] = useState(null), [hovered, hover] = useState(null), [focused, focus] = useState(null)
+      const bars = useRef(null)
+      const selected = points.find(row => row.from === pinned)
+      const cursor = points.find(row => row.from === focused?.from)
+      const active = points.find(row => row.from === hovered) ?? (focused?.show ? cursor : null) ?? selected
+      const shown = active ?? peak, index = points.indexOf(shown), last = points.length - 1
+      const position = (index + .5) / points.length
+      const move = (event, i) => {
+        const target = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last }
+        if (!Object.hasOwn(target, event.key)) return
+        event.preventDefault(); event.stopPropagation()
+        const next = Math.min(last, Math.max(0, target[event.key]))
+        hover(null); focus({ from: points[next].from, show: true })
+        bars.current.children[next].focus()
+      }
+      const clear = event => {
+        if (selected && !bars.current.contains(event.target)) bars.current.children[points.indexOf(selected)].focus({ preventScroll: true })
+        pin(null); hover(null); focus(previous => previous && { ...previous, show: false })
+      }
+      const step = delta => button(delta < 0 ? '‹' : '›', () => {
+        hover(null); focus(null); pin(points[index + delta].from)
+      }, { className: 'cm-stat-trend-nav cm-stat-trend-' + (delta < 0 ? 'prev' : 'next'),
+        disabled: !points[index + delta], 'aria-label': delta < 0 ? text('上一柱', 'Previous bar') : text('下一柱', 'Next bar') })
+      const ticks = points.length <= 8 ? points.length : 5
+      const different = selected && selected !== active
+      const inline = parts => parts.map((part, i) => el(Fragment, { key: i }, i ? ' · ' : '', el('bdi', null, part)))
+      return el('div', { className: 'cm-stat-trend', onKeyDown: e => {
+        if (e.key !== 'Escape' || !active) return
+        e.preventDefault(); e.stopPropagation(); clear(e)
+      } },
+        el('div', { className: 'cm-stat-trend-head' }, el('h3', null, label),
+          el('span', { className: 'cm-stat-trend-caption' },
+            el('span', { style: { visibility: different ? 'hidden' : undefined } }, inline(summary)),
+            different && el('span', null, text('已选 ', 'Selected '), el('bdi', { dir: 'ltr' }, selected.label)))),
+        el('div', { className: 'cm-stat-trend-plot', dir: 'ltr' },
+          el('div', { ref: bars, className: 'cm-stat-chart', role: 'group', 'aria-label': label, onPointerLeave: () => hover(null) },
+            points.map((row, i) => el('button', {
+              key: row.from, type: 'button', className: 'cm-stat-bar', 'data-from': row.from, 'data-to': row.to,
+              'data-active': row === active || undefined, 'data-unknown': row.unknownCost || undefined, 'data-empty': !row.value || undefined,
+              'data-peak': !active && row === peak || undefined,
+              'aria-pressed': row === selected, 'aria-label': row.label + ' · ' + row.fee + ' · ' + row.usage.join(' · '),
+              tabIndex: row === (cursor ?? selected ?? points[0]) ? 0 : -1,
+              onPointerEnter: e => { if (e.pointerType !== 'touch') hover(row.from) },
+              onFocus: e => focus({ from: row.from, show: e.currentTarget.matches(':focus-visible') }), onBlur: () => focus(null),
+              onKeyDown: e => move(e, i), onClick: e => row === selected ? clear(e) : pin(row.from),
+            }, el('span', { style: { height: row.height } })))),
+          el('div', { className: 'cm-stat-trend-readout', 'data-active': !!active || undefined, style: {
+            [position <= .5 ? 'left' : 'right']: 'min(' + (Math.min(position, 1 - position) * 100) + '% + 12px,max(0px,100% - 224px))',
+          } }, step(-1),
+          el('div', { className: 'cm-stat-trend-info', role: 'tooltip' }, el('span', { dir: 'ltr' }, shown.label),
+            el('strong', null, shown.fee), el('small', null, inline(shown.usage))), step(1)),
+          el('div', { className: 'cm-stat-axis', 'aria-hidden': true, 'data-dense': last >= 8 || undefined,
+            style: { gridTemplateColumns: 'repeat(' + points.length + ',minmax(0,1fr))' } },
+          ...Array.from({ length: ticks }, (_, i) => {
+            const at = Math.round(i * last / Math.max(1, ticks - 1))
+            const date = i === ticks - 1 ? points[at].to : points[at].from
+            return el('span', { key: i, style: { gridColumn: at + 1 } }, date.slice(5).replace('-', '/'))
+          }))),
+        el('div', { className: 'cm-stat-trend-actions' },
+          el('span', { style: { visibility: selected ? 'hidden' : undefined } }, text('点击固定', 'Pin a bar')),
+          el('span', { className: 'cm-stat-trend-tools', style: { visibility: selected ? undefined : 'hidden' } },
+            button(text('查看明细', 'View details'), () => onSelect(selected), { className: 'cm-stat-trend-detail', disabled: !selected, 'aria-description': selected?.label }),
+            button('×', clear, { className: 'cm-stat-trend-clear', disabled: !selected, 'aria-label': text('取消固定', 'Unpin') }))))
+    }
+
+    function Chart({ rows, money, detailMoney = money, text, onSelect, label, missingRate }) {
+      if (rows[0]?.from) return el(TrendChart, { ...trendPresentation(rows, money, detailMoney, text, missingRate), text, onSelect, label })
       const max = Math.max(0, ...rows.map(r => r.value)), total = rows.reduce((n, r) => n + r.value, 0)
       return el('div', null,
         el('div', { className: 'cm-stat-panel-head' }, el('h3', null, label), el('span', { className: 'cm-stat-sub' }, text('最高 ', 'Peak ') + money(max) + ' · ' + text('合计 ', 'Total ') + money(total))),
         el('div', { className: 'cm-stat-chart', role: 'group', 'aria-label': label }, rows.map((row, i) => el('button', {
-          key: i, type: 'button', className: 'cm-stat-bar', title: row.label + ' · ' + money(row.value), 'aria-label': row.label + ' · ' + money(row.value),
+          key: i, type: 'button', className: 'cm-stat-bar', title: row.label + ' · ' + detailMoney(row.value), 'aria-label': row.label + ' · ' + detailMoney(row.value),
           onClick: () => onSelect(row),
         }, el('span', { style: { height: max ? Math.max(1, row.value / max * 100) + '%' : '0%', opacity: row.value ? undefined : .2 } })))),
         el('div', { className: 'cm-stat-axis' }, el('span', null, rows[0]?.label), el('span', null, rows.at(-1)?.label)))
@@ -725,7 +727,18 @@ window.__ModuleLoader__.load({
       const width = Math.max(1, Math.ceil(days.length / 60)), rows = []
       for (let i = 0; i < days.length; i += width) {
         const group = days.slice(i, i + width), from = group[0].date, to = group.at(-1).date
-        rows.push({ from, to, label: from === to ? from : from + ' – ' + to, value: group.reduce((n, d) => n + amount(d, basis), 0) })
+        const row = { from, to, size: group.length, label: from === to ? from : from + ' – ' + to,
+          value: 0, calls: 0, tokens: 0, unknown: 0, unpriced: false, unrated: false, recorded: false }
+        for (const day of group) {
+          row.value += amount(day, basis)
+          row.calls += day.calls || 0
+          row.tokens += tokens(day) || 0
+          row.unknown += day.attempts?.unknown || 0
+          row.unpriced ||= day.unpriced === true || unpricedAttempts(day) > 0 || noRecordedPrice(day)
+          row.unrated ||= day.unpriced == null && !day.cost && day.calls > 0
+          row.recorded ||= day.cost > 0 || (day.unpriced === false && day.calls > 0 && !unpricedAttempts(day))
+        }
+        rows.push(row)
       }
       return rows
     }
@@ -810,7 +823,7 @@ window.__ModuleLoader__.load({
     // A missing current rate must not hide a historical amount, including
     // a Plan-only charge when the selected API amount is genuinely zero.
     const noRecordedPrice = (row, missingRate = false) =>
-      !row.cost && (unpricedAttempts(row) > 0 || (row.priced === false || missingRate) && row.calls > 0)
+      !row.cost && (unpricedAttempts(row) > 0 || (row.priced === false || (row.unpriced ?? missingRate)) && row.calls > 0)
     function attemptSummary(row, basis, money, text) {
       const { attempts } = row
       if (!attempts) return null
@@ -860,13 +873,20 @@ window.__ModuleLoader__.load({
       coordination: text('代理协作', 'Agent coordination'), job: text('后台任务', 'Background jobs'), planning: text('任务规划', 'Planning'),
       'multi-tool': text('多类工具', 'Mixed tools'), 'other-tools': text('其余组合', 'Other combinations'), other: text('其他调用', 'Other calls'),
     })
-    function statisticsMoney(config) {
+    const cents = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    function statisticsMoney(config, mode = 'detail') {
       const rate = Number(config.exchangeRate)
       const symbol = config.symbol || '$'
       const decimals = Number.isInteger(config.decimals) ? Math.max(0, Math.min(10, config.decimals)) : 4
       return (usd, full = false) => {
         const shown = usd * (Number.isFinite(rate) && rate > 0 ? rate : 1)
         if (full) return symbol + String(shown)
+        // Round only the final converted total, keeping detail precision and tiny charges visible.
+        if (mode === 'summary') {
+          if (!Number.isFinite(shown)) return '—'
+          const amount = cents.format(shown.toFixed(10))
+          return shown > 0 && amount === '0.00' ? '<' + symbol + '0.01' : symbol + amount
+        }
         let digits = decimals
         while (shown !== 0 && digits < 10 && Number(shown.toFixed(digits)) === 0) {
           digits = Math.min(10, digits + 2)
@@ -969,7 +989,7 @@ window.__ModuleLoader__.load({
       return filter.operation === tile.operation && (!filter.operationGroup || filter.operationGroup === tile.operationGroup)
     }
 
-    function FeeTreemap({ value, basis, colors, actorName, groupName, money, text, onSelect, initialGrouping = 'operation', initialFocus = '', inline }) {
+    function FeeTreemap({ value, basis, colors, actorName, groupName, money, detailMoney = money, text, onSelect, initialGrouping = 'operation', initialFocus = '', inline }) {
       const root = useRef(null), [width, setWidth] = useState(720), [inlineHeight, setInlineHeight] = useState(180)
       const [focus, setFocus] = useState(initialFocus), [hovered, setHovered] = useState(null), [grouping, setGrouping] = useState(initialGrouping)
       const embedded = !!inline
@@ -996,7 +1016,7 @@ window.__ModuleLoader__.load({
       }
       const main = value.hierarchy.find(row => !row.parentId)
       const shareText = units => embedded && !units ? '<0.1%' : (units / 10).toFixed(1) + '%'
-      const caption = (node, full = false) => node.label + ' · ' + displayFee(node.value, node.unpriced, money, text, full) + ' · ' + shareText(node.share)
+      const caption = (node, full = false) => node.label + ' · ' + displayFee(node.value, node.unpriced, detailMoney, text, full) + ' · ' + shareText(node.share)
       const smallGroups = []
       const press = action => event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); action() } }
       const rects = feeRectangles(shownGroups, 0, 0, width, height)
@@ -1093,7 +1113,8 @@ window.__ModuleLoader__.load({
         el('tbody', null, ...rows.map(row => el('tr', { key: row.key, 'data-fee-agent': row.actor ? row.id : undefined },
           el('td', null, el('div', { className: 'cm-fee-tree-name', style: { paddingInlineStart: inline ? Math.min(row.depth, 4) * 10 : Math.min(row.depth, 8) * 18 } },
             row.actor ? el('button', { type: 'button', className: 'cm-fee-tree-toggle', 'aria-label': row.label, 'aria-expanded': row.id === main.id || open.includes(row.id), disabled: row.id === main.id,
-              onClick: () => setOpen(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id]) }, row.id === main.id || open.includes(row.id) ? '⌄' : '›') : el('span', { className: 'cm-fee-tree-toggle' }),
+              onClick: () => setOpen(previous => previous.includes(row.id) ? previous.filter(id => id !== row.id) : [...previous, row.id]) },
+              el('span', { className: 'cm-stat-chevron', 'aria-hidden': true })) : el('span', { className: 'cm-fee-tree-toggle' }),
             el('i', { className: 'cm-plan-dot', style: { background: row.color } }), el('button', { type: 'button', className: 'cm-fee-link', title: row.label, onClick: () => onSelect(row.filter, row.label) }, row.label))),
           el('td', null, row.steps.toLocaleString()), el('td', null, row.calls.toLocaleString()),
           el('td', null, displayFee(amount(row, basis), row.unpriced, money, text)),
@@ -1155,10 +1176,10 @@ window.__ModuleLoader__.load({
     /** Fixed-size cells keep the smallest billed step visible; only visible metadata pages are read. */
     function StepFeeGrid({ api, sessionId, basis, revision, value, colors, actorName, money, text, onInspect, inline = false }) {
       const [order, setOrder] = useState('time'), [operation, setOperation] = useState(''), [agent, setAgent] = useState(''), [retry, setRetry] = useState(0)
-      const [width, setWidth] = useState(720), [scroll, setScroll] = useState(0), [hovered, setHovered] = useState(null)
+      const [width, setWidth] = useState(720), [scroll, setScroll] = useState(0), [activeIndex, setActiveIndex] = useState(null)
       const [pages, setPages] = useState({}), [error, setError] = useState(''), [total, setTotal] = useState(value.totalSteps), [target, setTarget] = useState('')
       const viewport = useRef(null), focusIndex = useRef(null), generation = String(revision).slice(0, 96)
-      const identity = JSON.stringify([sessionId, basis, revision, order, operation, agent, retry]), current = useRef(identity), memory = useRef(new Map())
+      const identity = JSON.stringify([sessionId, basis, order, operation, agent]), current = useRef(identity), memory = useRef(new Map())
       const [panelHeight, setPanelHeight] = useState(100)
       // Balance short histories across the card. Long ones scroll in the same
       // viewport, with the row pitch shared by painting, paging and keyboard jumps.
@@ -1169,78 +1190,105 @@ window.__ModuleLoader__.load({
         : Math.max(8, Math.floor(available / 20))
       const pitch = available / columns
       const cell = inline ? Math.min(pitch, Math.max(16, height / Math.max(1, Math.ceil(total / columns)))) : pitch
+      // Use the same whole-pixel height for the scroll range and the short grid.
+      const gridHeight = Math.round(Math.ceil(total / columns) * cell)
       const start = Math.max(0, Math.floor(scroll / cell) - 2) * columns, end = Math.min(total, (Math.ceil((scroll + height) / cell) + 2) * columns)
       const first = Math.floor(start / 400) * 400, last = Math.floor(Math.max(start, end - 1) / 400) * 400
       useEffect(() => {
-        const resize = () => {
+        const resize = entries => {
           const node = viewport.current
           if (!node?.clientWidth) return
           setWidth(Math.max(190, node.clientWidth))
-          if (inline) setPanelHeight(Math.max(40, node.clientHeight - 4))
+          // A fractional overflow can consume the first wheel tick even when clientHeight matches.
+          if (inline) setPanelHeight(Math.max(36, Math.floor(entries?.[0]?.contentRect?.height ?? node.clientHeight - 4)))
         }
         resize(); const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null
         if (viewport.current) observer?.observe(viewport.current)
         return () => observer?.disconnect()
       }, [])
       useEffect(() => {
-        current.current = identity; memory.current = new Map(); setPages({}); setScroll(0); setHovered(null); setError(''); setTotal(value.totalSteps)
+        current.current = identity; focusIndex.current = null
+        setPages({}); setScroll(0); setActiveIndex(null); setTotal(value.totalSteps)
         if (viewport.current) viewport.current.scrollTop = 0
       }, [identity])
+      // New ledger data invalidates cached reads, not the user's filter or scroll position.
+      useEffect(() => { memory.current.clear(); setError('') }, [api, identity, revision, retry])
       useEffect(() => {
         let active = true, timer
-        const load = async force => {
+        const load = async () => {
           try {
-            await Promise.all(Array.from({ length: (last - first) / 400 + 1 }, (_, i) => first + i * 400).map(async offset => {
-              if (!force && memory.current.has(offset)) return
-              const data = await readRequest(api, 'getSessionTrajectory', { sessionId, basis, order, operation, agent, ownOnly: true, detail: 'map', offset, background: true, generation }, revision + ':grid:' + retry, force)
-              if (!active || current.current !== identity) return
-              memory.current.set(offset, data.steps)
-              // Retain neighbouring windows for scrolling back without another request.
-              while (memory.current.size > 6) { const key = [...memory.current.keys()].sort((a, b) => Math.abs(b - first) - Math.abs(a - first))[0]; memory.current.delete(key) }
-              setPages(Object.fromEntries(memory.current)); setTotal(data.matchingSteps); setError('')
-              if (data.refreshing && !timer) timer = setTimeout(() => { timer = null; load(true) }, 900)
-            }))
+            const offsets = []
+            for (let offset = first; offset <= last; offset += 400) {
+              const cached = memory.current.get(offset)
+              if (!cached || cached.refreshing) offsets.push(offset)
+            }
+            if (!offsets.length) return
+            const results = await Promise.all(offsets.map(offset => readRequest(api, 'getSessionTrajectory', {
+              sessionId, basis, order, operation, agent, ownOnly: true, detail: 'map', offset, background: true, generation,
+            }, revision + ':grid:' + retry, memory.current.get(offset)?.refreshing)))
+            if (!active || current.current !== identity) return
+            // Swap the visible pages together so a slower neighbour never flashes empty.
+            results.forEach(({ steps, refreshing }, i) => memory.current.set(offsets[i], { steps, refreshing }))
+            while (memory.current.size > 6) {
+              const key = [...memory.current.keys()].sort((a, b) => Math.abs(b - first) - Math.abs(a - first))[0]
+              memory.current.delete(key)
+            }
+            setPages(Object.fromEntries(memory.current)); setTotal(results[0].matchingSteps); setError('')
+            if (results.some(data => data.refreshing)) timer = setTimeout(load, 900)
           } catch (err) { if (active) setError(String(err?.message ?? err)) }
         }
-        load(false)
+        load()
         return () => { active = false; clearTimeout(timer) }
-      }, [api, identity, first, last])
-      const locate = index => {
+      }, [api, identity, revision, retry, first, last])
+      const locate = React.useCallback(index => {
         const bounded = Math.max(0, Math.min(total - 1, index)), top = Math.floor(bounded / columns) * cell
         if (viewport.current) {
           focusIndex.current = bounded; viewport.current.scrollTop = top; setScroll(viewport.current.scrollTop)
           const node = viewport.current.querySelector('[data-grid-index="' + bounded + '"]')
           if (node && !node.disabled) { node.focus({ preventScroll: true }); focusIndex.current = null }
         }
-      }
+      }, [total, columns, cell])
       useEffect(() => {
         if (focusIndex.current == null) return
         const node = viewport.current?.querySelector('[data-grid-index="' + focusIndex.current + '"]')
         if (node && !node.disabled) { node.focus({ preventScroll: true }); focusIndex.current = null }
       }, [pages, scroll])
-      const kinds = feeKinds(text), max = Math.max(...value.shares.filter(row => !row.other).map(row => amount(row, basis)), 0)
-      const label = row => actorName(row.sessionId) + ' · ' + (row.turn == null ? kinds[row.kind] || row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step)) + ' · ' + (row.tools.join(' + ') || kinds[row.operationKey] || kinds[row.kind] || row.kind)
-      const cells = []
-      for (let i = start; i < end; i++) {
-        const row = current.current === identity ? pages[Math.floor(i / 400) * 400]?.[i % 400] : null, cost = row ? amount(row, basis) : 0
-        const color = row ? colors.get(feeColorKey(value.operations?.find(group => group.key === row.operationKey) ?? { kind: row.kind, tools: [] })) || '#627bff' : 'var(--cm-border)'
-        const opacity = cost > 0 && max > 0 ? 30 + 70 * Math.sqrt(Math.min(1, cost / max)) : 0
-        const title = row ? label(row) + ' · ' + displayFee(cost, row.unpriced, money, text) + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
-        cells.push(el('button', { key: i, type: 'button', className: 'cm-step-cell', disabled: !row, 'data-grid-index': i, 'data-grid-step': row?.key, 'aria-label': title, title,
-          'aria-haspopup': inline ? undefined : 'dialog', 'data-unpriced': row?.unpriced || undefined,
-          style: { position: 'absolute', left: 8 + i % columns * pitch, top: Math.floor(i / columns) * cell, width: pitch - 3, height: cell - 3, background: row ? `color-mix(in srgb, ${color} ${opacity}%, var(--cm-bg))` : 'var(--cm-surface)', borderColor: row && !cost ? color : 'transparent' },
-          onMouseEnter: () => row && setHovered({ ...row, label: label(row) }), onFocus: () => row && setHovered({ ...row, label: label(row) }), onBlur: () => setHovered(null),
-          onClick: () => row && onInspect({ ...row, label: label(row) }),
-          onKeyDown: event => {
-            const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key]
-            if (!shift) return
-            event.preventDefault(); const next = Math.max(0, Math.min(total - 1, i + shift))
-            const node = viewport.current?.querySelector('[data-grid-index="' + next + '"]')
-            if (node && !node.disabled) node.focus(); else locate(next)
-          } }))
-      }
+      const kinds = React.useMemo(() => feeKinds(text), [text])
+      const visiblePages = current.current === identity ? pages : null
+      const stepAt = React.useCallback(i => visiblePages?.[Math.floor(i / 400) * 400]?.steps[i % 400], [visiblePages])
+      const label = React.useCallback(row => actorName(row.sessionId) + ' · ' + (row.turn == null ? kinds[row.kind] || row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step)) + ' · ' + (row.tools.join(' + ') || kinds[row.operationKey] || kinds[row.kind] || row.kind), [actorName, kinds, text])
+      const activeStep = activeIndex != null && activeIndex >= start && activeIndex < end ? stepAt(activeIndex) : null
+      useEffect(() => {
+        if (activeIndex != null && !activeStep) setActiveIndex(null)
+      }, [activeIndex, activeStep])
+      // Moving between cells only changes the status line. Reuse the visible
+      // layer until its metadata, layout, labels or interaction handlers change.
+      const layer = React.useMemo(() => {
+        const max = Math.max(...value.shares.filter(row => !row.other).map(row => amount(row, basis)), 0)
+        const cells = []
+        for (let i = start; i < end; i++) {
+          const row = stepAt(i), cost = row ? amount(row, basis) : 0
+          const color = row ? colors.get(feeColorKey(value.operations?.find(group => group.key === row.operationKey) ?? { kind: row.kind, tools: [] })) || '#627bff' : 'var(--cm-border)'
+          const opacity = cost > 0 && max > 0 ? 30 + 70 * Math.sqrt(Math.min(1, cost / max)) : 0
+          const name = row ? label(row) : ''
+          const title = row ? name + ' · ' + displayFee(cost, row.unpriced, money, text) + ' · ' + feeShare(cost, amount(value, basis)) : text('读取中', 'Loading')
+          cells.push(el('button', { key: i, type: 'button', className: 'cm-step-cell', disabled: !row, 'data-grid-index': i, 'data-grid-step': row?.key, 'aria-label': title, title,
+            'aria-haspopup': inline ? undefined : 'dialog', 'data-unpriced': row?.unpriced || undefined,
+            style: { position: 'absolute', left: 8 + i % columns * pitch, top: Math.floor(i / columns) * cell, width: pitch - 3, height: cell - 3, background: row ? `color-mix(in srgb, ${color} ${opacity}%, var(--cm-bg))` : 'var(--cm-surface)', borderColor: row && !cost ? color : 'transparent' },
+            onMouseEnter: () => row && setActiveIndex(i), onFocus: () => row && setActiveIndex(i), onBlur: () => setActiveIndex(null),
+            onClick: () => row && onInspect({ ...row, label: name }),
+            onKeyDown: event => {
+              const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key]
+              if (!shift) return
+              event.preventDefault(); const next = Math.max(0, Math.min(total - 1, i + shift))
+              const node = viewport.current?.querySelector('[data-grid-index="' + next + '"]')
+              if (node && !node.disabled) node.focus(); else locate(next)
+            } }))
+        }
+        return el('div', { style: { position: 'relative', height: gridHeight } }, ...cells)
+      }, [stepAt, label, start, end, total, gridHeight, columns, pitch, cell, inline, value, basis, colors, money, text, onInspect, locate])
       const stepCount = total.toLocaleString() + text(' 步', ' steps')
-      const hoverLabel = hovered ? hovered.label + ' · ' + displayFee(amount(hovered, basis), hovered.unpriced, money, text) : ''
+      const hoverLabel = activeStep ? label(activeStep) + ' · ' + displayFee(amount(activeStep, basis), activeStep.unpriced, money, text) : ''
       return el('div', { className: 'cm-step-grid' },
         el('div', { className: 'cm-grid-controls' },
           el('select', { value: operation, onChange: event => setOperation(event.target.value), 'aria-label': text('步骤类别', 'Step category') }, el('option', { value: '' }, text('全部用途', 'All activities')), ...(value.operations ?? []).map(row => el('option', { key: row.key, value: row.key }, kinds[row.kind] || row.kind))),
@@ -1249,8 +1297,8 @@ window.__ModuleLoader__.load({
           (!inline || value.totalSteps > 60) && el('form', { onSubmit: event => { event.preventDefault(); if (Number.isSafeInteger(Number(target)) && Number(target) > 0) locate(Number(target) - 1) } }, el('input', { type: 'number', min: 1, max: Math.max(1, total), value: target, onChange: event => setTarget(event.target.value), placeholder: text('序号', 'Index'), 'aria-label': text('定位步骤序号', 'Locate step index') }), button(text('定位', 'Go'), undefined, { type: 'submit' }))),
         !inline && el('div', { className: 'cm-grid-caption' }, el('span', null, text('每格一步 · 颜色区分类别，深浅表示费用', 'One cell per step · hue = activity, shade = cost')), el('span', null, stepCount)),
         error ? el('div', null, errorNotice(error), button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : null,
-        el('div', { className: 'cm-grid-viewport', ref: viewport, style: inline ? undefined : { height: Math.min(height, Math.max(60, Math.ceil(total / columns) * cell)) }, onScroll: event => setScroll(event.currentTarget.scrollTop), onMouseLeave: () => setHovered(null), role: 'group', 'aria-label': text('逐步费用热力图', 'Step cost heatmap') },
-          el('div', { style: { position: 'relative', height: Math.ceil(total / columns) * cell, minHeight: inline ? 0 : 60 } }, ...cells), total === 0 ? el('p', { className: 'cm-stat-empty' }, text('没有符合条件的步骤', 'No matching steps')) : null),
+        el('div', { className: 'cm-grid-viewport', ref: viewport, style: inline ? undefined : { boxSizing: 'content-box', height: Math.min(height, Math.max(60, gridHeight)) }, onScroll: event => setScroll(event.currentTarget.scrollTop), onMouseLeave: () => setActiveIndex(null), role: 'group', 'aria-label': text('逐步费用热力图', 'Step cost heatmap') },
+          total === 0 ? el('p', { className: 'cm-stat-empty' }, text('没有符合条件的步骤', 'No matching steps')) : layer),
         el('div', { className: 'cm-fee-map-status', role: 'status' }, inline
           ? el(Fragment, null, el('span', { title: hoverLabel }, hoverLabel || text('每格一步，颜色越深费用越高', 'One step per cell · darker = higher cost')),
             el('span', null, stepCount))
@@ -1259,8 +1307,9 @@ window.__ModuleLoader__.load({
     }
 
     const feeViewCss = `
-      .cm-fee-tree .cm-fee-link{border:0;padding:3px 0;border-radius:0;background:transparent}.cm-fee-tree .cm-fee-link:hover{color:var(--cm-accent);background:transparent}.cm-fee-tree .cm-fee-tree-toggle{border:0;padding:0;background:transparent;width:18px;height:24px}.cm-fee-tree .cm-stat-table th:first-child{width:48%}.cm-fee-tree .cm-stat-table th:not(:first-child),.cm-fee-tree .cm-stat-table td:not(:first-child){text-align:right}
-      .cm-fee-grouping{display:flex;gap:2px;margin-left:auto}.cm-fee-grouping .cm-stat-btn{padding:2px 7px;font-size:11px;border-color:transparent}.cm-fee-map-summary{flex-wrap:wrap}.cm-grid-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cm-grid-controls select{font-size:11px;padding:4px 6px;max-width:175px}.cm-grid-controls form{display:flex;gap:4px;margin-left:auto}.cm-grid-controls input{width:70px;padding:3px 6px;font-size:11px}.cm-grid-controls button{padding:3px 7px;font-size:11px}.cm-grid-caption{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--cm-muted);margin:9px 0}.cm-grid-viewport{overflow:auto;overscroll-behavior:contain;border:1px solid var(--cm-border);border-radius:8px;padding-top:5px;background:var(--cm-bg);scrollbar-gutter:stable}.cm-step-cell{border:1px solid transparent;border-radius:3px;padding:0;cursor:pointer}.cm-step-cell:hover{box-shadow:0 0 0 2px var(--cm-accent);z-index:1}.cm-step-cell[aria-pressed=true]{box-shadow:0 0 0 2px var(--cm-label);z-index:1}.cm-step-cell[data-unpriced=true]{background-image:repeating-linear-gradient(135deg,transparent 0 3px,var(--cm-muted) 3px 4px)!important}.cm-grid-inspector{border-top:1px solid var(--cm-border);margin-top:12px;padding-top:10px}.cm-grid-inspector>.cm-fee-toolbar{gap:6px;margin-bottom:4px}.cm-grid-inspector>.cm-fee-toolbar>span{flex:1;min-width:150px;font-size:12px}.cm-grid-inspector>.cm-fee-toolbar>b{font-variant-numeric:tabular-nums;font-weight:500}.cm-grid-inspector>.cm-fee-toolbar>button{border:0;font-size:18px;padding:0 6px}.cm-grid-inspector .cm-stat-table td,.cm-grid-inspector .cm-stat-table th{padding:5px 7px}.cm-fee-view-tabs{flex-wrap:wrap}
+      .cm-grid-viewport>.cm-stat-empty{margin:0;padding:6px}
+      .cm-fee-tree .cm-fee-link{border:0;padding:3px 0;border-radius:0;background:transparent}.cm-fee-tree .cm-fee-link:hover{color:var(--cm-accent);background:transparent}.cm-fee-tree .cm-fee-tree-toggle{display:grid;place-items:center;border:0;padding:0;background:transparent;width:18px;height:24px}.cm-fee-tree .cm-stat-table th:first-child{width:48%}.cm-fee-tree .cm-stat-table th:not(:first-child),.cm-fee-tree .cm-stat-table td:not(:first-child){text-align:right}
+      .cm-fee-grouping{display:flex;gap:2px;margin-left:auto}.cm-fee-grouping .cm-stat-btn{padding:2px 7px;font-size:11px;border-color:transparent}.cm-fee-map-summary{flex-wrap:wrap}.cm-grid-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.cm-grid-controls select{font-size:11px;padding:4px 6px;max-width:175px}.cm-grid-controls form{display:flex;gap:4px;margin-left:auto}.cm-grid-controls input{width:70px;padding:3px 6px;font-size:11px}.cm-grid-controls button{padding:3px 7px;font-size:11px}.cm-grid-caption{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--cm-muted);margin:9px 0}.cm-grid-viewport{overflow:auto;overscroll-behavior-x:contain;border:1px solid var(--cm-border);border-radius:8px;padding-top:5px;background:var(--cm-bg);scrollbar-gutter:stable}.cm-step-cell{border:1px solid transparent;border-radius:3px;padding:0;cursor:pointer}.cm-step-cell:hover{box-shadow:0 0 0 2px var(--cm-accent);z-index:1}.cm-step-cell[aria-pressed=true]{box-shadow:0 0 0 2px var(--cm-label);z-index:1}.cm-step-cell[data-unpriced=true]{background-image:repeating-linear-gradient(135deg,transparent 0 3px,var(--cm-muted) 3px 4px)!important}.cm-grid-inspector{border-top:1px solid var(--cm-border);margin-top:12px;padding-top:10px}.cm-grid-inspector>.cm-fee-toolbar{gap:6px;margin-bottom:4px}.cm-grid-inspector>.cm-fee-toolbar>span{flex:1;min-width:150px;font-size:12px}.cm-grid-inspector>.cm-fee-toolbar>b{font-variant-numeric:tabular-nums;font-weight:500}.cm-grid-inspector>.cm-fee-toolbar>button{border:0;font-size:18px;padding:0 6px}.cm-grid-inspector .cm-stat-table td,.cm-grid-inspector .cm-stat-table th{padding:5px 7px}.cm-fee-view-tabs{flex-wrap:wrap}
       .cm-fee-wide{grid-column:1/-1}.cm-stat-session .cm-step-costs{margin:10px 0}.cm-fee-components{padding:8px 0;border-bottom:1px solid var(--cm-border)}.cm-fee-components>summary{cursor:pointer;color:var(--cm-muted);font-size:12px}.cm-fee-components .cm-cost-card{margin:8px 0}.cm-fee-placeholder{display:flex;gap:6px;min-height:100px;align-items:center;justify-content:center}.cm-fee-placeholder i{width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#9da3ae);opacity:.4}.cm-fee-updating{font-size:10px;font-weight:400;color:var(--cm-muted);margin-left:9px}
       .cm-fee-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}.cm-fee-overview-grid>*{min-width:0}@media(max-width:780px){.cm-fee-overview-grid{grid-template-columns:1fr}}
       .cm-stat-session .cm-fee-overview-grid{gap:16px}.cm-stat-session .cm-spend-card{padding:16px}.cm-stat-session .cm-cost-legend{row-gap:6px}.cm-stat-session .cm-cost-key{padding:5px 6px}.cm-stat-session .cm-cost-key-amount{margin-top:3px;line-height:1.45}.cm-stat-session .cm-fee-components[open]{padding:10px 0}.cm-stat-session .cm-fee-components[open]>summary{line-height:1.6}.cm-stat-session .cm-fee-views>.cm-stat-note{padding:8px 10px;line-height:1.6}
@@ -1273,7 +1322,7 @@ window.__ModuleLoader__.load({
     `
 
     function StepCosts({ api, sessionId, revision, money, text, basis, composition, detailed = false }) {
-      const [offset, setOffset] = useState(0), [pages, setPages] = useState({ key: '', rows: [] }), [popup, setPopup] = useState(null), [individualOpen, setIndividualOpen] = useState(false), [retry, setRetry] = useState(0)
+      const [offset, setOffset] = useState(0), [popup, setPopup] = useState(null), [individualOpen, setIndividualOpen] = useState(false), [retry, setRetry] = useState(0)
       const [view, setView] = useState('blocks'), [order, setOrder] = useState('cost'), [limit, setLimit] = useState(20), [filter, setFilter] = useState({ agent: '', group: '', label: '' })
       const rankKey = JSON.stringify([sessionId, basis, revision, order, filter.agent, filter.group, filter.operation, filter.operationGroup, filter.stepKey])
       const result = useRequest(api, 'getSessionTrajectory', { sessionId, offset, basis, order, agent: filter.agent, group: filter.group, operation: filter.operation ?? '', operationGroup: filter.operationGroup ?? '', stepKey: filter.stepKey ?? '', background: true, generation: String(revision).slice(0, 96) }, revision + ':' + retry)
@@ -1281,8 +1330,15 @@ window.__ModuleLoader__.load({
       useEffect(() => setPopup(null), [sessionId, basis])
       if (result.value) retained.current = { sessionId, basis, revision, value: result.value }
       const snapshot = retained.current
-      useEffect(() => { setOffset(0); setPages({ key: rankKey, rows: [] }); setLimit(filter.stepKey ? 40 : 20) }, [rankKey])
-      useEffect(() => { if (result.value?.offset === offset) setPages(previous => ({ key: rankKey, rows: offset === 0 ? result.value.steps : [...new Map([...(previous.key === rankKey ? previous.rows : []), ...result.value.steps].map(row => [row.key, row])).values()] })) }, [result.value, offset, rankKey])
+      // The first page is already in the response. Only accumulate pages
+      // after the user asks for more, keeping previous rows during the read.
+      const [pages, setPages] = useState(null)
+      useEffect(() => { setOffset(0); setPages(null); setLimit(filter.stepKey ? 40 : 20) }, [rankKey])
+      useEffect(() => {
+        if (offset && result.value?.offset === offset) setPages(previous => previous?.key === rankKey
+          ? { key: rankKey, rows: [...new Map([...previous.rows, ...result.value.steps].map(row => [row.key, row])).values()] }
+          : previous)
+      }, [result.value, offset, rankKey])
       const value = result.value ?? (snapshot?.sessionId === sessionId && snapshot.basis === basis && snapshot.revision === revision ? snapshot.value : null)
       const names = { input: text('输入', 'Input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }, kinds = feeKinds(text)
       if (!value) return result.error ? el('p', { className: 'cm-stat-sub' }, result.error, button(text('重试', 'Retry'), () => setRetry(n => n + 1))) : el('div', { className: 'cm-fee-placeholder', role: 'status', 'aria-label': text('费用分类正在后台更新', 'Cost categories updating in background') }, !sheet?.managed && el('style', null, feeViewCss), el('i'), el('i'), el('i'))
@@ -1297,10 +1353,17 @@ window.__ModuleLoader__.load({
       const select = (selection, label) => setPopup({ selection, label })
       const inspect = row => setPopup({ row, label: row.label || text('步骤费用明细', 'Step billing details') })
       const categories = value.operations?.length ? value.operations : value.groups
-      const rows = categories.map(row => ({ key: row.key, label: groupName(row), value: amount(row, basis), unpriced: row.unpriced,
+      const rows = view === 'types' && categories.map(row => ({ key: row.key, label: groupName(row), value: amount(row, basis), unpriced: row.unpriced,
         amount: displayFee(amount(row, basis), row.unpriced, money, text), caption: row.steps + text(' 步', ' steps'),
         meta: row.steps + text(' 步 · ', ' steps · ') + row.calls + text(' 次调用 · 单步均值 ', ' calls · average per step ') + money(row.steps ? amount(row, basis) / row.steps : 0), color: colors.get(feeColorKey(row)) }))
-      const loaded = pages.key === rankKey && pages.rows.length ? pages.rows : result.value?.steps ?? [], shown = loaded.slice(0, limit), matching = result.value?.matchingSteps ?? 0
+      const loaded = pages?.key === rankKey ? pages.rows : result.value?.steps ?? [], shown = loaded.slice(0, limit), matching = result.value?.matchingSteps ?? 0
+      const showMore = () => {
+        setLimit(n => n + 20)
+        if (limit >= loaded.length) {
+          setPages({ key: rankKey, rows: loaded })
+          setOffset(loaded.length)
+        }
+      }
       const top10 = value.shares.filter(row => !row.other).slice(0, 10).reduce((sum, row) => sum + amount(row, basis), 0)
       const totals = el('div', { className: 'cm-fee-stats' }, el('span', null, text('步骤', 'Steps'), el('b', null, value.totalSteps.toLocaleString())),
         el('span', null, text('调用', 'Calls'), el('b', null, value.totalCalls.toLocaleString())),
@@ -1313,13 +1376,13 @@ window.__ModuleLoader__.load({
           : view === 'blocks' ? el(FeeTreemap, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select })
             : view === 'grid' ? el(StepFeeGrid, { api, sessionId, basis, revision, value, colors, actorName, money, text, onInspect: inspect }) : el(FeeOwnershipTree, { value: { ...value, hierarchy }, basis, colors, actorName, groupName, money, text, onSelect: select }), totals, categories.some(row => row.kind === 'fetch') ? el('p', { className: 'cm-stat-note' }, text('网页抓取分类包含相关模型步骤；DeepSeek Fetch API 的成功请求另计次数费，本地 HTTP 抓取不另收费。', 'Web fetch includes related model steps. Successful DeepSeek Fetch API requests have a separate request fee; local HTTP fetching has no separate fee.')) : null)
       const binNames = { tiny: '<0.1%', small: '0.1%–1%', medium: '1%–5%', large: '≥5%', free: text('零费用', 'Zero cost'), unpriced: text('含未定价', 'Includes unpriced') }
-      const distribution = value.distribution?.length ? el('section', { className: 'cm-fee-distribution', 'aria-label': text('单步费用占比分布', 'Step cost share distribution') },
+      const distribution = detailed && value.distribution?.length ? el('section', { className: 'cm-fee-distribution', 'aria-label': text('单步费用占比分布', 'Step cost share distribution') },
         el('h3', null, text('单步费用占比分布', 'Step cost share distribution')),
         el('div', { className: 'cm-fee-distribution-grid' }, ...value.distribution.map(row => el('div', { className: 'cm-fee-bin', key: row.key },
           el('div', { className: 'cm-fee-bin-head' }, el('span', null, binNames[row.key] ?? row.key), el('b', null, row.steps + text(' 步', ' steps'))),
           el('div', { className: 'cm-fee-bin-track', 'aria-hidden': true }, el('i', { style: { width: (value.totalSteps ? row.steps / value.totalSteps * 100 : 0) + '%' } })),
           el('small', null, displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + feeShare(amount(row, basis), total)))))) : null
-      const rankRows = shown.map((row, index) => {
+      const rankRows = individualOpen && shown.map((row, index) => {
         const rowAmount = amount(row, basis)
         const title = (row.sessionId !== sessionId ? actorName(row.sessionId) + ' · ' : '') + (row.turn == null ? kinds[row.kind] ?? row.kind : text('轮次 ', 'Turn ') + row.turn + (row.step == null ? '' : text(' · 步骤 ', ' · step ') + row.step))
         return el('tr', { key: row.key, 'data-step-key': row.key, 'data-step-amount': rowAmount },
@@ -1340,19 +1403,21 @@ window.__ModuleLoader__.load({
               el('select', { 'aria-label': text('步骤排序', 'Step order'), value: order, onChange: event => setOrder(event.target.value) }, el('option', { value: 'cost' }, text('金额从高到低', 'Highest cost first')), el('option', { value: 'time' }, text('轨迹顺序', 'Trajectory order')))),
             el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' }, el('thead', null, el('tr', null,
               ...[text('排名', 'Rank'), text('步骤 / 工具', 'Step / tool'), text('调用', 'Calls'), text('费用', 'Cost'), text('占对话', 'Of conversation')].map((label, i) => el('th', { key: label, className: i === 2 ? 'cm-rank-calls' : '' }, label)))), el('tbody', null, ...rankRows))),
-            shown.length < matching ? el('div', { className: 'cm-step-more' }, button(result.loading ? text('读取中…', 'Loading…') : text('展开更多步骤', 'Show more steps'), () => { setLimit(n => n + 20); if (limit >= loaded.length) setOffset(loaded.length) }, { disabled: result.loading })) : null) : null))
+            shown.length < matching ? el('div', { className: 'cm-step-more' }, button(result.loading ? text('读取中…', 'Loading…') : text('展开更多步骤', 'Show more steps'), showMore, { disabled: result.loading })) : null) : null))
     }
 
-    function SessionDetail({ api, query, revision, money, formatTokens, text, overview = false, actions, children }) {
+    function SessionDetail({ api, query, revision, money, summaryMoney = money, formatTokens, text, overview = false, actions, children }) {
       const [offset, setOffset] = useState(0), [selected, setSelected] = useState(-1), [turnOffset, setTurnOffset] = useState(0)
       const [view, setView] = useState('summary'), [callSectionOpen, setCallSectionOpen] = useState(false), [callPopup, setCallPopup] = useState(null)
       const [expandedTurn, setExpandedTurn] = useState(null), [shareMetric, setShareMetric] = useState('cost'), [retry, setRetry] = useState(0)
       const result = useRequest(api, 'getSessionBilling', { ...query, offset, turnOffset, background: true, generation: String(revision).slice(0, 96) }, revision + ':' + retry)
       const [stepFallback, setStepFallback] = useState('')
+      const waiting = overview && !result.value, basis = query.basis
       useEffect(() => {
+        if (!waiting) return
         const timer = setTimeout(() => setStepFallback(query.sessionId), 500)
         return () => clearTimeout(timer)
-      }, [query.sessionId])
+      }, [query.sessionId, waiting])
       const jump = useRef(false)
       useEffect(() => setCallPopup(null), [query.sessionId, query.basis])
       useEffect(() => {
@@ -1361,7 +1426,6 @@ window.__ModuleLoader__.load({
           jump.current = false
         }
       }, [result.loading, result.value, offset, selected, view])
-      const waiting = overview && !result.value, basis = query.basis
       const stepsReady = !waiting || stepFallback === query.sessionId
       const detail = result.value ?? (overview ? { found: true, rows: [], calls: [], cost: 0, apiCost: 0, totalCalls: 0, agents: [], turns: [], kinds: [], totalTurns: 0, offset: 0, turnOffset: 0, stepShares: {} } : null)
       const names = { input: text('非缓存输入', 'Uncached input'), output: text('输出', 'Output'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), reasoning: text('推理', 'Reasoning'), ...requestNames(text) }
@@ -1438,7 +1502,7 @@ window.__ModuleLoader__.load({
         callPopup != null ? el(CallPopup, { key: [query.sessionId, basis, callPopup.index].join(':'), api, sessionId: query.sessionId, revision, row: callPopup, money, text, names, onClose: () => setCallPopup(null) }) : null,
         toolbar,
         overview ? el('div', { className: 'cm-stat-metrics' }, ...[
-          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : displayFee(cost, parts.some(row => row.unpriced), money, text), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
+          [basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost'), unknownOnly(detail) ? '—' : displayFee(cost, parts.some(row => row.unpriced), summaryMoney, text), text('按本对话调用日志估算', 'Estimated from this conversation’s call logs'), unknownOnly(detail) ? undefined : money(cost, true)],
           [detail.rows.some(row => !visible(row)) ? text('全部调用次数', 'All calls') : text('调用次数', 'Calls'), detail.totalCalls.toLocaleString(), (detail.agents?.length ?? 0) > 1 ? text('包含子代理', 'Includes subagents') : text('本会话', 'This conversation')],
           [text('Token 用量', 'Token usage'), formatTokens(parts.reduce((n, row) => n + (row.bucket === 'reasoning' ? 0 : row.tokens), 0)), text('输入、缓存与输出', 'Input, cache and output')],
           [text('缓存命中率', 'Cache hit rate'), pct(parts.find(row => row.bucket === 'cacheRead')?.tokens ?? 0, parts.filter(row => ['input', 'cacheRead', 'cacheWrite'].includes(row.bucket)).reduce((n, row) => n + row.tokens, 0)), text('输入 Token 中的缓存读取', 'Cache reads among input tokens')],
@@ -1485,7 +1549,7 @@ window.__ModuleLoader__.load({
           detail.turns.map(row => el('div', { key: turnKey(row), className: 'cm-stat-turn' },
             el('button', { type: 'button', className: 'cm-stat-turn-toggle', disabled: row.turn == null, 'aria-expanded': row.turn != null && expandedTurn === turnKey(row),
               onClick: () => setExpandedTurn(n => n === turnKey(row) ? null : turnKey(row)) },
-              el('span', null, (row.turn == null ? '' : expandedTurn === turnKey(row) ? '⌄ ' : '› ') + turnLabel(row)),
+              el('span', null, row.turn != null && el('span', { className: 'cm-stat-chevron', 'aria-hidden': true }), turnLabel(row)),
               el('span', null, row.calls + text(' 次调用', ' calls') + ' · ' + formatTokens(tokens(row)) + ' tok · ' + displayFee(amount(row, basis), row.unpriced, money, text) + ' · ' + pct(amount(row, basis), cost))),
             row.turn != null && expandedTurn === turnKey(row) ? el(TurnInspection, { key: turnKey(row), api, sessionId: row.sessionId || query.sessionId, turn: row.turn, revision, text }) : null))),
         el(Pager, { offset: turnOffset, count: detail.totalTurns, size: 25, onChange: n => { setTurnOffset(n); setExpandedTurn(null) }, text })) : null,
@@ -1613,7 +1677,7 @@ window.__ModuleLoader__.load({
       }), error ? errorNotice(error) : null)
     }
 
-    function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale, contextIntegration }) {
+    function SessionStatistics({ state, api, sessionId, formatTokens, resolveLocale }) {
       const text = (zh, en) => uiText(resolveLocale ? resolveLocale(state.config) : state.config.locale, zh, en)
       const [revision, setRevision] = useState(0), preference = useStatisticsBasis(state.config, api, text), { basis } = preference
       const refreshKey = refreshKeyOf(state, revision)
@@ -1621,91 +1685,187 @@ window.__ModuleLoader__.load({
       const query = { sessionId, from: '', to: '', provider: '', model: '', basis, offset: 0 }
       return el('div', { className: 'cm-stat cm-stat-session', 'data-session-id': sessionId }, !sheet?.managed && el('style', null, css),
         compressionBillingNotice(text, state.billionContext),
-        el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, formatTokens, text, overview: true,
+        el(SessionDetail, { key: sessionId + ':' + basis, api, query, revision: refreshKey, money, summaryMoney: statisticsMoney(state.config, 'summary'), formatTokens, text, overview: true,
           actions: el(Fragment, null,
             el(SubagentCostSwitch, { api, enabled: state.config.includeSubagentCost === true, text }),
             el(ExportEntry, { api, query, text }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))) },
           el(ContextCosts, { key: sessionId, api, sessionId, revision: refreshKey, money, text, compact: true, expanded: true })),
-        el('details', { className: 'cm-session-options' }, el('summary', null, text('显示与联动设置', 'Display and integration settings')),
+        el('details', { className: 'cm-session-options' }, el('summary', null, text('显示设置', 'Display settings')),
           el('div', { className: 'cm-stat-controls' }, el('label', null, text('计费口径', 'Cost basis'), el('select', { value: basis, disabled: preference.saving, onChange: event => preference.choose(event.target.value) }, ...[['api', text('API 费用', 'API cost')], ['plan', text('Plan 等值', 'Plan equivalent')], ['total', text('API + Plan 等值', 'API + Plan equivalent')]].map(([value, label]) => el('option', { key: value, value }, label))))),
-          preference.error ? errorNotice(preference.error) : null,
-          contextIntegration ? el(ContextIntegrationSettings, contextIntegration) : null))
+          preference.error ? errorNotice(preference.error) : null))
     }
 
-    function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, contextIntegration, autoExport = false }) {
+    function focusStatistic(node, block = 'nearest') {
+      node?.focus({ preventScroll: true })
+      node?.scrollIntoView?.({ block, inline: 'nearest' })
+    }
+
+    function Statistics({ state, api, sessionId = '', formatTokens, resolveLocale, autoExport = false }) {
       const en = resolveLocale ? uiMode(resolveLocale(state.config)) : (state.config.locale === 'en' || state.config.locale !== 'zh' && (state.config.activeLocale || state.meta?.locale || (typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en')
       const text = (zh, english) => uiText(en, zh, english)
-      const [period, setPeriod] = useState(sessionId || autoExport ? 'all' : 'week'), [custom, setCustom] = useState(null)
-      const [scope, setScope] = useState({ id: sessionId, title: sessionId }), [provider, setProvider] = useState(''), [model, setModel] = useState('')
-      const preference = useStatisticsBasis(state.config, api, text), { basis } = preference, [offset, setOffset] = useState(0), [revision, setRevision] = useState(0), [showModels, setShowModels] = useState(false)
+      const [view, setView] = useState(() => ({ period: sessionId || autoExport ? 'all' : 'week', custom: null,
+        scope: { id: sessionId, title: sessionId }, provider: '', model: '', offset: 0 }))
+      const { period, custom, scope, provider, model, offset } = view
+      const [trail, setTrail] = useState([]), [filtersOpen, setFiltersOpen] = useState(false)
+      const root = useRef(null), target = useRef(null)
+      const preference = useStatisticsBasis(state.config, api, text), { basis } = preference
+      const [revision, setRevision] = useState(0), [showModels, setShowModels] = useState(false)
       const today = state.meta.dayKey || new Date().toISOString().slice(0, 10)
-      const from = period === 'all' ? '' : period === 'custom' ? custom?.from || today : shiftDate(today, period === 'week' ? -6 : period === 'month' ? -29 : 0)
-      const to = period === 'custom' ? custom?.to || today : today
-      const query = { from, to, provider, model, basis, sessionId: scope.id, offset }
+      const fixed = period === 'custom' || period === 'range'
+      const from = period === 'all' ? '' : fixed ? custom.from : shiftDate(today, period === 'week' ? -6 : period === 'month' ? -29 : 0)
+      const to = fixed ? custom.to : today
+      // Keep the wire order and revision identical to the overview prefetch.
+      const query = { sessionId: scope.id, from, to, provider, model, basis, offset }
       // 同一个 refreshKey 必须**透传给概览与明细两侧**:明细(单对话费用明细 / 已展开轮次)
       // 过去靠「父级清空 → 组件卸载重挂」被动拿到新数据 —— 那正是被修掉的闪烁副作用。
       // 现在组件保持挂载,若不给它自己的重取信号,明细就会永远停在旧数据。
       const refreshKey = refreshKeyOf(state, revision)
-      const result = useRequest(api, 'getBillingStatistics', query, refreshKey)
+      const result = useRequest(api, 'getBillingStatistics', query, refreshKey, revision)
       const data = result.value
-      const money = statisticsMoney(state.config)
-      const choosePeriod = value => { setPeriod(value); setOffset(0) }
-      const chooseScope = row => { setScope(row); setOffset(0); setProvider(''); setModel('') }
+      const money = statisticsMoney(state.config, 'summary')
+      const detailMoney = statisticsMoney(state.config)
+      const contextKey = JSON.stringify([scope.id, from, to, provider, model, basis])
+      const change = patch => { target.current = null; setView({ ...view, offset: 0, ...patch }) }
+      const choosePeriod = value => change({ period: value, custom: value === 'custom' && !custom ? { from: data?.from || from || today, to } : custom })
+      const editDate = (key, field) => {
+        const value = field.value
+        if (!value || !field.validity.valid) return
+        const range = { from, to, [key]: value }
+        if (range.from > range.to) range[key === 'from' ? 'to' : 'from'] = value
+        change({ custom: range })
+      }
+      // Only deliberate drill-downs add a return point. Snapshots contain the
+      // query and location, never the response or a retained DOM subtree.
+      const previous = trail.at(-1)
+      const drill = (kind, id, patch) => {
+        setTrail([...trail.slice(-15), { kind, id, view }])
+        change(patch)
+        target.current = { kind: 'back' }
+      }
+      const back = () => {
+        setTrail(trail.slice(0, -1))
+        setView(previous?.view ?? { ...view, scope: { id: '', title: '' }, offset: 0 })
+        target.current = previous ?? { kind: 'period' }
+      }
+      const inspectRange = row => {
+        if (row.from === data.from && row.to === data.to) {
+          focusStatistic(root.current?.querySelector(scope.id ? '.cm-stat-detail' : '.cm-stat-grid'), 'start')
+          return
+        }
+        drill('range', row.from, { period: 'range', custom: { from: row.from, to: row.to } })
+      }
+      const closeFilters = event => {
+        if (!filtersOpen || event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        setFiltersOpen(false)
+        focusStatistic(root.current?.querySelector('.cm-stat-filter-toggle'))
+      }
+      useEffect(() => {
+        const at = target.current, page = root.current
+        if (!at || !page || (at.kind !== 'back' && !data && !result.failed)
+          || (at.kind === 'session' && data?.pending === 'directory' && !result.failed)) return
+        target.current = null
+        let anchor
+        if (at.kind === 'back') anchor = page.querySelector('.cm-stat-back')
+        if (at.kind === 'range') anchor = Array.from(page.querySelectorAll('.cm-stat-bar')).find(bar => bar.dataset.from === at.id)
+        if (at.kind === 'model') anchor = Array.from(page.querySelectorAll('.cm-stat-rank button')).find(button => button.title === at.id)
+        if (at.kind === 'session') anchor = Array.from(page.querySelectorAll('.cm-stat-sessions [data-session-id]'))
+          .find(row => row.dataset.sessionId === at.id)?.querySelector('summary,button')
+        focusStatistic(anchor ?? page.querySelector('.cm-stat-periods [aria-pressed=true],.cm-stat-back'))
+      }, [trail, data, result.failed])
       const basisName = basis === 'total' ? text('API + Plan 等值', 'API + Plan equivalent') : basis === 'plan' ? text('Plan 等值', 'Plan equivalent') : text('API 费用', 'API cost')
-      const pick = (label, value, onChange, choices, saving = false) => el('label', null, label, el('select', { value, disabled: saving, onChange: e => { onChange(e.target.value); setOffset(0) } }, choices.map(([value, title]) => el('option', { key: value, value }, title))))
+      const pick = (label, value, onChange, choices, saving = false) => el('label', null, label, el('select', { value, title: choices.find(([key]) => key === value)?.[1], disabled: saving, onChange: e => onChange(e.target.value) }, choices.map(([value, title]) => el('option', { key: value, value }, title))))
+      const chip = (label, value, patch) => value && button(value + ' ×', () => {
+        change(patch)
+        focusStatistic(root.current?.querySelector('.cm-stat-filter-toggle'))
+      }, { className: 'cm-stat-btn cm-stat-chip', 'aria-label': text('移除', 'Remove') + ' ' + label + ' ' + value })
       const inputNames = { input: text('未缓存输入', 'Uncached input'), cacheRead: text('缓存读取', 'Cache read'), cacheWrite: text('缓存写入', 'Cache write'), output: text('输出', 'Output') }
       const panel = (title, content) => el('section', { className: 'cm-stat-panel' }, el('div', { className: 'cm-stat-panel-head' }, el('h3', null, title)), content)
-      const top = data?.totals
-      const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
-      return el('div', { className: 'cm-stat' }, !sheet?.managed && el('style', null, css),
-        el('header', { className: 'cm-stat-head' }, el('div', null, el('h2', null, text('计费统计', 'Cost statistics')),
-          scope.id ? el('p', { className: 'cm-stat-sub' }, text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title)) : null),
-          el('div', { className: 'cm-stat-controls' }, el(ExportEntry, { api, query, text, autoOpen: autoExport }), button(text('刷新', 'Refresh'), () => setRevision(n => n + 1)))),
-        (contextIntegration || window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },
-          el('summary', null, text('计费与联动设置', 'Billing and integration settings')),
-          compressionBillingNotice(text, state.billionContext),
-          contextIntegration ? el(ContextIntegrationSettings, contextIntegration) : null) : null,
-        scope.id ? button(text('← 全部对话', '← All conversations'), () => chooseScope({ id: '', title: '' })) : null,
-        el('div', { className: 'cm-stat-controls' }, el('div', { className: 'cm-stat-periods' }, ...[['today', text('今天', 'Today')], ['week', text('近 7 天', 'Last 7 days')], ['month', text('近 30 天', 'Last 30 days')], ['all', text('全部记录', 'All retained')], ['custom', text('自定义', 'Custom')]].map(([id, label]) => button(label, () => choosePeriod(id), { key: id, 'aria-pressed': period === id })))),
-        period === 'custom' ? el('div', { className: 'cm-stat-controls' }, ...['from', 'to'].map(key => el('label', { key }, key === 'from' ? text('开始日期', 'From') : text('结束日期', 'To'), el('input', { type: 'date', value: key === 'from' ? from : to, onChange: e => { setCustom({ from, to, [key]: e.target.value }); setOffset(0) } })))) : null,
-        el('div', { className: 'cm-stat-controls' },
-          pick(text('计费口径', 'Cost basis'), basis, preference.choose, [['api', text('API 费用', 'API cost')], ['plan', text('Plan 等值', 'Plan equivalent')], ['total', text('API + Plan 等值', 'API + Plan equivalent')]], preference.saving),
-          pick(text('提供商', 'Provider'), provider, value => { setProvider(value); setModel('') }, [['', text('全部提供商', 'All providers')], ...[...new Set([provider, ...(data?.providers ?? [])])].filter(Boolean).map(s => [s, s])]),
-          pick(text('模型', 'Model'), model, setModel, [['', text('全部模型', 'All models')], ...[...new Set([model, ...(data?.modelOptions ?? [])])].filter(Boolean).map(s => [s, provider ? prettyProviderKey(provider + ':' + s) : s])])),
+      const top = data?.totals, missingRate = data?.models.some(row => !row.priced)
+      const unknown = top && (unknownOnly(top) || noRecordedPrice(top, missingRate))
+      const attempts = top && attemptSummary(top, basis, detailMoney, text)
+      const empty = top && !scope.id && !data.pending && !top.calls && !top.cost && !tokens(top) && !top.reasoning
+        && !attempts && !data.sessionCount && !data.models.length && !data.unmodeledCost && !data.unassignedCost
+      const rangeLabel = (start, end) => start === end ? start : start + ' – ' + end
+      const metric = (label, value, sub) => el('div', { className: 'cm-stat-metric', key: label, 'data-long': value.length > 11 || undefined }, el('div', { className: 'cm-stat-sub' }, label), el('div', { className: 'cm-stat-value' }, value), el('div', { className: 'cm-stat-sub' }, sub))
+      return el('div', { className: 'cm-stat cm-stat-overview', ref: root }, !sheet?.managed && el('style', null, css),
+        el('header', { className: 'cm-stat-head' }, el('div', { className: 'cm-stat-toolbar' },
+          el('h2', null, text('计费统计', 'Cost statistics')),
+          el('div', { className: 'cm-stat-periods' }, ...[['today', text('今天', 'Today')], ['week', text('近 7 天', 'Last 7 days')], ['month', text('近 30 天', 'Last 30 days')], ['all', text('全部记录', 'All retained')], ['custom', text('自定义', 'Custom')]].map(([id, label]) => button(label, () => choosePeriod(id), { key: id, 'aria-pressed': period === id }))),
+          period === 'custom' ? el('div', { className: 'cm-stat-dates' }, ...['from', 'to'].map(key => el('label', { key },
+            key === 'from' ? text('开始日期', 'From') : text('结束日期', 'To'),
+            el('input', { type: 'date', value: custom[key], min: key === 'from' ? shiftDate(to, -3659) : undefined,
+              max: key === 'to' ? shiftDate(from, 3659) : undefined, onChange: e => editDate(key, e.target) })))) : null,
+          el('div', { className: 'cm-stat-actions' },
+            button(text('筛选', 'Filters'), () => setFiltersOpen(open => !open), { className: 'cm-stat-btn cm-stat-filter-toggle', 'aria-expanded': filtersOpen, onKeyDown: closeFilters }),
+            el(ExportEntry, { api, query, text, autoOpen: autoExport }),
+            button(text('刷新', 'Refresh'), () => setRevision(n => n + 1))))),
+        el('div', { className: 'cm-stat-filters', hidden: !filtersOpen, onKeyDown: closeFilters },
+          pick(text('计费口径', 'Cost basis'), basis, value => { change({}); preference.choose(value) }, [['api', text('API 费用', 'API cost')], ['plan', text('Plan 等值', 'Plan equivalent')], ['total', text('API + Plan 等值', 'API + Plan equivalent')]], preference.saving),
+          filtersOpen && pick(text('提供商', 'Provider'), provider, value => change({ provider: value, model: '' }), [['', text('全部提供商', 'All providers')], ...[...new Set([provider, ...(data?.providers ?? [])])].filter(Boolean).map(s => [s, s])]),
+          filtersOpen && pick(text('模型', 'Model'), model, value => change({ model: value }), [['', text('全部模型', 'All models')], ...[...new Set([model, ...(data?.modelOptions ?? [])])].filter(Boolean).map(s => [s, provider ? prettyProviderKey(provider + ':' + s) : s])])),
+        previous || scope.id || provider || model ? el('div', { className: 'cm-stat-nav', role: 'group', 'aria-label': text('当前筛选范围', 'Current filters') },
+          previous || scope.id ? button(previous?.kind === 'session' || !previous ? text('← 全部对话', '← All conversations') : '← ' + text('返回', 'Back'),
+            back, { className: 'cm-stat-btn cm-stat-back' }) : null,
+          scope.id ? el('span', null, text('单对话 · ', 'Conversation · ') + (scope.title === scope.id ? data?.sessions[0]?.title || scope.title : scope.title)) : null,
+          chip(text('提供商', 'Provider'), provider, { provider: '' }),
+          chip(text('模型', 'Model'), model, { model: '' })) : null,
+        (window.__BILI__ || state.billionContext?.connected) ? el('details', { className: 'cm-stat-options' },
+          el('summary', null, 'billion-context'), compressionBillingNotice(text, state.billionContext)) : null,
         preference.error ? errorNotice(preference.error) : null,
         showsPlaceholder(result) ? (result.loading ? el('p', { className: 'cm-stat-empty', role: 'status' }, text('加载统计…', 'Loading statistics…')) : errorNotice(result.error)) : data ? el(Fragment, null,
           result.failed ? errorNotice(result.error) : null,
-          el('p', { className: 'cm-stat-sub', style: { marginTop: 8 } }, data.from + ' – ' + data.to + (data.retainedFrom ? ' · ' + text('账本保留范围 ', 'Retained ledger ') + data.retainedFrom + ' – ' + data.retainedTo : '')),
+          el('p', { className: 'cm-stat-sub cm-stat-range' },
+            data.from !== data.retainedFrom || data.to !== data.retainedTo ? el('span', { dir: 'ltr' }, rangeLabel(data.from, data.to)) : null,
+            data.retainedFrom ? el('span', null, text('账本保留范围 ', 'Retained ledger '), el('bdi', { dir: 'ltr' }, rangeLabel(data.retainedFrom, data.retainedTo))) : null),
           el('div', { className: 'cm-stat-metrics' },
-            metric(text('API 费用', 'API cost'), unknownOnly(top) ? '—' : money(top.apiCost), text('已入账估算', 'Recorded estimate')),
-            metric(text('Plan 等值费用', 'Plan equivalent'), unknownOnly(top) ? '—' : money(Math.max(0, top.cost - top.apiCost)), ''),
-            metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), data.sessionCount + text(' 个对话 · 平均 ', ' conversations · average ') + (unknownOnly(top) ? '—' : money(top.calls ? amount(top, basis) / top.calls : 0))),
+            metric(text('API 费用', 'API cost'), unknown ? '—' : money(top.apiCost), text('已入账估算', 'Recorded estimate')),
+            metric(text('Plan 等值费用', 'Plan equivalent'), unknown ? '—' : money(Math.max(0, top.cost - top.apiCost)), ''),
+            metric(text('调用次数', 'Calls'), top.calls.toLocaleString(), (data.pending === 'directory' ? '—' : data.sessionCount) + text(' 个对话 · 平均 ', ' conversations · average ') + (unknown ? '—' : money(top.calls ? amount(top, basis) / top.calls : 0))),
             metric(text('缓存命中率', 'Cache hit rate'), pct(top.cacheRead, top.input + top.cacheRead + top.cacheWrite), formatTokens(tokens(top)) + ' Tokens')),
-          attemptSummary(top, basis, money, text),
-          scope.id ? el('section', { className: 'cm-stat-panel' }, el(ContextCosts, { key: scope.id, api, sessionId: scope.id, revision: refreshKey, money, text })) : null,
-          scope.id ? el(SessionDetail, { key: JSON.stringify([scope.id, from, to, provider, model, basis]), api, query: { ...query, from: data.from, to: data.to, offset: 0 }, revision: refreshKey, money, formatTokens, text }) : null,
-          data.models.some(r => !r.priced) ? el('p', { className: 'cm-stat-note' }, text('部分模型未配置价格', 'Some models have no rates')) : null,
-          !top.calls && !top.cost && !top.attempts?.unknown ? el('p', { className: 'cm-stat-empty' }, text('所选范围没有已记录的用量。', 'No recorded usage in this range.')) : null,
-          el('section', { className: 'cm-stat-panel' }, el(Chart, { rows: dailyChartRows(data.days, basis), money, text, label: text('费用趋势 · ', 'Cost over time · ') + basisName,
-            onSelect: row => { setCustom({ from: row.from, to: row.to }); choosePeriod('custom') } })),
-          el('div', { className: 'cm-stat-grid' },
+          attempts || missingRate ? el('div', { className: 'cm-stat-alerts' }, attempts,
+            missingRate ? el('span', null, text('部分模型未配置价格', 'Some models have no rates')) : null) : null,
+          scope.id ? el('section', { className: 'cm-stat-panel' }, el(ContextCosts, { key: scope.id, api, sessionId: scope.id, revision: refreshKey, money: detailMoney, text })) : null,
+          scope.id ? el('section', { className: 'cm-stat-detail', tabIndex: -1, 'aria-label': text('费用明细', 'Cost details') },
+            el(SessionDetail, { key: contextKey, api, query: { ...query, from: data.from, to: data.to, offset: 0 }, revision: refreshKey, money: detailMoney, formatTokens, text })) : null,
+          empty ? el('p', { className: 'cm-stat-empty' }, text('所选范围没有已记录的用量。', 'No recorded usage in this range.')) : el(Fragment, null,
+          el('section', { className: 'cm-stat-panel' }, el(Chart, { key: contextKey, rows: dailyChartRows(data.days, basis), money, detailMoney, text, missingRate,
+            label: text('费用趋势 · ', 'Cost over time · ') + basisName, onSelect: inspectRange })),
+          el('div', { className: 'cm-stat-grid', tabIndex: -1 },
             panel(text('模型费用排行', 'Cost by model'), el(Fragment, null,
-              el('ol', { className: 'cm-stat-rank' }, (showModels ? data.models : data.models.slice(0, 8)).map(row => el('li', { key: row.key }, el('button', { type: 'button', onClick: () => { setProvider(row.provider); setModel(row.model); setOffset(0) }, title: row.key },
+              el('ol', { className: 'cm-stat-rank' }, (showModels ? data.models : data.models.slice(0, 8)).map(row => el('li', { key: row.key }, el('button', {
+                type: 'button', title: row.key, disabled: provider === row.provider && model === row.model,
+                onClick: () => drill('model', row.key, { provider: row.provider, model: row.model }) },
                 el('div', { className: 'cm-stat-rankline' }, el('span', null, prettyProviderKey(row.provider + ':' + row.model)), el('span', { className: 'cm-stat-number' }, displayFee(amount(row, basis), !row.priced, money, text))),
                 el('div', { className: 'cm-stat-sub' }, row.provider + ' · ' + row.calls + text(' 次 · ', ' calls · ') + pct(amount(row, basis), amount(top, basis))),
-                el('div', { className: 'cm-stat-track' }, el('span', { style: { width: pct(amount(row, basis), amount(top, basis)) } }))))),
+                el('div', { className: 'cm-stat-track' }, el('span', { style: { width: amount(top, basis) ? pct(amount(row, basis), amount(top, basis)) : '0%' } })))))),
               data.models.length > 8 ? button(showModels ? text('收起', 'Show less') : text('显示全部模型', 'Show all models'), () => setShowModels(v => !v)) : null,
               data.unmodeledCost > 1e-8 ? el('p', { className: 'cm-stat-note' }, text('历史未分配到模型的费用：', 'Historical cost without a model: ') + money(data.unmodeledCost)) : null)),
             panel(text('Token 构成', 'Token composition'), el(Fragment, null,
-              el('ol', { className: 'cm-stat-rank' }, Object.entries(inputNames).map(([key, title]) => el('li', { key }, el('div', { className: 'cm-stat-rankline' }, el('span', null, title), el('span', { className: 'cm-stat-number' }, formatTokens(top[key]))), el('div', { className: 'cm-stat-track' }, el('span', { style: { width: pct(top[key], tokens(top)), background: key.startsWith('cache') ? 'var(--cm-plan)' : undefined } }))))),
+              el('div', { className: 'cm-stat-tokens' }, Object.entries(inputNames).map(([key, title]) => el(Fragment, { key },
+                el('span', null, title),
+                el('span', { className: 'cm-stat-track' }, el('span', { style: { width: tokens(top) ? pct(top[key], tokens(top)) : '0%', background: key.startsWith('cache') ? 'var(--cm-plan)' : undefined } })),
+                el('span', { className: 'cm-stat-number' }, formatTokens(top[key]))))),
               el('p', { className: 'cm-stat-sub' }, text('单独上报的推理 Token：', 'Reported reasoning tokens: ') + formatTokens(top.reasoning))))),
-          !scope.id ? el('section', { className: 'cm-stat-panel' },
+          data.pending === 'directory' ? el('section', { className: 'cm-stat-panel cm-stat-sessions' },
+            el('h3', null, text('对话费用排行', 'Cost by conversation')),
+            !result.failed && el('p', { role: 'status', className: 'cm-stat-sub' }, text('加载中…', 'Loading…')))
+          : !scope.id ? el('section', { className: 'cm-stat-panel cm-stat-sessions' },
             el('div', { className: 'cm-stat-panel-head' }, el('h3', null, text('对话费用排行', 'Cost by conversation')),
+              data.pending && !result.failed ? el('span', { role: 'status', className: 'cm-stat-sub' }, text('更新中', 'Updating')) : null,
               state.config.includeSubagentCost ? el('span', { className: 'cm-stat-sub' }, text('包含子代理', 'Includes subagents')) : null),
             el('div', { className: 'cm-stat-scroll' }, el('table', { className: 'cm-stat-table' }, el('thead', null, el('tr', null, ...[text('对话', 'Conversation'), text('调用', 'Calls'), 'API', text('Plan 等值', 'Plan equivalent'), text('缓存命中', 'Cache hits')].map(v => el('th', { key: v }, v)))),
-              el('tbody', null, data.sessions.map(row => el('tr', { key: row.id }, el('td', null, sessionLink(row, chooseScope, text, money)), el('td', null, row.calls.toLocaleString()), el('td', null, unknownOnly(row) ? '—' : money(row.apiCost)), el('td', null, unknownOnly(row) ? '—' : money(Math.max(0, row.cost - row.apiCost))), el('td', null, pct(row.cacheRead, row.input + row.cacheRead + row.cacheWrite))))))),
+              el('tbody', null, data.sessions.map(row => {
+                const unavailable = unknownOnly(row) || noRecordedPrice(row)
+                return el('tr', { key: row.id, 'data-session-id': row.id },
+                  el('td', null, sessionLink(row, entry => drill('session', row.id, { scope: entry }), text, money)),
+                  el('td', null, row.calls.toLocaleString()), el('td', null, unavailable ? '—' : money(row.apiCost)),
+                  el('td', null, unavailable ? '—' : money(Math.max(0, row.cost - row.apiCost))),
+                  el('td', null, pct(row.cacheRead, row.input + row.cacheRead + row.cacheWrite)))
+              })))),
             data.unassignedCost > 1e-8 ? el('p', { className: 'cm-stat-note' }, text('未关联对话的费用：', 'Cost not linked to a conversation: ') + money(data.unassignedCost)) : null,
-            el(Pager, { offset, count: data.sessionCount, size: 25, onChange: setOffset, text })) : null)) : null)
+            el(Pager, { offset, count: data.sessionCount, size: 25, onChange: next => change({ offset: next }), text })) : null)) : null)
     }
 
     function sessionLink(row, chooseScope, text, money, missingRate = false) {
@@ -1713,9 +1873,18 @@ window.__ModuleLoader__.load({
       const title = row.title && row.title !== row.id ? row.title : [text('未命名会话', 'Untitled session'), time(row.at)].filter(Boolean).join(' · ')
       if (!row.runs) return el('button', { type: 'button', title: row.id, onClick: () => chooseScope({ id: row.id, title }) },
         (row.unclassified ? text('未分类子代理 · ', 'Unclassified subagent · ') : row.agent ? text('子代理 · ', 'Subagent · ') : '') + title)
-      return el('details', null,
-        el('summary', null, title + ' · ' + row.runs.length + text(' 次运行', ' runs')),
-        row.runs.map(run => {
+      return el(RunLinks, { row, title, chooseScope, text, money, missingRate, time })
+    }
+
+    // A single grouped row can contain years of runs. Keep all the data in
+    // the report, but only format and mount its drill-down while expanded.
+    function RunLinks({ row, title, chooseScope, text, money, missingRate, time }) {
+      const [open, setOpen] = useState(false)
+      return el('details', { onToggle: e => setOpen(e.currentTarget.open) },
+        // Keyboard and pointer activation mount the contents immediately. The
+        // native toggle event also covers programmatic opening and closing.
+        el('summary', { onClick: () => setOpen(true) }, title + ' · ' + row.runs.length + text(' 次运行', ' runs')),
+        open && row.runs.map(run => {
           const name = [time(run.at), run.workspace].filter(Boolean).join(' · ') || text('运行明细', 'Run details')
           return el('div', { key: run.id, style: { marginTop: 6 } },
             el('button', { type: 'button', title: run.id, onClick: () => chooseScope({ id: run.id, title: name }) }, name),
@@ -1731,7 +1900,7 @@ window.__ModuleLoader__.load({
         const query = { sessionId, from: sessionId ? '' : shiftDate(today, -6), to: sessionId ? '' : today, provider: '', model: '', basis: ['api', 'plan', 'total'].includes(state.config.statisticsBasis) ? state.config.statisticsBasis : state.config.showTotalWithPlan ? 'total' : 'api', offset: 0 }
         return Promise.allSettled(sessionId ? [readRequest(api, 'getSessionBilling', { ...query, turnOffset: 0, background: true, generation: String(revision).slice(0, 96) }, revision + ':0'),
           readRequest(api, 'getSessionTrajectory', { sessionId, offset: 0, basis: query.basis, order: 'cost', agent: '', group: '', operation: '', operationGroup: '', stepKey: '', background: true, generation: String(revision).slice(0, 96) }, revision + ':0')]
-          : [readRequest(api, 'getBillingStatistics', query, revision + ':0')])
+          : [readRequest(api, 'getBillingStatistics', query, revision)])
     }
     async function mount(ctx, source, resolveLocale, { updateConfig } = {}) {
       modelLabels = () => source?.getSnapshot?.()?.state?.modelLabels ?? {}
@@ -1764,36 +1933,18 @@ window.__ModuleLoader__.load({
       }
       api.saveSubagentCost = value => saveSetting('includeSubagentCost', value, 'Session cost setting failed')
       api.saveStatisticsBasis = value => saveSetting('statisticsBasis', value, 'Cost basis setting failed')
-      let manager
-      if (source?.subscribe && typeof ctx.get('slots')?.entries === 'function') {
-        api.getContextIntegration = async () => {
-          const result = await remote.getContextIntegration()
-          if (!result?.ok) throw new Error('Integration check failed')
-          return parseIntegration(result.value)
-        }
-        api.saveIntegration = async enabled => {
-          const result = await remote.updateConfig({ contextCostsEnabled: enabled, contextCostsPromptSeen: true })
-          if (!result?.ok || !result.value?.config) throw new Error('Integration setting failed')
-          source.set({ status: 'ready', error: null, state: result.value })
-        }
-        manager = createContextIntegration(ctx, api, source, getLocale, require('react-dom').createPortal)
-        ctx.effect(() => manager.dispose, 'cost-meter: optional dsh-context integration')
-        const slots = ctx.get('slots'), register = () => slots.register({ name: 'shell.overlay', id: 'cost-meter-context-intro', order: 50 }, () => el(ContextPrompt, { manager, getLocale }))
-        if (typeof slots.inject === 'function') ctx.effect(() => slots.inject('shell.overlay', register), 'cost-meter: context preview prompt')
-      }
-      const Page = props => el(props.sessionId ? SessionStatistics : Statistics, { ...props, api, contextIntegration: manager ? { manager, getLocale } : null })
+      const Page = props => el(props.sessionId ? SessionStatistics : Statistics, { ...props, api })
       // The session tab shares the dialog's validated RPC, cache and drill-downs.
       // Keep these bindings scoped to this host, never in a global page registry.
       Page.billing = { api, useRequest, useStatisticsBasis, refreshKeyOf, statisticsMoney, CallPopup, ExportEntry, compressionBillingNotice,
         Pager, Chart, dailyChartRows, sessionLink, SessionDetail, unknownOnly, noRecordedPrice, unpricedAttempts,
         attemptSummary, feeShare, requestNames, feeKinds, feeColors, feeColorKey, feeMapData, FeeTreemap, FeeOwnershipTree, StepFeeGrid,
-        FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts, ContextIntegrationSettings,
-        integration: manager ? { manager, getLocale } : null,
+        FeeDialog, StepFeeInspector, SubagentCostSwitch, ContextCosts,
         styles: () => sheet?.managed ? null : [css, sessionDetailCss, feeViewCss, callDetailCss, spendCss, contextCostsCss].join('\n') }
       Page.prefetch = options => prefetchStatistics(api, options)
       ctx.effect(() => () => { clearTimeout(requestCaches.get(api)?.timer); requestCaches.delete(api) }, 'cost-meter: statistics cache cleanup')
       return Page
     }
-    return { mount, prefetchStatistics, Statistics, SessionStatistics, SessionDetail, TurnInspection, ShareChart, ContextCosts, ContextPrompt, ContextPreview, ContextIntegrationSettings, createContextIntegration, contextCostBreakdown, installContextCosts, CONTRIBUTION, parseContextCosts, parseStatistics, parseDetail, parseInspection, dailyChartRows, requestStart, requestValue, requestFailure, showsPlaceholder, refreshKeyOf }
+    return { mount, prefetchStatistics, Statistics, SessionStatistics, SessionDetail, TurnInspection, ShareChart, ContextCosts, contextCostBreakdown, CONTRIBUTION, parseContextCosts, parseStatistics, parseDetail, parseInspection, dailyChartRows, requestStart, requestValue, requestFailure, showsPlaceholder, refreshKeyOf }
   },
 })

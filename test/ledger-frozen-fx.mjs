@@ -10,7 +10,25 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Ledger, localDayKey } from '../lib/store.js'
 import { aggregateSessionCost, conversationRows } from '../lib/session-tree.js'
-import { FX_FIELDS, fxRatesOf } from '../lib/exchange-rates.js'
+import { FX_FIELDS, freezeLegacyAmounts, fxRatesOf } from '../lib/exchange-rates.js'
+
+// A complete parent can contain partial or legacy rows. Preserve recorded amounts, including zero.
+{
+  let reads = 0
+  const config = { currency: 'CNY', exchangeRate: 7, get fxRates() { reads++; return { CNY: 8, EUR: 0.9 } } }
+  const bucket = { cost: 2, apiCost: 0, costCny: 0, apiCostCny: -1, costEur: NaN, apiCostEur: Infinity }
+  const session = { cost: 3, costCny: 18, byProviderModel: { model: bucket } }
+  const days = { day: { costCny: 18, apiCostCny: 4, costEur: 3, apiCostEur: 1, sessions: [session] } }
+  freezeLegacyAmounts(days, config)
+  assert.equal(reads, 1, 'all repairs in one load share the same rate table')
+  assert.deepEqual(FX_FIELDS.map(key => session[key]), [18, 21, 3 * 0.9, 3 * 0.9])
+  assert.deepEqual(FX_FIELDS.map(key => bucket[key]), [0, 0, 1.8, 0])
+  freezeLegacyAmounts(days, config)
+  assert.equal(reads, 1, 'fully frozen rows need no rate lookup')
+  delete bucket.costEur
+  freezeLegacyAmounts(days)
+  assert.equal(bucket.costEur, 2 * fxRatesOf().EUR, 'a later load uses its own fallback rates')
+}
 
 const root = mkdtempSync(join(tmpdir(), 'cm-frozen-fx-'))
 const now = Date.now()

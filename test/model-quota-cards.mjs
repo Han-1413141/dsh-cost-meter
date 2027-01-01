@@ -10,11 +10,12 @@ import { sanitizeConfig, applyConfigPatch, Ledger } from '../lib/store.js'
 const sourceDir = new URL('../src/client/', import.meta.url)
 const source = withCustomBalanceEditor(readdirSync(sourceDir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, sourceDir), 'utf8')).join(''))
 const expose = ['SidebarModelCosts', 'sidebarModelRows', 'modelStatsRows', 'MODEL_SIDEBAR_DEFAULTS', 'MODEL_OPEN_KEY', 'QuotaCard', 'useQuotaRefresh', 'QuotasSection', 'PlanQuotaCard', 'GoQuotaCard', 'GoQuotaSettings', 'CustomBalanceEntryPanel', 'SidebarFooter', 'CornerChips', 'parseConfig', 'makeT', 'CODING_PLAN_ROWS']
-expose.push('CostSection', 'MiniMaxPlanCard')
+expose.push('CostSection', 'MiniMaxPlanCard', 'useProjectionRefresh')
 expose.push('AccountCredentialLauncher', 'miniMaxRow', 'miniMaxResetText', 'GATEWAY_PROVIDER_LABELS', 'displayOptions')
 expose.push('quotaPlacementValue', 'quotaPlacementPatch', 'quotaPlacementOptions')
 expose.push('BalancePanel', 'CredentialField', 'parseBalance', 'miniMaxWindowsOf', 'barDirectionOf', 'quotaWindowRow', 'codingPlanWindowLabel', 'codingPlanWindowEntries', 'numInput', 'resolveLocale', 'formatMoneyUsd')
-const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
+const element = (type, props, ...children) => type?.name === 'QuotaEditor' ? type({ ...props, children: children[0] })
+    : ({ type, props: props ?? {}, children })
 const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
 const textOf = value => Array.isArray(value) ? value.map(textOf).join(' ') : value && typeof value === 'object' ? textOf(value.children) : typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
@@ -27,7 +28,7 @@ function environment(fetchImpl = async () => ({ ok: false })) {
   const storage = new Map(), timers = new Map(), requests = []
   const schedule = (fn, delay, repeat) => { const id = ++nextTimer; timers.set(id, { fn, delay, repeat }); return id }
   const React = {
-    createElement: element, Fragment: 'fragment',
+    createElement: element, Fragment: 'fragment', useMemo: fn => fn(),
     useState(init) {
       const owner = current, index = owner.cursor++
       if (!owner.hooks[index]) owner.hooks[index] = { value: typeof init === 'function' ? init() : init }
@@ -73,9 +74,6 @@ function environment(fetchImpl = async () => ({ ok: false })) {
         assert.ok(loops++ < 20, 'hook harness 不应产生同步渲染循环')
         owner.cursor = 0; owner.effects = []; owner.dirty = false
         current = owner; owner.tree = render(owner.props); current = null
-        for (const tab of nodes(owner.tree).filter(n => n.props?.role === 'tab' && n.props.ref)) {
-          tab.props.ref.current = { ownerDocument: doc, getClientRects: () => doc.hidden ? [] : [{}] }
-        }
         for (const effect of owner.effects) effect()
       } while (owner.dirty)
       return owner.tree
@@ -196,14 +194,49 @@ for (const legacy of [
   assert.equal(rows[0].cost, 2, '旧数据回退保留已有 API 金额')
 }
 
+// Mix retained converted amounts with legacy rows that only have USD.
+{
+  const config = { ...state.config, currency: 'CNY', exchangeRate: 8, showTotalWithPlan: false }
+  const older = { date: '2026-09-14', byProviderModel: { 'relay:m': bucket(1) } }
+  const newer = { date: today.date, byProviderModel: {
+    'relay:m': { ...bucket(1), costCny: 6 },
+    'plan:m': { ...bucket(2, 0), costCny: 15 },
+  } }
+  const prices = showTotalWithPlan => e.ui.sidebarModelRows({ ...state, config: { ...config, showTotalWithPlan },
+    history: [older, newer] }, 'history', t).map(row => row.cost * config.exchangeRate)
+  assert.deepEqual(plain(prices(false)), [14, 0])
+  assert.deepEqual(plain(prices(true)), [15, 14])
+}
+
+// Real thumbnails clone the outer state and presentation settings, sharing the ledger snapshot.
+{
+  let scans = 0
+  const history = [...state.history]
+  history[Symbol.iterator] = function () { scans++; return Array.prototype.values.call(this) }
+  const preview = (config = {}, data = {}) => ({ wide: true, preview: true, state: { ...state, history, ...data,
+    config: { ...state.config, sidebarModels: { ...state.config.sidebarModels, remember: false, period: 'history' }, ...config } } })
+  const card = e.mount(e.ui.SidebarModelCosts, preview())
+  for (let i = 0; i < 8; i++) e.mount(e.ui.SidebarModelCosts, preview({ sidebarSimple: !!(i % 2) })).dispose()
+  for (let i = 0; i < 4; i++) { card.tree.children[0].props.onClick(); card.render(preview()) }
+  assert.equal(scans, 1, 'Thumbnails and toggles reuse the same 90-day ranking')
+  assert.match(textOf(card.tree), /\$17\.00/)
+  assert.match(textOf(card.render(preview({ showTotalWithPlan: true }))), /\$67\.00/)
+  assert.match(textOf(card.render(preview())), /\$17\.00/)
+  assert.match(textOf(card.render(preview({}, { meta: { dayKey: '2026-09-14' } }))), /\$1006\.00/)
+  assert.match(textOf(card.render(preview())), /\$17\.00/)
+  assert.match(textOf(card.render(preview({ modelStatistics: { 'old:edge': { summary: false } } }))), /\$10\.00/)
+  assert.match(textOf(card.render(preview({}, { history: [] }))), /0 models/)
+  card.dispose()
+}
+
 // 展开、Top-N + Other、比例、Token、币种和时段切换实际事件。
 const model = e.mount(e.ui.SidebarModelCosts, { state, wide: true })
 assert.equal(withClass(model.tree, 'cm-collapse-h')[0].props['aria-expanded'], 'false')
 assert.equal(withClass(model.tree, 'cm-bbox-head').length, 0)
 withClass(model.tree, 'cm-collapse-h')[0].props.onClick(); await e.flush()
-assert.match(textOf(model.tree), /Today \$10 · 4 models/)
-assert.deepEqual(withClass(model.tree, 'cm-bbox-head').flatMap(head => withClass(head, 'cm-bal-amt')).map(n => textOf(n)), ['$6', '$3', '$1'])
-assert.equal(textOf(withClass(withClass(model.tree, 'cm-collapse-h')[0], 'cm-bal-amt')[0]), '$10 · 4 models', 'collapsed summary separates its right-aligned amount from the label')
+assert.match(textOf(model.tree), /Today \$10\.00 · 4 models/)
+assert.deepEqual(withClass(model.tree, 'cm-bbox-head').flatMap(head => withClass(head, 'cm-bal-amt')).map(n => textOf(n)), ['$6.00', '$3.00', '$1.00'])
+assert.equal(textOf(withClass(withClass(model.tree, 'cm-collapse-h')[0], 'cm-bal-amt')[0]), '$10.00 · 4 models', 'collapsed summary separates its right-aligned amount from the label')
 assert.deepEqual(withClass(model.tree, 'cm-bbox-bar').map(n => n.props.title), ['60.0%', '30.0%', '10.0%'])
 assert.match(textOf(model.tree), /Other/)
 assert.equal(e.storage.get(e.ui.MODEL_OPEN_KEY), '1')
@@ -248,31 +281,27 @@ for (const position of ['first', 'afterBalance', 'last']) {
     : ['BalanceRowContent', 'BudgetBoxContent', 'SidebarModelCosts'])
 }
 
-// 首次打开费用设置只提示一次，不写插件配置。没打开额度就关闭也不再提示。
-for (const visit of [true, false]) {
+// 额度标签不再提示，首次打开不写已读标记，升级保留原值。
+for (const seen of [undefined, '1']) {
   const env = environment()
+  const key = 'dsh-cost-meter:modelgo-quota-seen'
+  if (seen) env.storage.set(key, seen)
   const snapshot = { state: null }
   const props = { useCost: () => snapshot, api: { updateConfig: () => assert.fail('unexpected config write') } }
   const page = env.mount(env.ui.CostSection, props)
   const hinted = tree => nodes(tree).filter(n => n.props?.['data-cm-quota-hint'] !== undefined)
-  assert.equal(env.storage.size, 0)
   snapshot.state = { ...state, config: base }
   page.render()
-  assert.deepEqual(hinted(page.tree).map(n => textOf(n)), [t('tabQuotas')])
-  snapshot.state = { ...snapshot.state }
-  page.render()
-  assert.equal(hinted(page.tree).length, 1)
-  if (visit) {
-    btn(page.tree, t('tabQuotas')).props.onClick()
+  assert.equal(hinted(page.tree).length, 0)
+  for (const label of [t('tabQuotas'), t('tabOverview')]) {
+    btn(page.tree, label).props.onClick()
     await env.flush()
-    assert.equal(hinted(page.tree).length, 0)
-    btn(page.tree, t('tabOverview')).props.onClick()
-    await env.flush()
+    assert.equal(btn(page.tree, label).props['aria-selected'], 'true')
     assert.equal(hinted(page.tree).length, 0)
   }
   page.dispose()
   assert.equal(hinted(env.mount(env.ui.CostSection, props).tree).length, 0)
-  assert.equal(env.storage.get('dsh-cost-meter:modelgo-quota-seen'), '1')
+  assert.equal(env.storage.get(key), seen)
   assert.equal(env.requests.length, 0)
   env.dispose()
 }
@@ -367,7 +396,7 @@ assert.equal(writes, 0, '显示和排序不写配置')
 }
 {
   const changes = []
-  const connection = sponsor.tree.props.configNode.children[0]
+  const connection = nodes(sponsor.tree.props.configNode).find(node => node.props.planId === 'modelgo' && node.props.setPlan)
   const editor = e.mount(connection.type, { ...connection.props, setPlan: (...args) => changes.push(args) })
   const tenantInput = () => nodes(editor.tree).find(n => n.type === 'input' && n.props.type === 'text')
   tenantInput().props.onChange({ target: { value: 'team/bad' } })
@@ -521,7 +550,8 @@ for (const locale of ['en', 'zh']) {
   assert.equal(saved.goQuota.enabled, true)
   assert.ok(nodes(connected).some(n => n.type === 'a' && n.props.href.startsWith('https://opencode.ai/docs/')))
   assert.match(textOf(connected), /Extra Usage/)
-  assert.match(textOf(render({})), locale === 'en' ? /add a Go provider/ : /添加 Go 提供商/)
+  assert.match(textOf(render({})), locale === 'en' ? /Get a personal Go key/ : /获取 Go 个人密钥/)
+  assert.doesNotMatch(textOf(render({})), /add a Go provider|添加 Go 提供商/)
   assert.match(textOf(e.ui.quotaWindowRow(e.ui.makeT(locale), 'weekly', { percent: 95, status: 'rate-limited' }, 'used', true)), locale === 'en' ? /Limit reached/ : /已达限额/)
 }
 for (const select of nodes(goSettings).filter(n => n.type === 'select')) {
@@ -539,6 +569,25 @@ for (const settings of [goSettings, planRows.tree.props.configNode]) {
   assert.ok(select, 'Go 和 Coding Plan 均有显示位置选择器')
   assert.deepEqual(nodes(select).filter(n => n.type === 'option').map(n => [n.props.value, textOf(n)]),
     [['sidebar', t('balanceSidebar')], ['settings', t('balanceSettings')], ['both', t('quotaSidebarSettings')], ['composer', t('quotaComposer')], ['sidebar-composer', t('quotaSidebarComposer')], ['settings-composer', t('quotaSettingsComposer')], ['all', t('quotaAllPositions')], ['off', t('off')]], 'Go 和各家套餐均包含输入框上方及组合位置')
+}
+
+// Usage updates in a hidden window must not wake the host.
+{
+  const env = environment()
+  let reads = 0
+  const props = { api: { reload() { reads++ } } }
+  const projection = env.mount(input => env.ui.useProjectionRefresh(props, { input }), 0)
+  projection.render(1)
+  env.doc.hidden = true
+  await env.tick(800)
+  for (let i = 2; i < 12; i++) { projection.render(i); await env.tick(800) }
+  assert.equal(reads, 0)
+  env.doc.hidden = false
+  projection.render(12)
+  projection.render(13)
+  await env.tick(800)
+  assert.equal(reads, 1, 'visible usage updates still debounce')
+  env.dispose()
 }
 
 // 实际 activate API：共享快照计时器、隐藏页面门控、slot 注册和 RPC 返回传播。
@@ -597,7 +646,7 @@ assert.equal(activation.timers.size, 0, '卸载清理轮询')
 // #154: first RPC can race hot installation. Real client apply/store + fake clock.
 const startup = environment(), startupCleanups = [], startupSlots = new Map(), startupEvents = new Map()
 let startupCalls = 0, pending, available = false
-const startupState = { ...live, config: base }
+const startupState = { ...live, config: base, pricesRev: 'current' }
 const startupRemote = { getState: async () => {
   startupCalls++
   if (pending) return pending.promise
@@ -653,6 +702,62 @@ startup.doc.hidden = true; startup.setNow(elapsed + 60000); await startup.tick(1
 assert.equal(startupCalls, inFlightCalls + 1, 'hidden page skips polling')
 startup.doc.hidden = false; await startup.tick(1000)
 assert.equal(startupCalls, inFlightCalls + 2)
+// getStateSince can fail during a host restart after local data already loaded.
+{
+  const failure = 'client api: costMeter/getStateSince failed: transport failure for /api/costMeter/getStateSince: HTTP 503'
+  let attempts = 0, writes = 0
+  startupRemote.updateConfig = async patch => {
+    writes++
+    assert.deepEqual(Object.keys(patch), ['sidebar'])
+    startupState.config = { ...startupState.config, ...patch }
+    return { ok: true, value: startupState }
+  }
+  startupRemote.getStateSince = async rev => {
+    assert.equal(rev, 'current')
+    attempts++
+    if (attempts === 1) throw Error(failure)
+    if (attempts === 2) return { ok: false, error: { message: failure } }
+    return { ok: true, value: { ...startupState, config: { ...startupState.config, prices: undefined } } }
+  }
+  btn(panel.tree, t('tabDisplay')).props.onClick()
+  await startup.flush()
+  const display = nodes(panel.tree).find(n => n.props?.draft && n.props.setDraft).props
+  display.setDraft({ ...display.draft, sidebar: !base.sidebar })
+  await startup.flush()
+  await startup.tick(120)
+  panel.render()
+  assert.equal(writes, 1)
+  const cached = startupStore.getSnapshot(), reads = startupCalls
+  const advance = async ms => { elapsed += ms; startup.setNow(elapsed); await startup.tick(1000); panel.render() }
+  elapsed += 60000
+  await startupApi.reload()
+  assert.equal(startupStore.getSnapshot(), cached, 'one 503 keeps the last good snapshot without a red error')
+  await advance(1999)
+  assert.equal(attempts, 1)
+  await advance(1)
+  assert.equal(attempts, 2)
+  assert.match(textOf(panel.tree), /503/, 'repeated failures disclose stale data')
+  assert.doesNotMatch(textOf(panel.tree), /transport failure/)
+  await advance(3999)
+  assert.equal(attempts, 2)
+  startup.doc.hidden = true
+  await advance(1)
+  assert.equal(attempts, 2)
+  startup.doc.hidden = false
+  await advance(1)
+  assert.equal(attempts, 3)
+  assert.equal(startupStore.getSnapshot().state.config.prices, cached.state.config.prices)
+  assert.equal(startupStore.getSnapshot().status, 'ready')
+  assert.doesNotMatch(textOf(panel.tree), /503/, 'successful refresh removes the error while Display stays open')
+  assert.equal(btn(panel.tree, t('tabDisplay')).props['aria-selected'], 'true')
+  await advance(59999)
+  assert.equal(attempts, 3, 'normal polling resumes after recovery')
+  assert.equal(startupCalls, reads, 'no extra full snapshot requests')
+  assert.equal(writes, 1, 'read retries never repeat the autosave')
+  assert.equal(startupStore.getSnapshot().state.config.sidebar, !base.sidebar)
+  assert.match(textOf(panel.tree), /Auto-saved|已自动保存/)
+  delete startupRemote.getStateSince
+}
 pending = deferred()
 const lateReload = startupApi.reload(), snapshot = startupStore.getSnapshot()
 stopStartup(); for (const cleanup of startupCleanups.reverse()) cleanup()

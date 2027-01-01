@@ -16,15 +16,33 @@ function withStylesheets(registration) {
   // renderers use the legacy node. Retire it as soon as a renderer owns the CSS.
   const stylesheets = {}
   const defineStyles = read => {
-    const nodes = new Set()
+    const nodes = new Map()
     const sheet = {
       managed: false,
-      track(node) { if (node) nodes.add(node) },
+      track(node) {
+        // Older hosts can reuse a chunk after its imperative styles were detached.
+        for (const [old, owner] of nodes) if (owner === 'manual' && old.isConnected === false) nodes.delete(old)
+        if (node) nodes.set(node, 'manual')
+      },
+      // React detaches a callback ref with null. Each style must release
+      // its own node, without disturbing another mounted view of the chunk.
+      ref() {
+        let current
+        return node => {
+          if (current) nodes.delete(current)
+          if (node) nodes.set(node, 'react')
+          current = node
+        }
+      },
     }
     const path = (registration.chunk ?? 'client.js').replace(/\.js$/, '.css')
     stylesheets[path] = { text() {
       sheet.managed = true
-      for (const node of nodes) node.remove()
+      for (const [node, owner] of nodes) {
+        // A late metadata read must not detach a node still owned by React.
+        if (owner === 'react') node.media = 'not all'
+        else node.remove()
+      }
       nodes.clear()
       return read()
     } }

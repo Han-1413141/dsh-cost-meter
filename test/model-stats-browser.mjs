@@ -1,5 +1,6 @@
 // #261: real settings layout and billing selection with long model names.
 import assert from 'node:assert/strict'
+import { disclosureState } from './disclosure-checks.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -39,9 +40,12 @@ import {createRoot} from ${literal(req.resolve('react-dom/client'))};
 window.__ModuleLoader__={load:mod=>window.costUI=mod.factory(name=>name==='react'?React:{Tooltip:({children})=>children})};
 ${client}
 const {CostSection,parseConfig}=window.costUI.preview;
+window.__ModuleLoader__={load:mod=>window.overview=mod.factory(()=>React).mount()};
+${client.includes('loadSettingsOverview') ? readSource('lib/client.settings-overview.js') : ''}
 const state=${literal(initialState)};state.config=parseConfig(state.config,'config');state.config.hideTodayCost=new URLSearchParams(location.search).has('hide-today');
-window.patches=[];
-const api={loadOpenRouter:async()=>()=>null,updateConfig:async patch=>{window.patches.push(patch)}};
+window.patches=[];window.resets=0;
+const getDaySessions=async()=>({sessions:[]});
+const api={getDaySessions,loadSettingsOverview:async()=>window.overview,loadOpenRouter:async()=>()=>null,updateConfig:async patch=>{window.patches.push(patch)},resetHistory:async()=>{window.resets++}};
 createRoot(document.getElementById('root')).render(React.createElement(CostSection,{useCost:()=>({state,status:'ready'}),api}));
 window.fixtureReady=true;
 `
@@ -90,6 +94,40 @@ try {
   }
   await page.goto(url)
   await page.getByRole('tab', { name: '用量', exact: true }).click()
+  // Earlier layout baselines predate the collapsible history controls.
+  if (!baseline) {
+    const model = page.locator('.cm-use-models .cm-collapse-h')
+    const action = model.locator('.cm-use-action')
+    const summary = page.locator('.cm-use-data summary')
+    assert.deepEqual(await disclosureState(action), { angle: -45, duration: '0.16s' }, 'closed chevron points right')
+    await model.press('Enter')
+    await page.locator('.cm-use-models .cm-collapse-body').waitFor()
+    assert.equal((await disclosureState(action)).angle, 45, 'open chevron points down')
+    await model.press('Space')
+    await page.locator('.cm-use-models .cm-collapse-body').waitFor({ state: 'detached' })
+    assert.equal((await disclosureState(action)).angle, -45)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const history = page.locator('.cm-use-history .cm-collapse-h')
+    await history.press('Enter')
+    const date = page.locator('.cm-use-date').first()
+    assert.deepEqual(await disclosureState(date, '::before'), { angle: -90, duration: '0s' })
+    await date.evaluate(node => { node.dir = 'rtl' })
+    assert.equal((await disclosureState(date, '::before')).angle, 90)
+    await date.press('Space')
+    assert.equal((await disclosureState(date, '::before')).angle, 0)
+    await history.press('Enter')
+    assert.deepEqual(await disclosureState(summary), { angle: -45, duration: '0s' })
+    await summary.click()
+    assert.equal((await disclosureState(summary)).angle, 45)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.getByRole('button', { name: '清除全部历史', exact: true }).focus()
+    await page.keyboard.down('Enter')
+    await page.getByRole('button', { name: '确认清除', exact: true }).waitFor()
+    await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    assert.equal(await page.evaluate(() => window.resets), 0, 'holding Enter cannot confirm a destructive action')
+    await page.locator('.cm-use-data summary').click()
+  }
   await page.getByRole('button', { name: '按模型统计(token 与费用)', exact: true }).click()
   for (const [theme, tokens] of [['light', light], ['dark', dark]]) {
     await page.evaluate(tokens => {

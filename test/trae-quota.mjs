@@ -11,6 +11,7 @@ import { planProviderIdOf } from '../lib/plan-billing.js'
 // 1. Formatter preserves genuine 0 and decimals
 assert.equal(formatTraeCredits(0), '0')
 assert.equal(formatTraeCredits(12.5), '12.5')
+assert.equal(formatTraeCredits(1.005), '1.01')
 assert.equal(formatTraeCredits(1234.567), '1,234.57')
 assert.equal(formatTraeCredits(NaN), '—')
 

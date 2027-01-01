@@ -41,6 +41,9 @@ try {
   await search.waitFor()
   const original = await cards.evaluateAll(nodes => nodes.map(n => n.dataset.quotaPlan))
   const initial = await config()
+  const work = () => page.evaluate(() => ({ ...demo.work }))
+  assert.ok((await work()).headers > 0)
+  assert.equal((await work()).editors, 0, 'collapsed cards do not build plan editors')
   const ad = page.locator('[data-quota-plan=modelgo]')
   const baseline = await ad.boundingBox()
   const rail = page.locator('.cm-app-rail')
@@ -100,6 +103,7 @@ try {
   }
   await pick('plan-zai')
   await verifySelection('zai')
+  assert.ok((await work()).editors > 0, 'opening a card builds its editor')
   await pick('plan-qwen')
   await verifySelection('qwen')
   assert.equal(await firstPlan('zai').getAttribute('aria-expanded'), 'false')
@@ -137,6 +141,13 @@ try {
   await checkPair()
   assert.deepEqual(await shown(), ['modelgo-cn', 'modelgo'])
   assert.deepEqual((await hits()).sort(), ['plan-modelgo', 'plan-modelgo-cn'])
+  const beforeFilter = await work()
+  await search.fill('ModelGo C')
+  assert.deepEqual(await shown(), ['modelgo-cn'])
+  assert.equal((await work()).headers - beforeFilter.headers, 1, 'only the newly hidden site rerenders')
+  await search.fill('ModelGo CN')
+  assert.deepEqual(await shown(), ['modelgo-cn'])
+  assert.equal((await work()).headers - beforeFilter.headers, 1, 'unchanged results reuse mounted cards')
   for (const name of ['Model Go CN', 'ModelGo China', '国内站', 'ModelGo 中国站', 'modelgo.com']) {
     await search.fill(name)
     assert.deepEqual(await hits(), ['plan-modelgo-cn'])
@@ -250,10 +261,11 @@ try {
   assert.equal(await finder.count(), 0)
   await search.fill('DeepSeek')
   await pick('deepseek')
-  await click('.cm-qf-primary:first-child')
-  await page.locator('[data-balance-panel]').waitFor()
+  await finder.locator('[data-balance-panel]').waitFor()
+  await finder.getByRole('button', { name: '打开概览' }).click()
+  await page.locator('[data-balance-panel]:visible').waitFor()
   await page.getByRole('button', { name: '返回额度' }).click()
-  await click('.cm-qf-primary:last-child')
+  await finder.getByRole('button', { name: '显示设置' }).click()
   await page.getByText('显示 → 官方余额 → 显示位置').waitFor()
   await page.getByRole('button', { name: '返回额度' }).click()
   await back()
@@ -276,8 +288,8 @@ try {
   await page.getByRole('alert').filter({ hasText: '剩余额度' }).waitFor()
   assert.equal((await config()).customBalances[0].enabled, false)
   await target.getByLabel('剩余额度', { exact: true }).fill('12')
-  await target.getByRole('button', { name: '记录额度' }).click()
-  await target.getByRole('switch').check()
+  await target.getByRole('button', { name: '记录并启用' }).click()
+  assert.ok(await target.getByRole('switch').isChecked())
   await back()
   await search.fill('工作套餐')
   assert.equal((await hits()).length, 1)
@@ -294,7 +306,7 @@ try {
       await click('[data-qf-choice=endpoint]')
       assert.equal(await page.locator('input[name=endpoint]').inputValue(), 'https://balance.example.test/none')
     }
-    await page.locator('.cm-quota-provider select').last().selectOption(auth)
+    await page.locator('.cm-quota-provider select[name=auth]').selectOption(auth)
     if (auth !== 'none') await page.locator('.cm-quota-provider input[type=password]').fill('fixture-only')
     await page.locator('.cm-quota-provider button[type=submit]').click()
     await page.waitForSelector('[data-finder=edit]')
@@ -357,6 +369,16 @@ try {
   await page.evaluate(() => demo.reset('zh', 'fresh'))
   await page.setViewportSize({ width: 320, height: 510 })
   await search.fill('a')
+  const results = page.locator('.cm-app-results')
+  const firstHit = await results.locator('[data-qf-id]').first().elementHandle()
+  assert.ok(await results.evaluate(async node => {
+    node.scrollTop = node.scrollHeight
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return node.scrollTop > 0
+  }))
+  await search.fill('A')
+  assert.equal(await firstHit.evaluate(node => node.isConnected), true, 'matching shortcuts stay mounted across queries')
+  assert.equal(await results.evaluate(node => node.scrollTop), 0, 'each query starts at the top')
   await pick('plan-zai')
   assert.ok((await finder.boundingBox()).y + 35 < 510)
   await back()
@@ -407,9 +429,12 @@ try {
   for (const locale of ['en', 'zh']) {
     await page.evaluate(locale => demo.reset(locale, 'fresh'), locale)
     await search.click()
-    for (const width of [320, 390, 660, 1024]) {
+    for (const [width, lines] of [[320, 2], [390, 2], [660, 1], [1024, 1]]) {
       await page.setViewportSize({ width, height: 880 })
       await search.fill('')
+      // ResizeObserver can still leave the previous locale's wide rail in place at 320px.
+      await page.waitForFunction(count =>
+        document.querySelectorAll('.cm-app-rail:not([data-searching]) .cm-app-line').length === count, lines)
       await sound()
       await search.fill('Model Go')
       await checkPair()
@@ -423,6 +448,31 @@ try {
       await back()
     }
   }
+  // Search should not rescan prices, even as the enabled card is hidden and shown.
+  await page.evaluate(() => {
+    demo.reset('zh', 'sponsor')
+    demo.scans = 0
+    const priceOverrides = new Proxy({ 'modelgo:starter': {} }, {
+      ownKeys(target) { demo.scans++; return Reflect.ownKeys(target) },
+    })
+    demo.setDraft({ ...demo.current(), priceOverrides })
+  })
+  await ad.locator('.cm-rate-model').waitFor()
+  const scans = await page.evaluate(() => demo.scans)
+  assert.ok(scans > 0)
+  await search.fill('qwen')
+  assert.equal(await ad.isVisible(), false)
+  await search.fill('modelgo')
+  assert.equal(await ad.isVisible(), true)
+  assert.equal(await page.evaluate(() => demo.scans), scans)
+  await page.evaluate(() => demo.select('modelgo', 'current'))
+  const menu = ad.locator('select.cm-rate-model')
+  assert.equal(await menu.inputValue(), 'modelgo:current')
+  assert.deepEqual(await menu.locator('option').evaluateAll(nodes => nodes.map(n => n.value)), ['modelgo:current', 'modelgo:starter'])
+  await page.evaluate(() => demo.setDraft({ ...demo.current(), priceOverrides: { 'modelgo:updated': {} } }))
+  await menu.locator('option[value="modelgo:updated"]').waitFor({ state: 'attached' })
+  assert.equal(await menu.locator('option[value="modelgo:starter"]').count(), 0)
+  await sound()
   console.log('[ok] Finder: icon grid, search, credential paths, placements, error recovery, hidden cards, custom sources, bilingual layouts, offline')
 } finally {
   await browser.close()

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apply } from '../lib/index.js'
 import { Ledger, sanitizeConfig, applyConfigPatch } from '../lib/store.js'
+import { commitBeforeReply } from './fixtures/delayed-ledger-reply.mjs'
 import { DEFAULT_PRICE_TABLE, DEFAULT_PRICE_TABLE_CNY, parsePricingHtml, providerPriceEntryFor, costOf, usdFromCost } from '../lib/pricing.js'
 import { pricingConfigAt } from '../lib/billing-history.js'
 import { decideInitialPricing } from '../lib/official-price-sync.js'
@@ -274,6 +275,21 @@ try {
       assert.equal(quote(ledger.config), to === 'CNY' ? 4.5 : .66 * fx)
       assert.deepEqual(ledger.days, days)
       assert.equal((await api.getState()).balancePricing, undefined)
+      // A sibling edits the same prices after a save but before its receipt.
+      // A late official response must not silently overwrite the manual edit.
+      response = async () => {
+        await commitBeforeReply(ledger)
+        const peer = Ledger.load(path)
+        const prices = structuredClone(peer.config.prices)
+        prices.default.multiplier = 3.25
+        peer.config = { ...peer.config, prices }
+        peer.scheduleWrite()
+        await peer.close()
+        assert.ok(ledger.backgroundWrite)
+        return new Response(html(to, true))
+      }
+      assert.equal((await api.fetchPrices()).ok, false, 'a sibling changed prices during the official request')
+      assert.equal(ledger.config.prices.default.multiplier, 3.25)
     } finally {
       for (const cleanup of cleanups.reverse()) await cleanup()
       await ledger.close()

@@ -63,7 +63,7 @@ try {
   await page.screenshot({ path: '.tmp-workbuddy-settings/encrypted-connector-missing.png' })
   connected = true
   await card.getByRole('button', { name: '刷新', exact: true }).click()
-  await card.getByText('1,011', { exact: true }).waitFor()
+  await card.getByText('1,011.00', { exact: true }).waitFor()
   assert.equal(await card.getByText(missing, { exact: true }).count(), 0)
   assert.equal(await card.locator('input[type=password]').count(), 0, 'no credential copy/paste requested')
   assert.equal(queries, 15, 'account-list/XD Pool probes plus legacy fallback routes')
@@ -79,7 +79,7 @@ try {
   await card.getByRole('checkbox',{name:'测试账号 B',exact:true}).check()
   assert.deepEqual(await page.evaluate(()=>window.config.codingPlans.workbuddy.accountIds),['global:b'])
   await card.getByText('启用以来观测减少',{exact:true}).waitFor()
-  await card.getByText('8',{exact:true}).waitFor()
+  await card.getByText('8.00',{exact:true}).waitFor()
   await page.setViewportSize({width:390,height:800})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'account settings fit a narrow screen')
   await page.screenshot({path:'.tmp-workbuddy-settings/accounts-selected.png',fullPage:true})

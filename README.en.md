@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.144-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.152-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -93,20 +93,20 @@ Restart `dsh web` after installation or updates. **Desktop** uses its bundled CL
 The PowerShell installer resolves the current stable npm release and defaults to the `web` profile. Use it if installing by name selects an older version:
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.144/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.152/install.ps1 | iex
 ```
 
 Install a pinned Git tag:
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.144
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.152
 ```
 
 See [installation and updates](docs/install.en.md) for uninstalling or installing without Git.
 
 </details>
 
-Current release **v1.9.144**: [release notes](docs/release-notes/v1.9.144.md) · [troubleshooting](docs/install-troubleshooting.md)
+Current release **v1.9.152**: [release notes](docs/release-notes/v1.9.152.md) · [troubleshooting](docs/install-troubleshooting.md)
 
 The Cost interface now offers [30 languages](docs/display-settings.md#界面语言--interface-language). Open **Settings → Cost → Display** and expand **General · appearance, currency and language**. Under **Language**, choose **Follow DSH (auto)** or select a language manually.
 
@@ -128,8 +128,8 @@ The Magpie gateway can group credits by provider across accounts and show only t
 
 ## Feature overview
 
-- **[Add a quota provider](docs/custom-balance-sources.en.md)** — Use the switch on a card for quota checks or click **Add quota provider** to add a balance endpoint. Enter the quota key and the plugin will look for common balance fields.
-- **[Quick model setup](docs/quota-models.md)** — Click **Add models** on a provider card or at the top right. Paste an API key to fetch the provider’s model list. Press Enter to save the key in DSH and add the selected models. You can also enter model IDs manually or use the standalone [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect) plugin.
+- **[Add a quota provider](docs/custom-balance-sources.en.md)** — Find a plan in Quotas, click its icon and follow the sign-in or setup prompt. Existing credentials can be reused. Use **Add API** or **Record manually** for unlisted providers.
+- **[Quick model setup](docs/quota-models.en.md)** — After a successful check, eligible accounts can select a model and click **Add selected model**. Codex supports DSH’s native pi-ai sign-in. For other routes use **Add models** to choose a region and enter an inference key, or use the standalone [dsh-model-connect](https://www.npmjs.com/package/dsh-model-connect) plugin.
 
 - **Conversation and call costs**: Cost entries in the composer, header and each turn. Inspect rates, tokens, recorded inputs and tool results, including parent/subagent cost attribution.
 - **Statistics and exports**: Filter by date, provider and model; inspect trends, rankings, cache hit rates and token heatmaps. Export one or all retained conversations, and view local-model API-equivalent costs separately.

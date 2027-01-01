@@ -17,19 +17,27 @@ const executablePath = process.env.CHROMIUM_PATH ?? [
 const code = `
 import React from ${JSON.stringify(ui.resolve('react'))}
 import {createRoot} from ${JSON.stringify(ui.resolve('react-dom/client'))}
-let pricing
-window.__ModuleLoader__ = { load({factory}) { pricing = factory(() => React) } }
+const modules = {}
+window.__ModuleLoader__ = { load({chunk, factory}) { modules[chunk] = factory(() => React) } }
 ${readFileSync(new URL('../lib/client.pricing.js', import.meta.url), 'utf8')}
-const View = await pricing.mount({get: () => ({$mount: async () => () => {}}), effect() {}})
+${readFileSync(new URL('../lib/client.community.js', import.meta.url), 'utf8')}
+const ctx = {get: () => ({$mount: async () => () => {}}), effect() {}}
+const View = await modules['client.pricing.js'].mount(ctx)
+const Community = modules['client.community.js'].mount(ctx)
 const api = { deepseekProjects: async () => ({status:'local'}), updateConfig: window.save }
 const state = { config: { chesoDismissed: await window.readPreference() } }
+const el = React.createElement
 const root = createRoot(document.querySelector('main'))
-root.render(React.createElement(View, {mode:'project-scope', state, api, setProject(){}, resolveLocale:()=> 'zh'}))
+root.render(el(React.Fragment, null,
+  el('div', { className:'cm-tabs-row' }),
+  location.hash === '#notice' && el(Community, { locale:'zh' }),
+  el('div', { className:'cm-overview-grid' },
+    el(View, {mode:'project-scope', state, api, setProject(){}, resolveLocale:()=> 'zh'}))))
 `
 const script = (await build({ stdin:{ contents:code, resolveDir:import.meta.dirname }, bundle:true, format:'esm', write:false,
   define:{ 'process.env.NODE_ENV':'"production"' } })).outputFiles[0].text
-const html = '<!doctype html><meta charset="utf-8"><div class="cm-tabs-row"></div>'
-  + '<main class="cm-overview-grid"></main><script type="module" src="/app.js"></script>'
+const html = '<!doctype html><meta charset="utf-8"><style>main{display:flex;flex-direction:column;gap:20px;font:13px system-ui}.cm-tabs-row{height:42px}</style>'
+  + '<main></main><script type="module" src="/app.js"></script>'
 const start = Date.parse('2027-01-03T16:00:00Z')
 const day = 86400000
 const end = start + 7 * day
@@ -63,7 +71,7 @@ async function open(context, time, options = {}) {
     Object.defineProperty(window, 'localStorage', { get() { throw new Error('unavailable') } })
     if (blockSession) Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('unavailable') } })
   }, options.blockSession === true)
-  await page.goto('https://fixture.invalid/')
+  await page.goto('https://fixture.invalid/' + (options.notice ? '#notice' : ''))
   await page.locator('.cm-scope-trigger').waitFor()
   return page
 }
@@ -107,6 +115,28 @@ try {
   await absent(await open(ctx, Date.parse('2028-01-04T04:00:00Z')))
   assert.equal(writes, 0)
   console.log('[ok] Beijing boundaries to 1 ms, all seven days, open screen, resume, no annual recurrence')
+
+  const both = await open(ctx, start + day, { notice:true })
+  const notice = both.locator('.cm-community-notice')
+  for (const width of [840, 555, 360]) {
+    await both.locator('main').evaluate((node, w) => { node.style.width = w + 'px' }, width)
+    const bar = await notice.boundingBox()
+    const picker = await both.locator('.cm-scope-trigger').boundingBox()
+    const sponsor = await both.locator('.cm-cheso').boundingBox()
+    assert.ok(bar.height <= 36 && bar.y + bar.height < picker.y, 'notice stays compact and clear of the picker')
+    if (width >= 555) {
+      assert.ok(sponsor && bar.y + bar.height < sponsor.y, 'the notice does not hide or cover the sponsor')
+      assert.ok(sponsor.x + sponsor.width < picker.x, 'sponsor and picker do not overlap')
+    }
+    assert.ok(await notice.evaluate(node => node.scrollWidth <= node.clientWidth))
+  }
+  await both.locator('main').evaluate(node => { node.style.width = '555px' })
+  await notice.getByRole('button').press('Space')
+  await notice.waitFor({ state:'detached' })
+  assert.ok(await both.locator('.cm-cheso').isVisible(), 'closing the notice leaves the sponsor available')
+  assert.equal(writes, 0)
+  await both.close()
+  console.log('[ok] Compact community notice and sponsor coexist without changing the dismissal preference')
 
   const peer = await open(ctx, start + day)
   await peer.locator('.cm-cheso').waitFor()

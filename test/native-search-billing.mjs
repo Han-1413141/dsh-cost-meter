@@ -308,7 +308,7 @@ function harness(overrides = {}) {
     coverage.add({ startedAtMs: now, reason: 'response-incomplete' })
     coverage.observe('searchEvent')
     coverage.observe('secret-query-must-not-be-written')
-    coverage.close()
+    await coverage.close()
     const saved = JSON.parse(readFileSync(path))
     assert.deepEqual(saved.runtime.counters, { searchEvent: 1 })
     assert.deepEqual(saved.runtime.reasons, { 'usage-unavailable': 1, 'response-incomplete': 1 })
@@ -317,11 +317,11 @@ function harness(overrides = {}) {
     assert.doesNotMatch(readFileSync(path, 'utf8'), /secret-query/)
     const restarted = createSearchCoverage(path, () => now)
     assert.equal(restarted.today(), 2, '重启保留今日覆盖缺口')
-    restarted.close()
+    await restarted.close()
     assert.deepEqual(JSON.parse(readFileSync(path)).runtime.counters, {}, 'diagnostic counters belong to this run only')
     const nextDay = createSearchCoverage(path, () => now + 86400000)
     assert.equal(nextDay.today(), 0, '次日不沿用昨天缺口')
-    nextDay.close()
+    await nextDay.close()
     const effects = [], records = []
     class Web { async search(request) { return request } }
     const web = new Web()

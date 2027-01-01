@@ -59,7 +59,9 @@ try {
   assert.equal(turn.calls.length, 2)
   assert.ok(fresh.today().cost < turn.cost)
   fresh.balanceRef = { date, total: 100, granted: 0, topped: 100, currency: 'CNY', at, ledgerCost: fresh.today().cost }
+  void fresh.flushAsync()
   await runStartupImports(fresh, root)
+  assert.equal(fresh.backgroundWrite, null, 'startup repair joins the previous routine save')
   const day = fresh.today()
   assert.equal(day.calls, 2, 'include the completed pre-install step of this same turn once')
   assert.equal(day.cost, turn.cost)

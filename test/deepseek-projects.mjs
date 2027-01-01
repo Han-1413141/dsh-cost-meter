@@ -112,7 +112,16 @@ try {
   Date.now = () => Date.parse(date + 'T14:08:00')
   assert.equal((await service.read()).rows[1].id, one.id)
   assert.equal(requests.length, 10, 'only this month and the catalog are refreshed')
+  const restarted = createDeepSeekProjects({ get: () => account })
+  grant = { ...grant, token: 'refreshed-test-session' }
+  const next = await restarted.read()
+  assert.equal(next.rows[1].id, one.id, 'a restart and token rotation preserve the same project')
+  assert.doesNotMatch(JSON.stringify(next), /refreshed-test-session|user-a|id-a|id-b/)
+  restarted.invalidate()
   grant = { ...grant, userId: 'user-b' }
+  const other = createDeepSeekProjects({ get: () => account })
+  assert.notEqual((await other.read()).rows[1].id, one.id, 'a fresh host must not reuse a project preference from another account')
+  other.invalidate()
   rejectHistory = true
   const incomplete = await service.read()
   assert.equal(incomplete.complete, false)

@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "Uppdateringsintervall (minuter)",
   "gatewaySourceAllowlist": "Tillåtna adresser för inloggningsuppgifter (värd:port, kommaseparerade)",
   "gatewaySourceCredential": "Management Key (kan bara skrivas)",
-  "qoderCredential": "Panellösenord (kan bara skrivas, används för /panel/login)",
   "gatewaySourceStatus": "Status",
   "gatewaySourceUnsupported": "Leverantören stöds inte",
   "gatewaySourceUnknown": "Okänd",

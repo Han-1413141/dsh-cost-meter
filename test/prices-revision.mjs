@@ -70,6 +70,15 @@ try {
   const legacy = wire(await api.getState())
   assert.ok(legacy.config.prices !== undefined, '旧客户端无参调用仍应拿到完整价格表')
 
+  // The first refresh after the local snapshot can negotiate the same compact payload as a poll.
+  const local = wire(await api.getLocalState())
+  assert.deepEqual(local.config.prices, legacy.config.prices)
+  const refresh = wire(await api.getStateSince(local.pricesRev))
+  assert.equal(refresh.config.prices, undefined)
+  const bytes = state => Buffer.byteLength(JSON.stringify(state))
+  assert.ok(bytes(refresh) < bytes(legacy), '首次刷新不重复传输完整价格表')
+  console.log('State response bytes (full / after local snapshot)', bytes(legacy), bytes(refresh))
+
   // 2. 相同 rev:省略价格表,且其余字段仍在。
   const second = wire(await api.getStateSince(first.pricesRev))
   assert.equal(second.config.prices, undefined, '版本一致时应省略 config.prices')

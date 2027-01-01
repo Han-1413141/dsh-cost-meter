@@ -148,6 +148,10 @@ window.__ModuleLoader__.load({
       const selector = 'button[role="menuitemradio"]'
       const owned = new Map()
       let active = true, pending = false, value = null, error = '', requestedAt = -Infinity
+      let renderedLocale
+      const requestIfDue = () => {
+        if (owned.size && !document.hidden && Date.now() - requestedAt >= 15000) void refresh()
+      }
       const restore = (button, item) => {
         if (button.getAttribute('title') === item.written) {
           if (item.original === null) button.removeAttribute('title')
@@ -163,15 +167,18 @@ window.__ModuleLoader__.load({
           if (model) rows.set(button, model)
         }
         for (const [button, item] of owned) if (!rows.has(button)) restore(button, item)
+        if (rows.size) renderedLocale = getLocale()
         for (const [button, model] of rows) {
           let item = owned.get(button)
           const title = button.getAttribute('title')
           if (!item || title !== item.written) item = { original: title, written: null }
-          item.written = priceTooltip(model, value, getLocale(), error)
+          item.id = model.id
+          item.name = model.name
+          item.written = priceTooltip(model, value, renderedLocale, error)
           owned.set(button, item)
           if (title !== item.written) button.setAttribute('title', item.written)
         }
-        if (request && rows.size && !document.hidden && Date.now() - requestedAt >= 15000) void refresh()
+        if (request) requestIfDue()
       }
       const refresh = async () => {
         if (!active || pending) return
@@ -191,7 +198,17 @@ window.__ModuleLoader__.load({
       })
       observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title'] })
       const visible = () => { if (!document.hidden) scan() }
-      const hover = event => { if (event.target?.closest?.(selector)) scan() }
+      const hover = event => {
+        const button = event.target?.closest?.(selector)
+        if (!button) return
+        // A host can reuse the same button for another model. Check that row
+        // without rebuilding every tooltip as the pointer moves down the list.
+        const item = owned.get(button), model = pickerModel(button, getGroups())
+        if (item?.id !== model?.id || item?.name !== model?.name ||
+            (item && button.getAttribute('title') !== item.written) ||
+            (owned.size && getLocale() !== renderedLocale)) return scan()
+        requestIfDue()
+      }
       document.addEventListener('visibilitychange', visible)
       document.addEventListener('pointerover', hover)
       document.addEventListener('focusin', hover)
@@ -206,9 +223,9 @@ window.__ModuleLoader__.load({
         for (const [button, item] of owned) restore(button, item)
       }
     }
-    async function mount(ctx, source, resolveLocale) {
+    async function mount(ctx, source, resolveLocale, { mountRemote } = {}) {
       const getLocale = typeof source === 'function' ? source : () => source && resolveLocale ? resolveLocale(source.getSnapshot().state?.config ?? { activeLocale: source.getSnapshot().locale }) : ctx.get('locale')?.getSnapshot?.().active ?? 'en'
-      const unmount = await ctx.get('remote').$mount(CONTRIBUTION)
+      const unmount = await (mountRemote ? mountRemote(CONTRIBUTION) : ctx.get('remote').$mount(CONTRIBUTION))
       ctx.effect(() => () => unmount(), 'cost-meter: OpenRouter catalog contribution')
       // dsh-pocket 手机端适配(task-10):价格列表/表头窄屏换行、表格横向滚动;桌面端规则不变。
       const responsiveStyle = document.createElement('style')

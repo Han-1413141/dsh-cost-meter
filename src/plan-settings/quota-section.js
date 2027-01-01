@@ -15,16 +15,13 @@
           el('input', { type: 'checkbox', checked: settings?.useCliLogin === true, disabled: !draft,
             onChange: event => setDraft({ ...draft, goQuota: { ...settings, useCliLogin: event.target.checked } }) }),
           uiText(en, '允许使用 OpenCode CLI 登录信息', 'Allow OpenCode CLI login data')),
-        el('p', { className: 'cm-note' }, uiText(en, '开启额度查询后，如果默认账号没有宿主凭据或环境变量密钥，插件会读取 OPENCODE_AUTH_CONTENT 或 auth.json，使用其中的 Go 密钥向 opencode.ai 查询额度。', 'When quota checks are on and the default account has no DSH or environment key, read OPENCODE_AUTH_CONTENT or auth.json and send the Go key to opencode.ai for quota checks.')),
+        el('p', { className: 'cm-note' }, uiText(en, '启用后，默认账号缺少 DSH 或环境变量密钥时，读取 OPENCODE_AUTH_CONTENT 或 auth.json 中的 Go 密钥向 opencode.ai 查额度。', 'When quota checks are on and the default account has no DSH or environment key, read OPENCODE_AUTH_CONTENT or auth.json and send the Go key to opencode.ai for quota checks.')),
         el('p', null, account, ' · ', quota.keyConfigured ? [source, quota.keyRef].filter(Boolean).join(' · ') : uiText(en, '未找到凭据', 'No credential found')),
         el('p', null, quota.lastSuccessAt
           ? (uiText(en, '上次成功查询额度：', 'Last successful quota check: ')) + new Date(quota.lastSuccessAt).toLocaleString()
           : uiText(en, '额度凭据尚未验证。', 'Quota credential has not been verified.')),
-        el('p', null, quota.routeConfigured
-          ? uiText(en, '已找到 Go 模型配置，可在「模型」中测试调用。', 'Go model profile detected. Test inference in Models.')
-          : uiText(en, '点击「接入模型」即可添加 Go 提供商并选择模型。', 'Use Add models to add a Go provider and select models here.')),
-        el('p', null, uiText(en, '在 OpenCode Console 的 Account 页面创建个人 API Key，复制到下方凭据栏后保存在 DSH 宿主。', 'Create a personal API key in OpenCode Console → Account, then copy it to the host credential field below. ')),
-        el('a', { href: 'https://opencode.ai/docs/console/harnesses/#get-an-api-key', target: '_blank', rel: 'noopener noreferrer' }, uiText(en, 'OpenCode 官方配置说明', 'OpenCode setup guide')),
+        quota.routeConfigured && el('p', { className: 'cm-note' }, uiText(en, '已找到 Go 模型配置，可在「模型」中测试调用。', 'Go model profile detected. Test inference in Models.')),
+        el('a', { href: 'https://opencode.ai/docs/console/harnesses/#get-an-api-key', target: '_blank', rel: 'noopener noreferrer' }, uiText(en, '获取 Go 个人密钥 ↗', 'Get a personal Go key ↗')),
         el('p', { className: 'cm-note' }, uiText(en, '这里的账号用于查询额度。模型调用使用的账号在模型提供商中设置。', 'Accounts here select which quota to query. Configure inference accounts in your model provider.')),
         el('p', { className: 'cm-note' }, uiText(en, '开启 Extra Usage 后，达到限额的请求可扣除 Console 余额。DSH 提供的 Token 用量没有这笔扣费明细，实际支出请查看 Console。', 'When Extra Usage is enabled, Console can charge credits after a limit is reached. DSH token usage does not report that per-request charge. Check Console for actual charges.')))
     }
@@ -59,6 +56,38 @@
       return [...models]
     }
 
+    function quotaPriceActions(props, items, selection, en) {
+      const actions = new Map()
+      if (!props.openPrice) return actions
+      const { state, draft } = props, config = state.config, base = draft ?? config
+      let priceKeys
+      for (const item of items) {
+        const source = item.config
+        if (source?.settingsHidden || !item.enabled || !(item.kind === 'custom'
+          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'qoder', 'antigravity-manager'].includes(source.type)
+          || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) continue
+        const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
+        const saved = item.kind === 'custom' ? config.customBalances?.[id]
+          : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
+        // A removed or edited entry can reuse a previous index before autosave completes.
+        const same = saved?.enabled && saved.request?.url === source.request?.url && saved.dashboardUrl === source.dashboardUrl
+          && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
+          && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
+        const directory = state.modelDirectory
+        const linked = same ? directory?.routes?.[item.kind + ':' + id] : null
+        const ids = linked ?? (directory?.routes && directory.providers ? [] : source.channels?.length
+          ? source.channels : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
+        const channels = ids.map(priceChannel).filter(Boolean)
+        priceKeys ??= quotaPriceKeys(state, base, selection)
+        const choices = priceKeys.filter(key => {
+          const split = key.indexOf(':'), channel = key.slice(0, split)
+          return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
+        })
+        actions.set(item.key, el(QuotaRateAction, { choices, en, openPrice: props.openPrice, name: item.name }))
+      }
+      return actions
+    }
+
     function QuotaRateAction({ choices, en, openPrice, name }) {
       const [picked, setPicked] = useState('')
       const target = choices.includes(picked) ? picked : choices[0]
@@ -79,17 +108,23 @@
     const modelBySource = /* MODEL_BY_SOURCE */ {}
     const sharedModelKeys = /* MODEL_SHARED */ []
     const workBuddyQuotaUrl = 'http://127.0.0.1:8790/api/credits/expiry?package_limit=1'
+    /* QUOTA_SETUP */
     /* QUOTA_FINDER */
+    // On finder edits only visibility and the active guide change.
+    const FinderCard = React.memo?.(({ render, item }) => render(item),
+      (a, b) => a.page === b.page && a.selection === b.selection && a.access === b.access
+        && a.guided === b.guided && a.addingQuota === b.addingQuota && a.hidden === b.hidden)
+
     /** 额度区总装:四类来源归一成同一串卡片,已启用的排前面(顺序纯由 enabled 派生,不落盘)。 */
     function QuotasSection(props) {
       const { state, api, t, draft, setDraft } = props
       const config = state.config
       const base = draft ?? config
       const selection = props.useSessions?.(list => list.projectionsBySession?.[props.visibleSessionId(list)]?.values?.modelSelection)
-      let priceKeys
       const plans = base.codingPlans ?? {}
       const sources = base.gatewayQuotas?.sources ?? []
       const entries = draft?.customBalances ?? config.customBalances ?? []
+      useFirstQuotaCheck(config, api)
       const [removed, setRemoved] = useState(null)
       const [access, setAccess] = useState(null)
       const [newQuota, setNewQuota] = useState(null)
@@ -177,7 +212,7 @@
             ...manual ? { label: '手动套餐账号', labelEn: 'Manual plan account', unit: 'CREDITS',
               request: { url: '', method: 'GET', headers: {} }, extract: {} }
             : { label: 'Fireworks.ai', labelEn: 'Fireworks.ai', unit: 'USD', channels: ['fireworks'],
-              dashboardUrl: 'https://app.fireworks.ai/account/billing', allowedHosts: ['api.fireworks.ai'],
+              dashboardUrl: 'https://app.fireworks.ai/account/billing', allowedHosts: [],
               request: { url: '', method: 'GET', headers: { Authorization: 'Bearer {{FIREWORKS_API_KEY}}' } }, extract: { remaining: 'balance' } }
           }])
           return
@@ -209,7 +244,7 @@
           allowedHosts: [],
         }])
       }
-      const addGateway = (type = 'cliproxyapi') => {
+      const addGateway = (type = 'cliproxyapi', useConnector = false) => {
         if (sources.length >= 4 || draft === null) return
         const agyLink = type === 'agy-link', agyAcp = type === 'antigravity-acp', subs = type === 'subscriptions', manager = type === 'antigravity-manager', magpie = type === 'magpie', superGrok = type === 'supergrok', qoder = type === 'qoder'
         const label = superGrok ? 'SuperGrok' : subs ? 'dsh-plugin-subscriptions' : agyAcp ? 'Antigravity ACP' : agyLink ? 'Antigravity' : manager ? 'Antigravity-Manager' : magpie ? 'Magpie' : qoder ? 'Qoder2API' : 'CLIProxyAPI'
@@ -219,7 +254,7 @@
           ...draft,
           gatewayQuotas: {
             ...(draft.gatewayQuotas ?? config.gatewayQuotas ?? {}),
-            sources: [...sources, { id, type, label, baseURL, enabled: agyLink || agyAcp || subs || superGrok, display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink || agyAcp ? ['antigravity'] : magpie || qoder ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
+            sources: [...sources, { id, type, label, baseURL, enabled: agyLink || agyAcp || subs || superGrok || (magpie && useConnector), display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink || agyAcp ? ['antigravity'] : magpie || qoder ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
           },
         })
         return 'gw-' + id
@@ -231,7 +266,8 @@
         if (id === 'modelgo') return uiText(en, 'ModelGo 国际站', 'ModelGo Global')
         return t(labelKey)
       }
-      const items = [
+      // Refresh on the same page snapshots as FinderCard.
+      const items = React.useMemo(() => [
         ...sources.map((source, index) => ({ kind: 'gateway', key: 'gw-' + source.id, index, config: source,
           name: source.label || source.id || t('gatewayQuotaTitle') })),
         { kind: 'go', key: 'go', config: base.goQuota, name: t('goQuotaTitle') },
@@ -239,7 +275,8 @@
           config: plans[id], name: planName(id, labelKey) })),
         ...entries.map((entry, index) => ({ kind: 'custom', key: 'cb-' + identities.keys[index], index, config: entry,
           name: '#' + (index + 1) + ' · ' + (resolveCustomBalanceLabel(entry, locale) || t('customBalanceTitle')) })),
-      ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true }))
+      ].map(item => ({ ...item, enabled: item.kind === 'go' ? item.config?.enabled !== false : item.config?.enabled === true })), [props, locale])
+      const priceActions = React.useMemo(() => quotaPriceActions(props, items, selection, en), [props, items, selection, en])
       const finder = useQuotaFinder(items, en)
       const searchOrder = finder.searching ? new Map(finder.matches.map((row, index) => [row.key, index])) : null
       // 仅提升未启用的赞助项，启用后沿用所有来源的原有排序。
@@ -269,9 +306,9 @@
         else setEntry(item.index, patch, ['both', 'sidebar'].includes(patch.display))
       }
       const setHidden = (item, settingsHidden) => editItem(item, { settingsHidden })
-      const addFromFinder = (type, gateway) => {
+      const addFromFinder = (type, gateway, useConnector) => {
         if (!draft || (gateway ? sources.length >= 4 : entries.length >= 8)) return
-        if (gateway) setFocusKey(addGateway(type))
+        if (gateway) setFocusKey(addGateway(type, useConnector))
         else {
           setFocusKey('cb-' + identities.next)
           addEntry(type)
@@ -298,16 +335,35 @@
         key: access.version, api, state, draft, en, initialId: access.id, savedAccount: access.accountId,
         inline: !globalOpen, onClose: closePanel, load: access.id === 'commandcode' ? api.loadCommandCode : api.loadQuotaModels,
       })
+      // Only a successful check with an eligible API key can offer the
+      // shortcut. The host still verifies the exact account and key slot.
+      const quickModel = (preset, key = preset) => !access && canConnect && draft && !props.saveError && el(props.modelPage, {
+        key, api, state, draft, en, initialId: preset, inline: true, quick: true, quiet: true, load: api.loadQuotaModels,
+      })
+      const offerModel = (source, live) => {
+        const preset = modelBySource[source]
+        if (!preset || live?.status !== 'ok') return null
+        // A separate model credential is eligible only on its own route. The
+        // model page suppresses the shortcut when the region is ambiguous.
+        if (!sharedModelKeys.includes(preset)) return quickModel(preset)
+        if (!live.keyConfigured || ['auto', 'legacy'].includes(live.keySource)
+          || preset === 'kimi-coding' && live.windows?.balance
+          || preset === 'opencode-go' && live.keyRef && live.keyRef !== 'OPENCODE_GO_API_KEY') return null
+        return quickModel(preset)
+      }
+      const editableName = item => item.kind === 'custom' || item.kind === 'gateway'
+      const hiddenBySearch = item => searchOrder
+        ? item !== focused && !searchOrder.has(item.key)
+        : editableName(item) ? null : false
       const cardOf = item => {
         // Hide unmatched editors in place, preserving unsaved fields. A guide
         // may also open a new custom entry or a sibling with shared credentials.
-        const shared = { key: item.key, state, api, t, draft, setDraft,
+        const shared = { key: item.key, state, api, t, draft, setDraft, priceAction: priceActions.get(item.key),
           searchProps: searchOrder && {
-            hidden: item !== focused && !searchOrder.has(item.key),
-            ...(item.kind === 'custom' || item.kind === 'gateway' ? finder.cardEvents(item.key) : {}),
+            hidden: hiddenBySearch(item),
+            ...(editableName(item) ? finder.cardEvents(item.key) : {}),
           },
           onCloseGuide: focused === item ? backToGrid : undefined, onHide: draft ? () => setHidden(item, true) : undefined }
-        const source = item.config
         const preset = presetFor(item)
         if (canOpen(item) && sharedModelKeys.includes(preset)) {
           // Reuse the credential saved by the original quota editor. A late
@@ -325,28 +381,6 @@
             return result
           } }
         }
-        if (item.enabled && props.openPrice && (item.kind === 'custom'
-          || item.kind === 'gateway' && ['cliproxyapi', 'magpie', 'qoder', 'antigravity-manager'].includes(source.type)
-          || ['modelgo', 'modelgo-cn', 'openrouter', 'siliconflow', 'tokenplus'].includes(item.planId))) {
-          const id = item.planId ?? (item.kind === 'custom' ? item.index : source.id)
-          const saved = item.kind === 'custom' ? config.customBalances?.[id]
-            : item.kind === 'gateway' ? config.gatewayQuotas?.sources?.find(s => s.id === id) : config.codingPlans?.[id]
-          // A removed or edited entry can reuse a previous index before autosave completes.
-          const same = saved?.enabled && saved.request?.url === source.request?.url && saved.dashboardUrl === source.dashboardUrl
-            && saved.baseURL === source.baseURL && saved.label === source.label && saved.labelEn === source.labelEn
-            && JSON.stringify(saved.channels ?? []) === JSON.stringify(source.channels ?? [])
-          const directory = state.modelDirectory
-          const linked = same ? directory?.routes?.[item.kind + ':' + id] : null
-          const ids = linked ?? (directory?.routes && directory.providers ? [] : source.channels?.length
-            ? source.channels : [item.planId, source.label, source.labelEn, source.id, source.type, source.adapter])
-          const channels = ids.map(priceChannel).filter(Boolean)
-          priceKeys ??= quotaPriceKeys(state, base, selection)
-          const choices = priceKeys.filter(key => {
-            const split = key.indexOf(':'), channel = key.slice(0, split)
-            return channels.includes(channel) && props.billingClassOfLocal?.(channel, key.slice(split + 1), base) !== 'plan'
-          })
-          shared.priceAction = el(QuotaRateAction, { choices, en, openPrice: props.openPrice, name: item.name })
-        }
         if (canOpen(item)) {
           const expanded = access?.key === item.key && access.id === preset
           const label = expanded ? (uiText(en, '收起接入', 'Close setup')) : (uiText(en, '接入模型', 'Add models'))
@@ -357,7 +391,7 @@
           }
         }
         if (item.kind === 'plan') return el(QuotaSettingsCard, { ...shared, planId: item.planId, name: item.name, labelKey: item.labelKey, targeted: item.planId === props.targetPlan })
-        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, connection: el(GoConnection, { state, draft, setDraft }),
+        if (item.kind === 'go') return el(GoQuotaCard, { ...shared, Editor: QuotaEditor, en, connection: el(GoConnection, { state, draft, setDraft }),
           accountRows: state.goQuota?.accountQuotas?.map(row => el(AccountQuotaRow, { key: row.accountId, row, planId: 'go', api, t, config })) })
         if (item.kind === 'gateway') return el(QuotaSettingsCard, { ...shared, mode: 'gateway', index: item.index, onRemove: () => removeGateway(item.index) })
         return el(CustomBalanceEntryPanel, { ...shared, entry: entries[item.index], index: item.index, canRemove: true,
@@ -367,13 +401,22 @@
       }
       const choose = key => {
         if (key && key === focusKey) return setFocusKey(null)
-        if (key === 'endpoint') {
-          if (access) closePanel()
-          setFinderForm(true)
+        if (key && key !== access?.key) {
+          // The new guide takes focus. Cancel any pending panel open as well.
+          launcher.current = null
+          closePanel()
         }
+        if (key === 'endpoint') setFinderForm(true)
         setFocusKey(key)
       }
-      const cards = visible.map(cardOf)
+      const gatewayButton = (type, label, unique = true) => el('button', {
+        type: 'button', className: 'cm-btn small', onClick: () => addGateway(type),
+        disabled: sources.length >= 4 || unique && sources.some(source => source.type === type),
+      }, label)
+      const cards = visible.map(item => FinderCard
+        ? el(FinderCard, { key: item.key, page: props, selection, access, addingQuota, guided: focused === item,
+          hidden: hiddenBySearch(item), render: cardOf, item })
+        : cardOf(item))
       const finishProvider = event => {
         setFinderForm(false)
         if (focusKey !== 'endpoint') return
@@ -388,6 +431,7 @@
       }
       if (focusKey) {
         const guide = el(FinderDetails, { key: 'guide', rows: finder.rows, state, base, draft, en, focusKey, editItem, addFromFinder,
+          api, t, setDraft, BalancePanel: props.BalancePanel, offerModel, useCodexQuota: props.useCodexQuota, refreshCodex: props.refreshCodex, quickModel,
           choose, backToGrid, targetIndex: guided ? 0 : -1, sessionPlan: props.sessionPlanIdOf?.(selection, base, state),
           openDisplay: props.openDisplay, openBalance: props.openBalance, saveError: props.saveError })
         cards.unshift(guide)
@@ -409,16 +453,16 @@
         globalOpen && modelPanel(),
         el('div', { className: 'cm-quota-list', ...finder.listEvents }, cards),
         !finder.searching && el('div', { className: 'cm-buttons' },
-          el('button', { className: 'cm-btn small', onClick: () => addGateway(), disabled: sources.length >= 4 }, t('gatewaySourceAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('antigravity-manager'), disabled: sources.length >= 4 }, t('managerQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('magpie'), disabled: sources.length >= 4 || sources.some(source => source.type === 'magpie') }, uiText(resolveLocale(config), '添加 Magpie 网关', 'Add Magpie gateway')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('qoder'), disabled: sources.length >= 4 }, uiText(resolveLocale(config), '添加 Qoder2API 网关', 'Add Qoder2API gateway')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('agy-link'), disabled: sources.length >= 4 || sources.some(source => source.type === 'agy-link') }, t('agyLinkQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('antigravity-acp'), disabled: sources.length >= 4 || sources.some(source => source.type === 'antigravity-acp') }, t('antigravityAcpQuotaAdd')),
-          el('button', { className: 'cm-btn small', onClick: () => addGateway('subscriptions'), disabled: sources.length >= 4 || sources.some(source => source.type === 'subscriptions') }, t('subscriptionsQuotaAdd')),
-          el('button', { type: 'button', className: 'cm-btn small', onClick: () => addGateway('supergrok'), disabled: sources.length >= 4 || sources.some(source => source.type === 'supergrok') }, uiText(resolveLocale(config), '添加原生 SuperGrok', 'Add native SuperGrok')),
+          gatewayButton('cliproxyapi', t('gatewaySourceAdd'), false),
+          gatewayButton('antigravity-manager', t('managerQuotaAdd'), false),
+          gatewayButton('magpie', uiText(en, '添加 Magpie 网关', 'Add Magpie gateway')),
+          gatewayButton('qoder', uiText(en, '添加 Qoder2API 网关', 'Add Qoder2API gateway'), false),
+          gatewayButton('agy-link', t('agyLinkQuotaAdd')),
+          gatewayButton('antigravity-acp', t('antigravityAcpQuotaAdd')),
+          gatewayButton('subscriptions', t('subscriptionsQuotaAdd')),
+          gatewayButton('supergrok', uiText(en, '添加原生 SuperGrok', 'Add native SuperGrok')),
           el('button', { className: 'cm-btn small', disabled: entries.length >= 8,
-            onClick: () => addEntry('manual-quota') }, uiText(resolveLocale(config), '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
+            onClick: () => addEntry('manual-quota') }, uiText(en, '添加任意套餐账号（手动记录）', 'Add any plan account manually')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry(), disabled: entries.length >= 8 }, t('customBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('aliyun'), disabled: entries.length >= 8 }, t('aliyunBalanceAdd')),
           el('button', { className: 'cm-btn small', onClick: () => addEntry('tokenrhythm'), disabled: entries.length >= 8 }, t('tokenRhythmBalanceAdd')),

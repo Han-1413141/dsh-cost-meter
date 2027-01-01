@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { apply } from '../lib/bootstrap.js'
@@ -30,6 +31,8 @@ const services = new Map([
 ])
 const effects = [], streams = [], events = []
 const path = join(dir, 'storages', 'cost-meter', 'ledger.json')
+const require = createRequire(import.meta.url)
+const runtime = require.resolve('../lib/host-runtime.js')
 try {
   process.env.DSH_HOME = dir
   const ctx = {
@@ -41,6 +44,7 @@ try {
   }
   await apply(ctx)
   assert.equal(existsSync(dirname(path)), false, 'a renamed Web profile waits to create the ledger directory')
+  if (process.features.require_module) assert.equal(require.cache[runtime], undefined, 'GUI registration leaves the bundled runtime cold')
   assert.equal(streams.length, 1)
   const options = { sessionId: 'first-live-call', provider: 'deepseek', model: 'deepseek-v4-flash' }
   const emit = (type, step, seq, data = {}) => {
@@ -53,6 +57,14 @@ try {
   for await (const chunk of streams[0](options, async function* () {
     yield { type: 'usage', usage: { inputTokens: 15, outputTokens: 6 } }
   })) assert.equal(chunk.type, 'usage')
+  if (process.features.require_module) {
+    assert.ok(require.cache[runtime], 'the first billable stream loads the bundled host synchronously')
+    assert.equal(require.cache[require.resolve('../lib/index.js')], undefined, 'the unbundled entry must not run as well')
+  }
+  const { listSessionLogs } = await import('../lib/host-runtime-backfill.js')
+  const { billionCoverageIndex } = await import('../lib/host-runtime-history.js')
+  assert.equal(typeof listSessionLogs, 'function')
+  assert.equal(typeof billionCoverageIndex, 'function')
   emit('assistant/message', 1, 5, message)
   // A middleware returned a complete stream without invoking the billing hook.
   emit('step/start', 2, 6)
@@ -83,11 +95,7 @@ try {
   services.set('profileContext', { name: 'desktop' })
   let scans = 0
   services.set('pluginManager', {
-    listBundles(options) {
-      assert.deepEqual(options?.names, ['dsh-context'])
-      scans++
-      return [{ name: 'dsh-context', enabled: true, version: '0.90.1' }]
-    },
+    listBundles() { scans++; return [] },
   })
   await apply(ctx)
   const desktop = services.get('costMeter')
@@ -96,9 +104,8 @@ try {
   const lock = path + '.lock'
   mkdirSync(lock)
   try {
-    const peers = await Promise.all(Array.from({ length: 16 }, () => desktop.getContextIntegration()))
-    assert.ok(peers.every(peer => peer.compatible && peer.version === '0.90.1'))
-    assert.equal(scans, 1)
+    assert.equal(desktop.getContextIntegration, undefined)
+    assert.equal(scans, 0)
     let settled = false
     const reads = Promise.all([desktop.getLocalState(), desktop.getLocalState()]).finally(() => { settled = true })
     reads.catch(() => {})
@@ -109,7 +116,7 @@ try {
     rmdirSync(lock)
     const snapshots = await reads
     assert.equal(snapshots[0].today.calls, snapshots[1].today.calls)
-    assert.equal(scans, 1)
+    assert.equal(scans, 0)
   } finally {
     if (existsSync(lock)) rmdirSync(lock)
     server.closeAllConnections()

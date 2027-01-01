@@ -226,7 +226,6 @@
   "gatewaySourceRefreshInterval": "ช่วงเวลารีเฟรช (นาที)",
   "gatewaySourceAllowlist": "รายการอนุญาตสำหรับข้อมูลรับรอง (โฮสต์:พอร์ต คั่นด้วยจุลภาค)",
   "gatewaySourceCredential": "Management Key (เขียนได้อย่างเดียว)",
-  "qoderCredential": "รหัสผ่านแผงควบคุม (เขียนได้อย่างเดียว ใช้สำหรับ /panel/login)",
   "gatewaySourceStatus": "สถานะ",
   "gatewaySourceUnsupported": "ไม่รองรับผู้ให้บริการนี้",
   "gatewaySourceUnknown": "ไม่ทราบ",

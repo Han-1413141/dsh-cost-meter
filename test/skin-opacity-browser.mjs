@@ -16,7 +16,7 @@ const executablePath = process.env.CM_TEST_BROWSER ?? ['C:/Program Files (x86)/M
 const baseline = process.argv[2], read = file => baseline ? execFileSync('git', ['show', baseline + ':' + file], { encoding: 'utf8' }) : readFileSync(file, 'utf8')
 const client = readdirSync('src/client').filter(n => n.endsWith('.js')).sort().map(n => read('src/client/' + n)).join('')
   .replace('exports.apply = apply', 'exports.skinPreview={renderSidebarFooter,parseConfig};exports.apply = apply')
-const stats = read('src/statistics/index.js').replace('return { mount, prefetchStatistics,', 'return { css, introCss, FeeDialog, mount, prefetchStatistics,')
+const stats = read('src/statistics/index.js').replace('return { mount, prefetchStatistics,', 'return { css, FeeDialog, mount, prefetchStatistics,')
 const footerConfig = sanitizeConfig({locale:'zh',currency:'CNY',symbol:'¥',exchangeRate:1,sidebar:true,sidebarTodayMetric:'both',sidebarModels:{enabled:true},balance:{display:'sidebar',budgetCap:200},customBalances:[{enabled:true,label:'自定义余额',display:'sidebar',refreshMinutes:15,request:{url:'https://example.invalid',method:'GET'},extract:{remaining:'balance'}}],budget:{enabled:true,amount:200},codingPlans:{zai:{enabled:true,display:'sidebar'}},goQuota:{enabled:true,display:'sidebar'},peakEnabled:true,peakNotice:true,peakStyle:'classic'})
 // These files run as separate scripts in DSH; delimit them when combining the fixture.
 const source = `
@@ -37,7 +37,7 @@ window.setSkin=enabled=>{skinState={config:{...skinState.config,followSkinTransp
 window.disposeSkin=()=>{for(const dispose of skinDisposers)dispose()};
 const ui=window.chunks['client.statistics.js'];
 const skinPreview=(window.chunks['client.ui.js']??window.chunks.main).skinPreview;
-const style=document.createElement('style');style.textContent=ui.css+ui.introCss;document.head.append(style);
+const style=document.createElement('style');style.textContent=ui.css;document.head.append(style);
 window.chunks['client.pricing.js'].mount({get:name=>name==='remote'?{$mount:async()=>()=>{}}:{},effect:fn=>fn()});
 const root=createRoot(document.getElementById('root'));
 window.renderFooter=options=>{
@@ -60,7 +60,7 @@ const page = await browser.newPage({ viewport: { width: 960, height: 720 }, devi
 const output = resolve('.tmp-skin-opacity' + (baseline ? '-before' : '-after')); mkdirSync(output, { recursive: true })
 page.on('pageerror', error => { errors.push(String(error)); console.error(error) })
 await page.route('**/*', route => new URL(route.request().url()).origin === url ? route.continue() : route.abort())
-const classes = ['cm-section', 'cm-stat-dialog', 'cm-qguide', 'cm-peak-alert', 'cm-footer-stack simple', 'cm-simple-summary', 'cm-combo-panel', 'cm-context-intro', 'cm-stat', 'cm-fee-dialog']
+const classes = ['cm-section', 'cm-stat-dialog', 'cm-qguide', 'cm-peak-alert', 'cm-footer-stack simple', 'cm-simple-summary', 'cm-combo-panel', 'cm-stat', 'cm-fee-dialog']
 try {
   await page.goto(url); await page.waitForFunction(() => window.ready)
   for (const theme of ['light', 'dark', 'dark-skin-light-host']) {

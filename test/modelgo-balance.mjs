@@ -236,6 +236,37 @@ try {
   assert.equal(cnSaved.state.codingPlans[cnId].keyConfigured, true)
   assert.equal(secrets.get(cnRef), 'mgpat_PRIVATE_cn')
   assert.equal(calls.at(-1).init.headers.authorization, 'Bearer mgpat_PRIVATE_cn')
+  // The display inspector saves a whole plan map. Moving a visible balance
+  // must keep both sites' snapshots and must not trigger another request.
+  const beforePlacement = calls.length
+  const placed = await meter.updateConfig({ codingPlans: { ...cnSaved.state.config.codingPlans,
+    [cnId]: { ...cnSaved.state.config.codingPlans[cnId], display: 'both', sidebarAfterSuccess: false } } })
+  assert.equal(placed.codingPlans[cnId].windows.balance.text, 'CNY 22.517')
+  assert.equal(placed.codingPlans.modelgo.windows.balance.text, 'USD 0.000000000001')
+  assert.equal(calls.length, beforePlacement)
+  // Reopening a disabled display starts a new China query. A warm global
+  // snapshot must neither mask that pending read nor supply its balance.
+  for (const disabled of [{ display: 'off', showInComposer: false }, { enabled: false }]) {
+    await meter.updateConfig(cnPatch(disabled))
+    const fetchBalance = globalThis.fetch, beforeReopen = calls.length
+    let finish
+    const gate = new Promise(resolve => { finish = resolve })
+    globalThis.fetch = async (...args) => { await gate; return fetchBalance(...args) }
+    try {
+      const reopening = await meter.updateConfig(cnPatch({ enabled: true, display: 'both' }))
+      assert.equal(reopening.codingPlans[cnId].status, 'loading')
+      assert.equal(reopening.codingPlans.modelgo.windows.balance.text, 'USD 0.000000000001')
+      assert.equal((await meter.getLocalState()).codingPlans[cnId].status, 'loading')
+    } finally {
+      finish()
+      globalThis.fetch = fetchBalance
+    }
+    await delay(0)
+    const restored = await meter.getState()
+    assert.equal(restored.codingPlans[cnId].windows.balance.text, 'CNY 22.517')
+    assert.equal(calls.length, beforeReopen + 1)
+    assert.equal(calls.at(-1).url, cnEndpoint)
+  }
   await meter.updateConfig(cnPatch({ tenantId: team.tenant_id }))
   const both = await meter.getState()
   for (const snapshot of [stateSchema.parse(both), codec.parse(JSON.parse(JSON.stringify(both)))]) {
