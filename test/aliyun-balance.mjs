@@ -170,7 +170,11 @@ try {
     return json(handlers[action](init))
   }
   const couponAction = 'QueryCashCoupons'
+  // 固定这组历史券的查询时间，避免测试结果随运行日期变化。
+  const originalNow = Date.now
+  const now = Date.parse('2026-11-19T00:00:00Z')
   try {
+    Date.now = () => now
     // 现金 0 + 两张可用券 100/200 → 可用 300，且已过期/已用券不计入。
     {
       const sent = []
@@ -181,7 +185,8 @@ try {
           return coupons([
             coupon('c1', '100.00', 'Available', '2027-01-31 23:59:59'),
             coupon('c2', '200.00', 'Available', '2026-12-31 23:59:59'),
-            coupon('c3', '50.00', 'Used', '2026-06-30 23:59:59'),
+            coupon('c3', '50.00', 'Used', '2026-12-31 23:59:59'),
+            coupon('c4', '60.00', 'Available', '2026-11-19 08:00:00'),
           ])
         },
       })
@@ -283,7 +288,9 @@ try {
     }
     // 状态大小写、有效期、实际余额、适用产品、币种与重复券。
     {
-      const now = Date.parse('2026-11-19T00:00:00Z')
+      const expiring = coupon('boundary', '1.00', 'Available', '2026-11-19 08:00:00')
+      assert.equal(summarizeCashCoupons([expiring], now - 1).total, 1)
+      assert.equal(summarizeCashCoupons([expiring], now).total, 0, '北京时间到期瞬间即排除')
       const summary = summarizeCashCoupons([
         coupon(1, '5.00', 'AVAILABLE', '2099-01-01 00:00:00'),
         coupon(1, '5.00', 'AVAILABLE', '2099-01-01 00:00:00'),
@@ -302,6 +309,7 @@ try {
       assert.equal(cashCouponList({}).length, 0)
     }
   } finally {
+    Date.now = originalNow
     for (const name of vars) if (prevEnv[name] === undefined) delete process.env[name]; else process.env[name] = prevEnv[name]
   }
 }

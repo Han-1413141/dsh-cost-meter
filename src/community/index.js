@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
           border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5
         }
         .cm-community-notice>svg{flex:none}
-        .cm-community-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;min-width:0;overflow-wrap:anywhere}
+        .cm-community-copy,.cm-community-entry{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;min-width:0;overflow-wrap:anywhere}
         .cm-community-notice button{
           display:grid;place-items:center;flex:none;margin-inline-start:auto;border:0;background:none;border-radius:6px;
           width:28px;height:28px;padding:0;color:inherit;cursor:pointer
@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
         .cm-community-notice button:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,currentColor 7%,transparent)}
         .cm-community-notice a,.cm-community-entry a{color:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4d6bfe));text-decoration:none}
         .cm-community-notice a:hover,.cm-community-entry a:hover{text-decoration:underline}
-        .cm-community-entry{display:flex;border-top:1px solid var(--dsw-alias-border-l1);padding-top:12px;font-size:12px}
+        .cm-community-entry{row-gap:8px;border-top:1px solid var(--dsw-alias-border-l1);padding:12px 2px 0;font-size:12px;text-wrap:balance}
         .cm-community-notice :focus-visible,.cm-community-entry a:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4d6bfe);outline-offset:2px;border-radius:4px}
         @media (max-width:1023px){.cm-community-notice{gap:6px;padding-inline:8px 2px}}
         @media (pointer:coarse){.cm-community-notice button{width:36px;height:36px}}
@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
     const { createElement: el, useState, useEffect } = React
     // Keep this key across releases: updating the plugin must not renew the notice.
     const SEEN_KEY = 'dsh-cost-meter:community-notice-seen'
+    const REPO_URL = 'https://github.com/Han-1413141/dsh-cost-meter'
     const listeners = new Set()
     let dismissed = false
     function hasSeen() {
@@ -40,7 +41,7 @@ window.__ModuleLoader__.load({
     function Community({ locale, footer = false }) {
       const [seen, setSeen] = useState(hasSeen)
       const en = uiMode(locale)
-      const url = 'https://github.com/Han-1413141/dsh-cost-meter/blob/master/' + (en ? 'README.en.md#community' : 'README.zh-CN.md#交流与反馈')
+      const url = REPO_URL + '/blob/master/' + (en ? 'README.en.md#community' : 'README.zh-CN.md#交流与反馈')
       const dismiss = () => {
         dismissed = true
         try { window.localStorage.setItem(SEEN_KEY, '1') } catch (_) { /* Closing still works without browser storage. */ }
@@ -54,7 +55,9 @@ window.__ModuleLoader__.load({
         return () => { listeners.delete(setSeen); window.removeEventListener('storage', sync) }
       }, [])
       const linkProps = { href: url, target: '_blank', rel: 'noopener noreferrer' }
-      if (footer) return seen ? el('footer', { className: 'cm-community-entry' }, el('a', linkProps, uiText(en, '交流与反馈 ↗', 'Community & feedback ↗'))) : null
+      if (footer) return seen ? el('footer', { className: 'cm-community-entry' },
+        el('a', linkProps, uiText(en, '交流与反馈 ↗', 'Community & feedback ↗')),
+        el('a', { ...linkProps, href: REPO_URL + '/stargazers' }, uiText(en, '点个 Star ↗', 'Star on GitHub ↗'))) : null
       if (seen) return null
       const icon = (size, d) => el('svg', {
         width: size, height: size, viewBox: '0 0 20 20', 'aria-hidden': true, fill: 'none',

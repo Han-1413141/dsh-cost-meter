@@ -82,6 +82,40 @@ async function checkPreviewWheel(page) {
   console.log('[ok] Go preview wheel scrolls settings when it fits, canvas then dialog when overflowing')
 }
 
+async function checkCommunityFooter(page) {
+  const footer = page.locator('footer.cm-community-entry')
+  assert.equal(await footer.count(), 0)
+  await page.getByRole('button', { name: '关闭交流群提示' }).click()
+  const links = footer.getByRole('link')
+  await links.nth(1).waitFor()
+  assert.deepEqual(await links.allTextContents(), ['交流与反馈 ↗', '点个 Star ↗'])
+  await page.evaluate(() => {
+    document.querySelector('#root').style.width = '100%'
+    window.changeLocale('en')
+  })
+  await footer.getByText('Star on GitHub ↗').waitFor()
+  for (const [width, theme] of [[760, 'light'], [220, 'dark']]) {
+    await page.setViewportSize({ width, height: 720 })
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
+    await links.first().focus()
+    await page.keyboard.press('Tab')
+    const [feedback, star] = await links.evaluateAll(links => links.map(link => link.getBoundingClientRect().toJSON()))
+    if (width === 760) assert.ok(feedback.top === star.top && feedback.right < star.left, 'links share a row')
+    else assert.ok(feedback.left === star.left && star.top >= feedback.bottom + 4, 'wrapped links leave room for focus')
+    await page.screenshot({ path: join(output, 'community-' + theme + '.png') })
+    assert.ok(await links.nth(1).evaluate(link => {
+      const root = document.querySelector('#root')
+      const left = root.getBoundingClientRect().left
+      const box = link.getBoundingClientRect()
+      const style = getComputedStyle(link)
+      const inset = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+      return link.matches(':focus-visible') && inset > 0 && box.left - inset >= left &&
+        box.right + inset <= Math.min(innerWidth, left + root.clientWidth)
+    }), 'the keyboard focus ring fits the scrollable settings pane')
+  }
+  console.log('[ok] Community footer: dismissal, language change, keyboard order and wrapped links')
+}
+
 async function checkCustomBalanceOrder(page) {
   const previous = await page.evaluate(() => {
     const { customBalances, sidebarOrder, balance, hideCustomBalance } = window.current()
@@ -254,6 +288,7 @@ try {
     await page.locator('[data-display=corner]').waitFor()
     assert.ok((await calls()).corner > 0)
     await checkPreviewWheel(page)
+    await checkCommunityFooter(page)
     assert.deepEqual(errors, []); assert.deepEqual(external, [])
   } else if (process.argv.includes('--forecast-only')) {
     await page.getByRole('tab', { name: '显示', exact: true }).click()

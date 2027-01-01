@@ -536,6 +536,7 @@
   "将在运行 DSH 的电脑上打开专用 Edge 或 Chrome 窗口。请仅在 SCNet 官网登录，打开「模型服务 → Token Plan」。插件会自动读取用量并关闭窗口。登录状态保存在该电脑的独立浏览器配置中，断开连接即可清除。": "Jendela khusus Edge atau Chrome akan terbuka di komputer yang menjalankan DSH. Masuk hanya di situs resmi SCNet dan buka “Layanan model → Token Plan”. Plugin otomatis membaca penggunaan dan menutup jendela. Status masuk disimpan di profil browser terpisah pada komputer tersebut. Putuskan koneksi untuk menghapusnya.",
   "交互式显示设置": "Pengaturan tampilan interaktif",
   "交流与反馈 ↗": "Diskusi dan masukan ↗",
+  "点个 Star ↗": "Beri bintang di GitHub ↗",
   "接入模型": "Hubungkan model",
   "节假日": "Hari libur",
   "节假日 · 全天谷价": "Hari libur · Tarif sepi sepanjang hari",
