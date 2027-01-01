@@ -141,7 +141,9 @@ window.__ModuleLoader__.load({
       const labelOf = value => h.quotaLabel(value, t, config.translateGatewayQuotaLabels, config.activeLocale)
       for (const source of config.gatewayQuotas?.sources ?? []) {
         if (!source.enabled || source.display === 'off') continue
-        const live = state.gatewayQuotas?.find(item => item.id === source.id)
+        const snapshot = state.gatewayQuotas?.find(item => item.id === source.id)
+        const live = source.type === 'qoder' && h.qoder && snapshot?.message
+          ? { ...snapshot, message: h.qoder.message(snapshot.message, text) } : snapshot
         const creditRow = (value, key) => value ? el('p', { key, className: 'cm-note cm-num' },
           (labelOf(value.label) || labelOf(value.unit) || t('credits')) + ' · ' + text('剩余 ', 'Remaining ') + (value.remaining ?? '—') + (value.limit == null ? '' : ' / ' + value.limit)) : null
         const gatewayWindow = (win, j) => {
@@ -150,6 +152,9 @@ window.__ModuleLoader__.load({
         }
         cards.push(section('gateway-' + source.id, source.label || source.id, status(live,
           live?.accounts?.length ? live.accounts.map((account, i) => {
+            if (source.type === 'qoder' && h.qoder) return el('div', { key: account.id || i },
+              el('h4', { className: 'cm-h', style: { overflowWrap: 'anywhere' } }, h.qoder.info(account)),
+              h.qoder.table(account, text))
             const credits = h.gatewayCredits(account, source, config, t)
             return el('div', { key: account.id || i },
             el('h4', { className: 'cm-h' }, account.label || account.provider),

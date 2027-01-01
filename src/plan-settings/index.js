@@ -151,7 +151,7 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
     const { formatTokens, planProviderLabelOf, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel } = helpers
     const gatewayVarOf = (source, status) => {
       if (typeof source?.keyVar === 'string' && source.keyVar.length > 0) return source.keyVar
-      if (['magpie', 'antigravity-manager'].includes(source?.type)) return null
+      if (['magpie', 'antigravity-manager', 'qoder'].includes(source?.type)) return null
       const stem = String(source?.id ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'GATEWAY'
       const prefix = 'CLIPROXYAPI_MANAGEMENT_KEY_' + stem
       return Object.keys(status ?? {}).find(name => name === prefix || name.startsWith(prefix + '_')) ?? prefix
@@ -325,12 +325,22 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
       const rem = v => t('customBalanceRemaining', { amount: v ?? '—' })
       const pkgRow = (pkg, i) => el('div', { key: pkg.id || i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(pkg.label) || t('package')), el('span', { className: 'cm-bbox-pct cm-num' }, (pkg.used ?? '—') + ' / ' + (pkg.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(pkg.remaining)))
       const credits = value => value == null ? null : el(Fragment, null, el('div', { className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, labelOf(value.unit) || t('credits')), value.used == null && value.limit == null ? el('span', { className: 'cm-bbox-pct cm-num' }, value.remaining == null ? '—' : (value.money ? value.remaining : rem(value.remaining))) : el(Fragment, null, el('span', { className: 'cm-bbox-pct cm-num' }, (value.used ?? '—') + ' / ' + (value.limit ?? '—')), el('span', { className: 'cm-bbox-pct cm-num' }, rem(value.remaining)))), (value.packages ?? []).map(pkgRow))
-      const account = (a, i) => el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } }, el('div', { className: 'cm-budget-head' }, el('strong', null, (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))), el('span', { className: 'cm-hint' }, a.status)), a.plan ? el('div', { className: 'cm-note' }, a.plan) : null, a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null, credits(gatewayCredits(a, s, config, t)), a.message ? el('div', { className: 'cm-note' }, a.message) : null)
+      const account = (a, i) => {
+        const view = s.type === 'qoder' && helpers.qoder
+        const label = view ? view.info(a) : (GATEWAY_PROVIDER_LABELS[a.provider] ?? a.provider ?? t('gatewaySourceUnknown')) + ' · ' + (a.label || t('gatewaySourceUnknown'))
+        return el('div', { key: a.id || i, className: 'cm-budget', style: { marginTop: '8px', padding: '10px 12px' } },
+          el('div', { className: 'cm-budget-head' }, el('strong', { style: { overflowWrap: 'anywhere' } }, label), el('span', { className: 'cm-hint' }, a.status)),
+          a.plan ? el('div', { className: 'cm-note' }, a.plan) : null,
+          view ? view.table(a, words) : el(Fragment, null,
+            a.windows.length > 0 ? el('div', { className: 'cm-go-list' }, a.windows.map(windowRow)) : null,
+            credits(gatewayCredits(a, s, config, t)),
+            a.message ? el('div', { className: 'cm-note' }, a.message) : null))
+      }
       return el(QuotaCard, {
         onCloseGuide: props.onCloseGuide, searchProps: props.searchProps, onHide: props.onHide, display: s.display, onSidebar: display => patch({ display }), priceAction: props.priceAction,
         name: s.label || s.id || t('gatewayQuotaTitle'),
         enabled: s.enabled === true, saved, busy, open, errorMsg: msg,
-        statusNode: showStatus ? el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || live.message) : '')) : null,
+        statusNode: showStatus ? el('div', { className: 'cm-note' }, t('gatewaySourceStatus') + ': ' + (live.status ?? t('gatewaySourceUnknown')) + (live.serverVersion ? ' · ' + live.serverVersion : '') + (live.fetchedAt > 0 ? ' · ' + t('gatewaySourceFetchedAt', { time: new Date(live.fetchedAt).toLocaleTimeString() }) : '') + (reasonText || live.message ? ' · ' + (reasonText || (s.type === 'qoder' && helpers.qoder ? helpers.qoder.message(live.message, words) : live.message)) : '')) : null,
         configNode: el(QuotaEditor, { render: () => el(Fragment, null,
           s.type === 'supergrok' ? el(NativeSuperGrokAuth, { api, sourceId: s.id, locale: resolveLocale(config), onQuotaRefresh: doRefresh }) : null,
           el('div', { className: 'cm-grid' },
@@ -342,10 +352,13 @@ window.__ModuleLoader__.load({ id: 'dsh-cost-meter', chunk: 'client.plan-account
             !clientOnly && el('label', { className: 'cm-check' },
               el('input', { type: 'checkbox', checked: s.allowInsecureHttp === true, onChange: e => patch({ allowInsecureHttp: e.target.checked }) }),
               el('span', null, t('customBalanceHttp'))),
-          ((!clientOnly && s.type !== 'magpie') || agyAcp) && el('label', { className: 'cm-check' },
+          ((!clientOnly && s.type !== 'magpie' && s.type !== 'qoder') || agyAcp) && el('label', { className: 'cm-check' },
             el('input', { type: 'checkbox', checked: s.antigravityOnlyGemini === true, onChange: e => patch({ antigravityOnlyGemini: e.target.checked }) }),
             el('span', null, t('gatewayOnlyGemini')))),
-          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
+          s.type === 'qoder' && el('p', { className: 'cm-note' }, words(
+            '请核对网关地址。面板密码用于登录该地址，账号详情会显示完整昵称。共享池单独列出，不计入个人合计。',
+            'Check the gateway URL before signing in with your panel password. Full nicknames are visible. Shared pools are separate from personal totals.')),
+          s.type === 'magpie' && !s.baseURL ? el('p', { className: 'cm-note' }, uiText(resolveLocale(config), '地址留空时使用 Magpie 连接器的第一条已配置线路及其凭据。', 'Using the first configured Magpie connector line and its credentials.')) : varName ? el('div', { className: 'cm-field' }, el('label', null, s.type === 'qoder' ? words('面板密码（只写）', 'Panel password (write-only)') : t(s.type === 'antigravity-manager' ? 'managerCredential' : 'gatewaySourceCredential')), el(CredentialField, { target: 'customVar:' + varName, configured: state.customVarStatus?.[varName]?.configured === true, source: state.customVarStatus?.[varName]?.source ?? '', t, api, placeholder: varName })) : !clientOnly && el('p', { className: 'cm-note' }, t('managerSaveFirst')),
           s.type === 'magpie' && el('fieldset', { className: 'cm-account-visible' },
             el('legend', null, uiText(resolveLocale(config), '显示的额度账号', 'Visible quota accounts')),
             el('label', null, words('额度显示', 'Quota display'), el('select', { className: 'cm-input', value: s.countDisplay ?? 'auto', onChange: e => patch({ countDisplay: e.target.value }) },

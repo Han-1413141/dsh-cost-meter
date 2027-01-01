@@ -36,7 +36,8 @@ try {
       window.logins = []
       window.rejectAt = 0
       window.hold = false
-      demo.api.setCredential = async target => {
+      demo.api.setCredential = async (target, value) => {
+        if (target.startsWith('customVar:QODER_GATEWAY_KEY_')) window.passwordPreserved = value === ' offline-only-0 '
         writes.push(target)
         if (window.hold) await new Promise(resolve => { window.release = resolve })
         return { ok: writes.length !== window.rejectAt }
@@ -59,7 +60,7 @@ try {
   const activate = async (expected, count = expected.length) => {
     await form.waitFor()
     assert.equal(await inputs.count(), count)
-    for (let i = 0; i < expected.length; i++) await inputs.nth(i).fill('offline-only-' + i)
+    for (let i = 0; i < expected.length; i++) await inputs.nth(i).fill(' offline-only-' + i + ' ')
     if (expected.length) await inputs.nth(expected.length - 1).press('Enter')
     else await submit.click()
     await page.waitForFunction(() => checks > 0)
@@ -185,7 +186,7 @@ try {
   await pick('magpie')
   await guide.getByText('手动配置').click()
   assert.equal((await read()).config.gatewayQuotas.sources[0].enabled, false)
-  for (const id of ['cliproxyapi', 'antigravity-manager']) {
+  for (const id of ['cliproxyapi', 'antigravity-manager', 'qoder']) {
     await add(id)
     const source = (await read()).config.gatewayQuotas.sources[0]
     const keyVar = managementKeyVarOf(source)
@@ -194,7 +195,17 @@ try {
       const config = demo.current()
       demo.setDraft({ ...config, gatewayQuotas: { sources: [{ ...config.gatewayQuotas.sources[0], keyVar }] } })
     }, keyVar)
-    await activate(['customVar:' + keyVar])
+    if (id === 'qoder') {
+      await guide.getByText('面板密码仅发往 http://127.0.0.1:8790', { exact: true }).waitFor()
+      await form.getByLabel('面板密码').waitFor()
+      const address = card.getByLabel('Base URL', { exact: true })
+      await address.fill('https://other.example.test')
+      assert.equal(await form.count(), 0, 'no quick password entry for another destination')
+      await address.fill(source.baseURL)
+    }
+    const config = await activate(['customVar:' + keyVar])
+    assert.equal(config.gatewayQuotas.sources[0].enabled, true)
+    if (id === 'qoder') assert.equal(await page.evaluate(() => window.passwordPreserved), true)
   }
   await add('aliyun')
   await activate(ram, 3)

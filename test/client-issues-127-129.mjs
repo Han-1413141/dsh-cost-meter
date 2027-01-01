@@ -6,7 +6,7 @@ import { DEFAULT_PROVIDER_PRICE_TABLE, normalizePrice, costOf } from '../lib/pri
 
 const sourceDir = new URL('../src/client/', import.meta.url)
 const source = readdirSync(sourceDir).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(new URL(name, sourceDir), 'utf8')).join('')
-const expose = ['mergeSessionUsage', 'useSessionUsage', 'DockLine', 'fetchCodexQuota', 'useCodexQuota', 'codexQuotaCache', 'CodexPlanBox', 'SidebarFooter', 'GatewayQuotaBox', 'parsePrice', 'normalizeClientPrice', 'tierFor', 'costOfBuckets']
+const expose = ['mergeSessionUsage', 'useSessionUsage', 'DockLine', 'fetchCodexQuota', 'useCodexQuota', 'codexQuotaCache', 'CodexPlanBox', 'SidebarFooter', 'GatewayQuotaBox', 'parseGatewayQuota', 'parsePrice', 'normalizeClientPrice', 'tierFor', 'costOfBuckets']
 const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
 expose.push('TurnCost')
 expose.push('QuotaStrip')
@@ -47,15 +47,23 @@ function environment(fetchImpl = async () => ({ ok: false }), chunkMode = 'norma
   }
   let codexChunk
   const trackedFetch = (...args) => { requests.push(args); return fetchImpl(...args) }
-  vm.runInNewContext(source.replace('exports.apply = apply', `exports.test = { ${expose.join(', ')} }; exports.apply = apply`), {
+  const sandbox = {
     navigator: { language: 'en' }, console, crypto: globalThis.crypto,
     AbortSignal: chunkMode === 'pending' ? { timeout: () => AbortSignal.timeout(20) } : AbortSignal,
     window: { __ModuleLoader__: { load: value => { factory = value.factory } }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) } },
     fetch: trackedFetch,
     setTimeout: (fn, delay) => schedule(fn, delay, false), clearTimeout: id => timers.delete(id),
     setInterval: (fn, delay) => schedule(fn, delay, true), clearInterval: id => timers.delete(id),
-  })
+  }
+  vm.runInNewContext(source.replace('exports.apply = apply', `exports.test = { ${expose.join(', ')} }; exports.apply = apply`), sandbox)
   const require = name => name === 'react' ? React : { Tooltip: 'tooltip' }
+  // Use the same renderer that the entry passes to the UI at activation.
+  let entryFactory
+  sandbox.window.__ModuleLoader__ = { load: value => { entryFactory = value.factory } }
+  const entry = readFileSync(new URL('../src/client-entry.js', import.meta.url), 'utf8')
+  vm.runInNewContext(entry.replace('return { inject, apply }', 'return { inject, apply, qoder }'), sandbox)
+  const { qoder } = entryFactory(require)
+  assert.ok(qoder)
   require.async = async path => {
     assert.equal(path, './client.codex.js')
     if (chunkMode === 'pending') await (chunkReady ?? new Promise(() => {}))
@@ -73,7 +81,9 @@ function environment(fetchImpl = async () => ({ ok: false }), chunkMode = 'norma
     return codexChunk
   }
   if (chunkMode === 'missing') delete require.async
-  const ui = factory(require).test
+  const module = factory(require)
+  module.apply({}, null, qoder)
+  const ui = module.test
   const instances = []
   const mount = (render, props = {}) => {
     const owner = { hooks: [], cursor: 0, effects: [], dirty: false, disposed: false, props, tree: null }
@@ -713,6 +723,76 @@ for (const locales of [{ locale: 'zh', activeLocale: 'en-US' }, { locale: 'en', 
   assert.match(translationText(), /Add-on credits/)
   assert.doesNotMatch(translationText(), /总积分|附加积分/)
 }
+// Qoder：第 1 页为所有账号合计额度/剩余额度，后续每页为单账号详情（账号名 · China/Global + 各池 原本/剩余/消耗）；
+// 切换沿用 N/M 分页，收窄图标位退回百分比；不出现旧的「用量汇总」伪账号。
+sourceDef = { id: 'qoder', label: 'Qoder2API', type: 'qoder' }
+const qoderRow = (id, label, used, limit, percent, extra) => ({ id, label, unit: 'credits', reading: `${limit - used} / ${limit}`, creditUsed: used, creditLimit: limit, creditRemaining: limit - used, percent, ...extra })
+const qoderPrimary = { id: 'qoder-acc', provider: 'qoder', label: 'WinterXMQ', realm: 'cn', plan: 'cn·Pro+', status: 'ok', windows: [
+  qoderRow('qoder-credits', '合计额度', 8815, 12700, 69.4),
+  qoderRow('qoder-pool-plan-1', '基础额度', 2706, 6000, 45.1),
+  qoderRow('qoder-pool-pack-2', '资源包', 200, 700, 28.6),
+  qoderRow('qoder-pool-sota-3', 'SOTA', 5909, 6000, 98.5),
+] }
+const qoderSecond = { id: 'qoder-acc2', provider: 'qoder', label: 'Alice', realm: 'intl', plan: 'intl·Pro', status: 'ok', windows: [
+  qoderRow('qoder-credits', '合计额度', 120, 1000, 12),
+  qoderRow('qoder-pool-pack-2', '资源包', 0, 500, 0),
+] }
+const parseQoder = accounts => gateway.ui.parseGatewayQuota({ accounts, type: 'qoder' }, 'qoder').accounts
+accounts = parseQoder([{ ...qoderPrimary, plan: '' }])
+assert.equal(accounts[0].realm, 'cn')
+const qoderState = { config: { ...config, locale: 'zh', activeLocale: 'zh' } }
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+const qoderWide = textOf(card.tree)
+for (const text of ['合计额度', '12,700', '剩余额度', '3,885']) {
+  assert.ok(qoderWide.includes(text), 'qoder summary page: ' + text)
+}
+assert.equal(textOf(switcher()), '1/2 ⇄', '单账号也有两页：合计页与账号详情页')
+assert.ok(!qoderWide.includes('基础额度') && !qoderWide.includes('原本'), '第 1 页只显示合计额度与剩余额度')
+assert.ok(!qoderWide.includes('用量汇总') && !qoderWide.includes('参考费用') && !qoderWide.includes('请求数'), 'qoder card has no usage summary')
+card.render({ ...gatewayProps(false), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+assert.match(textOf(card.tree), /69\.41%/, '收窄侧栏显示百分比')
+assert.doesNotMatch(textOf(card.tree), /12,700/, '收窄侧栏不折行显示长余额')
+await invokeSwitch()
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+const qoderDetail = textOf(card.tree)
+for (const text of ['WinterXMQ · China', '原本', '剩余', '消耗', '基础额度', '6,000', '3,294', '2,706', '资源包', '700', '500', '200', 'SOTA', '91', '5,909']) {
+  assert.ok(qoderDetail.includes(text), 'qoder account detail: ' + text)
+}
+assert.ok(!qoderDetail.includes('合计额度'), '账号详情页不重复合计行')
+assert.equal(textOf(switcher()), '2/2 ⇄')
+await invokeSwitch()
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+assert.ok(textOf(card.tree).includes('合计额度') && textOf(card.tree).includes('12,700'), '再切换回到汇总页')
+accounts = [qoderPrimary, qoderSecond]
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+assert.ok(switcher(), '多账号显示切换按钮')
+const qoderAllText = textOf(card.tree)
+for (const text of ['合计额度', '13,700', '剩余额度', '4,765']) assert.ok(qoderAllText.includes(text), 'qoder all accounts summary: ' + text)
+assert.equal(textOf(switcher()), '1/3 ⇄')
+await invokeSwitch()
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+const qoderFirstText = textOf(card.tree)
+for (const text of ['WinterXMQ · China', '基础额度', 'SOTA']) assert.ok(qoderFirstText.includes(text), 'qoder first account: ' + text)
+assert.equal(textOf(switcher()), '2/3 ⇄')
+await invokeSwitch()
+card.render({ ...gatewayProps(), source: sourceDef, snapshot: { accounts, fetchedAt: 0 }, state: qoderState })
+const qoderSecondText = textOf(card.tree)
+for (const text of ['Alice · Global', '资源包', '500']) assert.ok(qoderSecondText.includes(text), 'qoder second account: ' + text)
+assert.ok(!qoderSecondText.includes('用量汇总') && !qoderSecondText.includes('12,700') && !qoderSecondText.includes('13,700'), '切到第二个真实账号后只显示该账号积分')
+await invokeSwitch('Enter')
+accounts = parseQoder([{ ...qoderPrimary, windows: [qoderPrimary.windows[0]] }, { ...qoderSecond, windows: [
+  qoderRow('qoder-shared', '共享池', 300, 500, 60),
+] }])
+const renderEnglish = () => card.render({ ...gatewayProps(), state: { config: { ...config, locale: 'en', activeLocale: 'en' } } })
+renderEnglish()
+assert.match(textOf(card.tree), /12,700.*3,885.*1\/2.*Shared pools excluded/)
+await invokeSwitch(' ')
+renderEnglish()
+assert.match(textOf(card.tree), /WinterXMQ · China.*Total quota.*12,700.*Remaining.*3,885/)
+await invokeSwitch()
+renderEnglish()
+assert.match(textOf(card.tree), /Alice · Global.*Shared.*500.*200.*300/)
+assert.doesNotMatch(textOf(card.tree), /共享池|暂无|12,700/)
 card.dispose(); gateway.dispose()
 
 // The root footer has useSessions but no session-scoped useProjection.

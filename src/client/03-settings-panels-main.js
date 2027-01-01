@@ -733,7 +733,7 @@
     /** 单个 Coding Plan 订阅卡片(11 家共用:开关在标题行,展示/间隔/计划额度/凭据收在展开区)。 */
     function loadPlanSettings() {
       return loadWithDeadline(() => require.async('./client.plan-accounts.js'), 'pageLoadTimeout')
-        .then(module => module.mount({ formatTokens, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel }))
+        .then(module => module.mount({ formatTokens, planProviderLabelOf, planProviderIdOfLocal, Tooltip, GoQuotaCard, sortQuotaCards, CODING_PLAN_ROWS, GATEWAY_PROVIDERS, miniMaxRow, miniMaxResetText, GATEWAY_PROVIDER_LABELS, useQuotaRefresh, miniMaxWindowsOf, MiniMaxPlanCard, barDirectionOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, codingPlanWindowEntries, numInput, CredentialField, QuotaCard, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, qoder, resolveLocale, formatMoneyUsd, formatBalanceMoney, quotaPlacementValue, quotaPlacementPatch, quotaPlacementOptions, displayOptions, BalanceBar, segmentsForCustomBalance, customBalanceUnitOf, customBalanceDetailText, formatCustomBalanceMoney, resolveCustomBalanceLabel }))
     }
     function PlanQuotaCard(props) { return el(BillingStatistics, { ...props, load: loadPlanSettings }) }
     function AccountCredentialLauncher(props) {
@@ -773,7 +773,7 @@
       const snapshot = props.useCost?.(s => s)
       return el(BillingStatistics, { state: snapshot?.state, snapshot, api: props.api, load: props.api.loadSettingsOverview,
         helpers: { makeT, Card, TodayCard, ledgerMoney, attemptCosts, BillingAccuracyNote, displayCostOf, quotaWindowRow, codingPlanWindowLabel, quotaLabel, formatBalanceMoney,
-          formatCustomBalanceMoney, balanceMessage, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
+          formatCustomBalanceMoney, balanceMessage, gatewayWindowReading, gatewayWindowLabel, gatewayCredits, qoder, CODING_PLAN_ROWS, Tooltip, TodaySessions, BudgetBoxContent, useCodexQuota, codingPlanWindowEntries } })
     }
 
     // getStateSince reuses the catalog while pricesRev matches. Price editors
@@ -1287,7 +1287,9 @@
 
     const inject = ['remote']
 
-    async function apply(ctx, registerBillingView) {
+    let qoder
+    async function apply(ctx, registerBillingView, qoderView) {
+      qoder = qoderView
       const remote = ctx.remote
       if (remote === undefined || typeof remote.$mount !== 'function') return
       const inactive = () => ctx.fiber?.isLive === false || (ctx.fiber?.isDisposed ?? (ctx.fiber?.uid === null))

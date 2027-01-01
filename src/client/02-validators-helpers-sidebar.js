@@ -456,16 +456,16 @@
     const gatewaySourceStatuses = new Set(['off', 'loading', 'ok', 'partial', 'stale', 'error'])
     // 六家网关 Provider 白名单与展示名(与服务端 lib/store.js 的 GATEWAY_PROVIDER_IDS 一致);
     // 侧边栏卡片(02)与设置页面板(03)共用,故定义在首个使用方之前。
-    const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'supergrok']
+    const GATEWAY_SOURCE_TYPES = ['agy-link', 'antigravity-acp', 'subscriptions', 'antigravity-manager', 'magpie', 'qoder', 'supergrok']
     const GATEWAY_PROVIDERS = ['antigravity', 'claude', 'codex', 'kimi', 'xai', 'workbuddy']
-    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy' }
+    const GATEWAY_PROVIDER_LABELS = { __proto__: null, antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', kimi: 'Kimi', xai: 'xAI', trae: 'Trae', workbuddy: 'WorkBuddy', qoder: 'Qoder' }
     function parseGatewayQuota(v, path) {
       needObject(v, path)
       const s0 = (s, d = '') => (typeof s === 'string' ? s : d)
       const n = x => numOrNull(x)
       const windowOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { id: s0(x.id), label: s0(x.label), unit: s0(x.unit), reading: s0(x.reading), creditUsed: n(x.creditUsed), creditLimit: n(x.creditLimit), creditRemaining: n(x.creditRemaining), ...(x.unlimited === true ? { unlimited: true } : {}), ...(n(x.percent) === null ? {} : { percent: n(x.percent) }), resetsAt: s0(x.resetsAt), periodHours: n(x.periodHours), scope: s0(x.scope) } : null
       const creditsOf = x => x !== null && typeof x === 'object' && !Array.isArray(x) ? { unit: s0(x.unit), used: n(x.used), remaining: n(x.remaining), limit: n(x.limit), fetchedAt: s0(x.fetchedAt), packages: Array.isArray(x.packages) ? x.packages.filter(p => p !== null && typeof p === 'object' && !Array.isArray(p)).map(p => ({ id: s0(p.id), label: s0(p.label), used: n(p.used), remaining: n(p.remaining), limit: n(p.limit), startsAt: s0(p.startsAt), resetsAt: s0(p.resetsAt) })) : [] } : undefined
-      return { magpieWindows: v.magpieWindows, magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
+      return { magpieWindows: v.magpieWindows, magpieAccounts: Array.isArray(v.magpieAccounts) ? v.magpieAccounts : undefined, browserAccessDenied: v.browserAccessDenied === true, id: s0(v.id), type: oneOf(v.type, GATEWAY_SOURCE_TYPES, 'cliproxyapi'), label: s0(v.label), status: gatewaySourceStatuses.has(v.status) ? v.status : 'error', message: s0(v.message), code: s0(v.code), fetchedAt: n(v.fetchedAt) ?? 0, attemptedAt: n(v.attemptedAt) ?? 0, serverVersion: s0(v.serverVersion), keyConfigured: v.keyConfigured === true, keySource: s0(v.keySource, 'none'), accounts: Array.isArray(v.accounts) ? v.accounts.filter(a => a !== null && typeof a === 'object' && !Array.isArray(a)).slice(0, v.type === 'qoder' ? 128 : 64).map(a => ({ id: s0(a.id), provider: s0(a.provider, 'unknown'), label: s0(a.label, 'unknown'), status: gatewayAccountStatuses.has(a.status) ? a.status : 'unknown', message: s0(a.message), plan: s0(a.plan), realm: s0(a.realm), windows: Array.isArray(a.windows) ? a.windows.map(windowOf).filter(Boolean) : [], credits: creditsOf(a.credits) })) : [], unsupportedProviders: Array.isArray(v.unsupportedProviders) ? v.unsupportedProviders.filter(x => typeof x === 'string').slice(0, 32) : [] }
     }
     function parsePlanStats(v) {
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return null
@@ -830,13 +830,6 @@
     const peakScheduleKeys = ['peakWindows', 'peakHolidays', 'peakSchedule']
     function peakScheduleSettings(value) {
       return Object.fromEntries(peakScheduleKeys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]))
-    }
-    function validPeakSchedule(value) {
-      if (!value || typeof value !== 'object') return false
-      if (value.peakWindows !== undefined && (!Array.isArray(value.peakWindows) || value.peakWindows.length > 24 || value.peakWindows.some(w => !w || !Number.isFinite(w.start) || !Number.isFinite(w.end) || w.start < 0 || w.start >= 24 || w.end < 0 || w.end > 24 || w.start === w.end))) return false
-      if (value.peakSchedule !== undefined && !['deepseek', 'volcengine', 'ollama', 'daily', 'utc-weekdays'].includes(value.peakSchedule)) return false
-      if (value.peakHolidays !== undefined && value.peakHolidays !== null && (!Array.isArray(value.peakHolidays) || value.peakHolidays.length > 366 || value.peakHolidays.some(day => typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day))) return false
-      return true
     }
     function withProviderPeakSchedule(result, provider, prices) {
       if (!result?.entry) return result
@@ -1822,7 +1815,7 @@
       const save = async event => {
         event.preventDefault()
         const input = event.currentTarget.elements.namedItem('cm-credential-' + target)
-        const value = input.value.trim()
+        const value = target.startsWith('customVar:QODER_GATEWAY_KEY_') ? input.value : input.value.trim()
         if (value.length === 0 || blocked || pending.current) return
         input.value = ''
         setHasValue(false)
@@ -3426,12 +3419,14 @@
       const agyAcp = source.type === 'antigravity-acp'
       const direction = agyLink ? 'remaining' : barDirectionOf(state.config, 'plan')
       const maxRows = grouped ? Infinity : agyLink || agyAcp ? 10 : source.type === 'subscriptions' ? 6 : 4
-      const multi = !grouped && snapshot.accounts.length > 1
+      const qbox = !grouped && source.type === 'qoder' && qoder?.box(snapshot, manualId ?? readGatewayAccountLS(source.id), direction,
+        (zh, en) => uiText(resolveLocale(state.config), zh, en))
+      const multi = !grouped && (snapshot.accounts.length > 1 || qbox)
       const { activeIdx, focusIdx } = gatewaySelection(props, manualId)
       const currentAccount = snapshot.accounts[activeIdx] ?? snapshot.accounts[0]
       const currentAccountName = currentAccount?.label || currentAccount?.id || ''
       const prefix = account => multi && !agyLink && !agyAcp ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
-      const accountsToRender = multi && currentAccount ? [currentAccount] : snapshot.accounts
+      const accountsToRender = qbox ? [] : multi && currentAccount ? [currentAccount] : snapshot.accounts
       const rows = []
       for (const account of accountsToRender) {
         if (rows.length >= maxRows) break
@@ -3452,8 +3447,8 @@
         }
       }
       if (rows.length === 0) rows.push({ name: t('gatewayQuotaEmpty'), text: '—' })
-      const level = rows.some(r => r.view?.level === 'over') ? 'over' : rows.some(r => r.view?.level === 'warn') ? 'warn' : 'ok'
-      const detailParts = rows.map(r => {
+      const level = qbox ? qbox.level : rows.some(r => r.view?.level === 'over') ? 'over' : rows.some(r => r.view?.level === 'warn') ? 'warn' : 'ok'
+      const detailParts = qbox ? qbox.details : rows.map(r => {
         if (r.heading) return r.name
         if (r.text != null) return r.name + ' ' + r.text
         const reset = miniMaxResetText(r.win, t)
@@ -3461,11 +3456,11 @@
       })
       if (snapshot.fetchedAt > 0) detailParts.push(t('goQuotaFetchedAt', { time: new Date(snapshot.fetchedAt).toLocaleTimeString() }))
       detailParts.push(...clickRefreshTipLines(t, refresh))
-      const accHeader = multi && currentAccountName
+      const accHeader = !qbox && multi && currentAccountName
         ? `${source.label || source.id} (${activeIdx + 1}/${snapshot.accounts.length} · ${currentAccountName})`
         : (source.label || source.id)
       const detail = [accHeader, ...detailParts].join('\n')
-      const bodyRows = rows.map((r, i) => r.heading ? el('div', { key: i, className: 'cm-gw-sub' }, r.name) : r.text != null
+      const bodyRows = qbox ? [qbox.body] : rows.map((r, i) => r.heading ? el('div', { key: i, className: 'cm-gw-sub' }, r.name) : r.text != null
         ? el('div', { key: i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, r.name), el('span', { className: 'cm-mm-text cm-num' }, r.text))
         : el(Fragment, { key: i }, r.view.row))
 
@@ -3473,25 +3468,25 @@
         if (!e.key || e.key === 'Enter' || e.key === ' ') {
           e.stopPropagation()
           e.preventDefault?.()
-          const next = snapshot.accounts[(activeIdx + 1) % snapshot.accounts.length]
-          if (!scope) writeGatewayAccountLS(source.id, next.id)
-          setManual({ source: source.id, sessionId: scope, provider: focusProvider, id: next.id })
+          const next = qbox ? qbox.next : snapshot.accounts[(activeIdx + 1) % snapshot.accounts.length].id
+          if (!scope) writeGatewayAccountLS(source.id, next)
+          setManual({ source: source.id, sessionId: scope, provider: focusProvider, id: next })
         }
       }
 
       const switchBtn = multi ? el('span', {
         className: 'cm-gw-switcher',
-        'aria-label': t('gatewaySwitchAccount', { account: currentAccountName || (activeIdx + 1) }),
+        'aria-label': t('gatewaySwitchAccount', { account: qbox?.page || currentAccountName || (activeIdx + 1) }),
         onClick: onSwitch,
         onKeyDown: onSwitch,
         role: 'button',
         tabIndex: 0,
-      }, `${activeIdx + 1}/${snapshot.accounts.length} ⇄`) : null
+      }, qbox?.page || `${activeIdx + 1}/${snapshot.accounts.length} ⇄`) : null
 
       const titleRow = multi
         ? el('div', { className: 'cm-bbox-head' }, el('div', { className: 'cm-mm-title' }, source.label || source.id), switchBtn)
         : el('div', { className: 'cm-mm-title' }, source.label || source.id)
-      const accSub = multi && currentAccountName
+      const accSub = !qbox && multi && currentAccountName
         ? el('div', { className: 'cm-gw-sub' }, (focusIdx >= 0 && activeIdx === focusIdx ? '★ ' : '') + currentAccountName)
         : null
 
@@ -3501,7 +3496,7 @@
         ? el(Fragment, null, el('div', { className: 'cm-mm-title' }, source.label || source.id), el('div', { className: 'cm-gw-sub' }, routeLabel))
         : el(Fragment, null, titleRow, accSub, ...bodyRows)
       const pcts = rows.filter(r => r.view).map(r => r.view.label).filter(p => p !== null)
-      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].text ?? '—')
+      const railText = qbox ? qbox.rail : pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].text ?? '—')
       const rail = el('div', { className: 'cm-bbox-rail cm-num' }, unresolved ? '—' : railText)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, unresolved ? routeLabel : detail), side: 'right', delayMs: 300 },
         el('div', {

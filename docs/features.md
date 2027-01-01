@@ -84,6 +84,10 @@ Codex 侧栏的 5h、7d 窗口独立预警。选择紧凑布局时，灰色表�
 
 智谱 GLM Coding Plan 的默认账号可直接使用 DSH 为 `zai-coding-cn` 保存的 `ZAI_CODING_CN_API_KEY`，该密钥仅用于 `open.bigmodel.cn`。已有的 `ZAI_API_KEY` 优先。若各接口均拒绝该密钥，插件会尝试国内凭据并在成功后注明来源。单独添加的查询账号只使用自己的密钥。
 
+使用 [qoder2api-hub](https://github.com/shuishuipingan/qoder2api-hub) 时，在「费用 → 额度」搜索 Qoder2API，添加配置卡并核对网关地址。默认地址是 `http://127.0.0.1:8790`。确认该地址运行的是自己的网关后，填写面板密码并启用查询。密码保存在 DSH 凭据库，插件用它登录面板，随后凭会话令牌读取网关缓存的账号快照。刷新卡片不会触发网关向上游刷新积分。
+
+侧栏第一页汇总有个人额度数据的账号。点击页码或用回车、空格翻页，可查看完整昵称、区域和积分明细。共享池按账号单列，避免同一组织的积分重复计入合计。最多展示 128 个账号，每个账号最多列出 32 个个人积分池，超出时卡片会提示。
+
 [厂商与凭据要求](model-and-plan-adaptation.md) · [余额凭据](balance-credentials.md) · [自定义余额](custom-balance-sources.md) · [网关配置](cliproxyapi-quota.md) · [SuperGrok](supergrok-quota.md)
 
 | 套餐额度窗口 | Codex / ChatGPT 来源 |

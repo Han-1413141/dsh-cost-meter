@@ -84,6 +84,10 @@ The site sees the request IP, plugin name, version and project URL. The request 
 
 The default GLM Coding Plan account can use DSH's `ZAI_CODING_CN_API_KEY` for `zai-coding-cn`. The plugin sends this key only to `open.bigmodel.cn`. An existing `ZAI_API_KEY` takes priority. If all available endpoints reject it, the plugin tries the mainland credential and identifies the source on success. Additional accounts use only their own keys.
 
+For [qoder2api-hub](https://github.com/shuishuipingan/qoder2api-hub), search for Qoder2API in Cost → Quotas and add a card. Check that the gateway URL (default `http://127.0.0.1:8790`) points to your own hub before entering the panel password and enabling checks. DSH stores the password in its credential store. The plugin uses a panel session to read cached snapshots. Refreshing the card does not request a credit refresh from the upstream provider.
+
+The first sidebar page sums the available personal balances. Click the page number or press Enter or Space to see each full nickname, region and pool breakdown. Shared pools appear separately to avoid double counting across accounts. The card indicates when the list exceeds 128 accounts or 32 personal pools per account.
+
 [Providers and credentials](model-and-plan-adaptation.en.md) · [Balance credentials](balance-credentials.md) · [Custom balances](custom-balance-sources.en.md) · [Gateway setup](cliproxyapi-quota.md) · [SuperGrok](supergrok-quota.md#english)
 
 | Plan quota windows | Codex / ChatGPT sources |

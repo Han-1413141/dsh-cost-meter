@@ -246,15 +246,15 @@
       }
       const addGateway = (type = 'cliproxyapi', useConnector = false) => {
         if (sources.length >= 4 || draft === null) return
-        const agyLink = type === 'agy-link', agyAcp = type === 'antigravity-acp', subs = type === 'subscriptions', manager = type === 'antigravity-manager', magpie = type === 'magpie', superGrok = type === 'supergrok'
-        const label = superGrok ? 'SuperGrok' : subs ? 'dsh-plugin-subscriptions' : agyAcp ? 'Antigravity ACP' : agyLink ? 'Antigravity' : manager ? 'Antigravity-Manager' : magpie ? 'Magpie' : 'CLIProxyAPI'
-        const baseURL = agyLink || agyAcp || subs || superGrok ? '' : manager ? 'http://127.0.0.1:8045' : magpie ? '' : 'http://127.0.0.1:8317'
+        const agyLink = type === 'agy-link', agyAcp = type === 'antigravity-acp', subs = type === 'subscriptions', manager = type === 'antigravity-manager', magpie = type === 'magpie', superGrok = type === 'supergrok', qoder = type === 'qoder'
+        const label = superGrok ? 'SuperGrok' : subs ? 'dsh-plugin-subscriptions' : agyAcp ? 'Antigravity ACP' : agyLink ? 'Antigravity' : manager ? 'Antigravity-Manager' : magpie ? 'Magpie' : qoder ? 'Qoder2API' : 'CLIProxyAPI'
+        const baseURL = agyLink || agyAcp || subs || superGrok ? '' : manager ? 'http://127.0.0.1:8045' : magpie ? '' : qoder ? 'http://127.0.0.1:8790' : 'http://127.0.0.1:8317'
         const id = superGrok ? 'supergrok' : subs ? 'subscriptions' : agyAcp ? 'antigravity-acp' : agyLink ? 'agy-link' : 'gateway-' + Date.now().toString(36)
         setDraft({
           ...draft,
           gatewayQuotas: {
             ...(draft.gatewayQuotas ?? config.gatewayQuotas ?? {}),
-            sources: [...sources, { id, type, label, baseURL, enabled: agyLink || agyAcp || subs || superGrok || (magpie && useConnector), display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink || agyAcp ? ['antigravity'] : magpie ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
+            sources: [...sources, { id, type, label, baseURL, enabled: agyLink || agyAcp || subs || superGrok || (magpie && useConnector), display: 'both', refreshMinutes: 15, includeProviders: superGrok ? ['xai'] : subs ? ['codex', 'claude', 'antigravity', 'xai'] : manager || agyLink || agyAcp ? ['antigravity'] : magpie || qoder ? [] : GATEWAY_PROVIDERS, allowedHosts: [], allowInsecureHttp: false }],
           },
         })
         return 'gw-' + id
@@ -456,6 +456,7 @@
           gatewayButton('cliproxyapi', t('gatewaySourceAdd'), false),
           gatewayButton('antigravity-manager', t('managerQuotaAdd'), false),
           gatewayButton('magpie', uiText(en, '添加 Magpie 网关', 'Add Magpie gateway')),
+          gatewayButton('qoder', uiText(en, '添加 Qoder2API 网关', 'Add Qoder2API gateway'), false),
           gatewayButton('agy-link', t('agyLinkQuotaAdd')),
           gatewayButton('antigravity-acp', t('antigravityAcpQuotaAdd')),
           gatewayButton('subscriptions', t('subscriptionsQuotaAdd')),

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.9.153] - 2027-01-01
+
+- **Qoder2API** 在「费用 → 额度」添加网关，核对地址并保存面板密码，即可按账号查看缓存的积分。侧栏首页汇总个人额度，明细页单列组织共享池，显示完整昵称和区域。感谢 [@WinterXMQ](https://github.com/WinterXMQ) 在 [#823](https://github.com/Han-1413141/dsh-cost-meter/pull/823) 提供网关接入、分页与测试。
+- **兼容性** 验证 Codex Subscription 3.7.4 和 Codex Connect 0.2.0-alpha.29，更新兼容基线和持续集成检查。详见[更新说明](docs/release-notes/v1.9.153.md)。
+- **赞助说明** 采纳 [@kevindawn11-hash 在 #822 的建议](https://github.com/Han-1413141/dsh-cost-meter/issues/822)，明确赞助自愿且不影响功能使用。
 - **回归测试**核对千问网络权限中的完整域名，并分别验证余额行和余额卡片渲染出的 DeepSeek 充值链接。
 - **npm 发布**在普通仓库和关联工作树中都从 Git 读取提交号，上传前校验压缩包，发布后核对 `gitHead`、包完整性和 `latest`。
 - **项目首页**在顶部导航增加贡献者入口，头像直接链接到 GitHub 个人主页，自动化贡献者单列并链接到相应的 GitHub App。
