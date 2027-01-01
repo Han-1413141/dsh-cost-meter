@@ -1792,10 +1792,7 @@ export async function verifyLedger({ trackFixtureEffect, removeFixture, tmpdir, 
   assert.ok(mmBody.includes("pct >= 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'"), 'issue #57: MiniMax 告警阈值与 CodingPlanBox 同口径')
   // issue #57 口径保留(默认已用方向),#67 新增方向可翻转:按 direction 换算后填充(默认仍为已用)。
   assert.ok(mmBody.includes('barView.width') || mmBody.includes("width: (pct ?? 0) + '%'"), 'issue #57/#67: 进度条按方向换算后填充(默认已用)')
-  // issue #59-1:充值直达链接。
-  // CodeQL #7 误报:这是断言源码里「充值链接字符串存在」的存在性检查,并非用子串匹配做 URL 净化。
-  assert.ok(src.includes("https://platform.deepseek.com/usage"), 'issue #59: DeepSeek 充值页 URL 在册') // codeql[js/incomplete-url-substring-sanitization]
-  assert.equal([...src.matchAll(/rechargeLinkEl\(t\)/g)].length, 2, 'issue #59: 官方充值链接在余额行/图框两处渲染')
+  // issue #59-1: 两种余额视图实际渲染的充值链接由 sidebar-regressions.mjs 验证。
   assert.ok(src.includes('.cm-bal-link{'), 'issue #59: 充值链接样式存在')
   assert.ok(src.includes('balanceRechargeLink:') && [...src.matchAll(/balanceRechargeLink:/g)].length === 2, 'issue #59: 充值提示文案 zh/en 各一份')
   // issue #59-2:Codex 周额度客户端探测模块。
