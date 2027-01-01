@@ -52,8 +52,11 @@ export function packRelease(cwd, temp) {
   }
   writeFileSync(manifest, JSON.stringify({ ...pkg, gitHead }, null, 2) + '\n')
   const [pack] = JSON.parse(npm(stage, 'pack', '--offline', '--ignore-scripts', '--json', '--pack-destination', temp))
-  const file = join(temp, `${name}-${version}.tgz`)
-  const packed = JSON.parse(run(temp, 'tar', ['-xOf', file, 'package/package.json']))
+  // Windows tar can lose characters outside the active code page in argv.
+  // Node sets the Unicode working directory, so tar only needs an ASCII name.
+  const filename = `${name}-${version}.tgz`
+  const file = join(temp, filename)
+  const packed = JSON.parse(run(temp, 'tar', ['-xOf', filename, 'package/package.json']))
   if (packed.name !== name || packed.version !== version || packed.gitHead !== gitHead || digest(file) !== pack.integrity) {
     throw Error('待发布压缩包的名称、版本、gitHead 或 SHA-512 校验失败')
   }
