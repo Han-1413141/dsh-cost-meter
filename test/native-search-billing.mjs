@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import { channel } from 'node:diagnostics_channel'
 import { createNativeSearchBilling, createSearchCoverage, nativeSearchUsage, installNativeSearchBilling, nativeSearchReconcile, NATIVE_SEARCH_USAGE_EVENT, isNativeSearchUsageEvent } from '../lib/native-search-billing.js'
 import { nativeSearchRecordsFor } from '../lib/native-search-history.js'
+import { watchNativeSearch } from '../lib/native-search-hooks.js'
 import { Ledger, sanitizeConfig, localDayKey } from '../lib/store.js'
 import { replaySessionRecords } from '../lib/backfill.js'
 import { __testProjection } from '../lib/index.js'
@@ -44,6 +45,98 @@ function harness(overrides = {}) {
     publish('trailers', { request: req })
   }
   return { monitor, publish, request, complete, accounts, records, misses, listeners }
+}
+
+// A transport may also call Messages. Only matching diagnostics can consume
+// the Search API attempt, and parsed JSON can recover a truncated observation.
+for (const [mode, directOnly, responses, count] of [
+  ['image transport', true, ['messages'], 1],
+  ['text transport', false, ['messages'], 1],
+  ['truncated', true, ['truncated'], 1],
+  ['both', true, ['full'], 1],
+  ['empty then retry', true, ['empty', 'full'], 1],
+  ['two successes', true, ['full', 'full'], 2],
+  ['retry with JSON fallback', true, ['full', 'truncated'], 2],
+]) {
+  const path = '/v1/tools/search'
+  const body = { results: [{}] }
+  const observations = []
+  const wire = { messages: JSON.stringify(response()), full: JSON.stringify(body), empty: '{"results":[]}', truncated: '{' }
+  const fetchTarget = { async fetch() {
+    for (const name of responses) {
+      const request = h.request(name === 'messages' ? {} : { path })
+      h.publish('create', { request })
+      h.complete(request, wire[name])
+    }
+    return Response.json(body)
+  } }
+  const h = harness({ fetchTarget, diagnose: name => observations.push(name) })
+  try {
+    await h.monitor.run(() => fetchTarget.fetch('https://api.deepseek.com' + path, { method: 'POST' }).then(r => r.json()), { id: mode }, directOnly)
+    assert.deepEqual(h.accounts.map(row => row.event.webSource), Array(count).fill('search-api'), mode)
+    assert.equal(new Set(h.records.map(row => row.event.requestId)).size, count, mode)
+    assert.deepEqual(h.misses, [], mode)
+    assert.ok(!observations.includes('requestPathMismatch'))
+  } finally { h.monitor.dispose() }
+}
+
+// A network plugin can launch a second HTTP request before the first settles.
+// The result returned to the caller need not belong to the last request sent.
+for (const order of [[200, 429], [429, 200], [200, 200], [200, 'json', 200]]) {
+  const body = { results: [{}] }
+  let afterJson
+  const fetchTarget = { async fetch() {
+    const first = h.request({ path: '/v1/tools/search' })
+    const second = h.request({ path: '/v1/tools/search' })
+    h.publish('create', { request: first })
+    h.publish('create', { request: second })
+    const pending = order[0] === 429 ? [second, first] : [first, second]
+    h.complete(pending[0], JSON.stringify(body), order[0])
+    const finish = () => h.complete(pending[1], JSON.stringify(body), order.at(-1))
+    if (order.includes('json')) afterJson = finish
+    else finish()
+    return Response.json(body)
+  } }
+  const h = harness({ fetchTarget })
+  try {
+    await h.monitor.run(async () => {
+      const reply = await fetchTarget.fetch('https://api.deepseek.com/v1/tools/search', { method: 'POST' })
+      await reply.json()
+      afterJson?.()
+    }, { id: 'parallel' }, true)
+    assert.equal(h.accounts.length, order.filter(status => status === 200).length)
+    assert.deepEqual(h.misses, [])
+  } finally { h.monitor.dispose() }
+}
+
+// Saved methods must keep working after unload, including before lazy start.
+{
+  const cleanup = []
+  const sessions = []
+  const web = { search: async value => value, async fetch() { return this } }
+  const locked = Object.preventExtensions(Object.create({ search: async () => 'locked' }))
+  const ctx = {
+    get: () => ({ currentInitiator: () => ({ session: { id: 'caller' } }) }),
+    effect(fn) { const dispose = fn(); cleanup.push(dispose); return dispose },
+    inject(_, fn) { fn({ ...this, web }); fn({ ...this, web: locked }) },
+  }
+  const start = () => ({
+    coverage: { observe() {} },
+    monitor: { run(operation, session) { sessions.push(session?.id); return operation() } },
+  })
+  watchNativeSearch(ctx, start)
+  const saved = web.search
+  assert.equal(await saved('live'), 'live')
+  assert.equal(await locked.search(), 'locked')
+  assert.deepEqual(sessions, ['caller'])
+  for (const dispose of cleanup.splice(0).reverse()) dispose()
+  assert.equal(await saved('unloaded'), 'unloaded')
+  assert.deepEqual(sessions, ['caller'])
+  watchNativeSearch(ctx, () => assert.fail('unloaded observer restarted'))
+  const previous = web.fetch
+  web.fetch = function () { return previous.call(this) }
+  for (const dispose of cleanup.reverse()) dispose()
+  assert.equal(await web.fetch(), web)
 }
 
 // Host event fallback: no web.search wrapper, no global fetch replacement.

@@ -23,9 +23,9 @@
 | `webObserved` / `searchScope` | 已观察的 web 服务数量 / 经过包装器的搜索次数 |
 | `searchEvent` / `otherEndpoint` | 收到的宿主搜索事件 / 其中非官方端点事件 |
 | `requestCreateAny` | 匹配前的全部 Undici create 事件，区分通道无事件与过滤未命中 |
-| `requestMethodMismatch` / `requestOriginMismatch` / `requestPathMismatch` | 依次检查 POST、官方 origin、Messages path 时的未命中计数；不保存字段原文 |
+| `requestMethodMismatch` / `requestOriginMismatch` / `requestPathMismatch` | 依次检查 POST、官方域名和接口路径的未命中次数。有效路径包括 Messages、Search 和 Fetch，不保存请求原文 |
 | `fetchRequest` / `fetchResponse` | 进入兼容观察的官方搜索 fetch / 需要兼容路径处理的已解析响应 |
-| `officialRequest` / `unscopedRequest` | 当前进程的官方 Messages 请求 / 无搜索上下文的请求；普通模型请求也会进入这两个计数，不据此收费 |
+| `officialRequest` / `unscopedRequest` | 当前进程的官方 Messages、Search 和 Fetch 请求 / 无搜索上下文的请求。普通模型请求也会进入这两个计数，不据此收费 |
 | `matchedRequest` | 已关联到搜索上下文的请求 |
 | `responseHeaders` / `responseComplete` | 收到响应头 / 完整响应的已关联请求 |
 | `accounted` | 已按真实 usage 入账的请求 |
