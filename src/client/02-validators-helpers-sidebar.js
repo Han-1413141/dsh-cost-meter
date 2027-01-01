@@ -831,13 +831,6 @@
     function peakScheduleSettings(value) {
       return Object.fromEntries(peakScheduleKeys.filter(key => value?.[key] !== undefined).map(key => [key, value[key]]))
     }
-    function validPeakSchedule(value) {
-      if (!value || typeof value !== 'object') return false
-      if (value.peakWindows !== undefined && (!Array.isArray(value.peakWindows) || value.peakWindows.length > 24 || value.peakWindows.some(w => !w || !Number.isFinite(w.start) || !Number.isFinite(w.end) || w.start < 0 || w.start >= 24 || w.end < 0 || w.end > 24 || w.start === w.end))) return false
-      if (value.peakSchedule !== undefined && !['deepseek', 'volcengine', 'ollama', 'daily', 'utc-weekdays'].includes(value.peakSchedule)) return false
-      if (value.peakHolidays !== undefined && value.peakHolidays !== null && (!Array.isArray(value.peakHolidays) || value.peakHolidays.length > 366 || value.peakHolidays.some(day => typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + 'T00:00:00Z')) || new Date(day + 'T00:00:00Z').toISOString().slice(0, 10) !== day))) return false
-      return true
-    }
     function withProviderPeakSchedule(result, provider, prices) {
       if (!result?.entry) return result
       const table = prices?.providers?.[provider] ?? (['deepseek-official', 'deepseek-account', ''].includes(provider) ? prices?.providers?.deepseek : undefined)
@@ -3426,56 +3419,70 @@
       const agyAcp = source.type === 'antigravity-acp'
       const direction = agyLink ? 'remaining' : barDirectionOf(state.config, 'plan')
       const maxRows = grouped ? Infinity : agyLink || agyAcp ? 10 : source.type === 'subscriptions' ? 6 : 4
-      const multi = !grouped && snapshot.accounts.length > 1
       const { activeIdx, focusIdx } = gatewaySelection(props, manualId)
       const currentAccount = snapshot.accounts[activeIdx] ?? snapshot.accounts[0]
       const currentAccountName = currentAccount?.label || currentAccount?.id || ''
-      const prefix = account => multi && !agyLink && !agyAcp ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
+      const words = (zh, en) => uiText(resolveLocale(state.config), zh, en)
+      const qbox = !grouped ? globalThis.__cmQoder?.box(snapshot, manualId, source, direction, words) : null
+      const multi = !grouped && (snapshot.accounts.length > 1 || qbox)
+      // 仅当多账号混有不同 Provider 时才加前缀；同源多账号加前缀只会把标签挤成省略号。
+      const prefix = account => multi && !agyLink && !agyAcp && snapshot.accounts.some(a => a.provider !== account.provider) ? (GATEWAY_PROVIDER_LABELS[account.provider] ?? account.provider) + ' · ' : ''
       const accountsToRender = multi && currentAccount ? [currentAccount] : snapshot.accounts
       const rows = []
-      for (const account of accountsToRender) {
-        if (rows.length >= maxRows) break
-        if (grouped) rows.push({ name: account.label || account.id, heading: true })
-        for (const win of account.windows) {
+        for (const account of accountsToRender) {
           if (rows.length >= maxRows) break
-          const name = prefix(account) + (labelOf(gatewayWindowLabel(win, t)) || codingPlanWindowLabel(win.id, t))
-          const reading = gatewayWindowReading(win, direction, t, source.countDisplay, state.config)
-          rows.push(reading ? { name, text: labelOf(reading) } : { win, name, view: miniMaxRow(name, win, direction, t) })
+          if (grouped) rows.push({ name: account.label || account.id, heading: true })
+          for (const win of account.windows) {
+            if (rows.length >= maxRows) break
+            const name = prefix(account) + (labelOf(gatewayWindowLabel(win, t)) || codingPlanWindowLabel(win.id, t))
+            const reading = gatewayWindowReading(win, direction, t, source.countDisplay, state.config)
+            // 收窄到 40px 图标位时，纯文字额度行退回百分比，避免把「已用 x / y」折成多行。
+            const usedPct = reading ? planWindowUsedPct(win) : null
+            const rail = usedPct !== null && !gatewayMoney(win)
+              ? quotaPercent(simpleBarByDirection(usedPct, source.countDisplay === 'remaining' || source.countDisplay === 'used' ? source.countDisplay : direction).label)
+              : ''
+            rows.push(reading ? { name, text: labelOf(reading), rail } : { win, name, view: miniMaxRow(name, win, direction, t) })
+          }
+          const c = gatewayCredits(account, source, state.config, t)
+          if (c && (account.windows.length === 0 || c.money)) {
+            const creditText = c.used == null && c.limit == null
+              ? (c.remaining != null ? String(c.remaining) : (account.plan || '—'))
+              : (c.used ?? '—') + ' / ' + (c.limit ?? '—')
+            if (rows.length >= maxRows && c.money) rows.pop()
+            rows.push({ win: null, name: prefix(account) + (labelOf(c.unit) || t('credits')), text: creditText })
+          }
         }
-        const c = gatewayCredits(account, source, state.config, t)
-        if (c && (account.windows.length === 0 || c.money)) {
-          const creditText = c.used == null && c.limit == null
-            ? (c.remaining != null ? String(c.remaining) : (account.plan || '—'))
-            : (c.used ?? '—') + ' / ' + (c.limit ?? '—')
-          if (rows.length >= maxRows && c.money) rows.pop()
-          rows.push({ win: null, name: prefix(account) + (labelOf(c.unit) || t('credits')), text: creditText })
+      if (rows.length === 0) rows.push({ name: t('gatewayQuotaEmpty'), text: '—' })
+      const level = qbox ? qbox.lv : (rows.some(r => r.view?.level === 'over') ? 'over' : rows.some(r => r.view?.level === 'warn') ? 'warn' : 'ok')
+      const detailParts = []
+      if (qbox) detailParts.push(...qbox.d)
+      else {
+        for (const r of rows) {
+          if (r.heading) detailParts.push(r.name)
+          else if (r.text != null) detailParts.push(r.name + ' ' + r.text)
+          else {
+            const reset = miniMaxResetText(r.win, t)
+            detailParts.push(r.name + ' ' + quotaValueText(r.view.label, direction, t) + (reset ? ' · ' + reset : ''))
+          }
         }
       }
-      if (rows.length === 0) rows.push({ name: t('gatewayQuotaEmpty'), text: '—' })
-      const level = rows.some(r => r.view?.level === 'over') ? 'over' : rows.some(r => r.view?.level === 'warn') ? 'warn' : 'ok'
-      const detailParts = rows.map(r => {
-        if (r.heading) return r.name
-        if (r.text != null) return r.name + ' ' + r.text
-        const reset = miniMaxResetText(r.win, t)
-        return r.name + ' ' + quotaValueText(r.view.label, direction, t) + (reset ? ' · ' + reset : '')
-      })
       if (snapshot.fetchedAt > 0) detailParts.push(t('goQuotaFetchedAt', { time: new Date(snapshot.fetchedAt).toLocaleTimeString() }))
       detailParts.push(...clickRefreshTipLines(t, refresh))
-      const accHeader = multi && currentAccountName
+      const accHeader = multi && !qbox && currentAccountName
         ? `${source.label || source.id} (${activeIdx + 1}/${snapshot.accounts.length} · ${currentAccountName})`
         : (source.label || source.id)
       const detail = [accHeader, ...detailParts].join('\n')
-      const bodyRows = rows.map((r, i) => r.heading ? el('div', { key: i, className: 'cm-gw-sub' }, r.name) : r.text != null
-        ? el('div', { key: i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, r.name), el('span', { className: 'cm-mm-text cm-num' }, r.text))
-        : el(Fragment, { key: i }, r.view.row))
+      const bodyRows = qbox ? [qbox.b] : rows.map((r, i) => r.heading ? el('div', { key: i, className: 'cm-gw-sub' }, r.name) : r.text != null
+          ? el('div', { key: i, className: 'cm-mm-row wide' }, el('span', { className: 'cm-bbox-label' }, r.name), el('span', { className: 'cm-mm-text cm-num' }, r.text))
+          : el(Fragment, { key: i }, r.view.row))
 
       const onSwitch = e => {
         if (!e.key || e.key === 'Enter' || e.key === ' ') {
           e.stopPropagation()
           e.preventDefault?.()
-          const next = snapshot.accounts[(activeIdx + 1) % snapshot.accounts.length]
-          if (!scope) writeGatewayAccountLS(source.id, next.id)
-          setManual({ source: source.id, sessionId: scope, provider: focusProvider, id: next.id })
+          const nextId = qbox ? qbox.next : snapshot.accounts[(activeIdx + 1) % snapshot.accounts.length].id
+          if (!scope) writeGatewayAccountLS(source.id, nextId)
+          setManual({ source: source.id, sessionId: scope, provider: focusProvider, id: nextId })
         }
       }
 
@@ -3486,14 +3493,13 @@
         onKeyDown: onSwitch,
         role: 'button',
         tabIndex: 0,
-      }, `${activeIdx + 1}/${snapshot.accounts.length} ⇄`) : null
+      }, qbox?.sw || `${activeIdx + 1}/${snapshot.accounts.length} ⇄`) : null
 
       const titleRow = multi
         ? el('div', { className: 'cm-bbox-head' }, el('div', { className: 'cm-mm-title' }, source.label || source.id), switchBtn)
         : el('div', { className: 'cm-mm-title' }, source.label || source.id)
-      const accSub = multi && currentAccountName
-        ? el('div', { className: 'cm-gw-sub' }, (focusIdx >= 0 && activeIdx === focusIdx ? '★ ' : '') + currentAccountName)
-        : null
+      const accSub = !qbox && multi && currentAccountName
+        && el('div', { className: 'cm-gw-sub' }, (focusIdx >= 0 && activeIdx === focusIdx ? '★ ' : '') + currentAccountName)
 
       const unresolved = routePending && !grouped
       const routeLabel = uiText(resolveLocale(state.config), '路由供应商未确认', 'Route provider unavailable')
@@ -3501,7 +3507,7 @@
         ? el(Fragment, null, el('div', { className: 'cm-mm-title' }, source.label || source.id), el('div', { className: 'cm-gw-sub' }, routeLabel))
         : el(Fragment, null, titleRow, accSub, ...bodyRows)
       const pcts = rows.filter(r => r.view).map(r => r.view.label).filter(p => p !== null)
-      const railText = pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].text ?? '—')
+      const railText = qbox ? qbox.r : (pcts.length > 0 ? pcts.slice(0, 2).map(quotaPercent).join(' ') : (rows[0].rail || rows[0].text || '—'))
       const rail = el('div', { className: 'cm-bbox-rail cm-num' }, unresolved ? '—' : railText)
       return el(Tooltip, { portal: true, label: el('span', { style: { whiteSpace: 'pre-line' } }, unresolved ? routeLabel : detail), side: 'right', delayMs: 300 },
         el('div', {

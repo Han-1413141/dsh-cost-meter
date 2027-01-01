@@ -83,7 +83,7 @@
       add('cliproxyapi', 'CLIProxyAPI', 'gateway', '#4566d2', '连接管理端查看多账号额度', 'Read accounts via management API', 'cpa', 'gateway')
       add('antigravity-manager', 'Antigravity-Manager', 'AM', '#5162d8', '读取本地管理器的账号配额', 'Local manager accounts', '反重力', 'gateway')
       add('magpie', 'Magpie', 'MP', '#0b8389', '复用已连接的线路或填写网关地址', 'Use a connected line or enter the gateway URL', '喜鹊', 'gateway')
-      add('qoder', 'Qoder2API', 'QD', '#6d28d9', '读取 qoder2api-hub 的积分与费用', 'Hub credits and estimated cost', 'qoder 千问', 'gateway')
+      add('qoder', 'Qoder2API', 'QD', '#6d28d9', '读取 qoder2api-hub 的积分构成', 'Hub credit balance and breakdown', 'qoder 千问', 'gateway')
       add('agy-link', 'Antigravity', 'AG', '#2976e8', '通过 agy-link 读取额度', 'Read quota via agy-link', '反重力 google gemini', 'gateway')
       add('antigravity-acp', 'Antigravity ACP', 'AC', '#385aa2', '使用已连接的 ACP 账号', 'Use the connected ACP account', '反重力 google gemini', 'gateway')
       add('subscriptions', 'dsh-plugin-subscriptions', 'S', '#00957c', '汇总订阅插件中的账号额度', 'Accounts from Subscriptions', '订阅插件 codex claude xai', 'gateway')

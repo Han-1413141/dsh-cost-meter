@@ -1,6 +1,6 @@
 // Qoder 网关快照（qoder2api-hub）单测：sanitize 放行、key 前缀、面板登录
-// （POST /panel/login → X-Panel-Token，兼容 Bearer）、realm=all、聚合行 +
-// 账号行、状态矩阵、host schema、脱敏。
+// （POST /panel/login → X-Panel-Token）、realm=all、只读 /accounts 的积分构成
+// （合计额度 + 基础额度/资源包/SOTA 池）、状态矩阵、host schema、脱敏。
 import assert from 'node:assert/strict'
 import { managementKeyVarOf, queryGatewayQuota, resetQoderPanelSessions, validateGatewaySource } from '../lib/gateway-quotas.js'
 import { qoderWindows } from '../lib/qoder-quotas.js'
@@ -29,14 +29,33 @@ assert.notEqual(qoderKey, managementKeyVarOf({ ...source, type: 'magpie' }))
   assert.equal(qoderWindows({ remain: 10, size: 10, used: 0 }).length, 1)
 }
 
+// 积分构成：composition 是总 size 的完整构成（各池之和 = 总 size），优先于
+// 只列积分包的 packages；旧 hub 无 composition 时退回 packages；available:false 的池不展示。
+{
+  const ws = qoderWindows({
+    remain: 3995, remain_effective: 3995, used: 8705, size: 12700, expires_at: 1800979200,
+    packages: [{ name: '基础额度', remain: 6000, used: 0, size: 6000 }],
+    composition: [
+      { name: '套餐内 Credits', kind: 'plan', remain: 3404, used: 2596, size: 6000 },
+      { name: '资源包', kind: 'pack', remain: 500, used: 200, size: 700 },
+      { name: 'Qwen 专属积分', kind: 'sota', remain: 91, used: 5909, size: 6000, available: true, expires_at: 1800877382 },
+      { name: '停用池', kind: 'pack', remain: 9, used: 0, size: 9, available: false },
+    ],
+  })
+  assert.deepEqual(ws.map(w => w.label), ['合计额度', '基础额度', '资源包', 'SOTA'])
+  assert.deepEqual(ws.map(w => w.id), ['qoder-credits', 'qoder-pool-plan-1', 'qoder-pool-pack-2', 'qoder-pool-sota-3'])
+  assert.deepEqual(ws.map(w => w.percent), [68.5, 43.3, 28.6, 98.5])
+  assert.deepEqual(ws.map(w => [w.creditRemaining, w.creditLimit]), [[3995, 12700], [3404, 6000], [500, 700], [91, 6000]])
+  assert.equal(ws[0].resetsAt, '2027-01-26T16:00:00.000Z')
+  assert.equal(ws[3].resetsAt, '2027-01-25T11:43:02.000Z')
+  // 池数上限：合计 + 最多 4 个池；同类池重名时追加序号区分
+  const many = qoderWindows({ remain: 10, size: 10, used: 0, composition: [1, 2, 3, 4, 5].map(i => ({ name: `池${i}`, kind: 'pack', remain: 2, used: 0, size: 2 })) })
+  assert.equal(many.length, 5)
+  assert.deepEqual(many.map(w => w.label), ['合计额度', '资源包', '资源包 2', '资源包 3', '资源包 4'])
+}
+
 const ctx = { get: () => ({ resolve: async ref => String(ref) === qoderKey ? { value: 'test-qoder', source: 'store' } : null }) }
 
-const usage = {
-  requests: 1234, errors: 3, prompt_tokens: 900, completion_tokens: 300, reasoning_tokens: 0,
-  cached_tokens: 0, total_tokens: 1200, credit: 45.6, original_credits: 45.6, cost_usd: 1.234,
-  unpriced: 0, started: 1735500000, since: '2026-12-29 00:00:00', log_file: 'usage.jsonl', realm: 'all',
-  accounts_map: { 'uid-a': { nickname: '小明', realm: 'cn' } }, by_model: {},
-}
 const accounts = () => ({
       accounts: [
         {
@@ -91,39 +110,32 @@ async function read(response, { login, keepSession = false } = {}) {
   return { result, calls }
 }
 
-const routed = response => url => url.includes('/usage')
-  ? Response.json(usage)
-  : url.includes('/accounts')
-    ? response ? response() : Response.json(accounts())
-    : new Response(null, { status: 404 })
+const routed = response => url => url.includes('/accounts')
+  ? response ? response() : Response.json(accounts())
+  : new Response(null, { status: 404 })
 
 {
   const { result, calls } = await read(routed())
-  // 面板路由拒绝裸 Bearer：/usage 与 /accounts 并行共享同一次面板登录。
-  // 每个 read() 默认独立清会话缓存；复用场景用 keepSession 单独验证。
+  // 只请求 /accounts（不再抓 /usage 拉请求数与参考费用）；面板登录只做一次。
   assert.equal(calls.logins, 1)
-  assert.deepEqual(calls.gets.map(g => g.url).sort(), [
-    'http://127.0.0.1:8790/accounts?realm=all',
-    'http://127.0.0.1:8790/usage?realm=all',
-  ])
+  assert.deepEqual(calls.gets.map(g => g.url), ['http://127.0.0.1:8790/accounts?realm=all'])
   assert.ok(calls.gets.every(g => /^[0-9]+\.[A-Za-z0-9_-]{8,64}\.[0-9a-f]{64}$/.test(g.token)))
   assert.equal(result.type, 'qoder')
   assert.equal(result.status, 'partial') // 停用号 → error，混合 partial
   assert.equal(result.keyConfigured, true)
   assert.equal(result.fetchedAt, 1700000000000)
-  const [agg, rowA, rowB] = result.accounts
-  assert.equal(agg.label, '网关***')
-  assert.equal(agg.plan, '聚合')
-  assert.equal(agg.status, 'ok')
-  assert.deepEqual(agg.windows.map(w => [w.id, w.reading]), [
-    ['qoder-requests', '1234'], ['qoder-credit', '46'], ['qoder-cost', '$1.23'],
-  ])
-  assert.equal(rowA.label, '小明***')
+  // 只有真实账号，没有用量汇总伪账号
+  assert.equal(result.accounts.length, 2)
+  const [rowA, rowB] = result.accounts
+  assert.equal(rowA.label, '小明同学')
+  assert.equal(rowB.label, '停用号')
   assert.equal(rowA.status, 'ok')
   assert.equal(rowA.plan, 'cn·PRO')
-  assert.deepEqual(rowA.windows.map(w => w.id), ['qoder-credits', 'qoder-shared'])
+  assert.equal(rowA.realm, 'cn')
+  assert.deepEqual(rowA.windows.map(w => w.id), ['qoder-credits', 'qoder-pool-plan-1', 'qoder-shared'])
+  assert.deepEqual(rowA.windows.map(w => w.label), ['合计额度', '基础额度', '共享池'])
   assert.deepEqual(rowA.windows.map(w => [w.creditRemaining, w.creditLimit, w.percent]), [
-    [800, 1000, 20], [500, 600, 16.7],
+    [800, 1000, 20], [300, 500, 40], [500, 600, 16.7],
   ])
   assert.equal(rowA.windows[0].resetsAt, '2026-03-01T00:00:00Z')
   assert.equal(rowB.status, 'error')
@@ -131,7 +143,7 @@ const routed = response => url => url.includes('/usage')
   assert.match(rowB.message, /停用/)
   assert.ok(result.accounts.every(a => /^[a-f0-9]{16}$/.test(a.id)))
   const dump = JSON.stringify(result)
-  assert.doesNotMatch(dump, /test-qoder|uid-a|uid-b|同学|packages/)
+  assert.doesNotMatch(dump, /test-qoder|uid-a|uid-b|packages/)
 }
 
 // 面板登录：错误密码 401 → 明确报错且绝不重试（hub 按 IP 限流 5 次/60 秒）
@@ -194,10 +206,7 @@ const routed = response => url => url.includes('/usage')
   let loginCount = 0
   const { result, calls } = await read((url, init) => {
     const token = new Headers(init.headers).get('x-panel-token')
-    if (url.includes('/usage')) {
-      if (token === firstToken) return new Response('expired', { status: 401 })
-      return Response.json(usage)
-    }
+    if (token === firstToken) return new Response('expired', { status: 401 })
     return Response.json(accounts())
   }, {
     login: () => {
@@ -211,11 +220,10 @@ const routed = response => url => url.includes('/usage')
   assert.equal(loginCount, 2)
   assert.equal(result.type, 'qoder')
   assert.equal(result.status, 'partial') // 同首测：停用号 error → 整体 partial
-  assert.ok(result.accounts.some(a => a.plan === '聚合')) // /usage 重放拿到了聚合行
-  const usageGets = calls.gets.filter(g => g.url.includes('/usage'))
-  assert.equal(usageGets.length, 2)
-  assert.equal(usageGets[0].token, firstToken)
-  assert.notEqual(usageGets[1].token, firstToken)
+  assert.equal(result.accounts.length, 2)
+  assert.equal(calls.gets.length, 2)
+  assert.equal(calls.gets[0].token, firstToken)
+  assert.notEqual(calls.gets[1].token, firstToken)
 }
 
 // GET 仍 401（重登后 token 也不被接受）→ 只重登一次，不死循环
@@ -228,31 +236,21 @@ const routed = response => url => url.includes('/usage')
 
 // accounts 形状非法 → CPA_RESPONSE_INVALID
 {
-  const { result } = await read(url => url.includes('/usage') ? Response.json(usage) : Response.json({ nope: 1 }))
+  const { result } = await read(() => Response.json({ nope: 1 }))
   assert.equal(result.status, 'error')
   assert.match(result.message, /CPA_RESPONSE_INVALID/)
 }
 
-// /usage 失败 → 无聚合行，message 提示，账号照常列出
+// 空账号列表 → 无账号，状态 ok
 {
-  const { result } = await read(url => url.includes('/usage')
-    ? new Response('boom', { status: 500 })
-    : Response.json(accounts()))
-  assert.equal(result.status, 'partial')
-  assert.ok(!result.accounts.some(a => a.plan === '聚合'))
-  assert.match(result.message, /usage summary unavailable/)
-}
-
-// 空账号列表 → 仅聚合行，状态 ok
-{
-  const { result } = await read(url => url.includes('/usage') ? Response.json({ requests: 1, credit: 0.5, cost_usd: 0.1 }) : Response.json({ accounts: [] }))
+  const { result } = await read(() => Response.json({ accounts: [] }))
   assert.equal(result.status, 'ok')
-  assert.equal(result.accounts.length, 1)
+  assert.equal(result.accounts.length, 0)
 }
 
 // 全部有额度 → ok
 {
-  const { result } = await read(url => url.includes('/usage') ? Response.json(usage) : Response.json({
+  const { result } = await read(() => Response.json({
     accounts: [{ uid: 'u1', nickname: 'only', realm: 'cn', enabled: true, credits: { remain: 1, used: 0, size: 10 } }],
   }))
   assert.equal(result.status, 'ok')
@@ -261,4 +259,4 @@ const routed = response => url => url.includes('/usage')
 // 传输策略沿用：非回环 http 需 allowInsecureHttp
 assert.throws(() => validateGatewaySource({ ...source, baseURL: 'http://10.9.8.7:8790' }), { code: 'SOURCE_BLOCKED_BY_POLICY' })
 
-console.log('[ok] Qoder gateway: usage + accounts snapshot, panel login + session reuse/relogin, realm=all, status matrix, masking')
+console.log('[ok] Qoder gateway: /accounts credit snapshot, panel login + session reuse/relogin, realm=all, status matrix, masking')
