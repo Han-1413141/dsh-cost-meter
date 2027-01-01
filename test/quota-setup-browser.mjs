@@ -29,6 +29,9 @@ try {
   const inputs = form.locator('input')
   const read = () => page.evaluate(() => ({ config: demo.current(), writes, checks, logins }))
   const reset = async (locale = 'zh') => {
+    // React remounts the keyed finder asynchronously. A visible search box
+    // can still belong to the last scenario and discard the next fill.
+    const previous = await search.elementHandle()
     await page.evaluate(locale => {
       demo.reset(locale, 'fresh')
       window.writes = []
@@ -48,6 +51,8 @@ try {
         return { ok: true }
       }
     }, locale)
+    await page.waitForFunction(input => !input.isConnected, previous)
+    await previous.dispose()
     await search.waitFor()
   }
   const pick = async (id, key = id) => {

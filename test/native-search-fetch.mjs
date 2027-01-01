@@ -67,4 +67,43 @@ try {
 } finally { monitor.dispose() }
 assert.notEqual(target.fetch, original, 'a later transport is not overwritten on unload')
 assert.equal(listeners.size, 0)
+{
+  // Fire the old one-minute observation deadline while the provider's own
+  // promise is still pending. No real wait or global clock change is needed.
+  const deadlines = [], fees = [], gaps = []
+  let finish
+  const host = { fetch: () => new Promise(resolve => { finish = resolve }) }
+  const observer = createNativeSearchBilling({ diagnostics, fetchTarget: host,
+    account: event => fees.push(event.webSource), uncovered: event => gaps.push(event.reason) })
+  const schedule = globalThis.setTimeout
+  let slow
+  try {
+    try {
+      globalThis.setTimeout = (fn, ms, ...args) => {
+        if (ms !== 60_000) return schedule(fn, ms, ...args)
+        deadlines.push(fn)
+        return { unref() {} }
+      }
+      slow = observer.run(() => host.fetch('https://api.deepseek.com/v1/tools/search', options).then(r => r.json()), { id: 'slow' }, true)
+    } finally { globalThis.setTimeout = schedule }
+    for (const fire of deadlines) fire()
+    finish(Response.json({ results: [{}] }))
+    await slow
+    assert.deepEqual(fees, ['search-api'])
+    assert.deepEqual(gaps, [])
+  } finally { observer.dispose() }
+}
+{
+  let reads = 0
+  const transport = async (_, init) => init.method
+  const host = { fetch: transport }
+  const observer = createNativeSearchBilling({ diagnostics, fetchTarget: host })
+  try {
+    const init = { get method() { return ++reads === 1 ? 'POST' : 'GET' } }
+    assert.equal(await observer.run(() => host.fetch('https://example.test/', init)), 'POST')
+    assert.equal(reads, 1, 'an unrelated request is passed through untouched')
+    Object.defineProperty(host, 'fetch', { get: () => transport })
+    assert.equal(await observer.run(() => host.fetch(endpoint, options)), 'POST', 'a getter-only transport remains usable')
+  } finally { observer.dispose() }
+}
 console.log('[ok] parsed search response: transport fallback, concurrent sessions, exact-once accounting, unchanged promises/errors, scope/endpoint isolation and unload')
