@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.9.157] - 2027-01-02
+
+- **今日综合单价** 修复当天有调用缺少回执或单价时，侧栏、费用页和概览不再显示可计算单价的问题。受影响的单价以「≈」标记，按已知费用和已记录的 Token 折算。感谢 @privbot06 在 [#831](https://github.com/Han-1413141/dsh-cost-meter/issues/831) 提供复现、定位和修复建议。详见[更新说明](docs/release-notes/v1.9.157.md)。
+
 ## [1.9.156] - 2027-01-01
 
 - **macOS 账本恢复** 修复 DSH 异常退出后，旧进程号被复用导致账本持续提示 `EBUSY` 的问题。感谢 @yzxq1 在 [#829](https://github.com/Han-1413141/dsh-cost-meter/pull/829) 提交 macOS 进程校验、旧锁兼容和回归测试。

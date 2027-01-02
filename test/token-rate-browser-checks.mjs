@@ -384,7 +384,7 @@ export async function checkTokenRate(page, output) {
   await dayBasis.selectOption('api')
   assert.deepEqual(await values(), ['¥7.00', '100 万', '¥7'], 'a complete API price survives missing Plan prices')
   await dayBasis.selectOption('total')
-  assert.deepEqual(await values(), ['¥7.00', '500 万', '—'])
+  assert.deepEqual(await values(), ['¥7.00', '500 万', '≈¥1.4'], 'combined rate includes recorded tokens without a price')
   await dayBasis.selectOption('')
   const day = { date: '2026-12-30', input: 1500000, cacheRead: 2000000, cacheWrite: 250000, output: 250000, reasoning: 250000,
     cost: 2, apiCost: 1, costCny: 11, apiCostCny: 5, calls: 3, byProviderModel: {
@@ -404,7 +404,7 @@ export async function checkTokenRate(page, output) {
   assert.deepEqual(await values(), ['¥11.00', '400 万', '¥2.75'])
   await noCredits('today contains only non-credit or mixed-model references')
   await ledger({ ...day, attempts: { unknown: 1 } })
-  assert.deepEqual(await values(), ['¥11.00', '400 万', '—'])
+  assert.deepEqual(await values(), ['¥11.00', '400 万', '≈¥2.75'])
   await $('#sidebar').click()
   for (const style of ['summary', 'simple', 'standard']) {
     await $('#side-style').selectOption(style)
@@ -446,7 +446,7 @@ export async function checkTokenRate(page, output) {
   assert.match(await source.innerText(), /relay \/ qwen/)
   await close()
   await ledger({ ...plans, byProviderModel: { ...plans.byProviderModel, 'relay:c': { input: 50, cost: 0, apiCost: 0 } } })
-  assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96.00', '400 万', '—'])
+  assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['¥96.00', '400 万', '≈¥24'])
   await noCredits('another Plan cannot substitute for unpriced local credit usage')
   await ledger(plans)
   await configure({ modelStatistics: { 'relay:a': { today: false } } })
@@ -498,6 +498,26 @@ export async function checkTokenRate(page, output) {
   await configure({ hideTodayCost: false, currency: 'USD', symbol: '$', exchangeRate: 1 })
   await ledger(day)
   assert.deepEqual(await daily.locator('bdi').allInnerTexts(), ['$2.00', '400 万', '$0.5'])
+  // #831: keep the configured sidebar row when priced API usage includes unknown attempts.
+  await configure({ sidebarTodayFields: ['api', 'tokens', 'rate'] })
+  await ledger({ date: day.date, input: 1e6, cost: .33, apiCost: .33, attempts: { unknown: 2 }, byProviderModel: {
+    'newapi:qwen': { input: 600000, cost: .2, apiCost: .2, attempts: { unknown: 2 } },
+    'newapi:deepseek': { input: 400000, cost: .13, apiCost: .13 },
+  } })
+  assert.deepEqual(await values(), ['$0.33', '100 万', '≈$0.33'])
+  await $('#sidebar').click()
+  await quote.waitFor()
+  assert.equal(await quote.innerText(), '≈$0.33/1M')
+  assert.match(await quote.getAttribute('title'), /已知费用/)
+  for (const width of [220, 280, 320]) {
+    await root.evaluate((el, width) => { el.style.width = width + 'px' }, width)
+    await shape(root)
+    await shape(quote)
+  }
+  await root.screenshot({ path: join(output, 'sidebar-partial-rate.png') })
+  await configure({ sidebarTodayFields: [] })
+  await quote.waitFor({ state: 'detached' })
+  await page.keyboard.press('Escape')
   await ledger(qwenDay)
   await page.setViewportSize({ width: 360, height: 780 })
   await $('#theme').click()

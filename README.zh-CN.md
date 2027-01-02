@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.156-4176E6?style=flat-square" alt="version"></a>
+  <a href="https://github.com/Han-1413141/dsh-cost-meter/releases/latest"><img src="https://img.shields.io/badge/version-1.9.157-4176E6?style=flat-square" alt="version"></a>
   <a href="https://www.npmjs.com/package/dsh-cost-meter"><img src="https://img.shields.io/npm/dm/dsh-cost-meter?label=downloads&style=flat-square&color=4176E6" alt="npm monthly downloads"></a>
   <a href="https://github.com/Han-1413141/dsh-cost-meter/stargazers"><img src="https://img.shields.io/github/stars/Han-1413141/dsh-cost-meter?label=stars&style=flat-square&color=D9A400" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT license"></a>
@@ -105,20 +105,20 @@ dsh plugin --profile web add dsh-cost-meter
 按包名安装选到旧版时，可运行以下脚本。脚本查询 npm 当前稳定版，默认安装到 `web` Profile。
 
 ```powershell
-irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.156/install.ps1 | iex
+irm https://raw.githubusercontent.com/Han-1413141/dsh-cost-meter/v1.9.157/install.ps1 | iex
 ```
 
 固定 Git tag 安装：
 
 ```sh
-dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.156
+dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.157
 ```
 
 更新、卸载及无 Git 的安装方法见[安装说明](docs/install.md)。
 
 </details>
 
-当前版本 **v1.9.156**：[更新说明](docs/release-notes/v1.9.156.md) · [安装排障](docs/install-troubleshooting.md)
+当前版本 **v1.9.157**：[更新说明](docs/release-notes/v1.9.157.md) · [安装排障](docs/install-troubleshooting.md)
 
 费用界面现可选择 [30 种语言](docs/display-settings.md#界面语言--interface-language)。打开「设置 → 费用 → 显示」，展开「通用设置 · 外观、金额与语言」，在「界面语言」中选择「跟随 DSH(自动)」或手动选择语言。
 
@@ -208,39 +208,39 @@ dsh plugin --profile web add github:Han-1413141/dsh-cost-meter#v1.9.156
 <a href="https://github.com/liooil" title="@liooil"><img src="https://avatars.githubusercontent.com/u/11557619?s=96" alt="@liooil" width="48" height="48"></a>
 <a href="https://github.com/hi-wenw" title="@hi-wenw"><img src="https://avatars.githubusercontent.com/u/136070013?s=96" alt="@hi-wenw" width="48" height="48"></a>
 <a href="https://github.com/wegret" title="@wegret"><img src="https://avatars.githubusercontent.com/u/72203526?s=96" alt="@wegret" width="48" height="48"></a>
-<a href="https://github.com/ZhanRuiXin" title="@ZhanRuiXin"><img src="https://avatars.githubusercontent.com/u/274984484?s=96" alt="@ZhanRuiXin" width="48" height="48"></a>
-<a href="https://github.com/aaronlei" title="@aaronlei"><img src="https://avatars.githubusercontent.com/u/16218247?s=96" alt="@aaronlei" width="48" height="48"></a>
-<a href="https://github.com/abworks" title="@abworks"><img src="https://avatars.githubusercontent.com/u/7550337?s=96" alt="@abworks" width="48" height="48"></a>
-<a href="https://github.com/baisebaoma" title="@baisebaoma"><img src="https://avatars.githubusercontent.com/u/55008707?s=96" alt="@baisebaoma" width="48" height="48"></a>
-<a href="https://github.com/cftest120241104-lang" title="@cftest120241104-lang"><img src="https://avatars.githubusercontent.com/u/265484364?s=96" alt="@cftest120241104-lang" width="48" height="48"></a>
-<a href="https://github.com/korion3" title="@korion3"><img src="https://avatars.githubusercontent.com/u/166224934?s=96" alt="@korion3" width="48" height="48"></a>
-<a href="https://github.com/lewispumpkin" title="@lewispumpkin"><img src="https://avatars.githubusercontent.com/u/48039629?s=96" alt="@lewispumpkin" width="48" height="48"></a>
-<a href="https://github.com/monlex13" title="@monlex13"><img src="https://avatars.githubusercontent.com/u/136154954?s=96" alt="@monlex13" width="48" height="48"></a>
 <a href="https://github.com/orshih6" title="@orshih6"><img src="https://avatars.githubusercontent.com/u/34618353?s=96" alt="@orshih6" width="48" height="48"></a>
+<a href="https://github.com/monlex13" title="@monlex13"><img src="https://avatars.githubusercontent.com/u/136154954?s=96" alt="@monlex13" width="48" height="48"></a>
+<a href="https://github.com/lewispumpkin" title="@lewispumpkin"><img src="https://avatars.githubusercontent.com/u/48039629?s=96" alt="@lewispumpkin" width="48" height="48"></a>
+<a href="https://github.com/korion3" title="@korion3"><img src="https://avatars.githubusercontent.com/u/166224934?s=96" alt="@korion3" width="48" height="48"></a>
+<a href="https://github.com/cftest120241104-lang" title="@cftest120241104-lang"><img src="https://avatars.githubusercontent.com/u/265484364?s=96" alt="@cftest120241104-lang" width="48" height="48"></a>
+<a href="https://github.com/baisebaoma" title="@baisebaoma"><img src="https://avatars.githubusercontent.com/u/55008707?s=96" alt="@baisebaoma" width="48" height="48"></a>
+<a href="https://github.com/abworks" title="@abworks"><img src="https://avatars.githubusercontent.com/u/7550337?s=96" alt="@abworks" width="48" height="48"></a>
+<a href="https://github.com/aaronlei" title="@aaronlei"><img src="https://avatars.githubusercontent.com/u/16218247?s=96" alt="@aaronlei" width="48" height="48"></a>
+<a href="https://github.com/Aaryan-Thakur" title="@Aaryan-Thakur"><img src="https://avatars.githubusercontent.com/u/49814390?s=96" alt="@Aaryan-Thakur" width="48" height="48"></a>
 <a href="https://github.com/ruijiaang-lab" title="@ruijiaang-lab"><img src="https://avatars.githubusercontent.com/u/239600606?s=96" alt="@ruijiaang-lab" width="48" height="48"></a>
 <a href="https://github.com/windybirth" title="@windybirth"><img src="https://avatars.githubusercontent.com/u/3445793?s=96" alt="@windybirth" width="48" height="48"></a>
 <a href="https://github.com/xchrix" title="@xchrix"><img src="https://avatars.githubusercontent.com/u/26772408?s=96" alt="@xchrix" width="48" height="48"></a>
 <a href="https://github.com/xu-mengnan" title="@xu-mengnan"><img src="https://avatars.githubusercontent.com/u/36294047?s=96" alt="@xu-mengnan" width="48" height="48"></a>
+<a href="https://github.com/yzxq1" title="@yzxq1"><img src="https://avatars.githubusercontent.com/u/106797409?s=96" alt="@yzxq1" width="48" height="48"></a>
 <a href="https://github.com/zhanghao3693" title="@zhanghao3693"><img src="https://avatars.githubusercontent.com/u/293223713?s=96" alt="@zhanghao3693" width="48" height="48"></a>
 <a href="https://github.com/zhtx2024" title="@zhtx2024"><img src="https://avatars.githubusercontent.com/u/161483297?s=96" alt="@zhtx2024" width="48" height="48"></a>
 <a href="https://github.com/YiShanZe" title="@YiShanZe"><img src="https://avatars.githubusercontent.com/u/320973021?s=96" alt="@YiShanZe" width="48" height="48"></a>
-<a href="https://github.com/Z-Only" title="@Z-Only"><img src="https://avatars.githubusercontent.com/u/45382865?s=96" alt="@Z-Only" width="48" height="48"></a>
-<a href="https://github.com/ykoneee" title="@ykoneee"><img src="https://avatars.githubusercontent.com/u/32426528?s=96" alt="@ykoneee" width="48" height="48"></a>
-<a href="https://github.com/Luckyre" title="@Luckyre"><img src="https://avatars.githubusercontent.com/u/28688081?s=96" alt="@Luckyre" width="48" height="48"></a>
-<a href="https://github.com/TLEWA" title="@TLEWA"><img src="https://avatars.githubusercontent.com/u/151437512?s=96" alt="@TLEWA" width="48" height="48"></a>
-<a href="https://github.com/imssurya" title="@imssurya"><img src="https://avatars.githubusercontent.com/u/31724055?s=96" alt="@imssurya" width="48" height="48"></a>
-<a href="https://github.com/Strunus" title="@Strunus"><img src="https://avatars.githubusercontent.com/u/121219810?s=96" alt="@Strunus" width="48" height="48"></a>
-<a href="https://github.com/SomJsA" title="@SomJsA"><img src="https://avatars.githubusercontent.com/u/127103197?s=96" alt="@SomJsA" width="48" height="48"></a>
-<a href="https://github.com/Seramys" title="@Seramys"><img src="https://avatars.githubusercontent.com/u/358601929?s=96" alt="@Seramys" width="48" height="48"></a>
-<a href="https://github.com/RikkaCode" title="@RikkaCode"><img src="https://avatars.githubusercontent.com/u/95519293?s=96" alt="@RikkaCode" width="48" height="48"></a>
-<a href="https://github.com/Unical-NB" title="@Unical-NB"><img src="https://avatars.githubusercontent.com/u/138775738?s=96" alt="@Unical-NB" width="48" height="48"></a>
-<a href="https://github.com/Lu2O3GaN" title="@Lu2O3GaN"><img src="https://avatars.githubusercontent.com/u/289401225?s=96" alt="@Lu2O3GaN" width="48" height="48"></a>
-<a href="https://github.com/JhanSu" title="@JhanSu"><img src="https://avatars.githubusercontent.com/u/90711835?s=96" alt="@JhanSu" width="48" height="48"></a>
-<a href="https://github.com/Jerryyyyy1" title="@Jerryyyyy1"><img src="https://avatars.githubusercontent.com/u/323065163?s=96" alt="@Jerryyyyy1" width="48" height="48"></a>
-<a href="https://github.com/JanEickholt" title="@JanEickholt"><img src="https://avatars.githubusercontent.com/u/98643940?s=96" alt="@JanEickholt" width="48" height="48"></a>
 <a href="https://github.com/CNO335" title="@CNO335"><img src="https://avatars.githubusercontent.com/u/158484502?s=96" alt="@CNO335" width="48" height="48"></a>
-<a href="https://github.com/Aaryan-Thakur" title="@Aaryan-Thakur"><img src="https://avatars.githubusercontent.com/u/49814390?s=96" alt="@Aaryan-Thakur" width="48" height="48"></a>
-<a href="https://github.com/yzxq1" title="@yzxq1"><img src="https://avatars.githubusercontent.com/u/106797409?s=96" alt="@yzxq1" width="48" height="48"></a>
+<a href="https://github.com/JanEickholt" title="@JanEickholt"><img src="https://avatars.githubusercontent.com/u/98643940?s=96" alt="@JanEickholt" width="48" height="48"></a>
+<a href="https://github.com/Jerryyyyy1" title="@Jerryyyyy1"><img src="https://avatars.githubusercontent.com/u/323065163?s=96" alt="@Jerryyyyy1" width="48" height="48"></a>
+<a href="https://github.com/JhanSu" title="@JhanSu"><img src="https://avatars.githubusercontent.com/u/90711835?s=96" alt="@JhanSu" width="48" height="48"></a>
+<a href="https://github.com/Lu2O3GaN" title="@Lu2O3GaN"><img src="https://avatars.githubusercontent.com/u/289401225?s=96" alt="@Lu2O3GaN" width="48" height="48"></a>
+<a href="https://github.com/Unical-NB" title="@Unical-NB"><img src="https://avatars.githubusercontent.com/u/138775738?s=96" alt="@Unical-NB" width="48" height="48"></a>
+<a href="https://github.com/RikkaCode" title="@RikkaCode"><img src="https://avatars.githubusercontent.com/u/95519293?s=96" alt="@RikkaCode" width="48" height="48"></a>
+<a href="https://github.com/Seramys" title="@Seramys"><img src="https://avatars.githubusercontent.com/u/358601929?s=96" alt="@Seramys" width="48" height="48"></a>
+<a href="https://github.com/SomJsA" title="@SomJsA"><img src="https://avatars.githubusercontent.com/u/127103197?s=96" alt="@SomJsA" width="48" height="48"></a>
+<a href="https://github.com/Strunus" title="@Strunus"><img src="https://avatars.githubusercontent.com/u/121219810?s=96" alt="@Strunus" width="48" height="48"></a>
+<a href="https://github.com/imssurya" title="@imssurya"><img src="https://avatars.githubusercontent.com/u/31724055?s=96" alt="@imssurya" width="48" height="48"></a>
+<a href="https://github.com/TLEWA" title="@TLEWA"><img src="https://avatars.githubusercontent.com/u/151437512?s=96" alt="@TLEWA" width="48" height="48"></a>
+<a href="https://github.com/Luckyre" title="@Luckyre"><img src="https://avatars.githubusercontent.com/u/28688081?s=96" alt="@Luckyre" width="48" height="48"></a>
+<a href="https://github.com/ykoneee" title="@ykoneee"><img src="https://avatars.githubusercontent.com/u/32426528?s=96" alt="@ykoneee" width="48" height="48"></a>
+<a href="https://github.com/Z-Only" title="@Z-Only"><img src="https://avatars.githubusercontent.com/u/45382865?s=96" alt="@Z-Only" width="48" height="48"></a>
+<a href="https://github.com/ZhanRuiXin" title="@ZhanRuiXin"><img src="https://avatars.githubusercontent.com/u/274984484?s=96" alt="@ZhanRuiXin" width="48" height="48"></a>
 </p>
 
 **自动化贡献者**

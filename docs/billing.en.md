@@ -24,7 +24,9 @@ The sidebar shows API spending and total tokens by default. On days with Plan us
 
 On mixed days, choose API, Plan or both in the daily summary above the conversation. The conversation's cost filter remembers manual choices. Select **Auto** to restore automatic selection. **Include plan totals** shows combined amounts in the overview. Changing the daily summary does not change budgets or ledger data.
 
-Where the ledger has separate amounts but only a combined token count, the summary uses the larger amount and shows a dash for the separate token count and rate. Select the combined view for total usage. The rate requires tokens, a positive amount and complete pricing in the selected category. A missing price traced to one category affects only that category and the combined rate. The ledger may not identify unpriced calls mixed into the same model. After a failed refresh, the original date remains visible and credit conversion is suspended.
+If known costs and token usage are both positive, the rate remains visible even when some calls lack receipts or prices. The **≈** symbol marks rates affected by gaps the ledger can identify. Recorded tokens without a price still count in the denominator, so the rate may be too low. Missing receipts add no estimated costs or tokens. A gap traced to one category affects only that category and the combined rate.
+
+Where the ledger has separate amounts but only a combined token count, the summary uses the larger amount and shows a dash for the separate token count and rate. Select the combined view for total usage. No rate is calculated without a positive cost and token count. After a failed refresh, the original date remains visible and credit conversion is suspended.
 
 The daily summary offers credit conversion only for an identifiable credit plan used today and included in the selected cost basis. API usage, subscriptions without credits, unrelated accounts and past usage alone do not trigger it. When available, the value per credit appears directly in the summary. Select it to estimate amounts and tokens, change the reference or enter values manually. A known credit count needs no further input.
 
