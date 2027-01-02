@@ -266,8 +266,8 @@ window.__ModuleLoader__.load({
         partial && el('details', { className: 'cm-note cm-usage-cost-note' },
           el('summary', { style: { cursor: 'pointer' } }, uiText(locale, '今日费用说明', 'About today’s cost')),
           el('p', null, uiText(locale,
-            '今日金额只计入已知费用。部分汇总记录无法区分免费用量和缺少单价的用量。缺少用量回执或单价时不补估，无法确定的金额和综合单价显示为「—」。',
-            'Today’s amount includes only known costs. Some totals cannot distinguish free usage from missing prices. Missing usage or prices are left out. A dash means the amount or blended rate is unavailable.')),
+            '今日金额只计入已知费用。部分汇总记录无法区分免费用量和缺少单价的用量。标有「≈」的综合单价按已知费用和已记录的 Token 折算，可能偏低。「—」表示金额或单价无法确定。',
+            'Today’s amount includes only known costs. Some totals cannot distinguish free usage from missing prices. Rates marked ≈ use known costs and recorded tokens and may be too low. A dash means the amount or rate is unavailable.')),
           state.today.attempts?.unknown > 0 && el('p', null, state.today.attempts.unknown,
             uiText(locale, ' 次失败未返回用量。', ' failed requests returned no usage.'))))
     }

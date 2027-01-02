@@ -71,15 +71,18 @@
       const basis = !mixed ? hasPlan ? 'plan' : 'api' : selected || (preferPlan ? 'plan' : 'api')
       const tokens = !mixed || basis === 'total' ? total : !split ? null : basis === 'plan' ? planTokens : apiTokens
       const usd = basis === 'plan' ? plan : basis === 'api' ? api : full
-      // A missing Plan price must not hide a complete API rate, or vice versa.
-      const incomplete = kind => unattributed > 0 || missing.has(undefined) || (kind === 'total' ? missing.size > 0 : missing.has(kind))
-      const hasGaps = incomplete('total')
-      const partial = !paidUsage && !hasPlan ? hasGaps : incomplete(basis)
-      const unit = !partial && tokens > 0 && usd > 0 ? usd / tokens * 1e6 : null
-      const price = unit > 0 && Number.isFinite(unit) ? preciseMoney(unit, { ...config, decimals: Math.max(4, config.decimals ?? 0) }) : '—'
+      // Mark estimates only for the affected basis. Keep all recorded tokens
+      // in the denominator without inventing charges for missing receipts.
+      const hasGaps = unattributed > 0 || missing.size > 0
+      const partial = basis === 'total' || (!paidUsage && !hasPlan)
+        ? hasGaps : unattributed > 0 || missing.has(undefined) || missing.has(basis)
+      const unit = tokens > 0 && usd > 0 ? usd / tokens * 1e6 : null
+      const price = unit > 0 && Number.isFinite(unit)
+        ? (partial ? '≈' : '') + preciseMoney(unit, { ...config, decimals: Math.max(4, config.decimals ?? 0) }) : '—'
       const amount = partial && !usd ? '—' : formatMoneyUsd(usd, config)
       const label = basis === 'plan' ? uiText(lang, 'Plan 等值', 'Plan equivalent') : mixed && basis === 'api' ? 'API' : uiText(lang, '综合单价', 'Blended rate')
       const hint = tokens == null ? uiText(lang, '明细不足，无法拆分 API 和 Plan 的 Token。', 'Not enough detail to split API and Plan tokens.')
+        : partial && price !== '—' ? uiText(lang, '只计已知费用，单价可能偏低。', 'The rate uses only known costs and may be low.')
         : uiText(lang, '按同一计费口径的费用和 Token 用量折算，含按次费用。', 'Based on costs and tokens under the same billing method, including per-request charges.')
       return { basis, mixed, partial, tokens, count: formatRateTokens(tokens, locale), label, price, amount, hint,
         hasGaps, api: !api && (mixed || partial) ? '—' : formatMoneyUsd(api, config),

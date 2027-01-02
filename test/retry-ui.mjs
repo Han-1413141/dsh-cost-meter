@@ -43,14 +43,33 @@ assert.equal(known.hasGaps, true)
 assert.equal(known.partial, false)
 assert.equal(known.price, '¥7')
 assert.doesNotMatch(ui.todayDisplay(withFailure, failedConfig, key => key).value, /Plan|[?？]/)
+// #831: two priced API rows, one with failures that returned no receipt.
+const apiDay = { input: 800000, output: 200000, cost: .33, apiCost: .33, attempts: { unknown: 2 },
+  byProviderModel: {
+    'newapi:qwen4-35b-a3b': { input: 600000, cost: .2, apiCost: .2, attempts: { unknown: 2 } },
+    'newapi:deepseek-v4.1-flash': { input: 200000, output: 200000, cost: .13, apiCost: .13 },
+  } }
+const usd = { ...config, currency: 'USD', exchangeRate: 1, symbol: '$', sidebarTodayFields: ['api', 'tokens', 'rate'] }
+const quote = ui.todayRate(apiDay, usd)
+assert.equal(quote.price, '≈$0.33')
+assert.equal(quote.partial, true)
+assert.equal(quote.amount, '$0.33')
+assert.equal(quote.tokens, 1e6)
+assert.match(ui.todayDisplay(apiDay, usd, key => key).value, /≈\$0\.33\/1M/)
+assert.doesNotMatch(ui.todayDisplay(apiDay, { ...usd, sidebarTodayFields: ['api', 'tokens'] }, key => key).value, /\/1M/)
+for (const row of [missing, { ...missing, input: 1e6 }, { ...missing, cost: 1, apiCost: 1 }]) {
+  assert.equal(ui.todayRate(row, usd).price, '—')
+  assert.doesNotMatch(ui.todayDisplay(row, usd, key => key).value, /\/1M/)
+}
 for (const locale of ['zh', 'en']) {
   for (const attempts of [{ unknown: 1 }, { failed: { unpriced: 1 } }, { retried: { unpriced: 1 } }]) {
-    const partial = { ...day, cost: 1, apiCost: 1, costCny: 8.5263, apiCostCny: 8.5263, attempts }
+    const partial = { ...day, input: 999992, cost: 1, apiCost: 1, costCny: 8.5263, apiCostCny: 8.5263, attempts }
     const cfg = { ...config, locale, decimals: 4 }
     const rate = ui.todayRate(partial, cfg)
     assert.equal(rate.partial, true)
     assert.equal(rate.amount, '¥8.53')
-    assert.equal(rate.price, '—')
+    assert.equal(rate.price, '≈¥8.5263')
+    assert.match(rate.hint, locale === 'zh' ? /已知费用/ : /known costs/)
     for (const sidebarTodayMetric of ['tokens', 'cost', 'both']) {
       const shown = ui.todayDisplay(partial, { ...cfg, sidebarTodayMetric }, key => key).value
       assert.doesNotMatch(shown, /[?？+]/)
@@ -125,6 +144,7 @@ if (process.argv.includes('--browser')) {
     assert.doesNotMatch(await cards.first().innerText(), /[?？]/)
     assert.match(await cards.first().innerText(), /API ¥24/)
     assert.match(await cards.first().innerText(), /Plan 等值 ¥36\.00/)
+    assert.match(await cards.first().innerText(), /综合单价\s*≈¥/)
     assert.match(await cards.first().innerText(), /调用 5 次.*输入 15.*缓存 0.*输出 8/)
     const note = page.locator('.cm-usage-cost-note')
     await note.waitFor()
@@ -132,6 +152,7 @@ if (process.argv.includes('--browser')) {
     assert.equal(await note.innerText(), '今日费用说明')
     await note.locator('summary').press('Enter')
     assert.match(await note.innerText(), /免费用量/)
+    assert.match(await note.innerText(), /已知费用.*可能偏低/)
     assert.match(await note.innerText(), /3 次失败未返回用量/)
     await note.locator('summary').press('Enter')
     assert.equal(await cards.last().locator('.cm-card-value').textContent(), '¥24.00')
